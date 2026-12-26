@@ -49,9 +49,9 @@ export function makeFinder({ O, reader, now = Date.now }) {
       if (isDnc(O, { email: want })) return { error: 'This address is on the do-not-contact list.' };
       if (!f) return { error: 'This address was not found on the website. Click "Find published email" again.' };
       const other = O.db.prepare('SELECT prospect_id FROM prospect_contacts WHERE email=?').get(want); if (other && other.prospect_id !== p.id) return { error: 'This address is already saved for another website.' };
-      if (contactOf(O, p.id) && O.db.prepare('SELECT 1 FROM prospect_emails WHERE prospect_id=? AND copied_at IS NOT NULL').get(p.id)) return { error: 'You have already written to this person, so the address stays as it is.' };
+      if (contactOf(O, p.id) && !p.bounced_at && O.db.prepare('SELECT 1 FROM prospect_emails WHERE prospect_id=? AND copied_at IS NOT NULL').get(p.id)) return { error: 'You have already written to this person, so the address stays as it is.' };
       together(O, () => { O.db.prepare(`INSERT INTO prospect_contacts (prospect_id,email,source_url,found_at,confirmed_by) VALUES (?,?,?,?,?)
-        ON CONFLICT(prospect_id) DO UPDATE SET email=excluded.email, source_url=excluded.source_url, found_at=excluded.found_at, confirmed_by=excluded.confirmed_by`).run(p.id, want, f.page_url, o.at, user.id); log(O, user, 'email saved', p.id); });
+        ON CONFLICT(prospect_id) DO UPDATE SET email=excluded.email, source_url=excluded.source_url, found_at=excluded.found_at, confirmed_by=excluded.confirmed_by`).run(p.id, want, f.page_url, o.at, user.id); O.db.prepare('UPDATE prospects SET bounced_at=NULL WHERE id=?').run(p.id); log(O, user, 'email saved', p.id); });
       offered.delete(p.id); return { ok: true };
     },
   };

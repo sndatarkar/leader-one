@@ -19,7 +19,7 @@ export const websiteBlocks = (O) => related(bySite(O), byEmail(O));
 const find = (O, email, phone) => O.db.prepare(`SELECT id FROM dnc WHERE (?1<>'' AND email=?1) OR (?2<>'' AND phone=?2) LIMIT 1`).get(email, phone);
 // Someone whose details were deleted is remembered only as a keyed hash of their email. The key is made once and
 // stays in leads.db, so a restored backup still knows them.
-function hashOf(O, email, make = false) {
+export function hashOf(O, email, make = false) {
   let key = O.getSetting('dncKey'); if (!key && make) O.setSetting('dncKey', key = crypto.randomBytes(32).toString('hex'));
   return key && email ? crypto.createHmac('sha256', key).update(email).digest('hex') : null;
 }

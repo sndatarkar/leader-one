@@ -32,7 +32,9 @@ export function detail(O, id, user, now = Date.now()) {
     check: { status: p.check_status, note: p.check_note, at: p.checked_at, again: mayRecheck(p, now) }, findings: Object.fromEntries(KINDS.map(k => [k, found.filter(f => f.kind === k).map(({ value, page_url, quote }) => ({ value, page_url, quote }))])),
     suggested: suggests(found), suggestedGroup: paysByHand(found) ? 'A' : null,
     contact: c ? { email: c.email, source_url: c.source_url, found_at: c.found_at, confirmed_by: name(c.confirmed_by), first_name: c.first_name, service: c.service, price: c.price, payment_step: c.payment_step } : null,
-    sequence: sequence(O, p, now), emails: emailsOf(O, p.id).map(({ id, number, subject, body, status, copied_at, sent_at }) => ({ id, number, subject, body, status, copied_at, sent_at })) };
+    sequence: sequence(O, p, now), emails: emailsOf(O, p.id).map(({ id, number, subject, body, status, copied_at, sent_at }) => ({ id, number, subject, body, status, copied_at, sent_at, going: O.db.prepare('SELECT id, state, test, error, sent_at FROM prospect_outbox WHERE email_id=? ORDER BY id DESC').get(id) ?? null })),
+    replies: O.db.prepare('SELECT id, from_email, subject, body, received_at, label, handled_at, test FROM prospect_replies WHERE prospect_id=? ORDER BY received_at, id').all(p.id),
+    answers: O.db.prepare('SELECT id, reply_id, body, state, test, error, sent_at FROM prospect_outbox WHERE prospect_id=? AND reply_id IS NOT NULL ORDER BY id').all(p.id) };
 }
 
 export function decide(O, id, { decision, group, city, note, removeDetails } = {}, user, now = Date.now()) {

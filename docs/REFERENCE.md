@@ -148,7 +148,8 @@ prospects/      Calendly users in India, from Semrush exports (design: docs/supe
   check.mjs     the background job, up to 5 websites at once, results kept 30 days
   review.mjs    the list, one website, and a person's decision
   contacts.mjs  a published email, looked for and saved only after "Fits"
-  emails.mjs    templates, draft -> approved -> copied -> sent, limits and due dates. Sends nothing
+  emails.mjs    templates, draft -> approved -> copied or sent, limits and due dates
+  send.mjs      the Meeticulous mailbox: outbox, last checks, test mode, pause. replies.mjs: replies, opt-outs, bounces
   letter.mjs    the Meeticulous email layout; starters.mjs the templates it comes with
   remove.mjs    "Do not contact", "Delete this person" and the six-month deletion
   db.mjs        its tables, and the triggers that refuse blocked websites and contact details before "Fits"
@@ -180,6 +181,8 @@ test/           node --test unit tests for every gmaps module
 | POST | `/api/prospects/:id/{decide,recheck,find-email,email,details,draft,reply,delete}` | one step for one website |
 | POST | `/api/prospects/emails/:id/{save,approve,back,copy,sent,preview}` | one step for one email |
 | GET | `/api/prospects/{emails,settings,log}` | what is due, sender and templates, who did what |
+| POST | `/api/prospects/emails/:id/send`, `/outbox/:id/{cancel,settle}`, `/replies/:id/{label,answer}` | send, take back, answer |
+| GET, POST | `/api/prospects/mail`, `/mail/{check,pause,resume,go-live,go-live/check,test-mode}` | the mailbox and its switch |
 | POST | `/api/prospects/{checks,settings,templates}` | pause checks, save the sender, add a template |
 | POST | `/api/prospects/import/preview` | `{rows[]}` → counts and examples, saves nothing |
 | POST | `/api/prospects/import` | `{rows[], file}` → `{rows, added, skipped}`, at most 100,000 rows |

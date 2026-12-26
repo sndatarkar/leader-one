@@ -24,6 +24,19 @@ CREATE TABLE IF NOT EXISTS prospect_emails (id INTEGER PRIMARY KEY AUTOINCREMENT
   number INTEGER NOT NULL CHECK (number IN (1,2,3)), subject TEXT, body TEXT, -- emptied when the person's details are deleted
   status TEXT NOT NULL CHECK (status IN ('draft','approved','sent')), created_by INTEGER, approved_by INTEGER, approved_at INTEGER, copied_at INTEGER, sent_by INTEGER, sent_at INTEGER,
   UNIQUE (prospect_id, number)); -- never two first emails to one person
+-- what leaves through the app: an email of the sequence, or an answer to a reply. The person's name and address are never in it
+CREATE TABLE IF NOT EXISTS prospect_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, prospect_id INTEGER NOT NULL REFERENCES prospects(id) ON DELETE CASCADE,
+  email_id INTEGER REFERENCES prospect_emails(id) ON DELETE CASCADE, reply_id INTEGER REFERENCES prospect_replies(id) ON DELETE CASCADE, subject TEXT, body TEXT, -- subject and body: answers only
+  state TEXT NOT NULL CHECK (state IN ('queued','sending','sent','unsure','failed')), test INTEGER NOT NULL, message_id TEXT, error TEXT, attempts INTEGER NOT NULL DEFAULT 0, next_try_at INTEGER,
+  by_user INTEGER, created_at INTEGER NOT NULL, sent_at INTEGER);
+-- last line of defence: one real copy of each email and answer, and one test on its way
+CREATE UNIQUE INDEX IF NOT EXISTS one_real_email ON prospect_outbox(email_id) WHERE test=0 AND state<>'failed';
+CREATE UNIQUE INDEX IF NOT EXISTS one_real_answer ON prospect_outbox(reply_id) WHERE test=0 AND state<>'failed';
+CREATE UNIQUE INDEX IF NOT EXISTS one_test_email ON prospect_outbox(email_id) WHERE test=1 AND state IN ('queued','sending','unsure');
+CREATE INDEX IF NOT EXISTS idx_prospect_outbox_message ON prospect_outbox(message_id);
+CREATE TABLE IF NOT EXISTS prospect_replies (id INTEGER PRIMARY KEY AUTOINCREMENT, prospect_id INTEGER NOT NULL REFERENCES prospects(id) ON DELETE CASCADE,
+  message_id TEXT NOT NULL UNIQUE, from_email TEXT NOT NULL, subject TEXT, body TEXT, received_at INTEGER NOT NULL, label TEXT NOT NULL, handled_at INTEGER, test INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_prospect_replies ON prospect_replies(prospect_id);
 CREATE INDEX IF NOT EXISTS idx_dnc_domain ON dnc(domain);
 CREATE INDEX IF NOT EXISTS idx_dnc_hash ON dnc(email_hash);
 
@@ -44,12 +57,15 @@ CREATE TRIGGER IF NOT EXISTS prospects_keep_fits BEFORE UPDATE OF decision ON pr
 export function initProspects(O) {
   O.db.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON'); // secure_delete: deleted details are overwritten in the file, not only unlinked
   O.db.exec(SCHEMA);
+  const has = (column) => O.db.prepare('PRAGMA table_info(prospects)').all().some(c => c.name === column);
+  if (!has('bounced_at')) O.db.exec('ALTER TABLE prospects ADD COLUMN bounced_at INTEGER'); // the address does not work
+  if (!has('email_hash')) O.db.exec('ALTER TABLE prospects ADD COLUMN email_hash TEXT'); // of someone written to whose details are gone, so a "stop" still finds them
   if (!O.getSetting('prospectStarters')) { // once, so a deleted starter stays deleted
     const add = O.db.prepare('INSERT INTO prospect_templates (name,number,subject,body) VALUES (?,?,?,?)'); for (const t of STARTERS) add.run(t.name, t.number, t.subject, t.body); O.setSetting('prospectStarters', true);
   }
 }
 
-export const settings = (O) => ({ checks: true, senderName: '', business: 'Meeticulous, a product of Rajmudra Media LLP', address: 'Eureka Coworking, 2nd Floor, Mate Square, Nagpur, MH - 22', signature: '', ...O.getSetting('prospects', {}) });
+export const settings = (O) => ({ checks: true, senderName: '', business: 'Meeticulous, a product of Rajmudra Media LLP', address: 'Eureka Coworking, 2nd Floor, Mate Square, Nagpur, MH - 22', signature: '', testAddress: '', ...O.getSetting('prospects', {}) });
 export const change = (O, what) => O.setSetting('prospects', { ...O.getSetting('prospects', {}), ...what });
 export const one = (O, id) => O.db.prepare('SELECT * FROM prospects WHERE id=?').get(Number(id) || 0);
 export const findingsOf = (O, id) => O.db.prepare('SELECT kind, value, page_url, quote FROM prospect_findings WHERE prospect_id=? ORDER BY id').all(id);

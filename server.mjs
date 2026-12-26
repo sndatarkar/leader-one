@@ -29,6 +29,8 @@ import { initProspects } from './prospects/db.mjs';
 import { makeProspectRoutes } from './prospects/routes.mjs';
 import { makeReader } from './prospects/reader.mjs';
 import { makeChecker } from './prospects/check.mjs';
+import { makeSender } from './prospects/send.mjs';
+import { processReply } from './prospects/replies.mjs';
 import { expire, makeFinder } from './prospects/contacts.mjs';
 import { loginPage, setupPage } from './outreach/pages.mjs';
 import { provider, dockerReady } from './gmaps/provider.mjs';
@@ -163,7 +165,11 @@ const posterRoutes = MAIN ? makePosterRoutes({ O, readBody }) : null;
 const webReader = MAIN ? makeReader() : null; // one for the whole app, so its pauses hold for every visit to a website
 const checker = MAIN ? makeChecker({ O, reader: webReader }) : null;
 const checkNow = () => { if (process.env.CHECKS_OFF !== '1') checker.run().catch(e => console.error('Website checks:', e.message)); }; // CHECKS_OFF is for tests
-const prospectRoutes = MAIN ? makeProspectRoutes({ O, readBody, checkNow, finder: makeFinder({ O, reader: webReader }) }) : null;
+// the Meeticulous mailbox, apart from Mailer's
+const meetMailer = MAIN ? makeMailer(() => { const s = secrets(); return { smtpUser: s.meetUser, smtpPass: s.meetPass }; }, { everywhere: true }) : null;
+const meetLoop = MAIN ? makeMailLoop({ mailer: meetMailer, worker: makeSender({ O, mailer: meetMailer }), poll: () => pollInbox({ O, mailer: meetMailer, key: 'prospectInbox', take: processReply }) }) : null;
+const mailNow = () => { if (process.env.MAIL_OFF !== '1') meetLoop.run(); };
+const prospectRoutes = MAIN ? makeProspectRoutes({ O, readBody, checkNow, mailer: meetMailer, mailLoop: meetLoop, mailNow, finder: makeFinder({ O, reader: webReader }) }) : null;
 const gmapsRunning = new Set();
 const gmapsStop = new Set();
 // hard concurrency cap — the box OOMs past ~2 parallel scrapers. Enforced HERE
@@ -860,7 +866,7 @@ function startWork() {
   setInterval(() => backups.run(), 3600_000);
 
   // replies, then approved emails. Does nothing until the mailbox is in .env. MAIL_OFF is for tests.
-  if (process.env.MAIL_OFF !== '1') { mailLoop.run(); setInterval(() => mailLoop.run(), 60_000); }
+  if (process.env.MAIL_OFF !== '1') { mailLoop.run(); setInterval(() => mailLoop.run(), 60_000); mailNow(); setInterval(mailNow, 60_000); }
 
   // Prospects: website checks, and details nobody answered to for six months
   checkNow(); setInterval(checkNow, 60_000);

@@ -21,7 +21,7 @@ On 26 December the owner asked for everything to be built without stopping, and 
 | 3 | Review screen: findings, decisions, groups, filters | Built |
 | 4 | Contact details, only after "Fits" | Built |
 | 5 | Email drafts, templates, limits | Built. A person copies and sends |
-| 6 | Meeticulous mailbox in Mailer | Later, needs its own short design |
+| 6 | Meeticulous mailbox | Built in test mode, see [its design](2026-12-26-meeticulous-mailbox-design.md) |
 
 ## Who may open it
 
@@ -81,12 +81,8 @@ A website that did not open may be tried again after a day, others after 30 days
 
 ## Step 6: Meeticulous mailbox
 
-The owner wants the same email system for Meeticulous that Rajmudra Media has: its own mailbox, sender details,
-logo, replies and limits. Today Mailer has room for one mailbox, one identity and one set of limits, all in single settings,
-and `messages` and `replies` don't say which brand they belong to.
-
-The brief says version 1 of Prospects does not send. Whether prospect emails may leave through this mailbox, after a person
-approves each one, is the owner's decision.
+The owner asked for it on 26 December, which replaces "version 1 does not send" for approved emails. See
+[its own design](2026-12-26-meeticulous-mailbox-design.md).
 
 ## Known limits
 
