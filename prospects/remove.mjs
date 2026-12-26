@@ -1,10 +1,14 @@
 // prospects/remove.mjs — taking a person's details away: after a "no", on request, and after six quiet months.
-import { addDnc } from '../outreach/dnc.mjs';
+import { addDnc, hashOf } from '../outreach/dnc.mjs';
 import { log, one, together } from './db.mjs';
 
 export const contactOf = (O, id) => O.db.prepare('SELECT * FROM prospect_contacts WHERE prospect_id=?').get(id);
 // What was written, and when, is still counted. The words and the person are gone. A copied email may have left, so it counts.
 export function wipe(O, id) {
+  // the message ids of what left stay, and a hash of the address, so a later "stop" still finds them
+  const email = contactOf(O, id)?.email; if (email && O.db.prepare('SELECT 1 FROM prospect_emails WHERE prospect_id=? AND copied_at IS NOT NULL').get(id)) O.db.prepare('UPDATE prospects SET email_hash=? WHERE id=?').run(hashOf(O, email, true), id);
+  O.db.prepare(`UPDATE prospect_outbox SET reply_id=NULL, subject=NULL, body=NULL WHERE prospect_id=? AND reply_id IS NOT NULL AND state IN ('sending','sent','unsure')`).run(id);
+  O.db.prepare(`DELETE FROM prospect_outbox WHERE prospect_id=? AND (reply_id IS NOT NULL OR state='queued')`).run(id); O.db.prepare('DELETE FROM prospect_replies WHERE prospect_id=?').run(id);
   O.db.prepare(`DELETE FROM prospect_emails WHERE prospect_id=? AND status<>'sent' AND copied_at IS NULL`).run(id);
   O.db.prepare(`UPDATE prospect_emails SET subject=NULL, body=NULL, status='sent', sent_at=COALESCE(sent_at,copied_at) WHERE prospect_id=?`).run(id);
   O.db.prepare('DELETE FROM prospect_contacts WHERE prospect_id=?').run(id);
@@ -14,13 +18,13 @@ export const settle = (O) => { try { O.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'
 
 function never(O, p, user, reason, now) {
   // always an entry of its own: one that came from Mailer can be taken off the list
-  const email = contactOf(O, p.id)?.email; if (email || !O.db.prepare('SELECT 1 FROM dnc WHERE domain=?').get(p.website)) addDnc(O, { domain: p.website, email, hide: true, reason, userId: user.id, now });
+  const email = contactOf(O, p.id)?.email; if (email || !O.db.prepare('SELECT 1 FROM dnc WHERE domain=?').get(p.website)) addDnc(O, { domain: p.website, email, hide: true, reason, userId: user?.id ?? null, now });
 }
 export function block(O, id, user, now = Date.now(), reason = 'Do not contact') {
   const p = one(O, id); if (!p) return { error: "Can't find that website." };
   together(O, () => {
     never(O, p, user, reason, now); wipe(O, p.id); O.db.prepare('DELETE FROM prospect_findings WHERE prospect_id=?').run(p.id);
-    O.db.prepare(`UPDATE prospects SET decision='blocked', reviewer=?, decided_at=?, source_url=NULL, target_url=NULL, anchor=NULL, note=NULL, city=NULL, pages_json=NULL WHERE id=?`).run(user.id, now, p.id);
+    O.db.prepare(`UPDATE prospects SET decision='blocked', reviewer=?, decided_at=?, source_url=NULL, target_url=NULL, anchor=NULL, note=NULL, city=NULL, pages_json=NULL WHERE id=?`).run(user?.id ?? null, now, p.id);
     log(O, user, 'blocked', p.id, { reason });
   });
   settle(O); return { ok: true };

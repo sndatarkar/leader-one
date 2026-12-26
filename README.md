@@ -319,17 +319,31 @@ Claude never gets anything about your leads here. Don't type private things abou
 
 ## 🎯 Find Calendly users with Prospects
 
-Prospects finds independent professionals in India who use Calendly and could use Meeticulous. It helps you prepare one personal email at a time. **It never sends anything.** You copy each email and send it from your own mailbox.
+Prospects finds independent professionals in India who use Calendly and could use Meeticulous. It helps you prepare one personal email at a time. A person approves every email. You can copy it into your own mailbox, or [connect a mailbox](#connect-the-meeticulous-mailbox) and send it from the app.
 
 1. **Give access.** The owner opens **People** and clicks **Give access** next to each person who may use Prospects, themselves included. Nobody else sees it.
 2. **Import.** In Semrush, export **Backlinks** or **Referring Domains** for `calendly.com` as Excel or CSV. In **Prospects > Import**, choose the file, check the columns, read what will be added, and click **Import**. If you have both exports, import Backlinks first, because a website is imported only once. A list made by hand works too, with its decisions, reasons and groups.
 3. **Wait for the checks.** The app reads each website's homepage and up to five more pages, one request every five seconds, about 400 websites an hour. It follows the website's rules for programs and stops when a website says no. Those are marked **Check by hand**.
 4. **Review.** Each website shows what was found, with the words and the page they came from. Nothing found means **Unknown**. Choose **Fits**, **Maybe**, **Not a fit** or **Do not contact**, and a group.
 5. **Find the email.** After **Fits**, click **Find published email**. The app looks only at the website's contact page, about page and footer. You choose the right address.
-6. **Write.** Fill in the four details, choose a template and click **Write draft**. Edit it, then **Approve**, **Copy email**, send it from your mailbox, and click **Mark as sent**.
+6. **Write.** Fill in the four details, choose a template and click **Write draft**. Edit it, then **Approve**, **Copy email**, send it from your mailbox, and click **Mark as sent**. With a connected mailbox, click **Send** instead.
 7. **Say what they answered.** **They replied** ends the emails. **They said no** blocks them for good and deletes their details.
 
 Fill in who the emails come from in **Prospects > Settings** first. The templates are there too.
+
+### Connect the Meeticulous mailbox
+
+It is separate from Mailer: its own mailbox, replies, pause and switch. It starts in **test mode**, where every email comes to you.
+
+1. Turn on 2-Step Verification for the mailbox, then create an [app password](https://myaccount.google.com/apppasswords).
+2. In `.env`, enter the mailbox after `MEET_SMTP_USER=` and the app password after `MEET_SMTP_PASS=`.
+3. In **Prospects > Settings**, add an address for test emails, from another inbox. Click **Check connection**.
+4. Approve an email and click **Send me a test**. Answer it from the other inbox. The reply shows with that person within 5 minutes.
+5. When everything works, the owner can click **Turn on real sending**. Google's rules don't allow "unsolicited commercial mail", so ask Google Workspace support first and keep their answer.
+
+Real emails leave one at a time, Monday to Saturday, 10 AM to 6 PM, within the limits below. The app reads all mail, spam and the bin every 5 minutes, because you may archive a reply before it looks. It never marks, moves or deletes mail, and keeps only mail from people you wrote to. Any reply ends the emails. Someone who clearly asks to stop is blocked, and their details are deleted.
+
+### Limits and privacy
 
 **Limits:** 20 new people a day. Three emails for a person in group A or B, two in C or D, 3 and then 7 working days apart.
 
@@ -352,7 +366,7 @@ Don't load these files in **Leader > Backlinks**. That screen collects emails an
 - [x] Follow-up emails
 - [x] Social media posts, drafted by Claude and approved by a person
 - [x] Prospects: Calendly users in India, reviewed and written to one at a time ([design](docs/superpowers/specs/2026-12-26-prospects-design.md))
-- [ ] A Meeticulous mailbox, so approved prospect emails can be sent from the app
+- [x] A Meeticulous mailbox, so approved prospect emails can be sent from the app
 - [ ] A call list for businesses without an email address
 
 **Working on the project?** Start with the [task overview](../../issues/3), which explains every task and who does it.

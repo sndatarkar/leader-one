@@ -11,7 +11,7 @@ const DAY = 86400_000, SECOND = 1000;
 const BATCH = 25, LOOK_BACK = 30 * DAY, MAX_SIZE = 1_000_000;
 const fail = (kind, message, cause) => Object.assign(new Error(message, { cause }), { kind });
 const NO_LOGIN = 'Add the mailbox and its app password to the .env file.';
-const REFUSED = "Google refused the sign-in. Check SMTP_USER and the 16-letter app password in the .env file.";
+const REFUSED = "Google refused the sign-in. Check the mailbox and its 16-letter app password in the .env file.";
 
 const realSmtp = (s) => nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: s.smtpUser, pass: s.smtpPass },
   connectionTimeout: 20 * SECOND, greetingTimeout: 20 * SECOND, socketTimeout: 60 * SECOND, disableFileAccess: true, disableUrlAccess: true });
@@ -51,7 +51,7 @@ function sendError(e, beforeSending) {
   return fail(undefined, 'The connection dropped while sending.', e);
 }
 
-export function makeMailer(getSecrets, { smtp = realSmtp, imap = realImap, resolver = defaultResolver(), now = Date.now } = {}) {
+export function makeMailer(getSecrets, { smtp = realSmtp, imap = realImap, resolver = defaultResolver(), now = Date.now, everywhere = false } = {}) {
   // read each time, so a corrected password works without a restart. Google shows it with spaces.
   const login = () => { const s = getSecrets(); return { smtpUser: s.smtpUser, smtpPass: s.smtpPass.replace(/\s/g, '') }; };
   const usable = () => { const s = login(); if (!s.smtpUser || !s.smtpPass) throw fail('auth', NO_LOGIN); return s; };
@@ -81,7 +81,9 @@ export function makeMailer(getSecrets, { smtp = realSmtp, imap = realImap, resol
     const user = address(), before = state?.user === user ? state.boxes : {}, boxes = {}, messages = []; let more = false;
     await withMailbox(async (client) => {
       const spam = await folder(client, '\\Junk');
-      for (const path of ['INBOX', spam].filter(Boolean)) {
+      // everywhere: for a mailbox a person also uses, who may archive or delete a reply before the app sees it
+      const places = everywhere ? [await folder(client, '\\All') ?? 'INBOX', spam, await folder(client, '\\Trash')] : ['INBOX', spam];
+      for (const path of places.filter(Boolean)) {
         const box = await client.mailboxOpen(path, { readOnly: true }), v = String(box.uidValidity), known = before[path]?.v === v ? before[path].next : null;
         const found = (await search(client, known ? { uid: `${known}:*` } : { since: new Date(now() - LOOK_BACK) }))
           .filter(u => !known || u >= known).sort((a, b) => a - b); // "9:*" also returns the last message when it is older than 9

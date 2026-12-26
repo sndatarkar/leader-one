@@ -7,7 +7,7 @@ const MAX_BODY = 20_000, MAX_BATCHES = 20;
 // anyone can have an address here, so the part after @ says nothing about the business
 const SHARED = new Set(`gmail.com googlemail.com ymail.com rocketmail.com msn.com icloud.com me.com mac.com aol.com rediffmail.com rediff.com proton.me protonmail.com pm.me
   zoho.com zoho.in zohomail.com zohomail.in mail.com sify.com indiatimes.com in.com vsnl.com vsnl.net bsnl.in bsnl.co.in airtelmail.in dataone.in hey.com fastmail.com tutanota.com gov.in nic.in`.split(/\s+/));
-const isShared = (d) => SHARED.has(d) || /^(yahoo|outlook|hotmail|live|gmx|yandex)\.[a-z.]+$/.test(d);
+export const isShared = (d) => SHARED.has(d) || /^(yahoo|outlook|hotmail|live|gmx|yandex)\.[a-z.]+$/.test(d);
 const domainOf = (e) => String(e).split('@')[1] || '';
 
 // ---------- what they actually wrote ----------
@@ -89,14 +89,15 @@ export function processIncoming(O, m, { now = Date.now(), self = '' } = {}) {
 
 // ---------- the whole inbox ----------
 // lastOkAt moves only when everything was read. Sending stops when it is over 15 minutes old.
-export async function pollInbox({ O, mailer, now = Date.now }) {
-  const save = (change) => O.setSetting('inbox', { ...O.getSetting('inbox', {}), ...change }), started = now();
+// key and take: another mailbox keeps its own place, and does something else with each email
+export async function pollInbox({ O, mailer, now = Date.now, key = 'inbox', take = processIncoming }) {
+  const save = (change) => O.setSetting(key, { ...O.getSetting(key, {}), ...change }), started = now();
   try {
     for (let i = 0; i < MAX_BATCHES; i++) {
-      const { messages, state, more } = await mailer.fetchNew(O.getSetting('inbox')?.state);
+      const { messages, state, more } = await mailer.fetchNew(O.getSetting(key)?.state);
       for (const m of messages) {
         if (m.unreadable) O.log({ action: 'an email could not be read' });
-        else processIncoming(O, m, { now: now(), self: mailer.address });
+        else take(O, m, { now: now(), self: mailer.address });
       }
       save({ state });
       if (!more) { save({ lastOkAt: started, error: null }); break; }

@@ -160,7 +160,7 @@
   /* prospects */
   #v-prospects { padding:0; overflow:hidden; display:flex; flex-direction:column; } #v-prospects .split { grid-template-columns:330px minmax(0,1fr); } #v-prospects .filters { padding:12px 26px; gap:8px; } #v-prospects .filters input { width:150px; } #v-prospects .filters select { width:138px; } #ppChecks { padding:8px 13px; }
   #ppList { overflow:auto; border-right:1px solid var(--line); } #ppList .ghost { margin:14px 20px; } #pp { overflow:auto; padding:22px 26px 50px; } #pp h2 { font-size:25px; font-weight:700; font-stretch:106%; overflow-wrap:anywhere; } #pp h3 { font-size:17px; font-weight:600; margin:24px 0 8px; }
-  #pp .em-cols > div > h3:first-child { margin-top:0; } #pp label { margin:14px 0 5px; } #pp input,#pp textarea,#pp select { width:100%; } #pp textarea { min-height:80px; resize:vertical; line-height:1.5; } #pp #ppBody { min-height:330px; } #pp .act { flex-wrap:wrap; } #pp .act > * { flex:0 1 auto; }
+  #pp .em-cols > div > h3:first-child { margin-top:0; } #pp label { margin:14px 0 5px; } #pp input,#pp textarea,#pp select { width:100%; } #pp textarea { min-height:80px; resize:vertical; line-height:1.5; } #pp #ppBody { min-height:330px; } #pp .act { flex-wrap:wrap; } #pp .act > * { flex:0 1 auto; } #pp .rp-msg { max-width:100%; }
   .pp-sign { padding:9px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; } .pp-sign blockquote { margin:6px 0; padding:2px 0 2px 12px; border-left:3px solid var(--gold); color:var(--soft); } .pp-pick { display:flex; gap:12px; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
   #ppFrame { width:100%; height:520px; border:0; border-radius:8px; background:#fff; color-scheme:light; margin-top:12px; } .pt { padding:14px 20px; border-top:1px solid var(--line); } .pt summary { cursor:pointer; font-weight:600; } .pt input,.pt textarea,.pt select { width:100%; } .pt label { margin-top:12px; } .pt textarea { min-height:240px; resize:vertical; line-height:1.5; }
 
@@ -176,7 +176,7 @@
   .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:var(--text); color:var(--bg); font-weight:600; padding:11px 18px; border-radius:6px; z-index:30; opacity:0; pointer-events:none; transition:opacity .15s; } .toast.on { opacity:1; }
   #loadbar { position:fixed; top:0; left:0; height:3px; width:0; background:var(--gold); z-index:50; opacity:0; transition:width .2s; } #loadbar.on { opacity:1; }
 
-  @media (max-width:1240px) { .em-cols { grid-template-columns:1fr; } #ppSide.first { order:-1; } }
+  @media (max-width:1240px) { .em-cols { grid-template-columns:1fr; } #ppSide.pp-now { order:-1; } }
   @media (max-width:1080px) { .split { grid-template-columns:minmax(0,1fr) 370px; } .summary { grid-template-columns:1fr; } }
   @media (max-width:860px) {
     body { flex-direction:column; } main { flex:1; height:auto; min-height:0; width:100%; }
@@ -201,7 +201,7 @@
   <button class="tool" data-tool="leader" aria-controls="rail2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5"/></svg><span>Leader</span></button>
   <button class="tool" data-tool="mailer" aria-controls="rail2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v13H3zM3 7l9 7 9-7"/></svg><span>Mailer</span><span class="badge nums" id="toolReplies"></span></button>
   <button class="tool" data-tool="poster" aria-controls="rail2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 16l5-5 4 4 2-2 5 5M15.5 8.5h.01"/></svg><span>Poster</span></button>
-  <button class="tool named-only" data-tool="prospects" aria-controls="rail2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 12h.01"/></svg><span>Prospects</span></button>
+  <button class="tool named-only" data-tool="prospects" aria-controls="rail2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 12h.01"/></svg><span>Prospects</span><span class="badge nums" id="toolProspects"></span></button>
   <div class="rail-foot">
     <a href="#people" data-v="people" class="tool owner-only"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5M16 5.5a3.5 3.5 0 0 1 0 6.5M18 15c2.2.8 3.5 2.5 3.5 5"/></svg><span>People</span></a>
     <p id="meName"></p>
@@ -437,13 +437,16 @@ Orthodontist</textarea></div>
   </section>
   <section class="view hidden" id="v-prospects-emails">
     <div class="row" style="align-items:center;margin-bottom:18px"><div class="quick" id="pmTabs"><button class="ghost" data-t="now">To do</button><button class="ghost" data-t="later">Due later</button><button class="ghost" data-t="done">Finished</button></div><span class="count" id="pmToday"></span></div>
+    <div class="row" style="align-items:center;margin-bottom:18px"><span id="pmState" role="status"></span><button class="ghost small" id="pmPause"></button></div>
     <div class="panel tbl-wrap"><table><thead><tr><th>Website</th><th>Group</th><th>Email</th><th>Next step</th><th></th></tr></thead><tbody id="pmRows"></tbody></table></div>
   </section>
   <section class="view hidden" id="v-prospects-settings">
     <form class="panel" id="psForm"><h3 class="panel-h">Who the emails come from</h3><div class="panel-b"><p class="dim" style="margin-bottom:14px">The business name, address and a line on how to stop emails are added to every email.</p><div class="gm-form">
       <div><label for="psName">Sender name</label><input id="psName" maxlength="80" required></div><div><label for="psBiz">Business name</label><input id="psBiz" maxlength="120" required></div>
       <div><label for="psSign">Signature, one detail on each line</label><textarea id="psSign" maxlength="400" style="min-height:110px"></textarea></div><div><label for="psAddr">Postal address</label><textarea id="psAddr" maxlength="300" required style="min-height:110px"></textarea></div>
+      <div class="full"><label for="psTest">Address for test emails</label><input id="psTest" type="email" maxlength="200" autocomplete="off"><p class="dim" style="margin-top:4px">Use another inbox than the one that sends, so you can try replies.</p></div>
       <div class="full"><button>Save</button></div></div></div></form>
+    <div class="panel"><h3 class="panel-h">Meeticulous mailbox</h3><div class="panel-b"><p id="psMail" role="status"></p><div id="psChecks" style="margin:10px 0"></div><div class="row"><button class="ghost" id="psCheck">Check connection</button><button class="ghost owner-only" id="psLive"></button></div></div></div>
     <div class="panel"><h3 class="panel-h">Email templates</h3><div class="panel-b"><p class="dim">Fields: <span id="psFields"></span>. A draft can't be written while a field is empty.</p></div><div id="psTemplates"></div></div>
     <div class="panel"><h3 class="panel-h">Who did what</h3><div class="tbl-wrap" style="margin-top:6px"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Website</th></tr></thead><tbody id="psLog"></tbody></table></div></div>
   </section>
@@ -480,6 +483,13 @@ Orthodontist</textarea></div>
   <label class="check"><input type="checkbox" id="glKnow"> I understand that emails I approve will go to real businesses</label>
   <label class="check"><input type="checkbox" id="glRules"> I have checked the rules on emailing businesses in India</label>
   <div class="row" style="margin-top:18px"><button id="glGo" disabled>Turn on real sending</button><button type="button" class="ghost" id="glCancel">Keep test mode</button></div></form></dialog>
+<dialog id="pgBox" class="wide" aria-labelledby="pgTitle"><form id="pgForm"><h3 id="pgTitle">Send to real people?</h3>
+  <div id="pgItems" role="status" style="margin:14px 0"></div>
+  <p>Once this is on:</p>
+  <ul><li>Every email you send from Prospects goes to the person, not to you.</li><li>They leave one at a time, Monday to Saturday, 10 AM to 6 PM, at most 20 new people a day.</li><li>You can switch back to test mode at any time.</li></ul>
+  <label class="check"><input type="checkbox" id="pgKnow"> I understand that these emails go to real people</label>
+  <label class="check"><input type="checkbox" id="pgRules"> Google has confirmed in writing that personal emails like these are allowed from this mailbox</label>
+  <div class="row" style="margin-top:18px"><button id="pgGo" disabled>Turn on real sending</button><button type="button" class="ghost" id="pgCancel">Keep test mode</button></div></form></dialog>
 <dialog id="skipBox"><form id="skipForm"><h3>Why skip this one?</h3>
   <div style="margin:14px 0 18px"><label class="check"><input type="radio" name="why" value="not a fit" checked> Not a good fit for us</label><label class="check"><input type="radio" name="why" value="wrong service"> Wrong service for them</label><label class="check"><input type="radio" name="why" value="bad draft"> Nothing useful to say</label><label class="check"><input type="radio" name="why" value="other"> Another reason</label></div>
   <div class="row"><button>Skip</button><button type="button" class="ghost" id="skipCancel">Cancel</button></div></form></dialog>
@@ -1174,13 +1184,16 @@ async function loadProspects(more=false){
   $('#ppChecks').textContent=j.checks.on?'Pause checks':'Resume checks'; $('#ppChecks').dataset.on=j.checks.on?'1':''; $('#ppChecks').classList.toggle('hidden',!j.checks.waiting&&j.checks.on);
   $('#ppList').innerHTML=PP.rows.map(ppRow).join('')+(PP.rows.length<PP.total?'<button class="ghost" id="ppMore">Show more</button>':'')||(ppQuery().size?'<p class="empty">No websites match. Try fewer filters.</p>':'<p class="empty">No websites yet. <a href="#prospects-import">Import a Semrush export</a>.</p>');
 }
-const ppUnsaved=()=>{ const d=PP.d; return !!d&&!!$('#ppForm')&&($('#ppNote').value!==(d.note||'')||$('#ppCityIn').value!==(d.city||'')||$('#ppG').value!==(d.group||'')); };
-async function ppOpen(id){ if(ppUnsaved()&&!confirm(`Your note, city or group for ${PP.d.website} is not saved. Leave it?`)) return; if(!await ppKeep()) return; const d=await ppGet('/'+id); if(d.error){ toast(d.error); return; } PP.id=d.id; PP.d=d; PP.found=null; ppPaint(); $$('#ppList .em-row').forEach(b=>{ const on=b.dataset.id===String(d.id); b.classList.toggle('on',on); b.setAttribute('aria-current',on); }); $('#pp').classList.add('open'); $('#pp').scrollTop=0; }
+const ppAnswers=()=>Object.fromEntries($$('#ppSide [id^=ppAns]').filter(t=>t.value.trim()&&t.value!==t.defaultValue).map(t=>[t.id,t.value]));
+const ppUnsaved=()=>Object.keys(ppAnswers()).length>0||ppFormChanged();
+const ppFormChanged=()=>{ const d=PP.d; return !!d&&!!$('#ppForm')&&($('#ppNote').value!==(d.note||'')||$('#ppCityIn').value!==(d.city||'')||$('#ppG').value!==(d.group||'')); };
+async function ppOpen(id){ if(ppUnsaved()&&!confirm(`What you typed for ${PP.d.website} is not saved. Leave it?`)) return; if(!await ppKeep()) return; const d=await ppGet('/'+id); if(d.error){ toast(d.error); return; } if(PP.id!==d.id) $('#ppSide')?.replaceChildren(); PP.id=d.id; PP.d=d; PP.found=null; ppPaint(); $$('#ppList .em-row').forEach(b=>{ const on=b.dataset.id===String(d.id); b.classList.toggle('on',on); b.setAttribute('aria-current',on); }); $('#pp').classList.add('open'); $('#pp').scrollTop=0; }
 function ppClear(){ PP.id=0; PP.d=null; PP.found=null; $('#pp').classList.remove('open'); $('#pp').innerHTML='<p class="dim">Choose a website on the left.</p>'; }
 // after a change: the same website again. The decision form is painted only when it changed, so a half-written note stays
 async function ppAgain(whole){ if(!whole&&!await ppKeep()) return; const d=await ppGet('/'+PP.id); if(d.error){ toast(d.error); return; } if(d.id!==PP.id) return; PP.d=d; whole?ppPaint():ppSide(); }
 async function ppDo(path,body,done){ const r=await prPost(path,body||{}); if(r.error){ if(!r.confirm) toast(r.error); return r; } if(done) toast(done); return r; }
 function ppPaint(){
+  PP.typing=ppAnswers(); // half-written answers outlive the repaint
   const d=PP.d, c=d.check, sign=([k,l])=>{ const f=d.findings[k]; return `<div class="pp-sign"><b style="font-weight:600">${l}:</b> ${f.length?esc([...new Set(f.map(x=>x.value))].join(', ')):'<span class="dim">Unknown</span>'}${f.map(x=>`<blockquote>${esc(x.quote)} ${link(x.page_url,'Open page')}</blockquote>`).join('')}</div>`; };
   $('#pp').innerHTML=`<button class="ghost small back" id="ppBack">Back to the list</button><h2>${link(d.url,esc(d.website))}</h2>
     <p class="dim">${esc([PP_D[d.decision],d.group&&`Group ${d.group}`,d.city,d.reviewer&&`Reviewed by ${d.reviewer}`].filter(Boolean).join(', '))}</p>
@@ -1202,6 +1215,7 @@ async function ppDecide(decision){
   if(decision!=='blocked'&&!await ppKeep()) return; const d=PP.d, b={decision,group:$('#ppG').value,city:$('#ppCityIn').value,note:$('#ppNote').value};
   if(decision==='blocked'&&!confirm(`Never contact ${d.website}? Saved details are deleted, and this can't be undone.`)) return;
   let r=await ppDo(`/${d.id}/decide`,b); if(r.confirm){ if(!confirm(`${r.error} Continue?`)) return; r=await ppDo(`/${d.id}/decide`,{...b,removeDetails:true}); } if(r.error) return;
+  Object.assign(PP.d,{note:$('#ppNote').value,city:$('#ppCityIn').value,group:b.group}); // saved, so nothing to warn about
   toast(decision===d.decision?'Saved':PP_D[decision]); const next=PP.rows[PP.rows.findIndex(x=>x.id===d.id)+1]; await loadProspects();
   if(decision==='fits'||decision===d.decision||!next) await ppAgain(true); else ppOpen(next.id); // on to the next one
 }
@@ -1212,19 +1226,26 @@ const PP_F=[['first_name','First name','Asha',60],['service','What they sell','c
 async function ppKeep(){ clearTimeout(PP.timer); if(PP.typed&&$('#ppDetails')){ const id=PP.typed; PP.typed=0; if((await ppDo(`/${id}/details`,Object.fromEntries(PP_F.map(([k])=>[k,$('#pp-'+k).value])))).error){ PP.typed=id; return false; } }
   const m=PP.mail; if(!m||!$('#ppBody')) return true; PP.mail=null; const r=await ppDo(`/emails/${m}/save`,{subject:$('#ppSubj').value,body:$('#ppBody').value}); if(r.error&&!PP.mail) PP.mail=m; return !r.error; }
 async function ppPreview(){ const id=PP.id, body=$('#ppBody')?$('#ppBody').value:PP.d.emails.find(e=>e.id===PP.d.sequence.open_id)?.body; if(body==null) return; const r=await prPost(`/emails/${PP.d.sequence.open_id}/preview`,{body}); if(id===PP.id&&r.html&&$('#ppFrame')) $('#ppFrame').srcdoc=r.html.replace('margin:0;padding:0;','margin:0;padding:0 20px;'); }
+const ppGoing=g=>g.state==='queued'?`<div class="act"><button class="ghost small" data-cancel="${g.id}">Take it back</button></div>`:g.state==='unsure'?`<div class="act"><button class="small" data-settle="${g.id}" data-sent="1">Yes, it was sent</button><button class="ghost small" data-settle="${g.id}" data-sent="0">No</button></div>`:'';
+const ppLater=()=>{ const id=PP.id; setTimeout(()=>{ if(id===PP.id&&!PP.mail&&!PP.typed&&!$$('#ppSide textarea').some(t=>t===document.activeElement)) ppAgain(); },6000); }; // the email has usually left by then
 async function ppSide(){
   const d=PP.d, s=d.sequence, c=d.contact, box=$('#ppSide'),  open=d.emails.find(e=>e.id===s.open_id), sent=d.emails.filter(e=>e.status==='sent'); PP.mail=null; PP.typed=0;
-  box.classList.toggle('first',d.decision==='fits'); // on a narrow screen the next step comes before the proof
+  box.classList.toggle('pp-now',d.decision==='fits'); // on a narrow screen the next step comes before the proof
   if(d.decision!=='fits'){ box.innerHTML=d.decision==='blocked'?'<h3>Do not contact</h3><p>This person is never written to again.</p>':'<h3>Contact details</h3><p class="dim">Choose <b>Fits</b> first. Only then is a published email looked for.</p>'; return; }
   let h='<h3>Contact details</h3>';
   if(c) h+=`<div class="kv"><span>Email</span><span>${esc(c.email)}</span></div><div class="kv"><span>Found on</span><span>${link(c.source_url,esc(c.source_url.replace(/^https?:\/\//,'')))}</span></div><div class="kv"><span>Confirmed</span><span>${esc(c.confirmed_by)}, ${ppDay(c.found_at)}</span></div>
     <form id="ppDetails">${PP_F.map(([k,l,eg,max])=>`<label for="pp-${k}">${l}</label><input id="pp-${k}" maxlength="${max}" autocomplete="off" value="${esc(c[k])}" placeholder="For example: ${esc(eg)}">`).join('')}<div class="act"><button class="ghost">Save details</button></div></form>`;
   if(PP.found) h+=PP.found.found.length?`<p style="margin-top:14px">Published on their website. Choose the right one:</p>${PP.found.found.map((f,i)=>`<div class="pp-pick"><span>${esc(f.email)}<br><span class="dim">${f.where}, ${link(f.page_url,'open page')}</span></span><button class="small" data-email="${i}">Use this one</button></div>`).join('')}${PP.found.note?`<p class="po-warn" style="margin-top:8px">The search stopped early. ${esc(PP.found.note)}</p>`:''}`
     :`<p style="margin-top:14px">${PP.found.hidden?'The website hides its email address from programs, so it was left alone.':'No email is published in the contact page, about page or footer.'}${PP.found.note?' '+esc(PP.found.note):''}</p>`;
-  if((!c||!sent.length&&!open?.copied_at)&&s.state!=='expired') h+=`<div class="act"><button class="${c?'ghost':''}" id="ppFind">${c?'Look again':'Find published email'}</button></div>`;
+  if((!c||!sent.length&&!open?.copied_at||s.state==='bounced')&&s.state!=='expired') h+=`<div class="act"><button class="${c?'ghost':''}" id="ppFind">${c?'Look again':'Find published email'}</button></div>`;
+  if(d.replies.length) h+=`<h3>Replies</h3><div class="rp-thread" style="margin-top:8px">${d.replies.map(r=>{ const a=d.answers.findLast(x=>x.reply_id===r.id), ask=!r.handled_at&&!['auto','stop'].includes(r.label), can=d.mail.ready&&(d.mail.live?!r.test:r.test);
+    return `<div class="rp-msg"><span class="dim">${esc(r.from_email)}, ${poTime(r.received_at)}</span>${rpTag(r)}<p>${esc(r.body)}</p>${ask?`<div class="act rp-labels">${[['interested','Interested'],['later','Not now'],['no','Not interested']].map(([k,l])=>`<button class="ghost small" data-label="${k}" data-reply="${r.id}">${l}</button>`).join('')}</div>`:''}
+      ${!['auto','stop'].includes(r.label)&&(!a||a.state==='failed')?(can?`${a?`<p class="po-warn">${esc(a.error)}</p>`:''}<label for="ppAns${r.id}">Your answer</label><textarea id="ppAns${r.id}" maxlength="10000">${esc(a?.body)}</textarea><div class="act"><button class="small" data-answer="${r.id}">${d.mail.live?'Send answer':'Send a test answer'}</button></div>`:'<p class="dim">Answer this one from your mailbox.</p>'):''}</div>${a&&a.state!=='failed'?`<div class="rp-msg us"><span class="dim">${a.state==='sent'?`You answered, ${poTime(a.sent_at)}`:a.state==='unsure'?'Not sure whether this left':'Your answer is waiting to be sent'}</span><p>${esc(a.body)}</p>${ppGoing(a)}</div>`:''}`; }).join('')}</div>`;
   if(c||sent.length){
     h+=`<h3>Email${s.max?` (${s.sent} of ${s.max} sent)`:''}</h3>${sent.map(e=>`<details class="pp-sign"><summary>Email ${e.number}, sent ${ppDay(e.sent_at)}</summary><p class="em-alt">${e.body?`<b style="font-weight:600">${esc(e.subject)}</b>\n\n${esc(e.body)}`:'The text was deleted.'}</p></details>`).join('')}`;
     if(s.state==='replied') h+='<p style="margin-top:12px">They replied, so no more emails go out.</p><div class="act"><button class="ghost" data-said="undo">That was a mistake</button></div>';
+    else if(s.state==='bounced') h+='<p style="margin-top:12px" class="po-warn">The email address does not work. Click <b>Look again</b> to choose another one.</p>';
+    else if(s.state==='answer'&&d.replies.some(r=>!r.test)) h+='<p style="margin-top:12px">They replied, so no more emails of the sequence go out.</p>';
     else if(s.state==='expired') h+='<p style="margin-top:12px">Six months passed without a reply, so their details were deleted.</p>';
     else if(s.state==='done') h+='<p style="margin-top:12px">That was the last email for this person.</p>';
     else{
@@ -1232,21 +1253,28 @@ async function ppSide(){
       if(!c) h+='<p style="margin-top:12px">Find their email again to write the next one.</p>';
       else if(!open||open.status==='draft') h+=`<label for="ppT">Template for email ${s.number}</label><div class="row" style="flex-wrap:nowrap"><select id="ppT"></select><button class="${open?'ghost':''}" id="ppDraft" style="flex:none">${open?'Start again':'Write draft'}</button></div>`;
       if(open?.status==='draft') h+=`<form id="ppMail"><label for="ppSubj">Subject</label><input id="ppSubj" maxlength="300" value="${esc(open.subject)}"><label for="ppBody">Message</label><textarea id="ppBody" maxlength="10000">${esc(open.body)}</textarea><div class="act"><button>Approve</button></div></form>`;
-      if(open?.status==='approved') h+=`<p style="margin-top:12px">Approved. ${open.copied_at?'Copied, so mark it as sent once it left your mailbox.':'Copy it, send it from your mailbox, then mark it as sent.'}</p><div id="ppCopied"></div><div class="act"><button id="ppCopy">Copy email</button><button class="${open.copied_at?'':'ghost'}" id="ppSent">Mark as sent</button>${open.copied_at?'':'<button class="ghost" id="ppBackDraft">Back to draft</button>'}</div><p class="dim" style="margin-top:6px">Once copied, it counts as written. Make later changes in your mailbox.</p>`;
+      const g=open?.going, busy=['queued','sending','unsure'].includes(g?.state);
+      if(open?.status==='approved'&&busy) h+=`<p style="margin-top:12px">${g.state==='unsure'?'The app could not tell whether this email left. Look in the Sent folder in Gmail. Is it there?':g.test?'Your test is on its way.':`Waiting to be sent${d.mail.paused?'. Sending is paused':''}. Emails leave one at a time, Monday to Saturday, 10 AM to 6 PM.`}</p>${ppGoing(g)}`;
+      else if(open?.status==='approved') h+=`${g?.state==='failed'?`<p class="po-err" style="margin-top:12px">${esc(g.error)}</p>`:g?.test&&g.state==='sent'?`<p style="margin-top:12px">Test sent to ${esc(d.mail.testAddress)}, ${poTime(g.sent_at)}.</p>`:''}<p style="margin-top:12px">Approved. ${open.copied_at?'Copied, so mark it as sent once it left your mailbox.':`${d.mail.ready?(d.mail.live?'Send it from here, or copy it into your own mailbox.':'The app is in test mode, so it sends this only to you. To write to the person, copy it into your mailbox.'):'Copy it, send it from your mailbox, then mark it as sent.'}`}</p><div id="ppCopied"></div><div class="act">${d.mail.ready&&!open.copied_at?`<button id="ppSend">${d.mail.live?'Send':'Send me a test'}</button>`:''}<button class="${d.mail.ready?'ghost':''}" id="ppCopy">Copy email</button><button class="${open.copied_at?'':'ghost'}" id="ppSent">Mark as sent</button>${open.copied_at?'':'<button class="ghost" id="ppBackDraft">Back to draft</button>'}</div><p class="dim" style="margin-top:6px">Once copied, it counts as written. Make later changes in your mailbox.</p>`;
       if(open) h+='<iframe id="ppFrame" title="How the email will look" sandbox=""></iframe>';
       h+=`<p class="dim" style="margin-top:10px">${d.today} of ${d.cap} new people today.</p>`;
     }
-    if((sent.length||open?.copied_at)&&!['replied','expired'].includes(s.state)) h+='<div class="act"><button class="ghost" data-said="replied">They replied</button><button class="ghost" data-said="no">They said no</button></div>';
+    if((sent.length||open?.copied_at)&&!['replied','expired','answer'].includes(s.state)) h+='<div class="act"><button class="ghost" data-said="replied">They replied</button><button class="ghost" data-said="no">They said no</button></div>';
   }
-  box.innerHTML=h;
+  const typed={...PP.typing,...ppAnswers()}; PP.typing=null; box.innerHTML=h; for(const [id,v] of Object.entries(typed)) if($('#'+id)) $('#'+id).value=v; // a half-written answer stays
   if($('#ppFind')) $('#ppFind').onclick=async e=>{ e.target.disabled=true; e.target.textContent='Reading their website, about 30 seconds'; const id=PP.id, r=await ppDo(`/${id}/find-email`); if(id!==PP.id) return; if(r.error){ e.target.disabled=false; e.target.textContent='Find published email'; return; } if(!await ppKeep()) return; PP.found=r; ppAgain(); };
   $$('#ppSide [data-email]').forEach(b=>b.onclick=async()=>{ if(!await ppKeep()) return; if((await ppDo(`/${d.id}/email`,{email:PP.found.found[b.dataset.email].email},'Email saved')).error) return; PP.found=null; ppAgain(); });
   const details=()=>Object.fromEntries(PP_F.map(([k])=>[k,$('#pp-'+k).value]));
   if($('#ppDetails')){ $('#ppDetails').oninput=()=>{ PP.typed=d.id; }; $('#ppDetails').onsubmit=async e=>{ e.preventDefault(); PP.typed=d.id; if(await ppKeep()){ toast('Saved'); ppAgain(); } }; }
-  $$('#ppSide [data-said]').forEach(b=>b.onclick=async()=>{ const said=b.dataset.said; if(said!=='no'&&!await ppKeep()) return; if(ppUnsaved()&&!confirm('Your note, city or group is not saved. Leave it?')) return; if(said==='no'&&!confirm('Add this person to the do-not-contact list? Their details are deleted, and this can\'t be undone.')) return; if((await ppDo(`/${d.id}/reply`,{said},said==='no'?'They will not be contacted again':'Saved')).error) return; PP.mail=null; await ppAgain(true); loadProspects(); });
+  $$('#ppSide [data-said]').forEach(b=>b.onclick=async()=>{ const said=b.dataset.said; if(said!=='no'&&!await ppKeep()) return; if(ppFormChanged()&&!confirm('Your note, city or group is not saved. Leave it?')) return; if(said==='no'&&!confirm('Add this person to the do-not-contact list? Their details are deleted, and this can\'t be undone.')) return; if((await ppDo(`/${d.id}/reply`,{said},said==='no'?'They will not be contacted again':'Saved')).error) return; PP.mail=null; await ppAgain(true); loadProspects(); });
   if($('#ppDraft')) $('#ppDraft').onclick=async()=>{ if(open&&!confirm('Replace this draft with the template? Your changes to it are lost.')) return; if((await ppDo(`/${d.id}/details`,details())).error) return; clearTimeout(PP.timer); PP.mail=null; PP.typed=0; if(!(await ppDo(`/${d.id}/draft`,{template:$('#ppT').value})).error) ppAgain(); };
   if($('#ppMail')){ $('#ppMail').oninput=()=>{ PP.mail=open.id; clearTimeout(PP.timer); PP.timer=setTimeout(async()=>{ await ppKeep(); ppPreview(); },700); };
     $('#ppMail').onsubmit=async e=>{ e.preventDefault(); PP.mail=open.id; if(await ppKeep()&&!(await ppDo(`/emails/${open.id}/approve`,{},'Approved')).error) ppAgain(); }; }
+  if($('#ppSend')) $('#ppSend').onclick=async()=>{ if(d.mail.live&&!confirm(`Send this email to ${c.email}?`)) return; const r=await ppDo(`/emails/${open.id}/send`,{live:d.mail.live},d.mail.live?'It leaves when its turn comes':'A test is on its way to you'); if(r.changed){ ppAgain(); loadMailState(); } if(r.error) return; await ppAgain(); ppLater(); };
+  $$('#ppSide [data-cancel]').forEach(b=>b.onclick=async()=>{ await ppDo(`/outbox/${b.dataset.cancel}/cancel`,{},'Taken back'); ppAgain(); });
+  $$('#ppSide [data-settle]').forEach(b=>b.onclick=async()=>{ if(!(await ppDo(`/outbox/${b.dataset.settle}/settle`,{sent:b.dataset.sent==='1'},'Saved')).error) ppAgain(); });
+  $$('#ppSide [data-label]').forEach(b=>b.onclick=async()=>{ const label=b.dataset.label, real=!d.replies.find(r=>r.id===Number(b.dataset.reply))?.test; if(label==='no'&&real&&!confirm('Add this person to the do-not-contact list? Their details are deleted, and this can\'t be undone.')) return; if((await ppDo(`/replies/${b.dataset.reply}/label`,{label},'Saved')).error) return; if(label==='no') PP.typed=0; await ppAgain(label==='no'); loadProspects(); loadMailState(); });
+  $$('#ppSide [data-answer]').forEach(b=>b.onclick=async()=>{ const t=$('#ppAns'+b.dataset.answer); if(d.mail.live&&!confirm('Send this answer?')) return; if((await ppDo(`/replies/${b.dataset.answer}/answer`,{body:t.value},'Your answer is on its way')).error) return; t.value=t.defaultValue; await ppAgain(); loadMailState(); ppLater(); });
   if($('#ppCopy')) $('#ppCopy').onclick=()=>ppCopy(open.id);
   if($('#ppSent')) $('#ppSent').onclick=async()=>{ if(!(await ppDo(`/emails/${open.id}/sent`,{},'Marked as sent')).error) ppAgain(); };
   if($('#ppBackDraft')) $('#ppBackDraft').onclick=async()=>{ if(!(await ppDo(`/emails/${open.id}/back`)).error) ppAgain(); };
@@ -1266,8 +1294,21 @@ setInterval(()=>{ if(!$('#v-prospects').classList.contains('hidden')&&!document.
 window.addEventListener('beforeunload',e=>{ if(PP.mail||PP.typed){ ppKeep(); e.preventDefault(); } else if(ppUnsaved()) e.preventDefault(); });
 
 // ---------- prospects: emails and settings ----------
-let PMTAB='now'; const PM_S={write:'Write it',draft:'Finish the draft',approved:'Copy and send it',replied:'They replied',done:'All emails sent',expired:'Details deleted after six months'};
+let PMTAB='now'; const PM_S={write:'Write it',draft:'Finish the draft',approved:'Copy and send it',replied:'They replied',done:'All emails sent',expired:'Details deleted after six months',answer:'Answer their reply',queued:'Waiting to be sent',unsure:'Check whether it was sent',bounced:'The address does not work'};
+let PMAIL={};
+async function loadMailState(){ const m=await ppGet('/mail'); if(m.error) return; PMAIL=m; $('#toolProspects').textContent=m.open||''; $('#toolProspects').title=m.open?'Replies waiting':'';
+  const text=!m.ready?'No mailbox yet. Copy each email and send it yourself.':m.paused?'Sending is paused. '+(m.pausedReason||''):m.live?`Real sending is on, from ${m.address}`:`Test mode: emails from ${m.address} go only to ${m.testAddress||'you, once you add a test address in Settings'}`;
+  $('#pmState').textContent=text; $('#pmState').style.color=m.paused||m.live?'var(--warn)':''; $('#pmPause').textContent=m.paused?'Resume sending':'Pause sending'; $('#pmPause').classList.toggle('hidden',!m.ready||(m.paused&&!isOwner()));
+  $('#psMail').textContent=m.ready?text+(m.problem?'. '+m.problem:m.lastOkAt?`. Replies last read ${poTime(m.lastOkAt)}.`:''):'Add MEET_SMTP_USER and MEET_SMTP_PASS to the .env file in the app\'s folder.'; $('#psCheck').disabled=!m.ready; $('#psLive').textContent=m.live?'Switch back to test mode':'Turn on real sending'; $('#psLive').disabled=!m.ready; }
+$('#pmPause').onclick=async()=>{ await ppDo(PMAIL.paused?'/mail/resume':'/mail/pause'); loadMailState(); };
+const psItems=items=>items.map(i=>`<div class="gl-item${i.ok?'':' no'}"><b>${i.ok?'✓':'✕'}</b><span>${esc(i.name)}<span class="dim">${esc(i.detail)}</span></span></div>`).join('');
+$('#psCheck').onclick=async()=>{ const b=$('#psCheck'); b.disabled=true; b.textContent='Checking'; const r=await ppDo('/mail/check'); b.disabled=false; b.textContent='Check connection'; if(!r.error) $('#psChecks').innerHTML=psItems([['smtp','Sending'],['imap','Reading replies'],['spf','SPF'],['dkim','DKIM'],['dmarc','DMARC']].map(([k,name])=>({name,...r.checks[k]}))); };
+$('#psLive').onclick=async()=>{ if(PMAIL.live){ await ppDo('/mail/test-mode',{},'Test mode is on'); loadMailState(); return; } $('#pgForm').reset(); $('#pgGo').disabled=true; $('#pgItems').innerHTML='<p class="dim">Checking…</p>'; $('#pgBox').showModal(); const r=await ppDo('/mail/go-live/check'); $('#pgItems').innerHTML=r.items?psItems(r.items):''; };
+$('#pgForm').onchange=()=>{ $('#pgGo').disabled=!($('#pgKnow').checked&&$('#pgRules').checked); }; $('#pgCancel').onclick=()=>$('#pgBox').close();
+$('#pgForm').onsubmit=async e=>{ e.preventDefault(); $('#pgGo').disabled=true; const r=await ppDo('/mail/go-live',{understood:$('#pgKnow').checked,allowed:$('#pgRules').checked}); if(r.items) $('#pgItems').innerHTML=psItems(r.items); if(r.error){ $('#pgGo').disabled=false; return; } $('#pgBox').close(); toast('Real sending is on'); loadMailState(); };
+setInterval(()=>{ if(ME.prospects&&!document.hidden) loadMailState(); },60_000);
 async function loadPmail(){
+  loadMailState();
   const t=PMTAB, j=await ppGet('/emails?tab='+t); if(t!==PMTAB) return; if(j.error){ $('#pmRows').innerHTML=`<tr><td colspan="5">${esc(j.error)}</td></tr>`; return; }
   $$('#pmTabs button').forEach(b=>{ const on=b.dataset.t===t; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); b.textContent=b.textContent.replace(/ \d+$/,'')+(j.counts[b.dataset.t]?' '+j.counts[b.dataset.t]:''); }); $('#nav-pmail').textContent=j.counts.now||''; $('#pmToday').textContent=`${j.today} of ${j.cap} new people today`;
   $('#pmRows').innerHTML=j.rows.map(r=>`<tr><td>${esc(r.website)}</td><td>${esc(r.group||'Not chosen')}</td><td class="nums">${Math.min(r.number,r.max)} of ${r.max}</td><td>${r.state==='wait'?`Due ${ppDay(r.due_at)}`:PM_S[r.state]}</td><td><button class="ghost small" data-open="${r.id}">Open</button></td></tr>`).join('')||`<tr><td colspan="5" class="dim" style="padding:20px">${{now:'Nothing to do now. People show here once you choose Fits and save their email.',later:'No email is waiting for its day.',done:'Nobody is finished yet.'}[t]}</td></tr>`;
@@ -1277,11 +1318,11 @@ $('#pmRows').onclick=e=>{ const id=e.target.dataset.open; if(id){ location.hash=
 const ptForm=t=>`<details class="pt" ${t.id?'':'id="ptNew"'}><summary>${t.id?`${esc(t.name)} <span class="dim" style="font-weight:400">(email ${t.number})</span>`:'Add a template'}</summary><form data-template="${t.id||''}"><div class="gm-form" style="margin-top:4px"><div><label>Name<input name="name" maxlength="80" required value="${esc(t.name)}"></label></div><div><label>For<select name="number">${[1,2,3].map(n=>`<option value="${n}" ${n===t.number?'selected':''}>Email ${n}</option>`).join('')}</select></label></div></div>
   <label>Subject<input name="subject" maxlength="200" required value="${esc(t.subject)}"></label><label>Message<textarea name="body" maxlength="5000" required>${esc(t.body)}</textarea></label><div class="row" style="margin-top:12px"><button>${t.id?'Save template':'Add template'}</button>${t.id?'<button type="button" class="ghost" data-remove>Delete</button>':''}</div></form></details>`;
 async function loadPsettings(){
-  const [j,l]=await Promise.all([ppGet('/settings'),ppGet('/log')]); if(j.error){ toast(j.error); return; } const s=j.sender; $('#psName').value=s.senderName; $('#psBiz').value=s.business; $('#psAddr').value=s.address; $('#psSign').value=s.signature;
+  loadMailState(); const [j,l]=await Promise.all([ppGet('/settings'),ppGet('/log')]); if(j.error){ toast(j.error); return; } const s=j.sender; $('#psName').value=s.senderName; $('#psBiz').value=s.business; $('#psAddr').value=s.address; $('#psSign').value=s.signature; $('#psTest').value=s.testAddress; $('#psTest').disabled=!isOwner();
   $('#psFields').textContent=j.fields.map(f=>`{{${f}}}`).join(', '); $('#psTemplates').innerHTML=[...j.templates,{number:1}].map(ptForm).join('');
   $('#psLog').innerHTML=(l.rows||[]).map(r=>`<tr><td class="nums">${poTime(r.ts)}</td><td>${esc(r.name||'The app')}</td><td>${esc(cap(r.action.replace(/^prospects? /,'')))}</td><td>${esc(r.website)}</td></tr>`).join('')||'<tr><td colspan="4" class="dim" style="padding:20px">Nothing yet.</td></tr>';
 }
-$('#psForm').onsubmit=async e=>{ e.preventDefault(); await ppDo('/settings',{senderName:$('#psName').value,business:$('#psBiz').value,address:$('#psAddr').value,signature:$('#psSign').value},'Saved'); };
+$('#psForm').onsubmit=async e=>{ e.preventDefault(); await ppDo('/settings',{senderName:$('#psName').value,business:$('#psBiz').value,address:$('#psAddr').value,signature:$('#psSign').value,testAddress:$('#psTest').value},'Saved'); loadMailState(); };
 $('#psTemplates').onsubmit=async e=>{ e.preventDefault(); const id=e.target.dataset.template; const b=Object.fromEntries(new FormData(e.target)), r=await ppDo(id?`/templates/${id}/save`:'/templates',b,id?'Template saved':'Template added'); if(r.error) return;
   const t={...b,number:Number(b.number),id:id||r.id}, box=e.target.closest('details'); if(id){ box.outerHTML=ptForm(t); return; } box.insertAdjacentHTML('beforebegin',ptForm(t)); e.target.reset(); box.open=false; }; // the other forms stay as they are, with what was typed in them
 $('#psTemplates').onclick=async e=>{ if(!('remove' in e.target.dataset)) return; const id=e.target.closest('form').dataset.template; if(confirm('Delete this template?')&&!(await ppDo(`/templates/${id}/delete`,{},'Template deleted')).error) e.target.closest('details').remove(); };
@@ -1308,7 +1349,7 @@ $('#signOut').onclick=async()=>{ await fetch('/api/logout',{method:'POST'}); loc
 // ---------- boot ----------
 (async function(){
   ME=await (await fetch('/api/me')).json(); document.body.classList.toggle('owner',isOwner()); document.body.classList.toggle('named',!!ME.prospects); $('#meName').textContent=ME.name;
-  gmEstimate(); route(); loadSending();
+  gmEstimate(); route(); loadSending(); if(ME.prospects) loadMailState();
   try{ const s=await (await fetch('/api/gmaps/stats')).json(); STATS=STATS||s; showTotal();
     $('#fJob').innerHTML='<option value="">Any</option>'+(s.jobs||[]).map(j=>`<option value="${j.id}">${esc(j.label||'Search')} (${j.id})</option>`).join('');
     setLive((s.running||[]).length>0);

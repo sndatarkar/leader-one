@@ -26,6 +26,10 @@ test('sends plain text from the mailbox, with the spaces taken out of the app pa
   assert.deepEqual([m.from, m.to, m.text, m.messageId, m.inReplyTo, m.html], [{ name: 'Asha', address: LOGIN.smtpUser }, 'a@b.in', 'Body', MSG.messageId, '<0@x>', undefined]);
   assert.equal(g.logins[0].smtpPass, 'abcdefghijklmnop'); assert.equal(g.mailer.domain, 'rajmudra.example');
 });
+test('a mailbox a person also uses is read in all mail, spam and the bin; the other only in the inbox and spam', async () => {
+  const g = gmail(), more = () => { const c = g.imap(); return { ...c, async list() { return [...await c.list(), { path: '[Gmail]/Alle', specialUse: '\\All' }, { path: '[Gmail]/Papierkorb', specialUse: '\\Trash' }]; } }; }, m = (o) => makeMailer(() => LOGIN, { smtp: g.smtp, imap: more, now: () => NOW, resolver: g.resolver, ...o });
+  await m({ everywhere: true }).fetchNew(); assert.deepEqual(g.opened, [['[Gmail]/Alle', true], ['[Gmail]/Spam', true], ['[Gmail]/Papierkorb', true]]); g.opened.length = 0; await m().fetchNew(); assert.deepEqual(g.opened, [['INBOX', true], ['[Gmail]/Spam', true]]);
+});
 test('the designed version and its pictures go out with the plain text', async () => {
   const g = gmail(), pic = { cid: 'logo', content: Buffer.from('x') }; await g.mailer.send({ ...MSG, html: '<p>Body</p>', attachments: [pic] });
   assert.deepEqual([g.sent[0].text, g.sent[0].html, g.sent[0].attachments], ['Body', '<p>Body</p>', [pic]]);
