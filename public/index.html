@@ -1186,7 +1186,7 @@ async function loadProspects(more=false){
 }
 const ppAnswers=()=>Object.fromEntries($$('#ppSide [id^=ppAns]').filter(t=>t.value.trim()&&t.value!==t.defaultValue).map(t=>[t.id,t.value]));
 const ppUnsaved=()=>Object.keys(ppAnswers()).length>0||ppFormChanged();
-const ppFormChanged=()=>{ const d=PP.d; return !!d&&!!$('#ppForm')&&($('#ppNote').value!==(d.note||'')||$('#ppCityIn').value!==(d.city||'')||$('#ppG').value!==(d.group||'')); };
+const ppFormChanged=()=>{ const d=PP.d; return !!d&&!!$('#ppForm')&&($('#ppNote').value!==(d.note||'')||$('#ppCityIn').value!==(d.city||'')||$('#ppG').value!==(d.group||'')||$('#ppPitch').value!==(d.pitch.chosen?d.pitch.key:'')); };
 async function ppOpen(id){ if(ppUnsaved()&&!confirm(`What you typed for ${PP.d.website} is not saved. Leave it?`)) return; if(!await ppKeep()) return; const d=await ppGet('/'+id); if(d.error){ toast(d.error); return; } if(PP.id!==d.id) $('#ppSide')?.replaceChildren(); PP.id=d.id; PP.d=d; PP.found=null; ppPaint(); $$('#ppList .em-row').forEach(b=>{ const on=b.dataset.id===String(d.id); b.classList.toggle('on',on); b.setAttribute('aria-current',on); }); $('#pp').classList.add('open'); $('#pp').scrollTop=0; }
 function ppClear(){ PP.id=0; PP.d=null; PP.found=null; $('#pp').classList.remove('open'); $('#pp').innerHTML='<p class="dim">Choose a website on the left.</p>'; }
 // after a change: the same website again. The decision form is painted only when it changed, so a half-written note stays
@@ -1201,6 +1201,7 @@ function ppPaint(){
     ${d.suggested&&d.decision==='new'?'<p style="margin-top:10px"><b style="font-weight:600">This looks like a fit.</b> Calendly, prices in rupees and signs of India were all found. Read the proof, then decide.</p>':''}
     <div class="em-cols" style="margin-top:20px"><div><h3>What the website shows</h3>${d.target_url?`<div class="pp-sign"><b style="font-weight:600">Links to, says Semrush:</b> ${link(d.target_url,esc(d.target_url))}</div>`:''}${Object.entries(PP_K).map(sign).join('')}
       ${d.decision==='blocked'?'':`<form id="ppForm"><h3>Your decision</h3><label for="ppG">Group</label><select id="ppG">${ppOpts('Not chosen',Object.entries(PP_G).map(([k,l])=>[k,`${k}: ${l}`]),d.group||'')}</select>${d.suggestedGroup&&!d.group?`<p class="dim" style="margin-top:4px">Payment by hand was found, so this may be group ${d.suggestedGroup}.</p>`:''}
+      <label for="ppPitch">Pitch</label><select id="ppPitch">${ppOpts(`Automatic: ${d.pitch.options.find(o=>o[0]===d.pitch.found)[1]}`,d.pitch.options,d.pitch.chosen?d.pitch.key:'')}</select><p class="dim" style="margin-top:4px">${esc(d.pitch.why)}</p>
       <label for="ppCityIn">City</label><input id="ppCityIn" maxlength="60" value="${esc(d.city)}"><label for="ppNote">Note</label><textarea id="ppNote" maxlength="1000">${esc(d.note)}</textarea><p class="dim" style="margin-top:4px">Emails and phone numbers are taken out of notes.</p>
       <div class="act">${['fits','maybe','no','blocked'].map(k=>`<button type="submit" class="${d.decision===k?'':'ghost'}" value="${k}" aria-pressed="${d.decision===k}">${PP_D[k]}</button>`).join('')}</div></form>`}
       <h3>Delete</h3><p class="dim">Removes everything about this person. A coded copy of their email and the website stay, so nobody writes to them again. Backups keep the details for up to 7 more days of use.</p><div class="act"><button class="ghost" id="ppDelete">Delete this person</button></div>
@@ -1212,10 +1213,10 @@ function ppPaint(){
   ppSide();
 }
 async function ppDecide(decision){
-  if(decision!=='blocked'&&!await ppKeep()) return; const d=PP.d, b={decision,group:$('#ppG').value,city:$('#ppCityIn').value,note:$('#ppNote').value};
+  if(decision!=='blocked'&&!await ppKeep()) return; const d=PP.d, b={decision,group:$('#ppG').value,pitch:$('#ppPitch').value,city:$('#ppCityIn').value,note:$('#ppNote').value};
   if(decision==='blocked'&&!confirm(`Never contact ${d.website}? Saved details are deleted, and this can't be undone.`)) return;
   let r=await ppDo(`/${d.id}/decide`,b); if(r.confirm){ if(!confirm(`${r.error} Continue?`)) return; r=await ppDo(`/${d.id}/decide`,{...b,removeDetails:true}); } if(r.error) return;
-  Object.assign(PP.d,{note:$('#ppNote').value,city:$('#ppCityIn').value,group:b.group}); // saved, so nothing to warn about
+  Object.assign(PP.d,{note:$('#ppNote').value,city:$('#ppCityIn').value,group:b.group,pitch:{...PP.d.pitch,chosen:!!b.pitch,key:b.pitch||PP.d.pitch.found}}); // saved, so nothing to warn about
   toast(decision===d.decision?'Saved':PP_D[decision]); const next=PP.rows[PP.rows.findIndex(x=>x.id===d.id)+1]; await loadProspects();
   if(decision==='fits'||decision===d.decision||!next) await ppAgain(true); else ppOpen(next.id); // on to the next one
 }
@@ -1252,6 +1253,8 @@ async function ppSide(){
       if(s.due_at) h+=`<p style="margin-top:12px">Email ${s.number} is ${s.due_at>Date.now()?`due on ${ppDay(s.due_at)}. You can write it now.`:'due.'}</p>`;
       if(!c) h+='<p style="margin-top:12px">Find their email again to write the next one.</p>';
       else if(!open||open.status==='draft') h+=`<label for="ppT">Template for email ${s.number}</label><div class="row" style="flex-wrap:nowrap"><select id="ppT"></select><button class="${open?'ghost':''}" id="ppDraft" style="flex:none">${open?'Start again':'Write draft'}</button></div>`;
+      if(!open) h+=`<p class="dim" style="margin-top:10px">Or let Claude write it for this person. In the Claude app, ask: ${copyable('Write the prospect emails in Leader-One.')}</p>`;
+      const cl=open?.claude; if(cl) h+=`<div class="em-note"><h3>Written by Claude</h3><p><b style="font-weight:600">Pitch:</b> ${esc(d.pitch.options.find(o=>o[0]===cl.pitch)?.[1])}</p><p><b style="font-weight:600">What it noticed:</b> ${esc(cl.insight)}</p>${cl.quotes.map(q=>`<blockquote>${esc(q)}</blockquote>`).join('')}<p>${esc(cl.why)}</p>${open.status==='draft'&&cl.versions.length?`<details><summary>Two other versions</summary>${cl.versions.map((v,i)=>`<p class="em-alt"><b style="font-weight:600">${esc(v.subject)}</b>\n\n${esc(v.body)}</p><button type="button" class="ghost small" data-version="${i}">Use this one</button>`).join('')}</details>`:''}</div>`;
       if(open?.status==='draft') h+=`<form id="ppMail"><label for="ppSubj">Subject</label><input id="ppSubj" maxlength="300" value="${esc(open.subject)}"><label for="ppBody">Message</label><textarea id="ppBody" maxlength="10000">${esc(open.body)}</textarea><div class="act"><button>Approve</button></div></form>`;
       const g=open?.going, busy=['queued','sending','unsure'].includes(g?.state);
       if(open?.status==='approved'&&busy) h+=`<p style="margin-top:12px">${g.state==='unsure'?'The app could not tell whether this email left. Look in the Sent folder in Gmail. Is it there?':g.test?'Your test is on its way.':`Waiting to be sent${d.mail.paused?'. Sending is paused':''}. Emails leave one at a time, Monday to Saturday, 10 AM to 6 PM.`}</p>${ppGoing(g)}`;
@@ -1268,6 +1271,7 @@ async function ppSide(){
   if($('#ppDetails')){ $('#ppDetails').oninput=()=>{ PP.typed=d.id; }; $('#ppDetails').onsubmit=async e=>{ e.preventDefault(); PP.typed=d.id; if(await ppKeep()){ toast('Saved'); ppAgain(); } }; }
   $$('#ppSide [data-said]').forEach(b=>b.onclick=async()=>{ const said=b.dataset.said; if(said!=='no'&&!await ppKeep()) return; if(ppFormChanged()&&!confirm('Your note, city or group is not saved. Leave it?')) return; if(said==='no'&&!confirm('Add this person to the do-not-contact list? Their details are deleted, and this can\'t be undone.')) return; if((await ppDo(`/${d.id}/reply`,{said},said==='no'?'They will not be contacted again':'Saved')).error) return; PP.mail=null; await ppAgain(true); loadProspects(); });
   if($('#ppDraft')) $('#ppDraft').onclick=async()=>{ if(open&&!confirm('Replace this draft with the template? Your changes to it are lost.')) return; if((await ppDo(`/${d.id}/details`,details())).error) return; clearTimeout(PP.timer); PP.mail=null; PP.typed=0; if(!(await ppDo(`/${d.id}/draft`,{template:$('#ppT').value})).error) ppAgain(); };
+  $$('#ppSide [data-version]').forEach(b=>b.onclick=()=>{ const v=open.claude.versions[b.dataset.version]; $('#ppSubj').value=v.subject; $('#ppBody').value=v.body; $('#ppBody').dispatchEvent(new Event('input',{bubbles:true})); $('#ppSubj').focus(); toast('Version changed'); });
   if($('#ppMail')){ $('#ppMail').oninput=()=>{ PP.mail=open.id; clearTimeout(PP.timer); PP.timer=setTimeout(async()=>{ await ppKeep(); ppPreview(); },700); };
     $('#ppMail').onsubmit=async e=>{ e.preventDefault(); PP.mail=open.id; if(await ppKeep()&&!(await ppDo(`/emails/${open.id}/approve`,{},'Approved')).error) ppAgain(); }; }
   if($('#ppSend')) $('#ppSend').onclick=async()=>{ if(d.mail.live&&!confirm(`Send this email to ${c.email}?`)) return; const r=await ppDo(`/emails/${open.id}/send`,{live:d.mail.live},d.mail.live?'It leaves when its turn comes':'A test is on its way to you'); if(r.changed){ ppAgain(); loadMailState(); } if(r.error) return; await ppAgain(); ppLater(); };

@@ -2,7 +2,8 @@
 import { isDnc } from '../outreach/dnc.mjs';
 import { mayRecheck } from './check.mjs';
 import { findingsOf, log, one, together } from './db.mjs';
-import { emailsOf, sequence } from './emails.mjs';
+import { claudeOf, emailsOf, sequence } from './emails.mjs';
+import { PITCHES, pitchOf } from './pitch.mjs';
 import { hideDetails, KINDS, paysByHand, suggests } from './findings.mjs';
 import { block, contactOf, wipe } from './remove.mjs';
 export { forget } from './remove.mjs';
@@ -32,14 +33,14 @@ export function detail(O, id, user, now = Date.now()) {
     check: { status: p.check_status, note: p.check_note, at: p.checked_at, again: mayRecheck(p, now) }, findings: Object.fromEntries(KINDS.map(k => [k, found.filter(f => f.kind === k).map(({ value, page_url, quote }) => ({ value, page_url, quote }))])),
     suggested: suggests(found), suggestedGroup: paysByHand(found) ? 'A' : null,
     contact: c ? { email: c.email, source_url: c.source_url, found_at: c.found_at, confirmed_by: name(c.confirmed_by), first_name: c.first_name, service: c.service, price: c.price, payment_step: c.payment_step } : null,
-    sequence: sequence(O, p, now), emails: emailsOf(O, p.id).map(({ id, number, subject, body, status, copied_at, sent_at }) => ({ id, number, subject, body, status, copied_at, sent_at, going: O.db.prepare('SELECT id, state, test, error, sent_at FROM prospect_outbox WHERE email_id=? ORDER BY id DESC').get(id) ?? null })),
+    sequence: sequence(O, p, now), pitch: { ...pitchOf(p, found), options: Object.entries(PITCHES).map(([k, v]) => [k, v.label]) }, emails: emailsOf(O, p.id).map((m) => (({ id, number, subject, body, status, copied_at, sent_at }) => ({ id, number, subject, body, status, copied_at, sent_at, claude: claudeOf(O, m), going: O.db.prepare('SELECT id, state, test, error, sent_at FROM prospect_outbox WHERE email_id=? ORDER BY id DESC').get(id) ?? null }))(m)),
     replies: O.db.prepare('SELECT id, from_email, subject, body, received_at, label, handled_at, test FROM prospect_replies WHERE prospect_id=? ORDER BY received_at, id').all(p.id),
     answers: O.db.prepare('SELECT id, reply_id, body, state, test, error, sent_at FROM prospect_outbox WHERE prospect_id=? AND reply_id IS NOT NULL ORDER BY id').all(p.id) };
 }
 
-export function decide(O, id, { decision, group, city, note, removeDetails } = {}, user, now = Date.now()) {
+export function decide(O, id, { decision, group, city, note, pitch, removeDetails } = {}, user, now = Date.now()) {
   const p = one(O, id); if (!p) return { error: "Can't find that website." };
-  if (!DECISIONS.includes(decision)) return { error: 'Choose Fits, Maybe, Not a fit or Do not contact.' }; if (group && !GROUPS.includes(group)) return { error: 'Choose a group from A to D.' };
+  if (!DECISIONS.includes(decision)) return { error: 'Choose Fits, Maybe, Not a fit or Do not contact.' }; if (group && !GROUPS.includes(group)) return { error: 'Choose a group from A to D.' }; if (pitch && !Object.hasOwn(PITCHES, pitch)) return { error: 'Choose one of the pitches.' };
   if (decision === 'blocked') return block(O, p.id, user, now);
   if (isDnc(O, { domain: p.website })) return { error: 'This website is on the do-not-contact list, and that stays so.' };
   const c = contactOf(O, p.id);
@@ -47,7 +48,7 @@ export function decide(O, id, { decision, group, city, note, removeDetails } = {
   const line = (v, had, max) => (v === undefined ? had : hideDetails(String(v ?? '')).replace(/[ \t]+/g, ' ').trim().slice(0, max) || null);
   together(O, () => {
     if (c && decision !== 'fits') { wipe(O, p.id); log(O, user, 'details deleted', p.id); }
-    O.db.prepare('UPDATE prospects SET decision=?, grp=?, city=?, note=?, reviewer=?, decided_at=? WHERE id=?').run(decision, group === undefined ? p.grp : group || null, line(city, p.city, 60), line(note, p.note, 1000), user.id, now, p.id);
+    O.db.prepare('UPDATE prospects SET decision=?, grp=?, pitch=?, city=?, note=?, reviewer=?, decided_at=? WHERE id=?').run(decision, group === undefined ? p.grp : group || null, pitch === undefined ? p.pitch : pitch || null, line(city, p.city, 60), line(note, p.note, 1000), user.id, now, p.id);
     if (decision !== p.decision) log(O, user, 'decided', p.id, { from: p.decision, to: decision });
   });
   return { ok: true };

@@ -59,6 +59,10 @@ export function initProspects(O) {
   O.db.exec(SCHEMA);
   const has = (column) => O.db.prepare('PRAGMA table_info(prospects)').all().some(c => c.name === column);
   if (!has('bounced_at')) O.db.exec('ALTER TABLE prospects ADD COLUMN bounced_at INTEGER'); // the address does not work
+  if (!has('pitch')) O.db.exec('ALTER TABLE prospects ADD COLUMN pitch TEXT'); // only when a reviewer chose another one
+  const mail = O.db.prepare('PRAGMA table_info(prospect_emails)').all().map(c => c.name);
+  if (!mail.includes('claude_json')) O.db.exec('ALTER TABLE prospect_emails ADD COLUMN claude_json TEXT'); // what Claude wrote and why, with the name left out
+  if (!mail.includes('edited')) O.db.exec('ALTER TABLE prospect_emails ADD COLUMN edited INTEGER NOT NULL DEFAULT 0');
   if (!has('email_hash')) O.db.exec('ALTER TABLE prospects ADD COLUMN email_hash TEXT'); // of someone written to whose details are gone, so a "stop" still finds them
   if (!O.getSetting('prospectStarters')) { // once, so a deleted starter stays deleted
     const add = O.db.prepare('INSERT INTO prospect_templates (name,number,subject,body) VALUES (?,?,?,?)'); for (const t of STARTERS) add.run(t.name, t.number, t.subject, t.body); O.setSetting('prospectStarters', true);

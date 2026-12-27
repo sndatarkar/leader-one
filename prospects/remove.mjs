@@ -10,7 +10,7 @@ export function wipe(O, id) {
   O.db.prepare(`UPDATE prospect_outbox SET reply_id=NULL, subject=NULL, body=NULL WHERE prospect_id=? AND reply_id IS NOT NULL AND state IN ('sending','sent','unsure')`).run(id);
   O.db.prepare(`DELETE FROM prospect_outbox WHERE prospect_id=? AND (reply_id IS NOT NULL OR state='queued')`).run(id); O.db.prepare('DELETE FROM prospect_replies WHERE prospect_id=?').run(id);
   O.db.prepare(`DELETE FROM prospect_emails WHERE prospect_id=? AND status<>'sent' AND copied_at IS NULL`).run(id);
-  O.db.prepare(`UPDATE prospect_emails SET subject=NULL, body=NULL, status='sent', sent_at=COALESCE(sent_at,copied_at) WHERE prospect_id=?`).run(id);
+  O.db.prepare(`UPDATE prospect_emails SET subject=NULL, body=NULL, claude_json=NULL, status='sent', sent_at=COALESCE(sent_at,copied_at) WHERE prospect_id=?`).run(id);
   O.db.prepare('DELETE FROM prospect_contacts WHERE prospect_id=?').run(id);
 }
 // Deleted details also leave the file that holds the newest changes
