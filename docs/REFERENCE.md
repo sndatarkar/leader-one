@@ -157,7 +157,17 @@ prospects/      Calendly users in India, from Semrush exports (design: docs/supe
   db.mjs        its tables, and the triggers that refuse blocked websites and contact details before "Fits"
   routes.mjs    /api/prospects/*, only for people with users.prospects=1
 
-test/           node --test unit tests for every gmaps module
+poster/         X posts for the founder and the brand (design: docs/superpowers/specs/2026-12-25-poster-design.md)
+  sources.mjs   changelog, released PRs, RBI and business news -> ideas; the notes people type
+  claude.mjs    tools for the Claude app: poster_round, save_post, finish_round; the drafting rules, when a round may start
+  rules.mjs     length on X, sources, capitals, the brand's account name; starting settings and the 21 search questions
+  posts.mjs     draft -> approved -> posted -> results, or skipped or expired; today's places, the week, what was learned
+  db.mjs        poster_ideas, poster_posts, poster_rounds
+  routes.mjs    /api/poster/*
+
+claude-connector.mjs   started by the Claude app (MCP over stdin/stdout). Reads the code once, so restart the Claude app after a change
+
+test/           node --test unit tests
 ```
 
 - **Storage**: a single `leads.db` SQLite file (via `node:sqlite`).
@@ -188,6 +198,11 @@ test/           node --test unit tests for every gmaps module
 | POST | `/api/prospects/{checks,settings,templates}` | pause checks, save the sender, add a template |
 | POST | `/api/prospects/import/preview` | `{rows[]}` → counts and examples, saves nothing |
 | POST | `/api/prospects/import` | `{rows[], file}` → `{rows, added, skipped}`, at most 100,000 rows |
+| GET | `/api/poster/{today,week,posted,settings}` | drafts and today's places, the plan, results, settings |
+| POST | `/api/poster/ideas`, `/ideas/:id/remove` | add or remove a note for Claude |
+| POST | `/api/poster/posts/:id/{save,approve,skip,back,day,posted,results}` | one step for one post |
+| POST | `/api/poster/approve-many` | `{posts: [{id, seen}]}` → `{approved, left}` |
+| POST | `/api/poster/{extra,settings}` | allow one round or weekly plan now, save settings |
 
 Progress streams over SSE (`gmaps_progress`, `gmaps_done`, `gmaps_error`).
 
