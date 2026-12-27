@@ -66,3 +66,7 @@ test('details written in unusual ways are hidden too', () => {
   assert.doesNotMatch(JSON.stringify(of('<a href="https://calendly.com/9876543210">Call</a><a href="https://calendly.com/asha/asha@letterbox.example">Call</a>', 'calendly')), /98765|@/);
 });
 test('letters that change length in lower case do not move what is cut out', () => assert.deepEqual(findings([page('İ'.repeat(60) + '<script>₹500 Pune</script><p>Hi</p>')]), []));
+test('short prices keep their K or L, so ₹75K is not shown as ₹75', () => {
+  for (const [h, v] of [['From ₹75K / month', '₹75K'], ['From ₹1.25L / month', '₹1.25L'], ['₹2 L a year', '₹2 L'], ['₹999 less than before', '₹999'], ['Rs 5k onwards', 'Rs 5k']]) assert.equal(of(`<p>${h}</p>`, 'price')[0]?.value, v, h);
+  for (const h of ['₹5Cr raised', '₹10 lakhs saved']) assert.deepEqual(of(`<p>${h}</p>`, 'price'), [], h);
+});

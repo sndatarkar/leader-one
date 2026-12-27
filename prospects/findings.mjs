@@ -27,7 +27,7 @@ const CITIES = `Mumbai|Navi Mumbai|Delhi|New Delhi|Bengaluru|Bangalore|Hyderabad
 const ONE_NAME = { bangalore: 'Bengaluru', gurgaon: 'Gurugram', mysore: 'Mysuru', baroda: 'Vadodara', cochin: 'Kochi', trivandrum: 'Thiruvananthapuram', calicut: 'Kozhikode', mangalore: 'Mangaluru', pondicherry: 'Puducherry', trichy: 'Tiruchirappalli', 'new delhi': 'Delhi' };
 const CITY = new RegExp(`\\b(${CITIES})\\b`, 'g'), ADDRESS = new RegExp(`\\b(${CITIES})\\b[^\\n\\d]{0,40}\\b[1-9]\\d{2} ?\\d{3}\\b`, 'g');
 const NUMBER = '\\d[\\d,]{0,11}(?:\\.\\d{1,2})?', BIG = '(?![\\d,.]*[ \\t]?(?:crores?|cr\\b|lakhs?|lacs?|lpa|millions?|billions?|k\\+))';
-const PRICE = new RegExp(`(?:₹|\\bRs\\.?|\\bINR)[ \\t]?${NUMBER}${BIG}|\\b${NUMBER}(?:[ \\t]?/-|[ \\t]rupees\\b)`, 'gi');
+const PRICE = new RegExp(`(?:₹|\\bRs\\.?|\\bINR)[ \\t]?${NUMBER}${BIG}(?:[ \\t]?[KL]\\b)?|\\b${NUMBER}(?:[ \\t]?/-|[ \\t]rupees\\b)`, 'gi');
 const PAY = [['UPI', /\bUPI\b/g], ['GPay', /\b(?:G ?Pay|Google Pay)\b/gi], ['PhonePe', /\bPhone ?Pe\b/gi], ['Paytm', /\bPaytm\b/gi], ['Razorpay', /\bRazorpay\b/gi],
   ['Bank transfer', /\b(?:bank transfer|NEFT|IMPS|account (?:no|number))\b/gi],
   ['Screenshot', /\bscreenshot\b[^.\n]{0,40}\b(?:payment|paid|transaction)\b|\b(?:payment|paid|transaction)\b[^.\n]{0,40}\bscreenshot\b/gi]];

@@ -1,31 +1,41 @@
-// prospects/starters.mjs — the three templates the app comes with. Prices and fees follow the approved wording of
-// 25 December 2026. Check meeticulous.com/pricing when they change.
+// prospects/starters.mjs — the three templates the app comes with. For someone who uses Calendly: more than one
+// appointment type, and getting paid. Meeticulous prices follow the approved wording of 25 December 2026. Calendly's
+// plans were read on calendly.com/pricing on 27 December 2026. Check both before changing a number.
+// The line in [brackets] is written by hand for each person. An email can't be approved while it is still there.
 export const STARTERS = [
-  { name: 'First email', number: 1, subject: 'How clients pay for your {{service}}', body: `Hello {{first_name}},
+  { name: 'First email', number: 1, subject: 'Your Calendly page', body: `Hello {{first_name}},
 
-I was reading your website. Clients pick a time for your {{service}} on Calendly, and then {{payment_step}}.
+[One true thing you noticed on their website.]
 
-That leaves you matching payments to bookings by hand.
+I saw that people book you on Calendly, and then {{payment_step}}.
 
-I work on Meeticulous. Your client picks a time and pays {{price}} by UPI, card or netbanking in the same step. The slot is confirmed after the payment goes through, not before.
+Calendly's free plan gives you one type of appointment, and it can't take payments.
 
-Starter is free, and takes 9% of each paid appointment. With your PAN on file, that covers the payment charge, GST, TDS and TCS.
+I'm building Meeticulous for people who get paid for their time. You can add as many appointments as you like: a first call, a full session, a follow-up. Your client picks a time and pays {{price}} by UPI in the same step.
 
-Would this save you any work?` },
-  { name: 'What it costs', number: 2, subject: 'Who Meeticulous is wrong for', body: `Hello {{first_name}},
+The booking stays easy. There's no screenshot to check.
 
-One thing I left out last time: if most of your calls are free, Calendly already does that well, and you should keep it.
+Shall I send you the link?` },
+  { name: 'Plan comparison', number: 2, subject: 'Calendly or Meeticulous', body: `Hello {{first_name}},
 
-Meeticulous helps when each {{service}} is paid. If a client cancels less than 6 hours before, or doesn't turn up, you are still paid. The refund rules are the same for every host: https://meeticulous.com/refund
+You already use Calendly, so here is a fair comparison.
 
-If your bookings are above about ₹1,530 a month, yearly Pro costs less than Starter. It is ₹1,199 a year, with 0% commission on appointments with Pro. The payment charge and tax come off the payout.
+Calendly Free: one appointment type, no payments.
+Calendly Standard: unlimited types, payments through Stripe or PayPal, from $10 a month.
+Meeticulous Pro: unlimited types, payments by UPI, card and netbanking, ₹199 a month or ₹1,199 a year.
 
-Do you mostly take paid calls or free ones?` },
-  { name: 'Last email', number: 3, subject: 'A last note about your bookings', body: `Hello {{first_name}},
+There is 0% commission on appointments with Pro. Only the payment charge and tax come off.
 
-This is my last email, so here is something you can use without us.
+If one type of free call is all you need, stay with Calendly. It does that well.
 
-Ask for the payment first and hold the time second. One line on your booking page is enough: "Your {{service}} is confirmed once the payment arrives."
+Which plan are you on now?
 
-If you want that to happen by itself later, reply to this email and I will help you set it up.` },
+(Calendly's prices are from calendly.com/pricing, 27 December 2026.)` },
+  { name: 'Last email', number: 3, subject: 'Keep your Calendly', body: `Hello {{first_name}},
+
+I won't write again after this.
+
+You don't have to leave Calendly to try Meeticulous. Keep it for your free calls. Use Meeticulous for one appointment that people pay for, and see which one is less work.
+
+If you'd like help setting up that first one, just reply.` },
 ];

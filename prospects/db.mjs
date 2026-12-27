@@ -65,7 +65,7 @@ export function initProspects(O) {
   }
 }
 
-export const settings = (O) => ({ checks: true, senderName: '', business: 'Meeticulous, a product of Rajmudra Media LLP', address: 'Eureka Coworking, 2nd Floor, Mate Square, Nagpur, MH - 22', signature: '', testAddress: '', ...O.getSetting('prospects', {}) });
+export const settings = (O) => ({ checks: true, senderName: '', business: 'Rajmudra Media LLP', address: 'Eureka Coworking, 2nd Floor, Mate Square, Nagpur, MH - 22', signature: '', testAddress: '', ...O.getSetting('prospects', {}) });
 export const change = (O, what) => O.setSetting('prospects', { ...O.getSetting('prospects', {}), ...what });
 export const one = (O, id) => O.db.prepare('SELECT * FROM prospects WHERE id=?').get(Number(id) || 0);
 export const findingsOf = (O, id) => O.db.prepare('SELECT kind, value, page_url, quote FROM prospect_findings WHERE prospect_id=? ORDER BY id').all(id);

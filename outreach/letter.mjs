@@ -30,23 +30,26 @@ export const row = (style, inside) => `<tr><td align="left" style="${style}">${i
 const img = (name, w, h, alt) => `<img src="cid:${name}@letter" width="${w}" height="${h}" alt="${esc(alt)}" style="display:block;border:0">`;
 const bar = (color, w, h) => `<td width="${w}" height="${h}" style="background:${color};font-size:0;line-height:${h}px">&nbsp;</td>`;
 
-function contact(s) {
+// whose colours and picture a signature has
+const RAJMUDRA = { ink: INK, soft: SOFT, link: LINK, strip: STRIP, mark: (business) => img('seal', 84, 84, business) };
+function contact(s, look) {
   const href = /^\+?[\d ()-]{8,20}$/.test(s) ? 'tel:' + s.replace(/[^\d+]/g, '') : /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(s) ? 'mailto:' + s : /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(s) ? 'https://' + s : '';
-  return href && `<a href="${href}" style="color:${href.startsWith('tel:') ? INK : LINK};text-decoration:none">${esc(s)}</a>`;
+  return href && `<a href="${href}" style="color:${href.startsWith('tel:') ? look.ink : look.link};text-decoration:none">${esc(s)}</a>`;
 }
 
 // "Thanks," (a first line ending in a comma), then the name, then anything else
-function signatureHtml(signature, business) {
+export function signatureHtml(signature, business, look = RAJMUDRA) {
+  const words = `${FONT}font-size:16px;line-height:26px;color:${look.ink};`;
   const all = signature.split('\n').map(s => s.trim()).filter(Boolean), bye = all.length > 1 && all[0].endsWith(',') ? all.shift() : '', [name = '', ...rest] = all;
-  const details = rest.map(s => s.split(/,\s+/).map(part => contact(part) || `<b style="color:${LINK}">${esc(part)}</b>`).join(', ')).join('<br>');
-  return (bye ? `<p style="margin:0 0 10px;${TEXT}">${esc(bye)}</p>` : '')
-    + `<table ${TABLE} style="margin:0 0 16px"><tr>${STRIP.map(c => bar(c, 55, 3)).join('')}</tr></table>`
+  const details = rest.map(s => s.split(/,\s+/).map(part => contact(part, look) || `<b style="color:${look.link}">${esc(part)}</b>`).join(', ')).join('<br>');
+  return (bye ? `<p style="margin:0 0 10px;${words}">${esc(bye)}</p>` : '')
+    + `<table ${TABLE} style="margin:0 0 16px"><tr>${look.strip.map(c => bar(c, 55, 3)).join('')}</tr></table>`
     // Side by side where there is room, otherwise the seal drops below. No media query: the Gmail app can ignore those.
     // Outlook on Windows can't do this, so it gets a plain two-column table.
     + `<!--[if mso]><table ${TABLE}><tr><td width="460" valign="middle"><![endif]-->`
-    + `<div style="display:inline-block;width:100%;max-width:460px;vertical-align:middle;${FONT}font-size:14px;line-height:22px;color:${SOFT}"><b style="font-size:17px;line-height:26px;color:${INK}">${esc(name)}</b>${details && '<br>' + details}</div>`
+    + `<div style="display:inline-block;width:100%;max-width:460px;vertical-align:middle;${FONT}font-size:14px;line-height:22px;color:${look.soft}"><b style="font-size:17px;line-height:26px;color:${look.ink}">${esc(name)}</b>${details && '<br>' + details}</div>`
     + '<!--[if mso]></td><td width="84" valign="middle"><![endif]-->'
-    + `<div style="display:inline-block;width:84px;padding:14px 0;vertical-align:middle">${img('seal', 84, 84, business)}</div>`
+    + `<div style="display:inline-block;width:84px;padding:14px 0;vertical-align:middle">${look.mark(business)}</div>`
     + '<!--[if mso]></td></tr></table><![endif]-->';
 }
 

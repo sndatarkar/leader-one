@@ -6,7 +6,7 @@ import { change, initProspects } from '../prospects/db.mjs';
 import { importRows } from '../prospects/import.mjs';
 import { decide, detail, forget } from '../prospects/review.mjs';
 import { addDnc, isDnc } from '../outreach/dnc.mjs';
-import { approveEmail, backToDraft, copyEmail, createTemplate, deleteTemplate, draftEmail, emailList, markSent, reply, saveEmail, saveTemplate, templates } from '../prospects/emails.mjs';
+import { approveEmail, backToDraft, copyEmail, createTemplate, deleteTemplate, draftEmail, emailList, letter, markSent, reply, saveEmail, saveTemplate, templates } from '../prospects/emails.mjs';
 import { htmlToText } from '../outreach/text.mjs';
 
 const U = { id: 1, role: 'owner' }, DAY = 86400_000, DETAILS = { first_name: 'Asha', service: 'career coaching', price: '₹1,500', payment_step: 'they send a screenshot' };
@@ -37,6 +37,12 @@ test('the copied email is plain and left aligned, and always has the sender, add
   for (const s of [c.text, htmlToText(c.html)]) for (const part of ['Hello <b>Asha</b>', 'Olive Sample', 'Rajmudra Media LLP', 'Nagpur', "Reply STOP and we won't email you again."]) assert.ok(s.includes(part), part);
   assert.doesNotMatch(c.html, /<b>Asha|text-align:center|align="center"|<script/); assert.match(c.html, /href="https:\/\/meeticulous\.com\/pricing"/);
   change(w.O, { senderName: '', signature: '' }); assert.match(w.copy(m).error, /Settings/);
+});
+test('the signature has the Meeticulous stripe, name, details and icon, and only official pictures', () => {
+  const w = world(); change(w.O, { signature: 'Best,\nOlive Sample\nFounder, Meeticulous\n+91 98765 43210, meeticulous.com' }); const { html } = letter(w.O, 'Hello');
+  const at = ['Best,', 'background:#960D32', 'background:#E0506F', 'background:#FF9FB0', 'background:#FFE4EA', 'Olive Sample</b>', 'Founder', 'tel:+919876543210', 'https://meeticulous.com"', 'android-chrome-512x512.png', 'Reply STOP'].map(x => html.indexOf(x)); assert.ok(at.every((x, i) => x > (at[i - 1] ?? -1)), String(at));
+  assert.doesNotMatch(html, /#FE5100|#C23400|#FFB800|#008A7B|cid:|F6C35A/, 'nothing of Rajmudra, and marigold is for open slots only'); for (const [, src] of html.matchAll(/<img src="([^"]+)"/g)) assert.match(src, /^https:\/\/meeticulous\.com\//);
+  change(w.O, { signature: '<img src=x>' }); assert.doesNotMatch(letter(w.O, 'Hello').html, /<img src=x>/);
 });
 test('copying is logged as an export', () => { const w = world(), { id: m } = w.draft(w.person()); w.ok(m); w.copy(m); w.copy(m); assert.equal(w.db.prepare(`SELECT COUNT(*) n FROM activity WHERE action='prospect email copied'`).get().n, 2); });
 
