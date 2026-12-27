@@ -70,13 +70,25 @@ export function draftEmail(O, id, templateId, user, now = Date.now()) {
   if (empty.length) return { error: `Fill in ${empty.map(f => f.replace('_', ' ')).join(', ')} first.`, empty };
   const fill = (text) => text.replace(FIELD, (_, f) => values[f]);
   const row = O.db.prepare(`INSERT INTO prospect_emails (prospect_id,number,subject,body,status,created_by) VALUES (?,?,?,?,'draft',?)
-    ON CONFLICT(prospect_id,number) DO UPDATE SET subject=excluded.subject, body=excluded.body, created_by=excluded.created_by RETURNING id`).get(p.id, s.number, fill(t.subject), fill(t.body), user.id);
+    ON CONFLICT(prospect_id,number) DO UPDATE SET subject=excluded.subject, body=excluded.body, created_by=excluded.created_by, claude_json=NULL, edited=0 RETURNING id`).get(p.id, s.number, fill(t.subject), fill(t.body), user.id);
   log(O, user, 'email drafted', p.id, { number: s.number }); return { ok: true, id: row.id };
+}
+// Claude writes {{first_name}}, because it is never told the name
+const named = (O, id, text) => String(text).replaceAll('{{first_name}}', oneLine(contactOf(O, id)?.first_name));
+export function saveClaudeDraft(O, p, number, { subject, body }, claude) {
+  const had = O.db.prepare('SELECT * FROM prospect_emails WHERE prospect_id=? AND number=?').get(p.id, number); if (had && (had.status !== 'draft' || had.edited || !had.claude_json)) return { error: 'A person has already worked on this one. Leave it.' };
+  O.db.prepare(`INSERT INTO prospect_emails (prospect_id,number,subject,body,status,claude_json) VALUES (?,?,?,?,'draft',?)
+    ON CONFLICT(prospect_id,number) DO UPDATE SET subject=excluded.subject, body=excluded.body, claude_json=excluded.claude_json`).run(p.id, number, named(O, p.id, subject), named(O, p.id, body), JSON.stringify(claude));
+  log(O, null, 'draft written by Claude', p.id, { number, pitch: claude.pitch }); return { ok: true };
+}
+export function claudeOf(O, m) { // for the person approving
+  if (!m.claude_json) return null; const { pitch, insight, quotes, why, critique, versions } = JSON.parse(m.claude_json);
+  return { pitch, insight, quotes, why, critique, versions: versions.map(v => ({ subject: named(O, m.prospect_id, v.subject), body: named(O, m.prospect_id, v.body) })) };
 }
 export function saveEmail(O, id, b, user) {
   const m = mail(O, id); if (!m) return GONE; if (m.status !== 'draft') return { error: 'Take the email back to drafts to change it.' };
   const subject = oneLine(b?.subject), body = tidy(b?.body); if (subject.length > 300 || body.length > 10_000) return { error: 'This is too long.' };
-  O.db.prepare('UPDATE prospect_emails SET subject=?, body=? WHERE id=?').run(subject, body, m.id); if (subject !== m.subject || body !== m.body) log(O, user, 'email edited', m.prospect_id, { number: m.number }); return { ok: true };
+  if (subject !== m.subject || body !== m.body) O.db.prepare('UPDATE prospect_emails SET subject=?, body=?, edited=1 WHERE id=?').run(subject, body, m.id); if (subject !== m.subject || body !== m.body) log(O, user, 'email edited', m.prospect_id, { number: m.number }); return { ok: true };
 }
 export function approveEmail(O, id, user, now = Date.now()) {
   const m = mail(O, id); if (m?.status !== 'draft') return GONE; const no = stopped(O, one(O, m.prospect_id), now); if (no) return no;

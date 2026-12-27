@@ -10,18 +10,21 @@ import { makeClaudeTools } from './outreach/claude.mjs';
 import { readSite } from './outreach/site.mjs';
 import { initPoster } from './poster/db.mjs';
 import { makePosterTools } from './poster/claude.mjs';
+import { initProspects } from './prospects/db.mjs';
+import { makeProspectTools } from './prospects/claude.mjs';
+import { makeReader } from './prospects/reader.mjs';
 
 const file = process.env.DB_FILE || path.join(path.dirname(fileURLToPath(import.meta.url)), 'leads.db');
 if (!fs.existsSync(file)) { console.error(`Can't find ${file}. Start Leader-One once first.`); process.exit(1); }
-const O = initOutreach(new DatabaseSync(file)); initPoster(O);
+const O = initOutreach(new DatabaseSync(file)); initPoster(O); initProspects(O);
 const offline = process.env.POSTER_OFFLINE === '1' && { get: async () => { throw new Error('offline'); } }; // for tests
-const sets = [makeClaudeTools({ O, readSite }), makePosterTools({ O, ...offline })], toolSet = (name) => sets.find(s => s.list.some(t => t.name === name));
+const sets = [makeClaudeTools({ O, readSite }), makePosterTools({ O, ...offline }), makeProspectTools({ O, reader: makeReader() })], toolSet = (name) => sets.find(s => s.list.some(t => t.name === name));
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 async function answer(method, p = {}) {
   if (method === 'initialize') return { protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'leader-one', title: 'Leader-One', version: '1.0.0' },
-    instructions: 'Writes personal outreach emails as drafts in Leader-One. For new businesses start with businesses_to_write, for follow-ups with followups_to_write, and follow the rules they return. A person approves every email. Also drafts X posts in Poster. For those, start with poster_round. A person approves and posts every one.' };
+    instructions: 'Writes personal outreach emails as drafts in Leader-One. For new businesses start with businesses_to_write, for follow-ups with followups_to_write, and follow the rules they return. A person approves every email. For Calendly users in Prospects, who hear about Meeticulous, start with prospects_to_write. Also drafts X posts in Poster. For those, start with poster_round. A person approves and posts every one.' };
   if (method === 'ping') return {};
   if (method === 'tools/list') return { tools: sets.flatMap(s => s.list) };
   if (method === 'tools/call') {

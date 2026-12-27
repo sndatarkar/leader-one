@@ -1,31 +1,49 @@
-// prospects/starters.mjs — the three templates the app comes with. Prices and fees follow the approved wording of
-// 25 December 2026. Check meeticulous.com/pricing when they change.
+// prospects/starters.mjs — the templates the app comes with, for when a person writes without Claude. One first email for
+// each pitch in pitch.mjs, because the same email for everyone convinces nobody. Prices follow the approved wording of
+// 25 December 2026. Check meeticulous.com/pricing before changing a number.
+// The line in [brackets] is written by hand for each person. An email can't be approved while it is still there.
 export const STARTERS = [
-  { name: 'First email', number: 1, subject: 'How clients pay for your {{service}}', body: `Hello {{first_name}},
+  { name: 'First: one appointment', number: 1, subject: 'After the first call', body: `Hello {{first_name}},
 
-I was reading your website. Clients pick a time for your {{service}} on Calendly, and then {{payment_step}}.
+[One true thing you noticed on their website.]
 
-That leaves you matching payments to bookings by hand.
+Do people who already know you book the same way as someone new?
 
-I work on Meeticulous. Your client picks a time and pays {{price}} by UPI, card or netbanking in the same step. The slot is confirmed after the payment goes through, not before.
+I ask because I built Meeticulous, where each kind of appointment gets its own booking. If you charge for it, they pay when they book. If you don't, they just book.
 
-Starter is free, and takes 9% of each paid appointment. With your PAN on file, that covers the payment charge, GST, TDS and TCS.
+I can show you how your page could look.` },
+  { name: 'First: several appointments', number: 1, subject: 'How people pay you', body: `Hello {{first_name}},
 
-Would this save you any work?` },
-  { name: 'What it costs', number: 2, subject: 'Who Meeticulous is wrong for', body: `Hello {{first_name}},
+[One true thing you noticed on their website.]
 
-One thing I left out last time: if most of your calls are free, Calendly already does that well, and you should keep it.
+You seem to have more than one kind of appointment on Calendly. How do people pay you for them?
 
-Meeticulous helps when each {{service}} is paid. If a client cancels less than 6 hours before, or doesn't turn up, you are still paid. The refund rules are the same for every host: https://meeticulous.com/refund
+I ask because on Meeticulous you keep the same choice, and people can pay you by UPI when they book. It is ₹1,199 a year.
 
-If your bookings are above about ₹1,530 a month, yearly Pro costs less than Starter. It is ₹1,199 a year, with 0% commission on appointments with Pro. The payment charge and tax come off the payout.
+I can show you how your page could look.` },
+  { name: 'First: paid by hand', number: 1, subject: 'After they book you', body: `Hello {{first_name}},
 
-Do you mostly take paid calls or free ones?` },
-  { name: 'Last email', number: 3, subject: 'A last note about your bookings', body: `Hello {{first_name}},
+[One true thing you noticed on their website.]
 
-This is my last email, so here is something you can use without us.
+After someone books you, {{payment_step}}. Who checks that the money has arrived?
 
-Ask for the payment first and hold the time second. One line on your booking page is enough: "Your {{service}} is confirmed once the payment arrives."
+I ask because I built Meeticulous so the booking and the payment happen together. By the time you meet, it is already done.
 
-If you want that to happen by itself later, reply to this email and I will help you set it up.` },
+I can show you how your page could look.` },
+  { name: 'How I would set it up', number: 2, subject: "How I'd set it up", body: `Hello {{first_name}},
+
+If I set up your page on Meeticulous, I'd start with three things.
+
+A short first call, so people can meet you.
+A full session, paid when they book.
+A follow-up for people you already work with.
+
+Which would you put first?` },
+  { name: 'Last email', number: 3, subject: 'Last one from me', body: `Hello {{first_name}},
+
+This is my last email.
+
+If Calendly is doing the job, keep it. I mean that.
+
+If you ever want a new kind of appointment, or want one to be paid, write to me and I'll help you set it up.` },
 ];

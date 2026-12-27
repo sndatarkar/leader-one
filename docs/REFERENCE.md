@@ -150,6 +150,8 @@ prospects/      Calendly users in India, from Semrush exports (design: docs/supe
   contacts.mjs  a published email, looked for and saved only after "Fits"
   emails.mjs    templates, draft -> approved -> copied or sent, limits and due dates
   send.mjs      the Meeticulous mailbox: outbox, last checks, test mode, pause. replies.mjs: replies, opt-outs, bounces
+  pitch.mjs     which pitch suits a person; the facts and prices Claude may use
+  claude.mjs    tools for the Claude app: prospects_to_write, read_prospect, save_prospect_email
   letter.mjs    the Meeticulous email layout; starters.mjs the templates it comes with
   remove.mjs    "Do not contact", "Delete this person" and the six-month deletion
   db.mjs        its tables, and the triggers that refuse blocked websites and contact details before "Fits"

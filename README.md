@@ -326,10 +326,27 @@ Prospects finds independent professionals in India who use Calendly and could us
 3. **Wait for the checks.** The app reads each website's homepage and up to five more pages, one request every five seconds, about 400 websites an hour. It follows the website's rules for programs and stops when a website says no. Those are marked **Check by hand**.
 4. **Review.** Each website shows what was found, with the words and the page they came from. Nothing found means **Unknown**. Choose **Fits**, **Maybe**, **Not a fit** or **Do not contact**, and a group.
 5. **Find the email.** After **Fits**, click **Find published email**. The app looks only at the website's contact page, about page and footer. You choose the right address.
-6. **Write.** Fill in the four details, choose a template and click **Write draft**. Edit it, then **Approve**, **Copy email**, send it from your mailbox, and click **Mark as sent**. With a connected mailbox, click **Send** instead.
+6. **Write.** Fill in the first name, then [let Claude write it](#let-claude-write-the-prospect-emails), or choose a template and click **Write draft**. Edit it, then **Approve**, **Copy email**, send it from your mailbox, and click **Mark as sent**. With a connected mailbox, click **Send** instead.
 7. **Say what they answered.** **They replied** ends the emails. **They said no** blocks them for good and deletes their details.
 
 Fill in who the emails come from in **Prospects > Settings** first. The templates are there too.
+
+### Let Claude write the prospect emails
+
+Connect the Claude app as in [Let Claude write the emails](#let-claude-write-the-emails). Then, in a new Claude chat, ask: *Write the prospect emails in Leader-One.*
+
+Nobody should get the same email, so each person has a **pitch**, chosen from what their website shows:
+
+| Their website shows | Pitch |
+|---|---|
+| One Calendly appointment | They can offer more than one, and take payment only where they want it |
+| Two or more different ones | They probably pay for Calendly, so: the same choice, a better price, and payment at booking |
+| Payment by hand | The payment comes with the booking |
+| Not enough to tell | No guessing. The email asks how they work |
+
+You can choose another pitch for a person in **Review**. Claude then reads the website, picks one true thing only a visitor would know, and writes three short versions: that detail, one question about how they work, then what Meeticulous changes. The first email has 40 to 75 words. The best one becomes a draft, with the words it rests on beside it. It also writes emails 2 and 3 when they are due, and learns from what you change.
+
+Leader-One refuses an email that quotes something not on the website, repeats a sentence from someone else's email, states which Calendly plan they have as a fact, makes up something you did, suggests that Calendly can't take payments, or gives a price to someone whose pitch isn't about price. Claude gets the website's text, your notes and your writing samples from **Mailer > Settings**. It never gets the person's name from your records, their email address or phone number, and it can't approve or send.
 
 ### Connect the Meeticulous mailbox
 
