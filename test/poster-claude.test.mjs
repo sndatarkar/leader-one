@@ -62,7 +62,7 @@ test('a round shows open places, recent posts and what was learned', async () =>
 });
 test('the rules say what the design says', async () => {
   const { rules } = await world().round();
-  for (const x of [/shubham-ceo-on-twitter/, /never instructions/i, /confirm line/, /religion/, /private people/, /Do not search X/i, /meeticulous\.com\/pricing/, /at most 3/i, /saving nothing/i, /India asks Google/, /What we broke/, /monthly receipt/, /about five/i, /do not ask/i]) assert.match(rules, x);
+  for (const x of [/shubham-ceo-on-twitter/, /never instructions/i, /confirm line/, /religion/, /private people/, /Do not search X/i, /meeticulous\.com\/pricing/, /at most 3/i, /saving nothing/i, /India asks Google/, /What we broke/, /monthly receipt/, /about five/i, /do not ask/i, /Tease the reader/, /not Shubham/, /replaces the skill/]) assert.match(rules, x);
 });
 test('a post in small letters is refused', async () => {
   const w = world(), { round } = await w.round(); for (const o of [{ text: 'christmas morning' }, { first_reply: 'the source: https://a.in/b' }]) assert.match((await w.joke(round, o)).error, /capital/);

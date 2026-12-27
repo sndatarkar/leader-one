@@ -20,7 +20,7 @@ Both, from the first version. They share sources, screens and checks. They never
 | Speaks as | Shubham, "I" | Meeticulous, "we" |
 | Job | Get noticed and trusted | Explain the product and prove it works |
 | Posts | Stories, jokes, things that broke, monthly numbers, questions | New features, useful tips, answers to common host problems |
-| Humour | He is the one who looks silly | Aimed at the situation, never at hosts or guests |
+| Humour | Teases the reader about a habit they share, never for being poor or for our mistakes | Aimed at the situation, never at hosts or guests |
 | Written with | The `shubham-ceo-on-twitter` skill | The brand rules below |
 | Posts a day | 4 to 5 | 4 to 5 |
 | Made up of | 2 to 3 planned, 2 to 3 from search | 1 from a merged PR, 2 to 3 from research, 1 to 2 planned |
