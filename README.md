@@ -344,9 +344,9 @@ Nobody should get the same email, so each person has a **pitch**, chosen from wh
 | Payment by hand | The payment comes with the booking |
 | Not enough to tell | No guessing. The email asks how they work |
 
-You can choose another pitch for a person in **Review**. Claude then reads the website, picks one true thing only a visitor would know, and writes three versions. The best one becomes a draft, with the words it rests on beside it. It also writes emails 2 and 3 when they are due, and learns from what you change.
+You can choose another pitch for a person in **Review**. Claude then reads the website, picks one true thing only a visitor would know, and writes three short versions: that detail, one question about how they work, then what Meeticulous changes. The first email has 40 to 75 words. The best one becomes a draft, with the words it rests on beside it. It also writes emails 2 and 3 when they are due, and learns from what you change.
 
-Leader-One refuses an email that quotes something not on the website, repeats a sentence from someone else's email, states which Calendly plan they have as a fact, or gives a price to someone whose pitch isn't about price. Claude gets the website's text, your notes and your writing samples from **Mailer > Settings**. It never gets the person's name from your records, their email address or phone number, and it can't approve or send.
+Leader-One refuses an email that quotes something not on the website, repeats a sentence from someone else's email, states which Calendly plan they have as a fact, makes up something you did, suggests that Calendly can't take payments, or gives a price to someone whose pitch isn't about price. Claude gets the website's text, your notes and your writing samples from **Mailer > Settings**. It never gets the person's name from your records, their email address or phone number, and it can't approve or send.
 
 ### Connect the Meeticulous mailbox
 

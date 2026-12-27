@@ -10,7 +10,7 @@ import { FACTS, PITCHES, pitchOf, PRICES } from './pitch.mjs';
 import { linkedPages, openHome, siteOf, Stop } from './reader.mjs';
 import { contactOf } from './remove.mjs';
 
-const NAME = '{{first_name}}', WORDS = { 1: [45, 120], 2: [35, 110], 3: [15, 70] }, PAGES = 3, LITTLE = 150, PAGE_CHARS = 5000;
+const NAME = '{{first_name}}', WORDS = { 1: [40, 75], 2: [30, 65], 3: [12, 45] }, PAGES = 3, LITTLE = 150, PAGE_CHARS = 5000;
 
 const RULES = `You write to one independent professional in India, as Shubham, the founder of Meeticulous. They use Calendly today.
 It must read like one person writing to another. If the same email would suit someone else after changing the name, it has failed.
@@ -19,11 +19,11 @@ STEP 1. READ. Call read_prospect. Look for something only a visitor to their web
 STEP 2. USE THEIR PITCH. Each person has one in "pitch", explained in "pitches". Never use the pitch of another person. For "ask", do not guess: ask.
 STEP 3. WRITE three versions with different openings.
 - Start with "Hello ${NAME}," exactly. The app puts the name in. You never get it.
-- First line: what you read, in your own plain words.
-- Then lead from it to the pitch. It must follow from what they wrote, not start again.
-- What Meeticulous changes for them, in one or two sentences. Say the name Meeticulous once. No list of features.
-- End with one small question they can answer in a few words, such as whether to send the link.
-- Email 1: 45 to 120 words. Email 2: 35 to 110. Email 3: 15 to 70, and it says this is the last one. Short paragraphs, simple English, Indian spelling. Subject: 2 to 5 plain words about them, no fake "Re:".
+- First, the one thing you read, in your own plain words. Use it to lead to the question. Never list their services back to them: they know what they offer.
+- Then one short question about how they work today, which they can answer from memory. It comes before the name Meeticulous, and it is the only question. "How do people book the sessions after that?" is good. "Would you like a demo?" is not.
+- Then why you ask: what Meeticulous changes for them, in one or two sentences that follow from the question. Say the name Meeticulous once. No list of features.
+- Last, offer to show them how their page could look. Never say that a page is already made.
+- Email 1: ${WORDS[1].join(' to ')} words. Email 2: ${WORDS[2].join(' to ')}. Email 3: ${WORDS[3].join(' to ')}, and it says this is the last one. A busy person decides in the first two lines, so cut every word that does no work. Short paragraphs, simple English, Indian spelling. Subject: 2 to 5 plain words about them, no fake "Re:".
 - writing_samples show how he sounds. Copy the rhythm and the thinking, never the sentences. learn_from_edits shows what a person changed in your earlier emails, so make those changes yourself.
 STEP 4. READ IT ALOUD as the person who gets it. Save the version they would answer, with the other two.
 
@@ -31,10 +31,12 @@ EMAILS 2 AND 3 say something new. previous_emails shows what they already got. N
 
 WHAT WE DON'T KNOW
 - Which Calendly plan they are on. The pitch is a guess from their website, so word it as one ("probably", "I'm guessing"), or ask.
+- What Shubham did. Never make up that he read something twice, tried to book, follows them, or knows somebody like them. He may say what he noticed, liked or wondered. You read a few pages, so write "your website shows", not "the only thing I could book".
 - How they feel. Never call anything about them slow, old, bad or a mistake.
 
 FACTS. Only what is in "facts" may be said about Calendly and Meeticulous.
 - Prices only when the pitch is "many", and one is enough. These people charge well: they care about time, choice and not having to ask for money.
+- Paid Calendly plans take payments. Never say or hint that Calendly can't. For the pitch "many", payment itself is not news: UPI and the lower price are.
 - Never call Meeticulous free. Commission is "0% commission on appointments with Pro", or not mentioned.
 - Do not promise unlimited unpaid appointments.
 
@@ -60,6 +62,10 @@ const TOOLS = [
 const count = (t, re) => (t.match(re) || []).length, numbers = (s) => (String(s).match(/\d[\d,.]*/g) || []).map(n => n.replace(/[,.]+$/, ''));
 const inSentences = (t, bad, unless) => t.split(/(?<=[.?!])\s+|\n+/).find(s => bad.test(s) && !unless?.test(s));
 const THEIR_PLAN = /\byou(?:'re| are)\b[^.?\n]{0,40}\b(?:free|standard|teams|paid)\b[^.?\n]{0,20}\b(?:plan|calendly)\b|\byou(?:'re| are)? (?:already |now |still )?pay(?:ing)?\b[^.?\n]{0,30}\bcalendly\b/i;
+// what he did or who he knows: Claude can't know it, so it would be made up
+const MADE_UP = /\bI(?:['’]ve| have)?(?: \w+ly| also| even| just)? (?:tried|booked|bookmarked|called|visited|met|attended|watched|followed|used|shared|showed|told|recommended|saved|spent|asked|spoke|talked|been (?:following|reading|watching|looking|thinking))\b|\bI (?:re-?read|read|looked)\b[^.?!\n]*\b(?:twice|again|\w+ times|for (?:an?|\w+) (?:hours?|days?|weeks?|minutes?))\b|\bI could(?:n['’]t| not)?(?: only)? book\b|\bI(?:['’]ve| have)?(?: already| also| even| just)? (?:made|built|created|prepared|designed|set up) (?:you|your|a|one)\b|\b(?:friends?|clients?|colleagues?) of mine\b|\bmy (?:own )?(?:friends?|clients?|colleagues?|wife|husband|partner|sister|brother|mother|father|family|coach|therapist)\b/i;
+// paid Calendly plans take payment, so only UPI and the price are different for people who have one
+const CANT_PAY = /calendly[^.?!\n]*\b(?:can['’]?t|cannot|can not|does(?:n['’]t| not)|won['’]t|no|never|without|lacks?)\b[^.?!\n]*\b(?:pa(?:y|ys|id|yments?)|UPI)\b/i, PAID = /\bpa(?:y|ys|id|ying|yments?)\b/i, THEY_PAY = /calendly|\byou(?:['’]re| are)?(?: \w+ly| already)* pay/i, ADDS = /\badd(?:s|ed|ing)?\b/i;
 const sentences = (b) => flat(b).split(/(?<=[.?])\s+/).filter(x => x.split(' ').length >= 7);
 
 export function makeProspectTools({ O, reader, now = Date.now }) {
@@ -87,7 +93,11 @@ export function makeProspectTools({ O, reader, now = Date.now }) {
     if (SIGN_OFF.test(body)) return 'Leave out the sign-off. The app adds the signature.';
     if (count(outside, /\?/g) > 1) return 'Ask one question at most.';
     const named = count(body, /\bMeeticulous\b/g); if (n < 3 ? named !== 1 : named > 1) return 'Say the name Meeticulous once.';
+    const asked = outside.indexOf('?'); if (n === 1 && asked < 0) return 'Ask one question about how they work.'; if (n === 1 && asked > outside.indexOf('Meeticulous')) return 'Ask about their work before you name Meeticulous.';
     const plan = inSentences(body, THEIR_PLAN, GUESS); if (plan) return `We don't know their Calendly plan: "${plan}" Word it as a guess, or ask.`;
+    const invented = inSentences(outside, MADE_UP); if (invented) return `This is made up about Shubham: "${invented}" Say what the website says, or what he thinks about it.`;
+    const cant = inSentences(body, CANT_PAY, /\bfree plan\b/i); if (cant) return `Paid Calendly plans take payments, so this may be wrong: "${cant}"`;
+    if (pitch === 'many' && ((inSentences(body, PAID, THEY_PAY) && !/\bUPI\b/.test(body)) || inSentences(body, { test: s => ADDS.test(s) && PAID.test(s) }, /\bUPI\b/))) return 'They probably have payments in Calendly already. Say what is different: people can pay by UPI, and it costs less.';
     if (inSentences(body, /\bfree\b/i, /calendly|\b(?:first|short|intro\w*|discovery) (?:call|meeting|session)/i)) return 'Never call Meeticulous free.';
     if (/commission/i.test(body.replace(/\b0% commission on appointments with Pro\b/g, ''))) return 'Write "0% commission on appointments with Pro", or leave commission out.';
     const known = new Set([...numbers(site), '24', ...(pitch === 'many' ? PRICES : [])]);
@@ -125,9 +135,9 @@ export function makeProspectTools({ O, reader, now = Date.now }) {
       const tidy = (v) => ({ subject: text(v?.subject), body: String(v?.body ?? '').replace(/\r\n?/g, '\n').trim() }), all = [tidy({ subject, body }), ...(Array.isArray(other_versions) ? other_versions : []).map(tidy)], pitch = pitchOf(p, findingsOf(O, p.id)).key;
       for (const [i, v] of all.entries()) { const bad = problem(v, t.number, pitch, site); if (bad) return { error: i ? `Version ${i + 1}: ${bad}` : bad }; }
       if ((t.number === 1 && all.length !== 3) || new Set(all.map(v => flat(v.body))).size !== all.length) return { error: 'Send the best version and two other versions, all different.' };
-      const said = (rows) => new Set(rows.flatMap(m => sentences(mask(m.body, m.prospect_id)))), same = (used) => sentences(all[0].body).find(x => used.has(x));
+      const notOffer = (used) => new Set([...used].filter(x => !x.startsWith('i can show you'))), said = (rows) => new Set(rows.flatMap(m => sentences(mask(m.body, m.prospect_id)))), same = (used) => sentences(all[0].body).find(x => used.has(x));
       const own = same(said(emailsOf(O, p.id).filter(m => m.status === 'sent' && m.body))); if (own) return { error: `They already received this sentence: "${own}"` };
-      const again = same(said(O.db.prepare(`SELECT * FROM prospect_emails WHERE prospect_id<>? AND claude_json IS NOT NULL AND body IS NOT NULL ORDER BY id DESC LIMIT 200`).all(p.id))); if (again) return { error: `Someone else's email has the same sentence: "${again}" Say it differently. Nobody should get the same email.` };
+      const again = same(notOffer(said(O.db.prepare(`SELECT * FROM prospect_emails WHERE prospect_id<>? AND claude_json IS NOT NULL AND body IS NOT NULL ORDER BY id DESC LIMIT 200`).all(p.id)))); if (again) return { error: `Someone else's email has the same sentence: "${again}" Say it differently. Nobody should get the same email.` };
       const r = saveClaudeDraft(O, p, t.number, all[0], { pitch, insight: text(insight).slice(0, 300), quotes: q, why: text(why).slice(0, 500), critique: text(critique).slice(0, 500), versions: all.slice(1), original: all[0] });
       return r.error ? r : { saved: true, note: 'It is in Prospects, under Emails, in Leader-One. A person must approve it.' };
     },

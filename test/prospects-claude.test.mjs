@@ -16,10 +16,10 @@ const U = { id: 1, role: 'owner' }, DAY = 86400_000;
 const SITE = '<title>Asha Coaching</title><p>The first session is only for listening. I do not give advice until we have met twice.</p><p>Mail hidden@asha.example or call +91 98765 43210</p><a href="/services">Services</a><a href="/blog">Blog</a>';
 const SERVICES = '<p>Career coaching for people between jobs. A session costs ₹2,500 and takes 50 minutes.</p>';
 const Q = 'The first session is only for listening';
-const FIRST = { subject: 'Only for listening', body: `Hello {{first_name}},\n\nYour website says the first session is only for listening. I liked that you don't give advice until you have met someone twice.\n\nI'm guessing a first meeting and a later session are quite different for you, but on Calendly everyone probably picks the same thing.\n\nI built Meeticulous so you can offer each of them separately. If you charge for one, they pay when they book.\n\nShall I send you the link?` };
+const FIRST = { subject: 'Only for listening', body: `Hello {{first_name}},\n\nYour website says the first session is only for listening. I liked that you don't give advice until you have met someone twice.\n\nDo people choose between those two meetings when they book?\n\nI built Meeticulous so you can offer each of them separately. If you charge for one, they pay when they book. I can show you how yours could look.` };
 const OTHERS = [
-  { subject: 'Before the advice', body: `Hello {{first_name}},\n\nSomeone who is between jobs reads that you listen first and advise later. That person probably wants to try one short meeting before anything else.\n\nIt may help to let them choose exactly that, and to keep the longer sessions apart. That is what Meeticulous does, with payment at booking only where you want it.\n\nWould you like to see how it works?` },
-  { subject: 'Two kinds of meeting', body: `Hello {{first_name}},\n\nYou don't give advice until you have met twice. It made me think that you really offer two kinds of meeting, not one.\n\nPerhaps people should be able to pick the right one themselves. I made Meeticulous for that, and each kind can be paid at booking or not, as you prefer.\n\nShall I send you the link?` }];
+  { subject: 'Before the advice', body: `Hello {{first_name}},\n\nSomeone between jobs reads that you listen first and advise later. Would you like them to pick that first meeting by itself?\n\nThat is what Meeticulous does, with UPI payment at booking only where you want it. The longer sessions stay apart, and I can show you how both would look on one page.` },
+  { subject: 'Two kinds of meeting', body: `Hello {{first_name}},\n\nYou don't give advice until you have met twice. So are there really two kinds of meeting, and can people pick the right one?\n\nI made Meeticulous for that. Each kind can be paid by UPI at booking or not, as you prefer. I can show you how yours could look.` }];
 const GOOD = { ...FIRST, email_number: 1, insight: 'The first session is only for listening', quotes: [Q], why: 'They offer two different meetings', critique: 'It starts with their own rule.', other_versions: OTHERS };
 
 function world({ web = { 'https://asha.example/': SITE, 'https://asha.example/services': SERVICES }, links = ['https://calendly.com/asha/first-call'], name = 'Asha' } = {}) {
@@ -75,6 +75,29 @@ test('what could hurt us is refused, with the reason', async () => {
 test('prices are for people who already pay Calendly, and only the approved ones', async () => {
   const body = FIRST.body.replace('If you charge for one, they pay when they book.', 'It is ₹1,199 a year, and people can pay you by UPI when they book.'), many = ['https://calendly.com/asha/a', 'https://calendly.com/asha/b'];
   assert.match((await world().save({ body })).error, /price/i); assert.equal((await world({ links: many }).save({ body })).error, undefined); assert.match((await world({ links: many }).save({ body: body.replace('₹1,199', '₹999') })).error, /999/); assert.match((await world({ links: many }).save({ body: body.replace('It is ₹1,199 a year', 'You are paying for Calendly Standard') })).error, /plan/);
+});
+test('emails are short, and ask about the person before they mention Meeticulous', async () => {
+  const w = world(), ask = 'Do people choose between those two meetings when they book?', body = FIRST.body;
+  assert.match((await w.save({ body: body + ' ' + 'We could talk about it some time.'.repeat(1) + ' It would take only a few minutes of your day.' })).error || 'nothing', /40 to 75/);
+  assert.match((await w.save({ body: body.replace(ask + '\n\n', '') + '\n\n' + ask })).error || 'nothing', /before you name Meeticulous/); assert.match((await w.save({ body: body.replace(ask, 'People choose between those two meetings when they book.') })).error || 'nothing', /question/);
+  for (const x of ['I made you a page.', "I've set up a sample page for you.", 'I already built your page.']) assert.match((await w.save({ body: body.replace('I can show you how yours could look.', x) })).error || 'nothing', /made up/, x);
+  const { rules } = await w.call('prospects_to_write', {}); assert.match(rules, /40 to 75/); assert.match(rules, /only question/);
+});
+test('the closing offer may be the same for two people', async () => {
+  const w = world(); await w.save(); const other = w.add('ravi.example', 'Ravi'); w.web['https://ravi.example/'] = SITE; w.web['https://ravi.example/services'] = SERVICES; await w.call('read_prospect', { id: other });
+  assert.equal((await w.call('save_prospect_email', { id: other, ...GOOD, ...OTHERS[1], other_versions: [FIRST, OTHERS[0]] })).error, undefined);
+});
+test('nothing is made up about what the sender did', async () => {
+  const w = world(), liked = "I liked that you don't give advice until you have met someone twice.", b = (x) => w.save({ body: FIRST.body.replace(liked, x) });
+  for (const x of ['I read that line twice.', 'I’ve been following your work for years.', 'I tried to book a session with you.', 'The first call was the only thing I could book.', 'A friend of mine is between jobs too.', 'I showed it to my wife.', 'I even bookmarked your page.']) assert.match((await b(x)).error || 'nothing', /made up/, x);
+  for (const x of [liked, 'I noticed that you listen before you advise.', 'I wondered how people choose between the two.', 'You write "I tried everything before coaching" and that stayed with me.']) assert.equal((await b(x)).error, undefined, x);
+});
+test('payment is not sold as something Calendly lacks', async () => {
+  const many = ['https://calendly.com/asha/a', 'https://calendly.com/asha/b'], last = 'If you charge for one, they pay when they book.', b = (links, x) => world({ links }).save({ body: FIRST.body.replace(last, x) });
+  for (const x of [last, 'It adds one thing, the payment comes with the booking.', 'It adds payment to each booking. People can use UPI.']) assert.match((await b(many, x)).error || 'nothing', /UPI/, x);
+  for (const x of ['People can pay you by UPI when they book, for ₹1,199 a year.', 'It adds UPI payment to each booking.']) assert.equal((await b(many, x)).error, undefined, x);
+  assert.match((await b(undefined, "Calendly can't take payments.")).error || 'nothing', /Calendly/); assert.equal((await b(undefined, last)).error, undefined, 'for one appointment, payment is news');
+  const l = await world().call('prospects_to_write', {}); assert.match(l.rules, /Never make up/); assert.match(l.pitches.many, /Stripe or PayPal/);
 });
 test('no two people get the same sentence', async () => {
   const w = world(); await w.save(); const other = w.add('ravi.example', 'Ravi'); w.web['https://ravi.example/'] = SITE; w.web['https://ravi.example/services'] = SERVICES; await w.call('read_prospect', { id: other }); assert.match((await w.call('save_prospect_email', { id: other, ...GOOD })).error, /same sentence/);

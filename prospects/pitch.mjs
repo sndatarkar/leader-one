@@ -13,7 +13,7 @@ export const PRICES = ['199', '1,199', '10'];
 
 export const PITCHES = {
   one: { label: 'More than one appointment', angle: 'They seem to offer one kind of appointment. Someone like them usually does more than one thing: a first call, a full session, a follow-up. With Meeticulous they can offer each one separately, and take payment only where they want it. No prices.' },
-  many: { label: 'Better price, with payment', angle: 'They already offer several kinds of appointments, so they probably pay for Calendly. Do not sell them "more appointments". With Meeticulous they keep the same choice, pay less, and clients can pay by UPI when they book. One price is enough, and it should never be the first thing they read.' },
+  many: { label: 'Better price, with payment', angle: 'They already offer several kinds of appointments, so they probably pay for Calendly. Do not sell them "more appointments", and do not sell payment as something new, because paid Calendly plans take it through Stripe or PayPal. What is different: clients can pay by UPI when they book, and it costs less. One price is enough, and it should never be the first thing they read.' },
   hand: { label: 'Paid when they book', angle: 'Their website shows that clients pay by hand: UPI, bank transfer or a screenshot. Somebody has to check who has paid. With Meeticulous the payment comes with the booking. No prices.' },
   ask: { label: 'Ask how they work', angle: 'The website does not show how many kinds of appointments they offer, or how clients pay. Do not guess. Start from their work, and ask one real question about how people book them. No prices.' },
 };
