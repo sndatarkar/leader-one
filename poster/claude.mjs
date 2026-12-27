@@ -32,6 +32,7 @@ ${week ? `- This is the plan for the next 7 days. Save at most ${WEEKLY.founder}
 TWO VOICES. Never the same wording, and never the same subject on one day.
 - Founder: Shubham, "I". Load the skill shubham-ceo-on-twitter and write in that voice. The number of drafts here replaces the number in the skill. If the skill can't be loaded, write no founder posts and say so in the reason.
 - When a founder's post speaks of Meeticulous, by name or as "we", "us" or "our", use the brand's account name from "accounts" in place of the name, once, where it reads naturally. Never as the first word, because X treats that as a reply.
+- A founder's joke lands on "you", not on "I". Tease the reader, not Shubham, about a habit people who sell their time share, such as being shy about their price. This replaces the skill's line that he is the one who looks silly. Never tease anyone for being poor or for our own mistakes: a post about what we broke stays honest.
 - Brand: Meeticulous, "we". Follow "brand_rules".
 - When a feature ships, the brand announces it. The founder may tell the story behind it on a later day.
 

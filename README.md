@@ -225,6 +225,7 @@ git pull
 npm install --omit=dev
 ```
 
+- **After any update,** also quit the Claude app fully and open it again, if you connected it. Until then Claude works with the old rules.
 - **To update from a ZIP:** stop the app, extract the new version to a new folder, and copy every file starting with `leads.db` into it. Copy your `.env` file and `backups` folder too, if you have them. Then run `npm install --omit=dev` in the new folder.
 
 ---
@@ -309,7 +310,13 @@ Poster plans a day of X posts for two accounts, the founder's and the brand's. T
 
 Each round reads the product's changelog, merged changes, RBI press releases and business news (Business Standard and MediaNama), and gives Claude three questions to search the web for. A round saves at most 3 drafts, and may save none. Rounds run from 9 AM to 10 PM, India time, at least 90 minutes apart. **Allow a round now** lets one run outside that. A news draft leaves the screen if it is not posted within three days.
 
-The app refuses a post that is too long for X, claims "0% commission" without saying it is for appointments on Pro, or repeats an earlier post.
+**Keep the list short.** When 15 drafts from rounds are waiting, new rounds stop until you approve or skip some. Skip old ones as "too late" to start fresh. The weekly plan doesn't count towards the 15.
+
+**To run rounds without asking,** create two scheduled tasks in the Claude app for the app's folder: one every 2 hours from 9 AM to 9 PM that runs a Poster round, and one on Sunday at 10 AM that runs the weekly plan. They run only while the PC is awake and the Claude app is open.
+
+The two accounts sound different. The founder's posts tease the reader about a habit they share, such as being shy about their price, and never about being poor or about our own mistakes. The brand's posts joke about the situation, never about hosts or guests.
+
+The app refuses a draft from Claude that is too long for X, claims "0% commission" without saying it is for appointments on Pro, repeats a sentence from an earlier post, starts a line with a small letter, or is a founder's post that speaks of the brand without its account name.
 
 A GTM Engineer can add notes, edit drafts, post, and type results. Only the owner approves, skips, moves posts and changes settings.
 
