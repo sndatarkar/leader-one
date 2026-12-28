@@ -1,6 +1,7 @@
 // poster/claude.mjs — what the Claude app may do in Poster: start a round, save drafts, finish the round, and post what a person approved.
 // It never sees a lead, and has no way to approve.
 import { hidePeople } from '../outreach/site.mjs';
+import { community } from './community.mjs';
 import { settings } from './db.mjs';
 import { addDraft, due, finishPosting, KINDS, LANES, lessons, REASONS, startPosting, today, VOICES } from './posts.mjs';
 import { brandTag, istDay, smallLetter } from './rules.mjs';
@@ -13,7 +14,7 @@ const minuteOfDay = (now) => { const [h, m] = new Date(now + 330 * MIN).toISOStr
 // the box is full of true numbers and dates, so only what looks like a phone number goes: +…, an Indian mobile, or a landline with its 0
 const hide = (s) => hidePeople(s, (n) => n.startsWith('+') || /(?<!\d)(?:91[\s-]*|0)?[6-9](?:[\s().-]*\d){9}(?!\d)/.test(n) || /(?<!\d)0\d{2,4}[\s-]*\d{6,8}(?!\d)/.test(n));
 
-const RULES = (week) => `You draft posts for X. A person checks and approves every one. In a round you only write drafts.
+const RULES = (week, open) => `You draft posts for X. A person approves each one before it goes on X. In a round you only write drafts.
 
 HOW TO WORK
 - Use only poster_round, save_post and finish_round, plus web search, reading web pages and the skill named below. No other tools.
@@ -47,7 +48,8 @@ IDEAS
 TRUTH
 - Never invent or round a number, client, quote or result. Follow "product_facts", and check meeticulous.com/pricing before you use a price.
 - Put anything you can't prove in confirm, one fact on each line, so a person can check it.
-- Changes about money, privacy or a mistake that affected users always need a confirm line.
+- Changes about money, privacy or a mistake that affected users always need a confirm line.${open ? `
+- A founder's post with no confirm line is published in the Meeticulous community without anyone reading it first. So for the founder, give a confirm line to every outside fact, figure, rule, price or named person, even when you read the source. A joke, a question or an everyday observation needs none.` : ''}
 - Skip politics, religion, caste, tragedy, crime and private people.
 
 WRITING
@@ -85,7 +87,7 @@ const ROUND = { type: 'integer', description: 'The round number from poster_roun
 const TOOLS = [
   { name: 'poster_round', title: 'Start a Poster round', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }, description: 'Starts a round of drafting X posts for Meeticulous in Poster. Returns ideas, search questions, both voices\' rules and what was learned. If it says nothing_to_do, stop.',
     inputSchema: obj({ kind: { type: 'string', enum: ['round', 'week'], description: '"round" for one of the rounds of the day, "week" for the weekly plan.' } }, ['kind']) },
-  { name: 'save_post', title: 'Save a post draft', annotations: { readOnlyHint: false, destructiveHint: false }, description: 'Saves one X post as a draft for a person to check. Nothing is posted. If it is refused, fix what it says and try once more.',
+  { name: 'save_post', title: 'Save a post draft', annotations: { readOnlyHint: false, destructiveHint: false }, description: 'Saves one X post as a draft. Nothing goes on X until a person approves it. A post in the founder voice with nothing to confirm may go to the Meeticulous community by itself. If it is refused, fix what it says and try once more.',
     inputSchema: obj({ round: ROUND, voice: { type: 'string', enum: VOICES }, lane: { type: 'string', enum: LANES, description: 'planned: from the box or a lesson. search: from web search, RBI or business news. pr: a released product change.' }, kind: { type: 'string', enum: KINDS }, text: text('The post, at most 280 characters.'),
       idea_ids: { type: 'array', items: { type: 'integer' }, description: 'Every idea it uses.' }, source_name: text('Who published the source.'), source_url: text('Link to the page you read.'), source_date: text('When it was published, like 2026-12-31, or "undated".'),
       confirm: { type: 'array', items: { type: 'string' }, maxItems: 6, description: 'Facts a person must check before approving.' }, picture: text('What picture to take or make, if one would help.'), first_reply: text('The first reply, for a link.'), day: text('For a planned post: the day, like 2026-12-31.') }, ['round', 'voice', 'lane', 'kind', 'text']) },
@@ -111,7 +113,7 @@ export function makePosterTools({ O, get = fetch, now = Date.now }) {
   const { db } = O, one = (sql, ...a) => db.prepare(sql).get(...a);
 
   function whyNot(kind, t) {
-    if (kind === 'round' && one(`SELECT COUNT(*) n FROM poster_posts p JOIN poster_rounds r ON r.id=p.round_id WHERE p.status='draft' AND r.kind='round'`).n >= WAITING) return `${WAITING} drafts are waiting for a person.`;
+    if (kind === 'round' && one(`SELECT COUNT(*) n FROM poster_posts p JOIN poster_rounds r ON r.id=p.round_id WHERE p.status='draft' AND p.community_at IS NULL AND r.kind='round'`).n >= WAITING) return `${WAITING} drafts are waiting for a person.`;
     if (O.getSetting('poster_extra', {})[kind]) return null;
     const last = one('SELECT started_at FROM poster_rounds WHERE kind=? ORDER BY id DESC LIMIT 1', kind)?.started_at ?? -Infinity, m = minuteOfDay(t);
     if (kind === 'week') return t - last < 6 * DAY ? 'This week already has a plan.' : null;
@@ -141,7 +143,7 @@ export function makePosterTools({ O, get = fetch, now = Date.now }) {
       const later = (x) => { const [h, min] = x.time.split(':'); return h * 60 + Number(min) > m; };
       const onDay = db.prepare(`SELECT COUNT(*) n FROM poster_posts WHERE voice=? AND for_day=? AND lane='planned' AND status IN ('draft','approved')`);
       return {
-        round: id, rules: RULES(week), today: plan.day, accounts: s.accounts,
+        round: id, rules: RULES(week, community(O).on), today: plan.day, accounts: s.accounts,
         ideas: offered(O, t).map(i => ({ id: i.id, from: i.source, text: hide(i.title), detail: i.body ? hide(i.body) : undefined, link: i.link ?? undefined, date: istDay(i.happened_at), used_by: i.used_by?.split(',') })),
         search_for: week ? [] : s.searches.slice(3 * k, 3 * k + 3),
         ...(week ? { days: Array.from({ length: 7 }, (_, i) => istDay(t + (i + 1) * DAY)).map(day => ({ day, already: Object.fromEntries(VOICES.map(v => [v, onDay.get(v, day).n])) })) }
@@ -159,7 +161,7 @@ export function makePosterTools({ O, get = fetch, now = Date.now }) {
       const small = smallLetter(d.text) ?? smallLetter(d.first_reply); if (small) return { error: `Use normal capitals. "${small}" needs a capital letter. Check names too.` };
       const tag = d.voice === 'founder' && brandTag(d.text, settings(O).accounts.brand); if (tag) return { error: tag };
       const out = addDraft(O, d, { roundId: r.id, now: now() });
-      return out.error ? out : { saved: true, id: out.id, note: 'It is under Poster in Leader-One. A person must approve it.' };
+      return out.error ? out : { saved: true, id: out.id, note: 'It is under Poster in Leader-One. A person must approve it before it goes on X.' };
     },
     finish_round({ round, reason, passed_idea_ids }) {
       const r = openRound(round); if (!r) return CLOSED;

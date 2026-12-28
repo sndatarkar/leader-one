@@ -23,14 +23,16 @@ CREATE TABLE IF NOT EXISTS poster_posts (
   for_day TEXT, round_id INTEGER, created_at INTEGER NOT NULL, expires_at INTEGER,
   approved_by INTEGER, posted_by INTEGER, posted_at INTEGER, place TEXT, post_url TEXT,
   views INTEGER, likes INTEGER, replies INTEGER, saves INTEGER, results_at INTEGER,
-  posting_at INTEGER);        -- when Claude began to post it. Never offered again until a person or Claude clears it
+  posting_at INTEGER,         -- when Claude began to post it. Never offered again until a person or Claude clears it
+  community_at INTEGER, community_url TEXT, community_error TEXT); -- in the Meeticulous community, or why it was refused there
 CREATE INDEX IF NOT EXISTS idx_poster_posts_status ON poster_posts(status);
 `;
 
 export function initPoster(O) {
   createTables(O);
-  if (!O.db.prepare(`SELECT 1 FROM pragma_table_info('poster_posts') WHERE name='posting_at'`).get()) {
-    try { O.db.exec('ALTER TABLE poster_posts ADD COLUMN posting_at INTEGER'); } catch (e) { if (!/duplicate column/i.test(e.message)) throw e; } // the app and the connector can start together
+  for (const [name, type] of [['posting_at', 'INTEGER'], ['community_at', 'INTEGER'], ['community_url', 'TEXT'], ['community_error', 'TEXT']]) {
+    if (O.db.prepare(`SELECT 1 FROM pragma_table_info('poster_posts') WHERE name=?`).get(name)) continue;
+    try { O.db.exec(`ALTER TABLE poster_posts ADD COLUMN ${name} ${type}`); } catch (e) { if (!/duplicate column/i.test(e.message)) throw e; } // the app and the connector can start together
   }
 }
 function createTables(O) {

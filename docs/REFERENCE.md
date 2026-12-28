@@ -162,6 +162,7 @@ poster/         X posts for the founder and the brand (design: docs/superpowers/
   claude.mjs    tools for the Claude app: poster_round, save_post, finish_round, posts_to_publish, start_posting, finish_posting; the drafting and posting rules, when a round may start
   rules.mjs     length on X, sources, capitals, the brand's account name; starting settings and the 21 search questions
   posts.mjs     draft -> approved -> posted -> results, or skipped or expired; today's places, the week, what was learned
+  community.mjs the founder's posts -> the Meeticulous community: which one is next, the signed webhook, retries, the switch
   db.mjs        poster_ideas, poster_posts, poster_rounds
   routes.mjs    /api/poster/*
 
@@ -202,6 +203,7 @@ test/           node --test unit tests
 | POST | `/api/poster/ideas`, `/ideas/:id/remove` | add or remove a note for Claude |
 | POST | `/api/poster/posts/:id/{save,approve,skip,back,day,posted,results}` | one step for one post |
 | POST | `/api/poster/approve-many` | `{posts: [{id, seen}]}` → `{approved, left}` |
+| POST | `/api/poster/community` | `{on}`: switch community posting (owner) |
 | POST | `/api/poster/{extra,settings}` | allow one round or weekly plan now, save settings |
 
 Progress streams over SSE (`gmaps_progress`, `gmaps_done`, `gmaps_error`).
