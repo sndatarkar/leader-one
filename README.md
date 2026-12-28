@@ -298,7 +298,7 @@ Replies show under **Replies** within 5 minutes. Say what they meant, write your
 
 ## 📣 Write posts for X with Poster
 
-Poster plans a day of X posts for two accounts, the founder's and the brand's. The Claude app writes the drafts. A person approves every post and posts it by hand. The app never posts by itself.
+Poster plans a day of X posts for two accounts, the founder's and the brand's. The Claude app writes the drafts. A person approves every post, then posts it by hand or lets Claude [post it](#let-claude-post-approved-posts). Nothing goes out without approval.
 
 1. Connect the Claude app as in [Let Claude write the emails](#let-claude-write-the-emails). For the founder's posts, also add the `shubham-ceo-on-twitter` skill to Claude. Without it, Claude writes only the brand's posts.
 2. In **Poster > Settings**, check the accounts, times, brand rules, product facts and search questions.
@@ -313,6 +313,18 @@ Each round reads the product's changelog, merged changes, RBI press releases and
 **Keep the list short.** When 15 drafts from rounds are waiting, new rounds stop until you approve or skip some. Skip old ones as "too late" to start fresh. The weekly plan doesn't count towards the 15.
 
 **To run rounds without asking,** create two scheduled tasks in the Claude app for the app's folder: one every 2 hours from 9 AM to 9 PM that runs a Poster round, and one on Sunday at 10 AM that runs the weekly plan. They run only while the PC is awake and the Claude app is open.
+
+#### Let Claude post approved posts
+
+**Approve** then means "post this when its time comes". Create a scheduled task in the Claude app that calls `posts_to_publish` every half hour. A post goes out when three things are true at once: it is approved and its time has come, the Claude app is open, and Chrome is open with the Claude extension in the profile signed in to both X accounts. If one is missing, the post waits for the next run. Name that Chrome profile in the task.
+
+- Each run posts at most one new post for each account, and keeps to the daily limit.
+- Claude records a post before it clicks anything, so a run that stops halfway never posts twice. You then see a note on the post: look on X, and click **Mark as posted** or **Back to draft**.
+- A post you put on X yourself is recognised and marked as posted. One already scheduled on X is left alone.
+- To stop, pause the task.
+
+> [!WARNING]
+> X's rules restrict automating its website without its API. This can put both accounts at risk.
 
 The two accounts sound different. The founder's posts tease the reader about a habit they share, such as being shy about their price, and never about being poor or about our own mistakes. The brand's posts joke about the situation, never about hosts or guests.
 

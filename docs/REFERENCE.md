@@ -159,7 +159,7 @@ prospects/      Calendly users in India, from Semrush exports (design: docs/supe
 
 poster/         X posts for the founder and the brand (design: docs/superpowers/specs/2026-12-25-poster-design.md)
   sources.mjs   changelog, released PRs, RBI and business news -> ideas; the notes people type
-  claude.mjs    tools for the Claude app: poster_round, save_post, finish_round; the drafting rules, when a round may start
+  claude.mjs    tools for the Claude app: poster_round, save_post, finish_round, posts_to_publish, start_posting, finish_posting; the drafting and posting rules, when a round may start
   rules.mjs     length on X, sources, capitals, the brand's account name; starting settings and the 21 search questions
   posts.mjs     draft -> approved -> posted -> results, or skipped or expired; today's places, the week, what was learned
   db.mjs        poster_ideas, poster_posts, poster_rounds
