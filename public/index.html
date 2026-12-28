@@ -581,6 +581,7 @@ function poCard(p){
     if(p.confirm.length) h+=`<div><p class="dim">Check before approving:</p>${p.confirm.map((c,i)=>draft&&own?`<label class="check"><input type="checkbox" data-tick="${i}" ${ticks.has(i)?'checked':''}> <span>${esc(c)}</span></label>`:`<p>${esc(c)}</p>`).join('')}</div>`;
     h+=p.warnings.map(w=>`<p class="po-warn">${esc(w.message)}</p>`).join('')+`<p class="dim nums">${p.length} of 280</p>`;
   }
+  if(ready&&p.postingAt) h+=`<p class="po-warn">Claude started posting this at ${poTime(p.postingAt)}. Look on X. If it's there, mark it as posted. If not, move it back to draft.</p>`;
   if(PO.err[id]) h+=`<p class="po-err" role="alert">${esc(PO.err[id])}</p>`;
   if(o?.mode==='edit') h+=`<div class="row">${b('save','Save','')}${b('close','Cancel')}</div>`;
   else if(o?.mode==='skip') h+=`<div class="row" style="align-items:center"><span>Why?</span>${PO_NO.map(r=>`<button type="button" class="ghost" data-po="no" data-why="${r}">${cap(r)}</button>`).join('')}${b('close','Cancel')}</div>`;
