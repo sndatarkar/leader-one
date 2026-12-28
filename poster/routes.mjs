@@ -1,5 +1,6 @@
 // poster/routes.mjs — /api/poster/*. The caller has already checked the login and role.
 import { allowExtra, lastRound } from './claude.mjs';
+import { community, switchCommunity } from './community.mjs';
 import { settings } from './db.mjs';
 import { approve, approveMany, backToDraft, editPost, LANES, markPosted, posted, saveResults, setDay, skip, today, VOICES, week } from './posts.mjs';
 import { addNote, notes, removeNote } from './sources.mjs';
@@ -20,16 +21,17 @@ function saveSettings(O, b, user) {
   return { ok: true };
 }
 
-export function makePosterRoutes({ O, readBody, now = Date.now }) {
+export function makePosterRoutes({ O, readBody, secrets = () => ({}), sender, now = Date.now }) {
   return async (req, res, url, user) => {
     const p = url.pathname.slice('/api/poster'.length), at = `${req.method} ${p}`, t = now();
     const answer = (r) => json(res, r.error ? 400 : 200, r);
     const body = async () => { try { return JSON.parse((await readBody(req)) || '{}') || {}; } catch { return {}; } };
-    if (at === 'GET /today') return json(res, 200, { ...today(O, t), ...notes(O, t, user), last: lastRound(O) });
-    if (at === 'GET /week') return json(res, 200, week(O, t));
+    if (at === 'GET /today') return json(res, 200, { ...today(O, t), ...notes(O, t, user), last: lastRound(O), community: community(O) });
+    if (at === 'GET /week') return json(res, 200, { ...week(O, t), community: community(O) });
     if (at === 'GET /posted') return json(res, 200, posted(O, t));
-    if (at === 'GET /settings') return json(res, 200, settings(O));
+    if (at === 'GET /settings') return json(res, 200, { ...settings(O), community: community(O) });
     if (at === 'POST /settings') return answer(saveSettings(O, await body(), user));
+    if (at === 'POST /community') { const r = switchCommunity(O, (await body()).on, secrets().communityKey, user, t); if (r.ok) sender?.retry(); return answer(r); }
     if (at === 'POST /ideas') return answer(addNote(O, (await body()).text, user, t));
     if (at === 'POST /approve-many') return answer(approveMany(O, (await body()).posts, user, t));
     if (at === 'POST /extra') return answer(allowExtra(O, (await body()).kind));

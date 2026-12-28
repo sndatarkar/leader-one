@@ -2,6 +2,9 @@
 
 Status: approved by the owner in chat on 25 December 2026. Lines marked **(my call)** were not stated by the owner.
 
+Since 28 December 2026 the founder's posts can also go to the Meeticulous community, where only posts with facts to check need
+approval: see 2026-12-28-poster-community-design.md. "Nothing without a person" below is about X.
+
 ## Why
 
 Meeticulous needs people to know it exists. The owner has true stories, a product that changes every

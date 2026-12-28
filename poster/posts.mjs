@@ -18,9 +18,12 @@ const GONE = { error: "Can't find that post." };
 // what a person saw: the words and the first reply. It changes when either does
 const version = (r) => createHash('sha256').update(JSON.stringify([r.text, r.first_reply])).digest('hex').slice(0, 12);
 const source = (r) => ({ text: r.text, kind: r.kind, sourceUrl: r.source_url, sourceDate: r.source_date });
+// may go to the community with nobody approving it: the founder's, no facts to check, nothing wrong with it, and not old
+export const unattended = (r, now) => r.voice === 'founder' && r.status === 'draft' && r.confirm_json === '[]' && !problems(source(r), now).length && (r.for_day ? r.for_day >= istDay(now) : now - r.created_at < 2 * DAY);
 const show = (r, now) => r && { id: r.id, voice: r.voice, lane: r.lane, kind: r.kind, text: r.text, length: xLength(r.text), version: version(r), status: r.status, edited: !!r.edited, day: r.for_day,
   source: r.source_url && { name: r.source_name, url: r.source_url, date: r.source_date }, confirm: JSON.parse(r.confirm_json), picture: r.picture, firstReply: r.first_reply, expiresAt: r.expires_at,
   warnings: r.status === 'draft' ? problems(source(r), now) : [], postedAt: r.posted_at, postingAt: r.posting_at, url: r.post_url, views: r.views, likes: r.likes, replies: r.replies, saves: r.saves,
+  community: { at: r.community_at, url: r.community_url, error: r.community_error, byItself: !r.community_at && unattended(r, now) },
   due: r.status === 'posted' && !r.results_at && now - r.posted_at >= RESULTS_AFTER };
 const log = (O, user, action, id) => O.log({ userId: user?.id ?? null, action, detail: { post: Number(id) } });
 
@@ -81,7 +84,7 @@ export function editPost(O, id, { text, firstReply, seen }, user, now) {
   if (!p) return GONE; if (!t) return { error: 'Write something first.' }; if (t.length > 4000 || (reply || '').length > 1000) return { error: 'This is too long to save.' };
   if (p.status !== 'draft') return { error: p.status === 'approved' ? 'Move it back to draft first.' : 'This post is no longer a draft.' };
   if (seen !== undefined && seen !== version(p)) return CHANGED;
-  if (!O.db.prepare(`UPDATE poster_posts SET text=?, first_reply=?, edited=? WHERE id=? AND status='draft' AND text=? AND first_reply IS ?`).run(t, reply, Number(t !== p.original), p.id, p.text, p.first_reply).changes) return CHANGED;
+  if (!O.db.prepare(`UPDATE poster_posts SET text=?, first_reply=?, edited=?, community_error=NULL WHERE id=? AND status='draft' AND text=? AND first_reply IS ?`).run(t, reply, Number(t !== p.original), p.id, p.text, p.first_reply).changes) return CHANGED;
   log(O, user, 'post edited', id); return { ok: true, warnings: problems(source(find(O, id)), now) };
 }
 

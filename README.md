@@ -298,7 +298,7 @@ Replies show under **Replies** within 5 minutes. Say what they meant, write your
 
 ## 📣 Write posts for X with Poster
 
-Poster plans a day of X posts for two accounts, the founder's and the brand's. The Claude app writes the drafts. A person approves every post, then posts it by hand or lets Claude [post it](#let-claude-post-approved-posts). Nothing goes out without approval.
+Poster plans a day of X posts for two accounts, the founder's and the brand's. The Claude app writes the drafts. A person approves every post, then posts it by hand or lets Claude [post it](#let-claude-post-approved-posts). Nothing goes on X without approval. The founder's posts can also go to the [Meeticulous community](#post-to-the-meeticulous-community), where only posts with facts to check wait for approval.
 
 1. Connect the Claude app as in [Let Claude write the emails](#let-claude-write-the-emails). For the founder's posts, also add the `shubham-ceo-on-twitter` skill to Claude. Without it, Claude writes only the brand's posts.
 2. In **Poster > Settings**, check the accounts, times, brand rules, product facts and search questions.
@@ -326,11 +326,32 @@ Each round reads the product's changelog, merged changes, RBI press releases and
 > [!WARNING]
 > X's rules restrict automating its website without its API. This can put both accounts at risk.
 
+#### Post to the Meeticulous community
+
+The app can put the founder's posts on the `sndatarkar` account at meeticulous.com/community. It starts switched off.
+
+1. Make a secret key. Run this in PowerShell and copy what it prints:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+2. On Render, open the Meeticulous API and add the key under **Environment** as `POSTER_WEBHOOK_SECRET`.
+3. In Leader-One's `.env`, add the same key after `COMMUNITY_WEBHOOK_SECRET=`.
+4. In **Poster > Settings**, under **Meeticulous community**, click **Turn on**.
+
+- **A post with facts to check waits until you approve it. The rest go without approval.** Claude decides which facts need checking, so look through **Drafts** now and then, and **Skip** what you don't want.
+- One post goes out at each of the founder's times. A time that passes while the app is closed is not made up for later, except the most recent one. A post you mark as posted on X goes at once.
+- A draft that nobody approved within two days, or by its planned day, stays out. The brand's posts never go.
+- `@meeticulous` becomes "Meeticulous", other X names lose their @, and the first reply's link goes at the end.
+- The post in Poster then links to the one in the community. Editing or skipping it here doesn't change it there.
+- To stop, click **Turn off**. Drafts still need approval for X either way.
+
 The two accounts sound different. The founder's posts tease the reader about a habit they share, such as being shy about their price, and never about being poor or about our own mistakes. The brand's posts joke about the situation, never about hosts or guests.
 
 The app refuses a draft from Claude that is too long for X, claims "0% commission" without saying it is for appointments on Pro, repeats a sentence from an earlier post, starts a line with a small letter, or is a founder's post that speaks of the brand without its account name.
 
-A GTM Engineer can add notes, edit drafts, post, and type results. Only the owner approves, skips, moves posts and changes settings.
+A GTM Engineer can add notes, edit drafts, post, and type results. Only the owner approves, skips, moves posts, changes settings and switches the community on.
 
 Claude never gets anything about your leads here. Don't type private things about clients in the box, because Claude reads it to write public posts.
 

@@ -349,6 +349,9 @@
   </section>
   <section class="view hidden" id="v-poster-posted"><div id="poSummary"></div><div id="poPosted" class="po-list"></div></section>
   <section class="view hidden" id="v-poster-settings">
+    <div class="panel"><h3 class="panel-h">Meeticulous community</h3><div class="panel-b">
+      <p>Puts the founder's posts on the sndatarkar account, one at each of the founder's times. Posts with facts to check wait until you approve them. The rest go without approval.</p>
+      <div class="row" style="margin-top:14px;align-items:center"><button type="button" id="psCom"></button><span id="psComSaid" role="status"></span></div></div></div>
     <form class="panel" id="poSet"><div class="panel-b"><div class="gm-form">
       <div><label for="psFa">Founder's account</label><input id="psFa" required spellcheck="false" autocomplete="off"></div><div><label for="psBa">Brand's account</label><input id="psBa" required spellcheck="false" autocomplete="off"></div>
       <div><label for="psFl">Founder's posts a day, at most</label><input id="psFl" type="number" min="1" max="20" required></div><div><label for="psBl">Brand's posts a day, at most</label><input id="psBl" type="number" min="1" max="20" required></div>
@@ -582,6 +585,10 @@ function poCard(p){
     h+=p.warnings.map(w=>`<p class="po-warn">${esc(w.message)}</p>`).join('')+`<p class="dim nums">${p.length} of 280</p>`;
   }
   if(ready&&p.postingAt) h+=`<p class="po-warn">Claude started posting this at ${poTime(p.postingAt)}. Look on X. If it's there, mark it as posted. If not, move it back to draft.</p>`;
+  const c=p.community||{};
+  if(c.at) h+=`<p class="dim">In the community since ${poTime(c.at)}. ${link(c.url,'Open it')}.${draft||ready?' Edit, skip or delete it there too: changes here stay here.':''}</p>`;
+  else if(c.error) h+=`<p class="po-warn">The community refused this: ${esc(c.error)}${draft?' Edit it to try again.':''}</p>`;
+  else if(c.byItself&&PO.community?.on) h+='<p class="dim">Nothing to check, so this goes to the community without approval. Skip it to stop that.</p>';
   if(PO.err[id]) h+=`<p class="po-err" role="alert">${esc(PO.err[id])}</p>`;
   if(o?.mode==='edit') h+=`<div class="row">${b('save','Save','')}${b('close','Cancel')}</div>`;
   else if(o?.mode==='skip') h+=`<div class="row" style="align-items:center"><span>Why?</span>${PO_NO.map(r=>`<button type="button" class="ghost" data-po="no" data-why="${r}">${cap(r)}</button>`).join('')}${b('close','Cancel')}</div>`;
@@ -602,7 +609,7 @@ async function loadPoster(){
   if(v!==poView()||j.error) return; PO.last=j; PO.lastView=v; paintPoster();
 }
 function paintPoster(){
-  const v=poView(), j=PO.last; if(j.accounts) PO.accounts=j.accounts;
+  const v=poView(), j=PO.last; if(j.accounts) PO.accounts=j.accounts; if(j.community) PO.community=j.community;
   if(v==='poster-week'){
     PO.days=j.days.map(d=>d.day); poKeep([...j.days.flatMap(d=>d.posts),...j.spares]); PO.many=new Map([...PO.many].filter(([i,seen])=>PO.byId.get(i)?.status==='draft'&&PO.byId.get(i).version===seen));
     $('#poWeek').innerHTML=j.days.map(d=>`<h3 class="po-h">${poDay(d.day)}</h3><div class="po-list">${d.posts.map(poCard).join('')||'<p class="dim">Nothing planned.</p>'}</div>`).join('')+`<h3 class="po-h">Spares</h3><div class="po-list">${j.spares.map(poCard).join('')||'<p class="dim">No spares.</p>'}</div>`;
@@ -653,9 +660,12 @@ $('#v-poster').addEventListener('click',async e=>{ const kind=e.target.dataset.e
 
 const poTimes=a=>a.map(t=>`${t.time} ${t.lane}`).join('\n'), poUntimes=s=>s.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{ const [time,lane]=l.toLowerCase().split(/\s+/); return {time,lane}; });
 async function loadPoSettings(){
-  let s; try{ s=await api('/api/poster/settings'); }catch{ return toast("Leader-One isn't answering"); } if(s.error) return; $('#psSaid').textContent='';
+  let s; try{ s=await api('/api/poster/settings'); }catch{ return toast("Leader-One isn't answering"); } if(s.error) return; $('#psSaid').textContent=''; paintCommunity(s.community);
   Object.entries({Fa:s.accounts.founder,Ba:s.accounts.brand,Fl:s.limits.founder,Bl:s.limits.brand,Ft:poTimes(s.times.founder),Bt:poTimes(s.times.brand),Rules:s.brandRules,Facts:s.facts,Search:s.searches.join('\n'),Dates:s.dates}).forEach(([k,v])=>{ $('#ps'+k).value=v; });
 }
+function paintCommunity(c,error){ $('#psCom').dataset.on=c.on?'1':''; $('#psCom').className=c.on?'ghost':''; $('#psCom').textContent=c.on?'Turn off':'Turn on';
+  const bad=error||c.problem; $('#psComSaid').className=bad?'po-err':'dim'; $('#psComSaid').textContent=bad?bad+(error?'':' Trying again every 10 minutes.'):c.on?'On.':'Off.'; }
+$('#psCom').onclick=async()=>{ const on=!$('#psCom').dataset.on, r=await poPost('/community',{on}); paintCommunity({on:r.error?!on:on},r.error); };
 $('#poSet').onsubmit=async e=>{ e.preventDefault(); const v=k=>$('#ps'+k).value;
   const r=await poPost('/settings',{accounts:{founder:v('Fa'),brand:v('Ba')},limits:{founder:v('Fl'),brand:v('Bl')},times:{founder:poUntimes(v('Ft')),brand:poUntimes(v('Bt'))},brandRules:v('Rules'),facts:v('Facts'),searches:v('Search').split('\n').map(x=>x.trim()).filter(Boolean),dates:v('Dates')});
   $('#psSaid').className=r.error?'po-err':'dim'; $('#psSaid').textContent=r.error||'Saved.'; };

@@ -23,6 +23,7 @@ import { makeMailer } from './outreach/mailer.mjs';
 import { pollInbox } from './outreach/inbox.mjs';
 import { makeWorker, makeMailLoop } from './outreach/worker.mjs';
 import { makeRoutes } from './outreach/routes.mjs';
+import { makeCommunity } from './poster/community.mjs';
 import { initPoster } from './poster/db.mjs';
 import { makePosterRoutes } from './poster/routes.mjs';
 import { initProspects } from './prospects/db.mjs';
@@ -161,7 +162,8 @@ const secrets = () => loadSecrets(ENV_FILE);
 const mailer = MAIN ? makeMailer(secrets) : null;
 const mailLoop = MAIN ? makeMailLoop({ mailer, worker: makeWorker({ O, mailer }), poll: () => pollInbox({ O, mailer }) }) : null;
 const outreachRoutes = MAIN ? makeRoutes({ O, auth, secrets, mailer, mailLoop, readBody }) : null;
-const posterRoutes = MAIN ? makePosterRoutes({ O, readBody }) : null;
+const communitySender = MAIN ? makeCommunity({ O, secret: () => secrets().communityKey }) : null;
+const posterRoutes = MAIN ? makePosterRoutes({ O, readBody, secrets, sender: communitySender }) : null;
 const webReader = MAIN ? makeReader() : null; // one for the whole app, so its pauses hold for every visit to a website
 const checker = MAIN ? makeChecker({ O, reader: webReader }) : null;
 const checkNow = () => { if (process.env.CHECKS_OFF !== '1') checker.run().catch(e => console.error('Website checks:', e.message)); }; // CHECKS_OFF is for tests
@@ -867,6 +869,9 @@ function startWork() {
 
   // replies, then approved emails. Does nothing until the mailbox is in .env. MAIL_OFF is for tests.
   if (process.env.MAIL_OFF !== '1') { mailLoop.run(); setInterval(() => mailLoop.run(), 60_000); mailNow(); setInterval(mailNow, 60_000); }
+
+  // Poster: the founder's posts to the Meeticulous community. Does nothing until the owner switches it on.
+  setInterval(() => communitySender.run().catch(e => console.error('Community posts:', e.message)), 60_000);
 
   // Prospects: website checks, and details nobody answered to for six months
   checkNow(); setInterval(checkNow, 60_000);

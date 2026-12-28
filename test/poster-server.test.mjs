@@ -15,7 +15,7 @@ const ask = async (as, method, p, body) => { const r = await app.req('/api/poste
 const status = async (as, id) => (await ask(as, 'GET', '/today'))[1].ready.some(p => p.id === id);
 
 const BOTH = [['GET', '/today'], ['GET', '/week'], ['GET', '/posted'], ['POST', '/ideas'], ['POST', '/ideas/1/remove'], ['POST', '/posts/1/save'], ['POST', '/posts/1/posted'], ['POST', '/posts/1/results']];
-const OWNER_ONLY = [['POST', '/posts/1/approve'], ['POST', '/posts/1/skip'], ['POST', '/posts/1/back'], ['POST', '/posts/1/day'], ['POST', '/approve-many'], ['POST', '/extra'], ['GET', '/settings'], ['POST', '/settings']];
+const OWNER_ONLY = [['POST', '/posts/1/approve'], ['POST', '/posts/1/skip'], ['POST', '/posts/1/back'], ['POST', '/posts/1/day'], ['POST', '/approve-many'], ['POST', '/extra'], ['POST', '/community'], ['GET', '/settings'], ['POST', '/settings']];
 
 test('nothing opens before signing in, and other websites are refused', async () => {
   for (const [m, p] of [...BOTH, ...OWNER_ONLY]) {
