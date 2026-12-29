@@ -1,0 +1,166 @@
+// Settings: the list on the left, one part on the right. A team member sees only Look.
+import { esc, mod, own, btn, chip, row, field, fieldError, waiting, wrong, ask, toast, day, time } from './parts.mjs';
+
+export const LANG = { en: 'English', hi: 'Hindi', mr: 'Marathi' };
+const PARTS = [['tools', 'Tools', 'Switch tools on and off'], ['brands', 'Brands', 'Names, cities and languages'], ['people', 'People', 'Who can sign in'], ['never', 'Never contact', 'People no tool may reach'], ['connect', 'Connections', 'Mailbox and X'], ['backup', 'Backup', 'Copies on this PC'], ['look', 'Look', 'Light, dark and sign out']];
+
+// ---------- what is shown (pure) ----------
+export const partsFor = (owner) => owner ? PARTS : PARTS.filter(p => p[0] === 'look');
+// null: this person may not open that address
+export function partFor(sub, owner) {
+  const k = String(sub || '').split('/')[0];
+  if (!PARTS.some(p => p[0] === k)) return owner ? 'tools' : 'look';
+  return partsFor(owner).some(p => p[0] === k) ? k : null;
+}
+
+export function toolRow(t) {
+  const note = t.old ? '<span class="s">Works as before. It can be switched off once it has moved.</span>' : '';
+  const why = t.why ? `<span class="s">Couldn't start. Restart the app. If it happens again, send the reason below to whoever set it up.</span><details><summary>Reason</summary>${esc(t.why)}</details>` : '';
+  const sw = t.old ? '' : `<label class="tog"><input type="checkbox" role="switch" data-tool="${esc(t.id)}" aria-label="${esc(t.name)}" ${t.on ? 'checked' : ''}></label>`;
+  return `<div class="set" style="${own(t.id)}">${mod(t.id, 32, !t.on)}<div><b>${esc(t.name)}</b><span class="s">${esc(t.job)}</span>${note}${why}</div>${sw}</div>`;
+}
+export const toolsHtml = (tools) => `<p class="s">Switching a tool off keeps everything it saved. Its open steps stay in Today as plain reminders.</p>${tools.map(toolRow).join('')}`;
+
+export async function switchTool(input, ctx) {
+  input.disabled = true;
+  const r = await ctx.act('tools/' + input.dataset.tool, { on: input.checked });
+  if (r.error) { input.checked = !input.checked; input.disabled = false; } else await ctx.reload();
+}
+
+export function brandFields(b) {
+  const id = `b${Number(b.id)}`;
+  return `${field({ id: id + '-name', label: 'Business name', value: b.name || '' })}${field({ id: id + '-city', label: 'City', value: b.city || '' })}<fieldset class="f" style="border:0;padding:0"><legend class="lab">Your customers speak</legend>${Object.entries(LANG).map(([k, v]) => `<label class="ck"><input type="checkbox" name="lang" value="${k}" ${(b.languages || []).includes(k) ? 'checked' : ''}>${v}</label>`).join('')}</fieldset>`;
+}
+export async function saveBrand(form, id, ctx) {
+  const name = form.querySelector(`#b${id}-name`).value.trim();
+  fieldError(form, `b${id}-name`, name ? '' : 'Write the name customers know.');
+  if (!name) return false;
+  const r = await ctx.act('brands/' + id, { name, city: form.querySelector(`#b${id}-city`).value.trim(), languages: [...form.querySelectorAll('[name=lang]:checked')].map(x => x.value) });
+  return !r.error;
+}
+export const brandsHtml = (brands) => `<p class="s">Customers are shared by all brands.</p>${brands.map(b => `<form novalidate data-brand="${Number(b.id)}"><h3>${esc(b.name)}</h3><p class="s">${Number(b.customers) || 0} ${b.customers === 1 ? 'customer' : 'customers'}</p>${brandFields(b)}<button type="submit" class="btn">Save</button></form>`).join('')}<p><a class="lnk" href="/old#mail-settings">Sender, prices and voice are in the old settings</a></p>`;
+
+export const roleName = (role) => role === 'owner' ? 'Owner' : 'Team member';
+export function peopleHtml(users, meId) {
+  return users.map(u => {
+    const me = u.id === meId, who = esc(u.name), id = Number(u.id), label = (t) => `style="margin-left:0" aria-label="${t}"`;
+    return `<div class="set"><div><b>${who}${me ? ' (You)' : ''}</b><span class="s">${roleName(u.role)}. Username ${esc(u.username)}. Login ${u.active ? 'on' : 'off'}.${u.prospects ? ' Can open Prospector.' : ''}</span><div class="fl">${btn('Set new password', { a: 'password', v: id, more: label(`Set a new password for ${who}`) })}${me ? '' : btn(u.active ? 'Switch login off' : 'Switch login on', { a: 'active', v: id, more: label(`Switch the login of ${who} ${u.active ? 'off' : 'on'}`) })}${btn(u.prospects ? 'Take away Prospector' : 'Give Prospector', { a: 'prospects', v: id, more: label(`${u.prospects ? 'Take Prospector away from' : 'Give Prospector to'} ${who}`) })}</div></div></div>`;
+  }).join('');
+}
+const PASSWORD = 'autocomplete="new-password" minlength="10"';
+const addPersonHtml = () => `<h3>Add a person</h3><form novalidate data-form="person">${field({ id: 'p-name', label: 'Name', more: 'autocomplete="off"' })}${field({ id: 'p-role', label: 'Role', value: 'gtm_engineer', options: [['gtm_engineer', 'Team member'], ['owner', 'Owner']] })}${field({ id: 'p-user', label: 'Username', more: 'autocomplete="off" autocapitalize="none" spellcheck="false"' })}${field({ id: 'p-pass', label: 'Password', type: 'password', help: 'At least 10 characters.', more: PASSWORD })}<p class="err" data-wrong role="alert" hidden></p><button type="submit" class="btn go">Add person</button></form>`;
+const TEAM = '<p class="s">A team member can find, call, write, make samples, prepare quotes and approve an email or a sample. They can\'t approve a quote, a report or a post, change prices or settings, manage people or backups, export, or allow a Never contact customer again. Prospector opens only for people you name, owners too.</p>';
+
+export function neverHtml({ customers = [], others = [] }) {
+  const why = (t) => t ? ` ${esc(t)}` : '';
+  const c = customers.map(x => `<div class="set"><div><b><a class="lnk" href="#customers/${Number(x.id)}">${esc(x.name)}</a></b><span class="s">${x.area ? esc(x.area) + '. ' : ''}Since ${esc(day(x.at))}.${why(x.why)}</span></div>${btn('Allow again', { a: 'allow', v: Number(x.id), more: `aria-label="Allow ${esc(x.name)} again"` })}</div>`).join('');
+  const o = others.map(x => `<div class="set"><div><b>${esc(x.value)}</b><span class="s">Since ${esc(day(x.at))}.${why(x.reason)}${x.fixed ? ' This can\'t be taken off.' : ''}</span></div>${x.fixed ? '' : btn('Remove', { a: 'remove', v: Number(x.id), more: `aria-label="Remove ${esc(x.value)}"` })}</div>`).join('');
+  return `<h3>Customers</h3>${c || '<p class="s">No customer is on this list. To add one, open the customer and choose Never contact.</p>'}<h3>Other numbers and addresses</h3>${o || '<p class="s">None.</p>'}<h3>Add a phone or an email</h3><form novalidate data-form="dnc">${field({ id: 'n-phone', label: 'Phone', type: 'tel' })}${field({ id: 'n-email', label: 'Email', type: 'email' })}${field({ id: 'n-why', label: 'Why' })}<p class="err" data-wrong role="alert" hidden></p><button type="submit" class="btn">Add to Never contact</button></form>`;
+}
+
+export function connectHtml(tools) {
+  const c = [['Mailbox', 'Mailer sends from your own address.', '/old#mail-settings'], ['X', 'Poster needs this to post.', '/old#poster-settings']];
+  if (tools.some(t => t.id === 'prospector')) c.push(['Prospector\'s mailbox', 'Prospector sends from its own address.', '/old#prospects-settings']);
+  return `<p class="s">These settings move here when their tool moves.</p>${c.map(([n, s, href]) => `<div class="set"><div><b>${n}</b><span class="s">${s}</span></div>${btn('Open settings', { href, more: `aria-label="Open settings for ${n}"` })}</div>`).join('')}`;
+}
+
+export const stamp = (ts) => `${day(ts)}, ${time(ts)}`;
+// one backup result in words. r: { ok, at, message } or nothing
+export const backupLine = (r, good, none) => !r ? none : r.ok ? `${good} ${stamp(r.at)}.` : `${r.message || 'It did not work.'} Tried ${stamp(r.at)}.`;
+export function backupHtml(s) {
+  const bad = (r) => r && !r.ok ? ' class="lt"' : '';
+  const list = (s.list || []).map((b, i) => `<div class="set"><div><b>${esc(/^\d{4}-\d\d-\d\d$/.test(b.day) ? day(Date.parse(b.day + 'T12:00:00+05:30')) : b.day)}${b.upgrade ? ', before an update' : ''}</b><span class="s"><code>${esc(b.command)}</code></span></div>${btn('Copy', { a: 'copy', v: i, more: `aria-label="Copy the command for ${esc(b.name)}"` })}</div>`).join('');
+  return `<p${bad(s.first)}>${esc(backupLine(s.first, 'Last backup saved on this PC', 'No backup yet.'))}</p><p${bad(s.second)}>${esc(backupLine(s.second, 'Second copy saved', s.folder ? 'The second copy has not been saved yet.' : 'No second copy yet. If this PC breaks, what you saved here is lost.'))}</p><p>${btn('Back up now', { a: 'now', kind: 'go' })}</p>
+<form novalidate data-form="folder">${field({ id: 'bk-folder', label: 'Folder for the second copy', value: s.folder || '', help: 'Backups hold contact details, so use a folder that isn\'t shared. Leave it empty to keep copies on this PC only.', more: 'placeholder="G:\\My Drive" spellcheck="false" autocomplete="off"' })}<p class="err" data-wrong role="alert" hidden></p><button type="submit" class="btn">Save folder</button></form>
+<h3>Putting a backup back</h3><p class="s">Close the app and quit the Claude app. Then run the command in the app's folder. Emails and posts that were waiting ask for approval again. Nothing can be restored from this page.</p>${list || '<p class="s">No backups yet.</p>'}`;
+}
+
+export const lookHtml = (theme) => `<fieldset class="f" style="border:0;padding:0"><legend class="lab">Colours</legend>${[['', 'As this PC'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<label class="ck"><input type="radio" name="theme" value="${v}" ${(theme || '') === v ? 'checked' : ''}>${t}</label>`).join('')}</fieldset><p>${btn('Sign out', { a: 'signout' })}</p>`;
+
+function setTheme(v) {
+  const root = document.documentElement;
+  if (v) { localStorage.setItem('theme', v); root.dataset.theme = v; } else { localStorage.removeItem('theme'); delete root.dataset.theme; }
+}
+
+const showError = (form, text) => { const p = form.querySelector('[data-wrong]'); p.textContent = text || ''; p.hidden = !text; };
+
+// ---------- the page ----------
+export async function show(el, sub, ctx) {
+  const part = partFor(sub, ctx.owner), title = PARTS.find(p => p[0] === part)?.[1] || 'Settings';
+  ctx.title('Settings');
+  el.innerHTML = `<div class="day ${sub ? 'open' : ''}"><section class="list"><header><h1 tabindex="-1">Settings</h1></header>${partsFor(ctx.owner).map(([id, t, line]) => row({ href: '#settings/' + id, title: t, line, current: id === part })).join('')}</section><section class="work plain" aria-label="${title}">${btn('Back to the list', { href: '#settings', kind: 'bk' })}<h2 tabindex="-1">${title}</h2><div class="bod"></div></section></div>`;
+  const root = el.firstElementChild, box = root.querySelector('.bod');
+  if (!part) { box.innerHTML = '<p>Only the owner can open this.</p>'; return; }
+
+  // everything is drawn inside root, so a later page drops these listeners with it
+  let data, users;
+  const load = async (path) => {
+    const stop = waiting(box), r = await ctx.api(path);
+    stop();
+    if (r.error) box.innerHTML = wrong(r.error);
+    return r.error ? null : r;
+  };
+  async function draw() {
+    if (part === 'tools') box.innerHTML = toolsHtml(ctx.tools);
+    else if (part === 'brands') box.innerHTML = brandsHtml(ctx.brands);
+    else if (part === 'connect') box.innerHTML = connectHtml(ctx.tools);
+    else if (part === 'look') box.innerHTML = lookHtml(localStorage.getItem('theme'));
+    else if (part === 'people') { const r = await load('/api/outreach/users'); if (r) { users = r.users; box.innerHTML = TEAM + peopleHtml(users, ctx.user.id) + addPersonHtml(); } }
+    else if (part === 'never') { data = await load('never'); if (data) box.innerHTML = neverHtml(data); }
+    else if (part === 'backup') { data = await load('/api/backup'); if (data) box.innerHTML = backupHtml(data); }
+  }
+
+  const change = async (id, body) => ctx.api('/api/outreach/users/' + id, body);
+  async function click(a, v) {
+    if (a === 'again') return draw();
+    if (a === 'signout') { await ctx.api('/api/logout', {}); location.href = '/'; return; }
+    if (a === 'now') { const r = await ctx.api('/api/backup/now', {}); if (r.error) return toast(r.error); await draw(); return toast(r.first?.ok === false || r.second?.ok === false ? 'Backup problem. See the words on this page.' : 'Backed up'); }
+    if (a === 'copy') { try { await navigator.clipboard.writeText(data.list[v].command); toast('Copied'); } catch { toast('Not copied. Select the command and copy it.'); } return; }
+    if (a === 'allow') {
+      const c = data.customers.find(x => String(x.id) === v);
+      return ask({ title: `Allow ${c.name} again?`, body: '<p>Tools may call, email and remind them again.</p>', yes: 'Allow again', onYes: async () => { const r = await ctx.act(`customers/${Number(v)}/allow`, {}); if (r.error) return r.error; } });
+    }
+    if (a === 'remove') { const r = await ctx.api('/api/outreach/dnc/' + Number(v), undefined, 'DELETE'); if (r.error) return toast(r.error); await draw(); return toast('Removed'); }
+    const u = users?.find(x => String(x.id) === v);
+    if (!u) return;
+    const me = u.id === ctx.user.id;
+    if (a === 'password') return ask({ title: `Set a new password for ${u.name}`, body: field({ id: 'pw', label: 'New password', type: 'password', help: me ? 'At least 10 characters. You will sign in again.' : 'At least 10 characters. They will be signed out.', more: PASSWORD }), yes: 'Save password', onYes: async (form) => { const r = await change(u.id, { password: form.querySelector('#pw').value }); if (r.error) return r.error; if (me) location.reload(); else toast('Password saved'); } });
+    if (a === 'active') {
+      const save = async () => { const r = await change(u.id, { active: !u.active }); if (r.error) return r.error; await draw(); toast(u.active ? 'Login switched off' : 'Login switched on'); };
+      if (u.active) return ask({ title: `Switch off the login for ${u.name}?`, body: '<p>They will be signed out now.</p>', yes: 'Switch login off', kind: 'bad', onYes: save });
+      const error = await save(); if (error) toast(error);
+    }
+    if (a === 'prospects') { const r = await change(u.id, { prospects: !u.prospects }); if (r.error) return toast(r.error); if (me) await ctx.reload(); else await draw(); toast(u.prospects ? 'Prospector taken away' : 'Prospector given'); }
+  }
+  root.onclick = async (e) => {
+    const b = e.target.closest('[data-a]');
+    if (!b || b.disabled) return;
+    b.disabled = true; // a second click does nothing
+    try { await click(b.dataset.a, b.dataset.v); } finally { b.disabled = false; }
+  };
+  root.onchange = (e) => {
+    if (e.target.dataset.tool) switchTool(e.target, ctx);
+    else if (e.target.name === 'theme') setTheme(e.target.value);
+  };
+  root.onsubmit = async (e) => {
+    e.preventDefault();
+    const form = e.target, send = form.querySelector('[type=submit]'), get = (id) => form.querySelector('#' + id).value.trim();
+    if (send.disabled) return;
+    send.disabled = true;
+    try {
+      if (form.dataset.brand) { if (await saveBrand(form, Number(form.dataset.brand), ctx)) await ctx.reload(); }
+      else if (form.dataset.form === 'person') {
+        const r = await ctx.api('/api/outreach/users', { name: get('p-name'), username: get('p-user'), password: form.querySelector('#p-pass').value, role: get('p-role') });
+        if (r.error) showError(form, r.error); else { await draw(); toast('Added. Give them the username and password in person.'); }
+      } else if (form.dataset.form === 'dnc') {
+        const phone = get('n-phone'), email = get('n-email');
+        const r = phone || email ? await ctx.api('/api/outreach/dnc', { phone, email, reason: get('n-why') }) : { error: 'Enter a phone number or an email.' };
+        if (r.error) showError(form, r.error); else { await draw(); toast('Added to Never contact'); }
+      } else if (form.dataset.form === 'folder') {
+        const r = await ctx.api('/api/backup/folder', { folder: get('bk-folder') });
+        if (r.error) showError(form, r.error); else { await draw(); toast(r.second?.ok === false ? 'Folder saved, but the copy did not work.' : get('bk-folder') ? 'Folder saved and backed up' : 'Second copy switched off'); }
+      }
+    } finally { send.disabled = false; }
+  };
+  await draw();
+}

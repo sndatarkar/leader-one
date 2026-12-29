@@ -12,4 +12,14 @@ function live(b, id) {
 }
 const read = (b, r) => ({ id: r.id, name: r.name, ...JSON.parse(r.profile_json), ...live(b, r.id) });
 export function get(b, id) { const r = b.db.prepare('SELECT * FROM brands WHERE id=?').get(Number(id) || 0); return r ? read(b, r) : null; }
+const LANGUAGES = ['en', 'hi', 'mr'];
+// The name, the city and the languages. The rest is changed in the older tools until they move
+export function change(b, id, { name, city, languages } = {}, user) {
+  if (user?.role !== 'owner') return { error: 'Only the owner can change this.' };
+  const r = b.db.prepare('SELECT * FROM brands WHERE id=?').get(Number(id) || 0), line = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); if (!r) return { error: "Can't find that brand." };
+  if (!line(name, 80)) return { error: 'Write the name customers know.' };
+  if (!Array.isArray(languages) || !languages.length || languages.some(l => !LANGUAGES.includes(l))) return { error: 'Choose at least one language.' };
+  b.db.prepare('UPDATE brands SET name=?, profile_json=? WHERE id=?').run(line(name, 80), JSON.stringify({ ...JSON.parse(r.profile_json), city: line(city, 80), languages: LANGUAGES.filter(l => languages.includes(l)) }), r.id);
+  b.log({ userId: user.id, action: 'brand changed', detail: { brand: r.id } }); return { ok: true, said: 'Saved' };
+}
 export const all = (b) => b.db.prepare('SELECT * FROM brands ORDER BY id').all().map(r => read(b, r));

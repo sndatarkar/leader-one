@@ -1,0 +1,153 @@
+// Today: the list on the left, the job's work on the right. A tool's page is the same board with only its own jobs
+import { esc, btn, row, own, lockup, empty, wrong, field, fieldError, day, when, toTime } from './parts.mjs';
+
+export const isDue = j => j.group === 'late' || j.group === 'approve' || j.group === 'today';
+export const brandJobs = (jobs, brand, keep) => jobs.filter(j => !brand || !j.brandId || Number(j.brandId) === brand || j.id === keep);
+
+const LABEL = { late: 'Late', approve: 'Waiting for your approval', today: 'Today', later: 'Later' };
+// The groups of the list in order. Folded jobs are gathered under their own words
+export function groupJobs(jobs) {
+  const out = Object.entries(LABEL).map(([key, label]) => ({ key, label, jobs: jobs.filter(j => j.group === key), folded: key === 'later' }));
+  for (const j of jobs.filter(x => x.group === 'folded')) {
+    const label = j.folded || 'More';
+    let g = out.find(x => x.key === 'folded' && x.label === label);
+    if (!g) out.push(g = { key: 'folded', label, jobs: [], folded: true });
+    g.jobs.push(j);
+  }
+  return out.filter(g => g.jobs.length);
+}
+
+// After the job `id` is dealt with: the next one still due below it, else the first one due
+export function nextJob(before, after, id) {
+  const now = after.filter(j => isDue(j) && j.id !== id), at = before.findIndex(j => j.id === id);
+  const next = before.slice(at + 1).map(j => now.find(n => n.id === j.id)).find(Boolean);
+  return (next || now[0])?.id || '';
+}
+
+const india = ts => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(ts);
+export const tomorrow = now => india(now + 86_400_000);
+export const afterToday = (date, now) => !!date && date > india(now);
+
+const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+const address = (base, id) => `#${base}${id ? '/' + encodeURIComponent(id) : ''}`;
+const narrow = () => matchMedia('(max-width: 820px)').matches;
+
+let last = { base: '', id: '', jobs: [] };
+const opened = new Set(); // folded groups the person opened
+
+export function listHtml(jobs, cur, base, now) {
+  const one = j => row({ href: address(base, j.id), tool: j.tool, title: j.title, line: j.line, time: when(j.dueAt, j.when, now), late: j.group === 'late', current: cur?.id === j.id });
+  return groupJobs(jobs).map(g => {
+    const rows = g.jobs.map(one).join(''), head = `${esc(g.label)} <span class="n">${g.jobs.length}</span>`;
+    if (!g.folded) return `<h2 class="${g.key === 'late' ? 'lt' : ''}">${head}</h2>${rows}`;
+    const open = opened.has(g.label) || g.jobs.some(j => j.id === cur?.id);
+    return `<details data-g="${esc(g.label)}"${open ? ' open' : ''}><summary>${head}</summary>${rows}</details>`;
+  }).join('');
+}
+
+const toolName = (ctx, id) => ctx.tools.find(t => t.id === id)?.name || cap(id);
+const customerButton = job => (job.customerId ? btn('Open customer', { href: '#customers/' + encodeURIComponent(job.customerId) }) : '');
+const said = job => (job.said ? `<h3>What they said</h3><div class="say"><p>${esc(job.said)}</p></div>` : '');
+
+function moveForm(job, now) {
+  const min = tomorrow(now);
+  return `<h3>Move to when?</h3><form novalidate class="f">${field({ id: 'wd', label: 'Day', type: 'date', value: min, more: `min="${min}"` })}${field({ id: 'wt', label: 'Time, if it matters', type: 'time' })}<div class="fl"><button class="btn go">Save</button>${btn('Go back', { a: 'back' })}</div></form>`;
+}
+
+// One job, drawn into the work side
+async function drawWork(box, job, ctx, base, now) {
+  const tool = toolName(ctx, job.tool), back = `<a class="btn bk" href="#${esc(base)}">Back to the list</a>`;
+  const head = `${back}${lockup(job.tool, 36)}<h2 tabindex="-1">${esc(job.title)}</h2>${job.line ? `<p>${esc(job.line)}</p>` : ''}`;
+
+  if (job.href) {
+    box.innerHTML = `${head}${said(job)}<div class="acts">${btn('Open in ' + tool, { href: job.href, kind: 'go' })}${customerButton(job)}</div>`;
+    return;
+  }
+
+  if (job.reminder) {
+    const off = ctx.tools.some(t => t.id === job.tool);
+    const body = moving => `${head}${job.note ? `<p>${esc(job.note)}</p>` : ''}${said(job)}<p class="s">${esc(tool)} ${off ? 'is switched off' : 'is not here yet'}, so this is a plain reminder.</p>${moving ? moveForm(job, now) : `<div class="acts">${btn('Done', { a: 'done', kind: 'go' })}${btn('Move to later', { a: 'later' })}${customerButton(job)}</div>`}`;
+    const step = 'steps/' + encodeURIComponent(String(job.id).replace(/^step-/, ''));
+    box.innerHTML = body(false);
+    box.onclick = e => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'done') ctx.act(step + '/done', {});
+      if (a === 'later') { box.innerHTML = body(true); box.querySelector('#wd')?.focus(); }
+      if (a === 'back') { box.innerHTML = body(false); box.querySelector('[data-a="later"]')?.focus(); }
+    };
+    box.onsubmit = e => {
+      e.preventDefault();
+      const date = box.querySelector('#wd').value, time = box.querySelector('#wt').value;
+      const ok = afterToday(date, Date.now());
+      fieldError(box, 'wd', ok ? '' : 'Choose a day after today.');
+      if (ok) ctx.act(step + '/move', { dueAt: toTime(date, time || '00:00'), when: time ? 'at' : 'day' });
+    };
+    return;
+  }
+
+  box.innerHTML = back;
+  const inner = document.createElement('div');
+  box.append(inner);
+  try {
+    const screen = (await import(`/tools/${encodeURIComponent(job.tool)}/screen.mjs`)).default;
+    await screen.work(inner, job, ctx);
+  } catch (e) {
+    console.error(e);
+    inner.innerHTML = `<h2 tabindex="-1">${esc(job.title)}</h2><p role="alert">${esc(tool)} could not show this job. Try again, or look in Settings.</p><div class="acts">${btn('Open Settings', { href: '#settings' })}${customerButton(job)}</div>`;
+  }
+}
+
+// spec: base (the page's address), filter, head(header html), blank(all jobs) for an empty work side, after(jobs) below the rows, pick (opens the first job even when nothing is due)
+export async function board(el, sub, ctx, spec) {
+  const data = await ctx.api('today');
+  if (!el.isConnected) return;
+  if (data.error) {
+    el.innerHTML = wrong(data.error);
+    el.onclick = e => { if (e.target.closest('[data-a="again"]')) ctx.refresh(); };
+    return;
+  }
+  const { base, now = data.now } = spec, small = narrow();
+  const jobs = brandJobs(data.jobs, ctx.brand, sub).filter(spec.filter || (() => true));
+  let id = sub, advanced = false;
+  if (last.base === base && last.id && (!sub || sub === last.id)) {
+    const was = last.jobs.find(j => j.id === last.id), is = jobs.find(j => j.id === last.id);
+    if (was && isDue(was) && !(is && isDue(is))) { advanced = true; id = small ? '' : nextJob(last.jobs, jobs, last.id); }
+  }
+  const cur = jobs.find(j => j.id === id) || (small ? undefined : jobs.find(isDue) || (spec.pick ? jobs[0] : undefined));
+  if (sub && sub !== (advanced ? id : cur?.id)) history.replaceState(null, '', address(base));
+  if (advanced && id) history.replaceState(null, '', address(base, id));
+  last = { base, id: cur?.id || '', jobs };
+
+  const blank = cur ? '' : await spec.blank(jobs, now);
+  if (!el.isConnected) return;
+  el.innerHTML = `<div class="day${cur && (sub || advanced) && id ? ' open' : ''}"><section class="list"${spec.style || ''}><header>${spec.head(now)}</header>${listHtml(jobs, cur, base, now)}${spec.after(jobs, blank)}</section>${cur
+    ? `<section class="work" style="${own(cur.tool)}" aria-label="Selected job"></section>`
+    : '<section class="work plain"></section>'}</div>`;
+  el.addEventListener('toggle', e => { const g = e.target.dataset?.g; if (g) e.target.open ? opened.add(g) : opened.delete(g); }, true);
+  if (!cur) return;
+  const box = el.querySelector('.work');
+  await drawWork(box, cur, ctx, base, now);
+  if (advanced && el.isConnected) (small ? el.querySelector('h1') : box.querySelector('h2'))?.focus({ preventScroll: true });
+}
+
+export async function show(el, sub, ctx) {
+  let first = false;
+  await board(el, sub, ctx, {
+    base: 'today',
+    head: now => `<h1 tabindex="-1">Today</h1><span class="s">${esc(new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(now))}, ${esc(day(now))}${ctx.brand ? `, ${esc(ctx.brands.find(b => Number(b.id) === ctx.brand)?.name || '')} only` : ''}</span>`,
+    // the empty words stand in the list, so a phone shows them too
+    blank: async () => { const d = await ctx.api('customers'); first = !d.error && !d.customers.length; return ''; },
+    after: jobs => {
+      if (jobs.some(isDue)) return '';
+      const leader = ctx.tools.find(t => t.id === 'leader' && t.on);
+      const find = leader ? btn('Find businesses', { href: leader.href || '#leader', kind: first ? 'go' : '' }) : '';
+      if (first && !jobs.length) return empty('hello', 'Nothing here yet', 'Start with the people you want to reach.', find + btn('Add a customer', { a: 'add', kind: leader ? '' : 'go' }));
+      const next = jobs.filter(j => j.group === 'later').sort((a, b) => a.dueAt - b.dueAt)[0];
+      return empty('done', 'All done for today', next ? `The next one is on ${day(next.dueAt)}.` : 'Nothing is waiting for you.', find);
+    },
+  });
+  if (!el.isConnected) return;
+  el.addEventListener('click', async e => {
+    if (e.target.closest('[data-a="add"]')) (await import('./find.mjs')).addCustomer(ctx);
+  });
+}

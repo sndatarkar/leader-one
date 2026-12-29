@@ -127,7 +127,8 @@ Drop a Semrush **Backlink Audit** CSV export in the browser. The tool visits eac
 
 ```
 server.mjs            HTTP + SSE server (port 5178), routes, job control
-public/index.html     single-page UI for both modes
+base/ui/              the new page, at /: Today, Customers, Search, Settings, first-time setup
+public/index.html     the older tools' page, at /old
 gmaps-scoring.json    scoring weights (edit + restart to retune)
 
 gmaps/
@@ -177,6 +178,11 @@ test/           node --test unit tests
 - **Docker is spawned via Node `spawn`** (no shell) — avoids Git-Bash path mangling on Windows.
 
 ---
+
+## The two pages
+
+- `/` is the new page: Today, Customers, Search (`Ctrl` + `K`), and Settings with People, Never contact, Backup, Brands and Tools.
+- `/old` holds the older tools. They open from the menu as before, and **Back to Socket** returns you.
 
 ## API reference
 

@@ -21,7 +21,7 @@ export function makeBase(O, now = Date.now) {
     dnc: calls(dnc, 'has', 'block', 'allow', 'check'),
     history: calls(history, 'add', 'of', 'count'),
     next: calls(next, 'add', 'done', 'move', 'get', 'open'),
-    brands: calls(brands, 'get', 'all'),
+    brands: calls(brands, 'get', 'all', 'change'),
     numbers: calls(numbers, 'save', 'of'),
     undo: calls(undo, 'around', 'back'),
     busy: Object.assign((kind, fn) => busy.busy(b, kind, fn), { running: () => busy.running(b) }),

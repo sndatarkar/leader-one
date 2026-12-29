@@ -1,0 +1,35 @@
+// The page of a new tool: its own jobs from Today's list, and one action at the top right
+import { esc, btn, own, lockup, msg, empty } from './parts.mjs';
+import { board, isDue } from './today.mjs';
+
+export async function show(el, sub, ctx, id) {
+  const tool = ctx.tools.find(t => t.id === id), name = tool?.name || id.charAt(0).toUpperCase() + id.slice(1);
+  let screen, broken = !tool || !tool.on;
+  if (!broken) {
+    try { screen = (await import(`/tools/${encodeURIComponent(id)}/screen.mjs`)).default; } catch (e) { console.error(e); broken = true; }
+  }
+  if (!el.isConnected) return;
+  ctx.title(name);
+  if (broken) {
+    const why = !tool ? `${name} is not here yet.` : !tool.on ? tool.why || `${name} is switched off.` : `${name} could not start.`;
+    el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">${esc(name)}</h1>${msg('warn', why, '', btn('Open Settings', { href: '#settings' }))}</div></div>`;
+    return;
+  }
+  const start = screen.start, action = kind => (start ? btn(start.name, { a: 'start', kind }) : '');
+  await board(el, sub, ctx, {
+    base: id,
+    filter: j => j.tool === id,
+    pick: true,
+    style: ` style="${own(id)}"`,
+    head: () => `<h1 tabindex="-1" aria-label="${esc(name)}">${lockup(id, 34)}</h1>${action('')}<p class="s">${esc(tool.job)}</p>`,
+    blank: () => '',
+    after: jobs => (jobs.length ? '' : empty('done', `Nothing waiting in ${name}`, tool.job, action(jobs.some(isDue) ? '' : 'go'))),
+  });
+  if (!el.isConnected) return;
+  el.addEventListener('click', async e => {
+    if (!e.target.closest('[data-a="start"]')) return;
+    if (start.choose !== 'customer') return start.run?.(ctx);
+    // ponytail: a screen says what choosing does with start.pick; without it the customer's page opens
+    (await import('./find.mjs')).openFind(ctx, { title: `${start.name}: which customer?`, pick: c => (start.pick ? start.pick(c, ctx) : ctx.go('customers/' + c.id)) });
+  });
+}

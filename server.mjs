@@ -9,6 +9,7 @@
 // needs no xlsx/multipart deps. Scraping logic reused from enrich.mjs.
 
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,7 +51,7 @@ import { fetchText as sharedFetchText, fetchStatus as sharedFetchStatus } from '
 import { regradeAll } from './gmaps/regrade-timewheel.mjs';
 import { NAME } from './base/name.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __dirname = path.dirname(fileURLToPath(import.meta.url)), UI = path.join(__dirname, 'base', 'ui');
 
 // ---------- config ----------
 const PORT        = Number(process.env.PORT) || 5178;
@@ -746,17 +747,20 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=604800' });
       return res.end(fs.readFileSync(path.join(__dirname, 'public', 'vendor', 'xlsx-0.20.3.min.js')));
     }
+    // the files of the new page: code and colours, never data
+    const ui = req.method === 'GET' && url.pathname.match(/^\/ui\/([a-z]+\.(mjs|css))$/), uiFile = ui && path.join(UI, ui[1]);
+    if (uiFile && fs.existsSync(uiFile)) { res.writeHead(200, { 'Content-Type': ui[2] === 'css' ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(uiFile)); }
     // ---- who is asking ----
     const html = (code, page) => send(res, code, 'text/html; charset=utf-8', page);
-    const signIn = (username, password) => {
+    const signIn = (username, password, to = '/') => {
       const r = auth.login(username, password); if (r.error) return html(401, loginPage(r.error));
-      res.writeHead(303, { 'Set-Cookie': sessionCookie(r.token), Location: '/' }); res.end();
+      res.writeHead(303, { 'Set-Cookie': sessionCookie(r.token), Location: to }); res.end();
     };
     if (req.method === 'POST' && (url.pathname === '/api/login' || url.pathname === '/api/setup')) {
       const f = Object.fromEntries(new URLSearchParams(await readBody(req)));
       if (url.pathname === '/api/login') return signIn(f.username, f.password);
       const r = auth.createOwner(f.code, f);
-      return r.error ? html(400, auth.needsSetup() ? setupPage(r.error, f) : loginPage(r.error)) : signIn(f.username, f.password);
+      return r.error ? html(400, auth.needsSetup() ? setupPage(r.error, f) : loginPage(r.error)) : signIn(f.username, f.password, '/#setup');
     }
     // back from X after Connect. X can't bring the login cookie along: the one-time code in the address is checked instead
     if (req.method === 'GET' && url.pathname === '/x-callback') {
@@ -770,6 +774,8 @@ const server = http.createServer(async (req, res) => {
     }
     // ---- signed in. The tools in tools/ check their own routes. Every route below is checked against the role ----
     const answer = await tools.answer(user, req.method, url, () => readBody(req)); if (answer) return send(res, answer.code, 'application/json', JSON.stringify(answer.data));
+    const work = req.method === 'GET' && url.pathname.match(/^\/tools\/([a-z][a-z0-9]*)\/([a-z]+\.mjs)$/), workFile = work && tools.screen(user, work[1], work[2]);
+    if (workFile) { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(workFile)); }
     if (!canAccess(user, req.method, url.pathname)) return send(res, 403, 'application/json', JSON.stringify({ error: isProspects(url.pathname) ? 'Ask the owner to give you access to Prospects.' : 'Only the owner can do this.' }));
     if (req.method === 'GET' && url.pathname === '/api/me') return send(res, 200, 'application/json', JSON.stringify({ name: user.name, username: user.username, role: user.role, prospects: user.prospects }));
     if (req.method === 'POST' && url.pathname === '/api/logout') {
@@ -780,6 +786,13 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/poster/') && await posterRoutes(req, res, url, user)) return;
     if (isProspects(url.pathname)) return await prospectRoutes(req, res, url, user);
     if (req.method === 'GET' && url.pathname === '/') {
+      const page = fs.readFileSync(path.join(UI, 'index.html'), 'utf8').replaceAll('{{name}}', NAME), own = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
+      // only the page's own code runs, so nothing in a name, a note or an email can
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Content-Security-Policy': `default-src 'self'; script-src 'self' ${own}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` });
+      return res.end(page);
+    }
+    // the page from before, with every screen of the tools that haven't moved yet
+    if (req.method === 'GET' && url.pathname === '/old') {
       return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8').replaceAll('{{name}}', NAME));
     }
     if (req.method === 'POST' && url.pathname === '/api/ingest') {
