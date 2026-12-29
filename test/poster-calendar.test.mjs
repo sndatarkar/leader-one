@@ -95,7 +95,7 @@ test('a check that skips a fact, has no proof or read other words is refused', (
   hold(w.O, a, true, OWNER); assert.ok(w.check(a).error, 'already scheduled on X'); assert.ok(saveCheck(w.O, 999, {}, w.now()).error);
 });
 test('changed words need a new check, and a post put back to draft waits for the owner', () => {
-  const w = world({ auto: true }), a = w.draft(); w.check(a); backToDraft(w.O, a, OWNER, w.now()); assert.equal(w.shown(a).state, 'needs'); assert.ok(w.check(a).error, 'the same words are not checked twice'); editPost(w.O, a, { text: 'Other words' }, OWNER, w.now()); assert.equal(w.shown(a).state, 'checking'); assert.deepEqual(toCheck(w.O, w.now()).map(p => p.id), [a]); w.check(a); assert.equal(w.row(a).status, 'approved');
+  const w = world({ auto: true }), a = w.draft(); w.check(a); backToDraft(w.O, a, OWNER, w.now()); assert.equal(w.shown(a).state, 'needs'); assert.ok(w.check(a).error, 'the same words are not checked twice'); editPost(w.O, a, { text: 'Other words' }, OWNER, w.now()); assert.equal(w.shown(a).state, 'checking'); assert.deepEqual(toCheck(w.O, w.now()).map(p => p.id), [a]); w.check(a); assert.equal(w.row(a).status, 'draft', 'only the owner approves words a person wrote'); assert.equal(w.shown(a).state, 'needs');
 });
 test('news that became too old while it waited is dropped, not posted', () => { const w = world({ auto: true }), a = w.draft({ ...NEWS, source_date: '2026-12-18' }); w.clock.add(DAY); w.check(a); assert.equal(w.row(a).status, 'skipped'); });
 test('the owner is told when posts wait too long for the check', () => {

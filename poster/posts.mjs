@@ -98,6 +98,7 @@ const OURS = /@?meeticulous|\b(?:[Ww]e|[Uu]s|[Oo]urs?|[Oo]urselves)\b/i, MONEY =
 // why the owner must read this one himself, whatever Claude thinks of it
 export function sensitive(O, r) {
   const ideas = JSON.parse(r.ideas_json).map(i => O.db.prepare('SELECT * FROM poster_ideas WHERE id=?').get(i)).filter(i => i?.source === 'changelog' || i?.source === 'pr');
+  if (r.edited) return 'A person changed the words.'; // a GTM Engineer may edit, but only the owner approves
   if (r.kind === 'numbers') return 'It gives our own numbers.';
   if (ideas.some(careful)) return 'The change is about money, privacy or a mistake.';
   if (r.kind !== 'product' && r.lane !== 'pr' && !OURS.test(r.text.replace(/\bUS\b/g, ''))) return null;
