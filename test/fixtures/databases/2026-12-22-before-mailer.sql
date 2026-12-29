@@ -1,0 +1,112 @@
+CREATE TABLE sources (
+  key        TEXT PRIMARY KEY,   -- domain (website) or full url (social)
+  source_url TEXT,               -- representative source page
+  domain     TEXT,
+  type       TEXT,
+  links_to   TEXT,
+  anchor     TEXT,
+  ascore     INTEGER,
+  name       TEXT,
+  company    TEXT,
+  title      TEXT,
+  emails     TEXT,
+  phones     TEXT,
+  socials    TEXT,
+  status     TEXT,               -- pending | ok | no_contact | error | skipped_social
+  note       TEXT,
+  ts         INTEGER
+);
+CREATE TABLE jobs (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    source       TEXT,                 -- 'google_maps'
+    city         TEXT,
+    params_json  TEXT,                 -- {areas:[], queries:[], cap}
+    status       TEXT,                 -- queued|running|done|error|stopped
+    total_cells  INTEGER DEFAULT 0,
+    done_cells   INTEGER DEFAULT 0,
+    raw_results  INTEGER DEFAULT 0,    -- businesses returned across cells (pre-dedup)
+    unique_leads INTEGER DEFAULT 0,
+    duplicates   INTEGER DEFAULT 0,
+    errors       INTEGER DEFAULT 0,
+    started_at   INTEGER,
+    completed_at INTEGER
+  );
+CREATE TABLE searches (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id       INTEGER,
+    area         TEXT,
+    query        TEXT,
+    status       TEXT,                 -- pending|ok|error
+    result_count INTEGER DEFAULT 0,
+    error        TEXT,
+    ts           INTEGER
+  );
+CREATE INDEX idx_searches_job ON searches(job_id, status);
+CREATE TABLE gmaps_leads (
+    key           TEXT PRIMARY KEY,    -- place_id || cid || maps_url (stable id)
+    job_id        INTEGER,
+    name          TEXT,
+    maps_url      TEXT,
+    place_id      TEXT,
+    cid           TEXT,
+    address       TEXT,
+    locality      TEXT,
+    lat           REAL,
+    lng           REAL,
+    phone         TEXT,
+    website       TEXT,
+    category      TEXT,
+    rating        REAL,
+    review_count  INTEGER DEFAULT 0,
+    hours_json    TEXT,
+    description   TEXT,
+    services_json TEXT,
+    doctor_name   TEXT,
+    socials_json  TEXT DEFAULT '{}',
+    email         TEXT,
+    booking_link  TEXT,
+    whatsapp      TEXT,
+    branch_count  INTEGER DEFAULT 1,
+    -- discovery attribution (dedup keeps ONE row, records reach)
+    areas_json    TEXT DEFAULT '{}',   -- {area: count}
+    queries_json  TEXT DEFAULT '{}',   -- {query: count}
+    found_count   INTEGER DEFAULT 0,   -- how many cells found it
+    first_seen    INTEGER,
+    last_seen     INTEGER,
+    -- enrichment flags: YES | NO | UNKNOWN
+    has_website   TEXT DEFAULT 'UNKNOWN',
+    has_phone     TEXT DEFAULT 'UNKNOWN',
+    has_email     TEXT DEFAULT 'UNKNOWN',
+    has_social    TEXT DEFAULT 'UNKNOWN',
+    has_booking   TEXT DEFAULT 'UNKNOWN',
+    has_whatsapp  TEXT DEFAULT 'UNKNOWN',
+    -- scoring
+    score         INTEGER DEFAULT 0,
+    score_reasons_json TEXT DEFAULT '[]',
+    enrich_status TEXT DEFAULT 'pending', -- pending|ok|no_contact|error|skipped
+    status        TEXT DEFAULT 'ok',
+    note          TEXT,
+    ts            INTEGER
+  , grade TEXT, fit_score INTEGER DEFAULT 0, priority TEXT, marketing_eligible TEXT, opportunity TEXT, grade_confidence INTEGER DEFAULT 0, grade_json TEXT DEFAULT '{}', outreach_status TEXT DEFAULT 'new', notes TEXT, contacted_at INTEGER, audit_json TEXT DEFAULT '{}', psi_json TEXT DEFAULT '{}', geo_json TEXT DEFAULT '{}', audit_status TEXT DEFAULT 'pending', tw_score INTEGER DEFAULT 0, tw_grade TEXT, tw_priority TEXT, tw_gap_json TEXT DEFAULT '[]', tw_pitch TEXT, web_kind TEXT, web_platform TEXT, web_group TEXT);
+CREATE INDEX idx_gmaps_job ON gmaps_leads(job_id);
+CREATE TABLE schedules (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT,
+    city        TEXT,
+    params_json TEXT,           -- {areas:[], queries:[], cap}
+    interval_h  INTEGER,        -- hours between runs
+    enabled     INTEGER DEFAULT 1,
+    last_run_at INTEGER,
+    next_run_at INTEGER,
+    created_at  INTEGER
+  );
+CREATE TABLE outreach_sends (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    key     TEXT,            -- gmaps_leads.key
+    email   TEXT,
+    subject TEXT,
+    status  TEXT,            -- sent | error | dry_run
+    error   TEXT,
+    ts      INTEGER
+  );
+CREATE INDEX idx_outreach_ts ON outreach_sends(ts);

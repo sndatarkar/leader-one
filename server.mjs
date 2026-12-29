@@ -12,11 +12,14 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
+import { openDb, runChanges } from './base/changes.mjs';
+import { OLD_ACTIONS, TOOLS } from './base/old-tools.mjs';
+import { changeTools, findTools, makeTools, TOOLS_DIR } from './base/tools.mjs';
+import { codeVersion } from './base/version.mjs';
 import { parseCSV, renderAdminHTML } from './admin-template.mjs';
 import { initGmaps } from './gmaps/db.mjs';
 import { initOutreach } from './outreach/db.mjs';
-import { backupNow, makeBackups, needsUpgradeBackup, isLocalRequest } from './outreach/backup.mjs';
+import { backupNow, makeBackups, isLocalRequest } from './outreach/backup.mjs';
 import { makeAuth, canAccess, isProspects, sessionCookie } from './outreach/auth.mjs';
 import { loadSecrets } from './outreach/secrets.mjs';
 import { makeMailer } from './outreach/mailer.mjs';
@@ -24,10 +27,8 @@ import { pollInbox } from './outreach/inbox.mjs';
 import { makeWorker, makeMailLoop } from './outreach/worker.mjs';
 import { makeRoutes } from './outreach/routes.mjs';
 import { makeCommunity } from './poster/community.mjs';
-import { initPoster } from './poster/db.mjs';
 import { makePosterRoutes } from './poster/routes.mjs';
 import { makeX } from './poster/x.mjs';
-import { initProspects } from './prospects/db.mjs';
 import { makeProspectRoutes } from './prospects/routes.mjs';
 import { makeReader } from './prospects/reader.mjs';
 import { makeChecker } from './prospects/check.mjs';
@@ -44,12 +45,14 @@ import { gradeLead } from './gmaps/grade.mjs';
 import { enrichWebsite } from './gmaps/enrich.mjs';
 import { fetchText as sharedFetchText, fetchStatus as sharedFetchStatus } from './gmaps/fetch.mjs';
 import { regradeAll } from './gmaps/regrade-timewheel.mjs';
+import { NAME } from './base/name.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // ---------- config ----------
 const PORT        = Number(process.env.PORT) || 5178;
-const DB_FILE     = process.env.DB_FILE || path.join(__dirname, 'leads.db');
+const MAIN        = process.argv[1] === fileURLToPath(import.meta.url); // false when a test or script loads this file: it gets an empty database, never the real one
+const DB_FILE     = !MAIN ? ':memory:' : process.env.DB_FILE || path.join(__dirname, 'leads.db');
 const ENV_FILE    = process.env.ENV_FILE || path.join(__dirname, '.env');
 const CONCURRENCY = 30;          // balanced
 const REQ_DELAY   = 150;         // ms jitter between a worker's requests (politeness)
@@ -116,32 +119,21 @@ const SOCIAL_RES = {
 };
 
 // ---------- db ----------
-const MAIN = process.argv[1] === fileURLToPath(import.meta.url); // false when a test or script imports this file
 const BACKUP_DIR = path.join(path.dirname(path.resolve(DB_FILE)), 'backups');
-const db = new DatabaseSync(DB_FILE);
+const found = MAIN ? await findTools(process.env.TOOLS_DIR || TOOLS_DIR) : []; // another folder is for tests
+const VERSION = MAIN ? codeVersion() : ''; // of the files as they are now, while they are being loaded
+const db = openDb(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL');
-if (MAIN && needsUpgradeBackup(db)) {
-  try { console.log('Saved a copy before upgrading: ' + backupNow(db, BACKUP_DIR, Date.now(), 'before-upgrade')); }
-  catch (e) { console.error(`Couldn't save a backup before upgrading, so nothing was changed. Free up disk space and start again. (${e.message})`); process.exit(1); }
+const fresh = !db.prepare('SELECT 1 FROM sqlite_master').get(); // a new database has nothing to save
+function saveCopy([first]) {
+  if (!MAIN || fresh) return;
+  try { console.log('Saved a copy before upgrading: ' + backupNow(db, BACKUP_DIR, Date.now(), `before-upgrade-${first.tool}-${first.n}`)); }
+  catch (e) { throw Object.assign(new Error(`Couldn't save a backup before upgrading, so nothing was changed. Free up disk space and start again. (${e.message})`), { plain: true }); }
 }
-db.exec(`CREATE TABLE IF NOT EXISTS sources (
-  key        TEXT PRIMARY KEY,   -- domain (website) or full url (social)
-  source_url TEXT,               -- representative source page
-  domain     TEXT,
-  type       TEXT,
-  links_to   TEXT,
-  anchor     TEXT,
-  ascore     INTEGER,
-  name       TEXT,
-  company    TEXT,
-  title      TEXT,
-  emails     TEXT,
-  phones     TEXT,
-  socials    TEXT,
-  status     TEXT,               -- pending | ok | no_contact | error | skipped_social
-  note       TEXT,
-  ts         INTEGER
-);`);
+try { runChanges(db, TOOLS, { before: saveCopy }); }
+catch (e) { console.error(e.plain ? e.message : `Couldn't bring the database up to date, so nothing in it was changed. Your customers and emails are safe. Don't delete anything, and ask for help with this message: ${e.message}`); process.exit(1); }
+changeTools(db, found, { before: saveCopy });
+if (MAIN) process.on('unhandledRejection', (e) => console.error('Something went wrong in the background:', e)); // a slip in one tool doesn't stop the app
 const getRow    = db.prepare(`SELECT links_to FROM sources WHERE key=?`);
 const insertSrc = db.prepare(`INSERT OR IGNORE INTO sources
   (key,source_url,domain,type,links_to,anchor,ascore,status,ts)
@@ -156,9 +148,10 @@ const allRows   = db.prepare(`SELECT * FROM sources
 
 // ---------- google maps source (own tables in the same db; sources untouched) ----------
 const G = initGmaps(db);
-const O = MAIN ? initOutreach(db) : null; if (O) { initPoster(O); initProspects(O); }
+const O = MAIN ? initOutreach(db) : null;
 const backups = MAIN ? makeBackups({ db, O, dir: BACKUP_DIR, appDir: __dirname }) : null;
 const auth = MAIN ? makeAuth(O) : null;
+const tools = MAIN ? makeTools({ O, found, taken: OLD_ACTIONS }) : null;
 const secrets = () => loadSecrets(ENV_FILE);
 const mailer = MAIN ? makeMailer(secrets) : null;
 const mailLoop = MAIN ? makeMailLoop({ mailer, worker: makeWorker({ O, mailer }), poll: () => pollInbox({ O, mailer }) }) : null;
@@ -735,7 +728,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   try {
     // this PC only: also stops other websites open in the browser from calling the app
-    if (!isLocalRequest(req)) return send(res, 403, 'text/plain', 'Leader-One opens only on the PC that runs it.');
+    if (!isLocalRequest(req)) return send(res, 403, 'text/plain', `${NAME} opens only on the PC that runs it.`);
     // UI fonts: public, fixed names only
     const font = url.pathname.match(/^\/fonts\/((?:anek-(?:latin|latin-ext|devanagari)|host-grotesk-(?:latin|latin-ext)|noto-sans-devanagari)\.woff2)$/);
     if (req.method === 'GET' && font) {
@@ -769,7 +762,8 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && url.pathname === '/') return html(200, auth.needsSetup() ? setupPage() : loginPage());
       return send(res, 401, 'application/json', JSON.stringify({ error: 'Sign in first.' }));
     }
-    // ---- signed in: every route below is checked against the role ----
+    // ---- signed in. The tools in tools/ check their own routes. Every route below is checked against the role ----
+    const answer = await tools.answer(user, req.method, url, () => readBody(req)); if (answer) return send(res, answer.code, 'application/json', JSON.stringify(answer.data));
     if (!canAccess(user, req.method, url.pathname)) return send(res, 403, 'application/json', JSON.stringify({ error: isProspects(url.pathname) ? 'Ask the owner to give you access to Prospects.' : 'Only the owner can do this.' }));
     if (req.method === 'GET' && url.pathname === '/api/me') return send(res, 200, 'application/json', JSON.stringify({ name: user.name, username: user.username, role: user.role, prospects: user.prospects }));
     if (req.method === 'POST' && url.pathname === '/api/logout') {
@@ -780,7 +774,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/poster/') && await posterRoutes(req, res, url, user)) return;
     if (isProspects(url.pathname)) return await prospectRoutes(req, res, url, user);
     if (req.method === 'GET' && url.pathname === '/') {
-      return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(path.join(__dirname, 'public', 'index.html')));
+      return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8').replaceAll('{{name}}', NAME));
     }
     if (req.method === 'POST' && url.pathname === '/api/ingest') {
       const { rows } = JSON.parse(await readBody(req));
@@ -860,11 +854,13 @@ export { deriveSignals, classifyEmail, pickPrimary, isPlatform, intentOf, fetchT
 if (MAIN) {
   server.on('error', (e) => {
     if (e.code !== 'EADDRINUSE') throw e;
-    console.error(`Leader-One is already running. Open http://localhost:${PORT}`); process.exit(3);
+    console.error(`${NAME} is already running. Open http://localhost:${PORT}`); process.exit(3);
   });
   server.listen(PORT, '127.0.0.1', () => {
     if (auth.needsSetup()) console.log(`\nFirst time here? Your set-up code: ${auth.setupCode}\n`);
-    console.log(`Leader-One → http://localhost:${PORT}`);
+    process.title = NAME; // the name on the window
+    console.log(`${NAME} → http://localhost:${PORT}`);
+    O.setSetting('appVersion', VERSION); // Claude's connection compares itself with it
     startWork(); // only once the port is ours, so opening the app twice can't disturb the first one
   });
 }
@@ -875,6 +871,8 @@ for (const signal of MAIN ? ['SIGINT', 'SIGTERM', 'SIGHUP'] : []) {
 }
 
 function startWork() {
+  tools.runJobs(); setInterval(() => tools.runJobs(), 1000);
+
   // daily backup: at start, then hourly so a new day or a returning drive is picked up
   backups.run();
   setInterval(() => backups.run(), 3600_000);

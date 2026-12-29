@@ -5,10 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { initGmaps } from '../gmaps/db.mjs';
+import { makeDb } from './helpers/outreach.mjs';
+import { runChanges } from '../base/changes.mjs';
+import { TOOLS } from '../base/old-tools.mjs';
 import { initOutreach } from '../outreach/db.mjs';
-import { initPoster } from '../poster/db.mjs';
-import { initProspects } from '../prospects/db.mjs';
 import { backupNow } from '../outreach/backup.mjs';
 import { addDnc, isDnc } from '../outreach/dnc.mjs';
 import { canSend } from '../outreach/queue.mjs';
@@ -22,7 +22,7 @@ import { fakeX } from './helpers/fake-x.mjs';
 import { listBackups, restoreBackup } from '../outreach/restore.mjs';
 
 const NOW = Date.parse('2026-12-29T06:00:00Z'), DAY = 86400_000;
-const open = (file) => { const db = new DatabaseSync(file); initGmaps(db); const O = initOutreach(db, () => NOW); initPoster(O); initProspects(O); return O; };
+const open = (file) => { return initOutreach(makeDb(file), () => NOW); };
 const look = (file, fn) => { const O = open(file); try { return fn(O); } finally { O.db.close(); } };
 const one = (O, sql, ...a) => ({ ...O.db.prepare(sql).get(...a) });
 
@@ -130,7 +130,7 @@ test('while another program has the file open, nothing changes', (t) => {
   assert.deepEqual(fs.readdirSync(path.join(s.dir, 'backups')), ['leads-2026-12-28.db']); s.O.db.close();
 });
 test('a backup from before Mailer, Poster and Prospects can be put back', (t) => {
-  const s = setup(t), old = path.join(s.dir, 'backups', 'leads-2026-09-01.db'); const d = new DatabaseSync(old); initGmaps(d); d.exec(`INSERT INTO gmaps_leads (key,name) VALUES ('z','Sample Old')`); d.close();
+  const s = setup(t), old = path.join(s.dir, 'backups', 'leads-2026-09-01.db'); const d = new DatabaseSync(old); runChanges(d, TOOLS.slice(0, 1)); d.exec(`INSERT INTO gmaps_leads (key,name) VALUES ('z','Sample Old')`); d.close();
   const r = s.go({ backup: old }); assert.equal(r.error, undefined); assert.equal(r.drafts, 0); look(s.file, (O) => assert.equal(O.getSetting('sending').paused, true));
 });
 test('changes left behind by a file that is gone are kept, and never mixed into the backup', (t) => {
@@ -178,6 +178,6 @@ test('old sign-ins do not come back', (t) => {
   const s = setup(t, (O) => O.db.exec(`INSERT INTO sessions VALUES ('h',1,${NOW + DAY})`)); s.go(); look(s.file, (O) => assert.equal(one(O, 'SELECT COUNT(*) n FROM sessions').n, 0));
 });
 test('the list shows our backups, newest first', (t) => {
-  const s = setup(t), dir = path.join(s.dir, 'backups'); for (const f of ['leads-2026-12-25.db', 'leads-2026-12-26-before-upgrade.db', 'notes.db', 'leads-2026-12-27.db.partial']) fs.writeFileSync(path.join(dir, f), '');
-  assert.deepEqual(listBackups(dir), ['leads-2026-12-28.db', 'leads-2026-12-26-before-upgrade.db', 'leads-2026-12-25.db']); assert.deepEqual(listBackups(path.join(s.dir, 'none')), []); s.O.db.close();
+  const s = setup(t), dir = path.join(s.dir, 'backups'); for (const f of ['leads-2026-12-25.db', 'leads-2026-12-26-before-upgrade.db', 'leads-2026-12-26-before-upgrade-poster-2.db', 'notes.db', 'leads-2026-12-27.db.partial']) fs.writeFileSync(path.join(dir, f), '');
+  assert.deepEqual(listBackups(dir), ['leads-2026-12-28.db', 'leads-2026-12-26-before-upgrade.db', 'leads-2026-12-26-before-upgrade-poster-2.db', 'leads-2026-12-25.db']); assert.deepEqual(listBackups(path.join(s.dir, 'none')), []); s.O.db.close();
 });

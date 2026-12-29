@@ -27,9 +27,11 @@ export function tagAll(q) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('tag-web.mjs')) {
-  const { DatabaseSync } = await import('node:sqlite');
+  const { openDb, pending } = await import('../base/changes.mjs');
+  const { TOOLS } = await import('../base/old-tools.mjs');
   const { initGmaps } = await import('./db.mjs');
-  const db = new DatabaseSync('leads.db');
+  const db = openDb('leads.db');
+  if (pending(db, TOOLS).length) { console.error('Start the app once first, so it can bring the database up to date.'); process.exit(1); }
   db.exec('PRAGMA busy_timeout=30000');
   const q = initGmaps(db);
   const out = tagAll(q);

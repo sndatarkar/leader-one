@@ -1,5 +1,6 @@
 // outreach/auth.mjs — people, passwords, sessions, and what each role may open.
 import crypto from 'node:crypto';
+import { giveAccess, isNamed, PROSPECTOR } from '../base/access.mjs';
 
 const DAY = 86400_000, SESSION_MS = 30 * DAY, LOCK_MS = 15 * 60_000, TRIES = 5;
 const COOKIE = 'leader_session';
@@ -20,7 +21,7 @@ const tokenIn = (header) => (String(header || '').match(new RegExp(`(?:^|;\\s*)$
 
 export function makeAuth(O, { now = Date.now } = {}) {
   const { db } = O;
-  const publicUser = (u) => u && { id: u.id, username: u.username, name: u.name, role: u.role, active: !!u.active, prospects: !!u.prospects };
+  const publicUser = (u) => u && { id: u.id, username: u.username, name: u.name, role: u.role, active: !!u.active, prospects: isNamed(db, u.id, PROSPECTOR.id) };
   const byId = (id) => db.prepare('SELECT * FROM users WHERE id=?').get(Number(id) || 0);
   const byName = (n) => db.prepare('SELECT * FROM users WHERE username=?').get(n);
   const endSessions = (id) => db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
@@ -80,7 +81,7 @@ export function makeAuth(O, { now = Date.now } = {}) {
     // who may open Prospects. Named one by one, owners too.
     setProspects(actor, id, on) {
       const no = managed(actor, id); if (no) return no;
-      const u = byId(id); db.prepare('UPDATE users SET prospects=? WHERE id=?').run(on ? 1 : 0, u.id);
+      const u = byId(id); giveAccess(db, u.id, PROSPECTOR.id, on);
       O.log({ userId: actor.id, action: on ? 'prospects access given' : 'prospects access taken away', detail: { username: u.username } });
       return { user: publicUser(byId(u.id)) };
     },

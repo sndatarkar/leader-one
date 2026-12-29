@@ -2,10 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { createHash } from 'node:crypto';
-import { makeWorld } from './helpers/outreach.mjs';
+import { makeWorld, upgrade } from './helpers/outreach.mjs';
 import { fakeX } from './helpers/fake-x.mjs';
 import { money, saveMoney, spend } from '../poster/budget.mjs';
-import { initPoster } from '../poster/db.mjs';
 import { addDraft, approve, backToDraft, editPost, hold, markPosted, calendar, posted, saveResults, setTime } from '../poster/posts.mjs';
 import { hasLink } from '../poster/rules.mjs';
 import { makeX } from '../poster/x.mjs';
@@ -195,7 +194,7 @@ test('the first reply is offered on the posted card', async () => {
   const w = await world(), a = w.ready({ first_reply: 'https://a.in/b' }); await w.at('09:30'); assert.equal(posted(w.O, w.now()).posts.find(p => p.id === a).firstReply, 'https://a.in/b'); assert.equal(w.sends(), 1, 'and never sent by the app');
 });
 test('a database from before this gets the new columns', () => {
-  const { db, O } = makeWorld(); for (const c of ['held', 'x_error', 'at', 'checked_version', 'check_json', 'owner_only', 'moved']) db.exec(`ALTER TABLE poster_posts DROP COLUMN ${c}`); initPoster(O); initPoster(O);
+  const { db, O } = makeWorld(); for (const c of ['held', 'x_error', 'at', 'checked_version', 'check_json', 'owner_only', 'moved']) db.exec(`ALTER TABLE poster_posts DROP COLUMN ${c}`); upgrade(O.db); upgrade(O.db);
   assert.equal(db.prepare(`SELECT COUNT(*) n FROM pragma_table_info('poster_posts') WHERE name IN ('held','x_error','at','checked_version','check_json','owner_only','moved')`).get().n, 7);
 });
 

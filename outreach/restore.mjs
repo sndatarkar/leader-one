@@ -7,13 +7,12 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { initGmaps } from '../gmaps/db.mjs';
-import { initPoster } from '../poster/db.mjs';
-import { initProspects } from '../prospects/db.mjs';
+import { openDb, runChanges } from '../base/changes.mjs';
+import { TOOLS } from '../base/old-tools.mjs';
 import { block, forget } from '../prospects/remove.mjs';
 import { initOutreach } from './db.mjs';
 
-const OURS = /^leads-(\d{4}-\d\d-\d\d)(-before-upgrade)?\.db$/, SIDES = ['-wal', '-shm', '-journal'];
+const OURS = /^leads-(\d{4}-\d\d-\d\d)(-before-upgrade(?:-[a-z0-9]+-\d+)?)?\.db$/, SIDES = ['-wal', '-shm', '-journal'];
 const IN_USE = 'Another program is using leads.db, so nothing was changed. Stop the app, quit the Claude app fully, and try again.';
 export function listBackups(dir) { try { return fs.readdirSync(dir).filter(f => OURS.test(f)).sort().reverse(); } catch { return []; } }
 
@@ -82,10 +81,10 @@ export function restoreBackup({ file, backup, now = Date.now() }) {
   let drafts;
   try {
     remove(next); fs.copyFileSync(backup, next); for (const x of ['-wal', '-journal']) if (fs.existsSync(backup + x)) fs.copyFileSync(backup + x, next + x); // a copy made by hand may have its newest changes there
-    db = new DatabaseSync(next);
+    db = openDb(next);
     if (db.prepare('PRAGMA quick_check').get().quick_check !== 'ok') return stop('That backup is damaged. Choose another one.');
     if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='gmaps_leads'`).get()) return stop("That file isn't a backup of this app.");
-    initGmaps(db); O = initOutreach(db); initPoster(O); initProspects(O); // an older backup gets today's tables, as it would when the app starts
+    runChanges(db, TOOLS); O = initOutreach(db); // an older backup gets today's tables, as it would when the app starts
     drafts = makeSafe(O, day, now);
   } catch (e) { return stop(/not a database|malformed/i.test(e.message) ? 'That backup is damaged. Choose another one.' : `Couldn't prepare the backup, so nothing was changed. (${e.message})`); }
 

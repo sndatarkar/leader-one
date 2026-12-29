@@ -12,7 +12,7 @@ Status: **the owner decided the week on 29 December 2026,** instead of eleven we
 
 | Day | Built | Its details |
 |---|---|---|
-| **Tue 29 Dec** | Every design written. Steps 2 and 3: numbered changes, plug-ins | This file. Steps 2 and 3 have their own plans in their branches |
+| **Tue 29 Dec** | Every design written. Steps 2 and 3: numbered changes, plug-ins | This file, [step 2](2026-12-29-step-2-numbered-changes.md) and [step 3](2026-12-29-step-3-base-and-name.md) |
 | **Wed 30 Dec** | **The base:** customers, brands, the new frame | Steps 4 and 5 below |
 | **Thu 31 Dec** | **Poster** and **Caller** | [Old tools](../specs/2026-12-29-old-tools-design.md), [Caller](../specs/2026-12-29-caller-design.md) |
 | **Fri 1 Jan** | **Mailer** with the one email sender, and **Maker** | [Old tools](../specs/2026-12-29-old-tools-design.md), [Maker](../specs/2026-12-29-maker-design.md) |
@@ -58,7 +58,7 @@ Leave out in this order, and say so: Leader's extra views in the new look (they 
 
 | By | What |
 |---|---|
-| **Tonight, 29 Dec** | Merge step 2, then step 3, then this plan |
+| **Tonight, 29 Dec** | Merge this plan. Steps 2 and 3 are merged |
 | Thu 31 Dec, morning | The standard opening line and WhatsApp message for Caller, or a yes to the ones we suggest |
 | Fri 1 Jan, morning | 10 minutes to judge Maker's five looks |
 | **Sat 2 Jan, evening** | For Quoter: correct company details, price list with tax rates and codes, words for the terms, Papertrail's address. The list is in [its design](../specs/2026-12-29-quoter-design.md#the-owner-must-give-before-saturday-evening) |
@@ -70,10 +70,8 @@ Leave out in this order, and say so: Leader's extra views in the new look (they 
 
 - [x] **Step 0.** Ready: Poster's pull requests merged, rules and designs in the repository
 - [x] **Step 1.** `npm run try` and `npm run restore`, spreadsheet reader and fonts inside the app
-- [ ] **Step 2.** Numbered database changes. Built on 29 December, waits to be merged: [sndatarkar/leader-one#59](https://github.com/sndatarkar/leader-one/pull/59)
-- [ ] **Step 3.** Plug-ins and one name. Built on 29 December, on top of step 2. Merge it after step 2: [sndatarkar/leader-one#60](https://github.com/sndatarkar/leader-one/pull/60)
-
-Both also tick boxes in the old version of this file. When they meet, **keep this file** and tick them here.
+- [x] **Step 2.** [Numbered database changes](2026-12-29-step-2-numbered-changes.md)
+- [x] **Step 3.** [Plug-ins and one name](2026-12-29-step-3-base-and-name.md)
 
 ## Wednesday: the base
 
@@ -207,4 +205,4 @@ Each step's own plan adds a test for the ones that touch it.
 
 ## Next
 
-The owner merges steps 2 and 3, and this plan. Then step 4 gets its detailed task list, on Wednesday morning.
+The owner merges this plan. Then step 4 gets its detailed task list, on Wednesday morning.

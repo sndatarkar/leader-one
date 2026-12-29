@@ -62,7 +62,7 @@ export default {
       note(user) {},                    // optional: one line at the top of its list, such as '12 of 30 calls today'
       routes: [{ method: 'POST', path: '/calls/:id/result', who: 'team', run({ user, params, query, body }) { /* ... */ } }],
       jobs: [{ name: 'tidy', every: 60_000, run() {} }],
-      claude: [{ name: 'calls_to_prepare', description: '...', inputSchema: {}, run(args) {} }],
+      claude: [{ name: 'calls_to_prepare', description: '...', inputSchema: { type: 'object', properties: {} }, run(args) {} }],
     };
   },
 };

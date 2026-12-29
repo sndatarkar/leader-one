@@ -3,14 +3,13 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert';
 import { startApp } from './helpers/server.mjs';
 import { initOutreach } from '../outreach/db.mjs';
-import { initPoster } from '../poster/db.mjs';
 import { addDraft } from '../poster/posts.mjs';
 
 let app, owner, eng;
 before(async () => { app = await startApp(); owner = await app.owner(); eng = await app.engineer(owner); });
 after(() => app?.stop());
 let n = 0;
-const draft = (o = {}) => app.open((db) => { const O = initOutreach(db); initPoster(O); const r = addDraft(O, { voice: 'founder', lane: 'planned', kind: 'joke', text: `sample line ${++n}`, ...o }, { now: Date.now() }); assert.equal(r.error, undefined); return r.id; });
+const draft = (o = {}) => app.open((db) => { const O = initOutreach(db); const r = addDraft(O, { voice: 'founder', lane: 'planned', kind: 'joke', text: `sample line ${++n}`, ...o }, { now: Date.now() }); assert.equal(r.error, undefined); return r.id; });
 const ask = async (as, method, p, body) => { const r = await app.req('/api/poster' + p, { as, method, body }); return [r.status, await r.json()]; };
 const shown = async (as, id) => { const c = (await ask(as, 'GET', '/calendar?days=42'))[1]; return [...c.attention, ...c.unplaced, ...c.posts].find(p => p.id === id); };
 

@@ -1,4 +1,4 @@
-# Sets up Leader-One on the owner's PC. Run it signed in as the owner, in the app's folder:
+# Sets up the app on the owner's PC. Run it signed in as the owner, in the app's folder:
 #   powershell -ExecutionPolicy Bypass -File windows\setup.ps1
 # It installs what the app needs, locks the app's folder so other Windows accounts can't read
 # your leads or passwords, and starts the app whenever you sign in. Safe to run again.
@@ -17,13 +17,13 @@ function Stop-Setup($t) { Bad $t; exit 1 }
 # Never lock down a whole drive or profile by mistake
 if (-not (Test-Path (Join-Path $app 'server.mjs'))) { Stop-Setup "This script must stay in the app's windows folder." }
 if ($app -eq $env:USERPROFILE -or $app -match '^[A-Za-z]:\\?$') { Stop-Setup 'Move the app into a folder of its own first.' }
-Write-Host "`nLeader-One folder: $app`nYour Windows account: $($me.Name)`n"
+Write-Host "`nApp folder: $app`nYour Windows account: $($me.Name)`n"
 
 if (-not $CheckOnly) {
   $node = Get-Command node -ErrorAction SilentlyContinue
   if (-not $node) { Stop-Setup 'Node.js is not installed. Get the LTS version from https://nodejs.org' }
   $version = [version]((& node --version).TrimStart('v'))
-  if ($version -lt [version]'22.13.0') { Stop-Setup "Node.js $version is too old. Get the LTS version from https://nodejs.org" }
+  if ($version -lt [version]'22.16.0') { Stop-Setup "Node.js $version is too old. Get the LTS version from https://nodejs.org" }
   Good "Node.js $version"
   if (Get-Command docker -ErrorAction SilentlyContinue) { Good 'Docker is installed. In Docker Desktop settings, turn on "Start Docker Desktop when you sign in".' }
   else { Warn 'Docker Desktop is not installed. The app opens, but searching Google Maps needs it.' }
@@ -47,7 +47,7 @@ if (-not $CheckOnly) {
 
   $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Leader-One.lnk'))
   $link.TargetPath = Join-Path $app 'windows\start.cmd'; $link.WorkingDirectory = $app; $link.WindowStyle = 7; $link.Save()
-  Good 'Leader-One will start when you sign in to Windows'
+  Good 'The app will start when you sign in to Windows'
 }
 
 Write-Host "`nWho can open your private files:"
