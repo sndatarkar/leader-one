@@ -1,6 +1,6 @@
 // poster/db.mjs — Poster's four tables in leads.db, and its settings.
 import { addColumns } from '../base/changes.mjs';
-import { DEFAULTS } from './rules.mjs';
+import { DEFAULTS, FEES, OLD_FEES } from './rules.mjs';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS poster_ideas (
@@ -47,7 +47,7 @@ function tablesOf2026(db) {
   if (old) db.exec('INSERT INTO poster_ideas SELECT * FROM poster_ideas_old; DROP TABLE poster_ideas_old');
   addColumns(db, 'poster_posts', [['posting_at', 'INTEGER'], ['community_at', 'INTEGER'], ['community_url', 'TEXT'], ['community_error', 'TEXT'], ['held', 'INTEGER NOT NULL DEFAULT 0'], ['x_error', 'TEXT'], ['at', 'INTEGER'], ['checked_version', 'TEXT'], ['check_json', 'TEXT'], ['owner_only', 'TEXT'], ['moved', 'INTEGER NOT NULL DEFAULT 0']]);
 }
-export const settings = (O) => ({ ...DEFAULTS, ...O.getSetting('poster', {}) });
+export const settings = (O) => { const s = { ...DEFAULTS, ...O.getSetting('poster', {}) }; return { ...s, facts: s.facts.replace(OLD_FEES, FEES) }; };
 // hands-off mode: a post goes out once its check holds, unless it is sensitive
 export const auto = (O) => ({ on: false, since: 0, ...O.getSetting('poster_auto', {}) });
 export function switchAuto(O, on, user, now) {
