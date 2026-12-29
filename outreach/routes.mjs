@@ -1,49 +1,18 @@
 // outreach/routes.mjs — /api/outreach/*. The caller has already checked the login and role.
-import { approve, undoApprove, settleUnsure, pause, resume, sendingState, setSending, sentToday, todaysCap } from './queue.mjs';
+import { approve, undoApprove, settleUnsure, pause, resume, sendingState, sentToday, todaysCap } from './queue.mjs';
 import { addDnc, removeDnc, listDnc } from '../base/dnc.mjs';
 import { isUsableEmail } from './policy.mjs';
 import { samePhone } from '../base/text.mjs';
-import { POPPINS, composeEmail } from './letter.mjs';
+import { saveSettings } from '../tools/mailer/db.mjs';
 import { openFollowup } from './followups.mjs';
 import { checklist, goLive, goTest } from './golive.mjs';
 import { labelReply, listReplies, openReplies, readThread, results, sendReply } from './replies.mjs';
 import { listEmails, neverContact, openDraft, readEmail, saveDraft, skipDraft } from './drafts.mjs';
-import { NAME } from '../base/name.mjs';
 
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); return true; };
 
-// who the emails come from. Going live is a separate, later step and can't be switched on here.
-function saveSender(O, user, b) {
-  const line = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
-  const lines = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim();
-  const who = { senderName: line(b.senderName), legalName: line(b.legalName), address: lines(b.address), signature: lines(b.signature) }, testAddress = line(b.testAddress), services = lines(b.services), voice = lines(b.voice), proof = lines(b.proof), page = line(b.booking), booking = !page || /^[a-z][a-z0-9+.-]*:/i.test(page) ? page : 'https://' + page;
-  if (!who.senderName || !who.legalName || !who.address) return { error: 'Fill in the sender name, business name and postal address.' };
-  if (who.senderName.length > 80 || who.legalName.length > 120 || who.address.length > 300 || who.signature.length > 400 || services.length > 2000 || voice.length > 8000 || proof.length > 4000) return { error: 'One of these is too long.' };
-  if (booking && !/^https:\/\/[\w-]+(\.[\w-]+)+(\/[^\s<>"'`]*)?$/.test(booking)) return { error: 'Enter a full web address for your booking page, starting with https://' };
-  if (!isUsableEmail(testAddress)) return { error: 'Enter your own email address for test emails.' };
-  O.setSetting('identity', { ...O.getSetting('identity', {}), ...who }); setSending(O, { testAddress }); O.setSetting('services', services); O.setSetting('voice', voice); O.setSetting('proof', proof); O.setSetting('booking', booking);
-  O.log({ userId: user.id, action: 'sender details saved' });
-  return { ok: true };
-}
-
-async function sendTest(O, user, mailer) {
-  const who = O.getSetting('identity', {}), to = O.getSetting('sending', {}).testAddress;
-  if (!who.senderName || !to) return { error: 'Save the sender details first.' };
-  if (!mailer.ready) return { error: 'Add the mailbox and its app password to the .env file first.' };
-  try {
-    await mailer.send({ to, fromName: who.senderName, subject: `[Test] ${NAME} can send email`, ...composeEmail(`Hello,\n\nThis is a test from ${NAME}. If you can read it, sending works.\n\nYour emails to businesses will look like this one.`, who) });
-  } catch (e) { return { error: e.kind === 'rejected' ? 'Gmail refused your test address. Check it.' : e.kind ? e.message : 'The connection dropped. Look in your inbox to see whether the test arrived.' }; }
-  O.log({ userId: user.id, action: 'connection test email sent' });
-  return { ok: true };
-}
-
-// the letter as it will look, with its pictures written into the page
-function preview(O, body) {
-  const { html, attachments } = composeEmail(String(body ?? '').slice(0, 10_000), O.getSetting('identity', {}));
-  return attachments.reduce((h, a) => h.replaceAll(`cid:${a.cid}`, `data:${a.contentType};base64,${a.content.toString('base64')}`), html.replace(POPPINS, '').replace('</body>', POPPINS + '</body>')); // last, so a slow font doesn't hold up the text
-}
-
-export function makeRoutes({ O, auth, secrets, mailer, mailLoop, readBody, now = Date.now }) {
+export function makeRoutes({ O, auth, secrets, readBody, now = Date.now }) { // O: the base
+  const mailer = { check: O.email.check };
   return async function outreach(req, res, url, user) {
     const p = url.pathname.slice('/api/outreach'.length), at = `${req.method} ${p}`;
     const body = async () => JSON.parse((await readBody(req)) || '{}');
@@ -69,7 +38,7 @@ export function makeRoutes({ O, auth, secrets, mailer, mailLoop, readBody, now =
     if (thread && at.startsWith('POST') && thread[2]) { const b = await body(); return answer(thread[2] === 'send' ? sendReply(O, thread[1], b.body, user, now()) : labelReply(O, thread[1], b.label, user, now())); }
     if (at === 'POST /drafts') return answer(openDraft(O, (await body()).leadKey, user));
     if (at === 'POST /followups') return answer(openFollowup(O, (await body()).leadKey, user, now()));
-    if (at === 'POST /preview') return json(res, 200, { html: preview(O, (await body()).body) });
+    if (at === 'POST /preview') return json(res, 200, { html: O.email.preview((await body()).body) });
     const read = req.method === 'GET' && p.match(/^\/messages\/(\d+)$/);
     if (read) { const r = readEmail(O, read[1]); return r ? json(res, 200, r) : json(res, 404, { error: "Can't find that email." }); }
     const msg = req.method === 'POST' && p.match(/^\/messages\/(\d+)\/(approve|undo|settle|save|skip|never)$/);
@@ -96,12 +65,12 @@ export function makeRoutes({ O, auth, secrets, mailer, mailLoop, readBody, now =
       const { lastOkAt = null, error = null } = O.getSetting('inbox') ?? {}, { senderName = '', legalName = '', address = '', signature = '' } = O.getSetting('identity', {}), s = sendingState(O);
       return json(res, 200, { connections: secrets().status(), live: s.live, identity: { senderName, legalName, address, signature }, testAddress: s.testAddress || '', services: O.getSetting('services', ''), voice: O.getSetting('voice', ''), proof: O.getSetting('proof', ''), booking: O.getSetting('booking', ''), inbox: { lastOkAt, error } });
     }
-    if (at === 'POST /settings') return answer(saveSender(O, user, await body()));
+    if (at === 'POST /settings') return answer(saveSettings(O, user, await body()));
     if (at === 'POST /go-live/check') return json(res, 200, { items: await checklist(O, { mailer, now }) });
     if (at === 'POST /go-live') return answer(await goLive(O, user, await body(), { mailer, now }));
     if (at === 'POST /test-mode') return answer(goTest(O, user));
-    if (at === 'POST /check-mail') { const checks = await mailer.check(); if (checks.imap.ok) mailLoop.reset(); return json(res, 200, { checks }); }
-    if (at === 'POST /test-email') return answer(await sendTest(O, user, mailer));
+    if (at === 'POST /check-mail') return json(res, 200, { checks: await mailer.check() });
+    if (at === 'POST /test-email') return answer(await O.email.sendTest(user));
     return false;
   };
 }

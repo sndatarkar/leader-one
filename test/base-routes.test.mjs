@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { OLD_ACTIONS } from '../base/old-tools.mjs';
-import { findTools, changeTools, makeTools } from '../base/tools.mjs';
+import { allTools, findTools, changeTools, makeTools } from '../base/tools.mjs';
 import { makeOffice, MEET, RAJ } from './helpers/base.mjs';
 
 const DAY = 86_400_000, DIR = fileURLToPath(new URL('./fixtures/tools', import.meta.url));
@@ -42,9 +42,9 @@ test('adding: once, with a choice when several match, and never someone who said
 });
 
 test('a blocked customer: no step, no button, no job, and only the owner allows again. Undo puts it back', async () => {
-  const w = await office(), key = w.lead({ outreach_status: 'replied' }); w.b.customers.fill(); const id = w.of('leader', key);
+  const w = await office((await allTools()).found.filter(f => f.id === 'mailer')), key = w.lead({ outreach_status: 'replied' }); w.b.customers.fill(); const id = w.of('leader', key);
   w.db.prepare(`INSERT INTO replies (lead_key,message_id,from_email,body,received_at,label) VALUES (?,'<r1@demo>','x@demo.example','Please stop <b>now</b>',?,'later')`).run(key, w.clock.t);
-  assert.equal((await w.get(w.gita, '/today')).jobs.length, 1); const step = await w.post(w.gita, `/customers/${id}/step`, { type: 'email', brandId: RAJ }); assert.equal(step.said, 'Saved as a reminder in Today');
+  assert.equal((await w.get(w.gita, '/today')).jobs.length, 1); const step = await w.post(w.gita, `/customers/${id}/step`, { type: 'email', brandId: RAJ }); assert.equal(step.said, 'Saved for Mailer');
   const r = await w.post(w.gita, `/customers/${id}/never`, { why: 'Asked us to stop' }); assert.ok(r.undo); assert.deepEqual((await w.get(w.gita, '/today')).jobs, []);
   const c = await w.get(w.gita, `/customers/${id}`); assert.deepEqual([c.customer.never, c.can, c.steps], [true, [], []]); assert.equal((await w.post(w.gita, `/customers/${id}/step`, { type: 'email', brandId: RAJ })).code, 400); assert.match((await w.post(w.gita, `/customers/${id}/never`)).error, /already/);
   assert.equal((await w.post(w.gita, `/customers/${id}/allow`)).code, 403); assert.equal((await w.get(w.gita, '/never')).code, 403); assert.deepEqual((await w.get(w.owner, '/never')).customers.map(x => [x.id, x.why]), [[id, 'Asked us to stop']]);
@@ -93,7 +93,7 @@ test('brands and tools: the owner only, and an older tool says why it has no swi
   for (const d of [{ name: '', languages: ['en'] }, { name: 'X', languages: [] }, { name: 'X', languages: ['fr'] }, { name: 'X' }]) assert.equal((await w.post(w.owner, `/brands/${RAJ}`, d)).code, 400);
   const menu = async (u) => (await w.get(u, '/start')).tools, ids = (l) => l.map(t => t.id); assert.ok(!ids(await menu(w.gita)).includes('prospector')); assert.ok(ids(await menu(w.owner)).includes('prospector'));
   const broken = (l) => l.find(t => t.id === 'breaker'); assert.ok(broken(await menu(w.owner)).why); assert.equal(broken(await menu(w.gita)), undefined, 'a tool that never loaded says nothing about who may open it');
-  assert.equal((await w.post(w.owner, '/tools/adder', { on: false })).said, 'Adder is off'); assert.equal((await menu(w.owner)).find(t => t.id === 'adder').on, false); assert.match((await w.post(w.owner, '/tools/mailer', { on: false })).error, /once it has moved/); assert.equal((await w.post(w.owner, '/tools/base', { on: false })).code, 400); assert.equal((await w.post(w.owner, '/tools/adder', {})).code, 400);
+  assert.equal((await w.post(w.owner, '/tools/adder', { on: false })).said, 'Adder is off'); assert.equal((await menu(w.owner)).find(t => t.id === 'adder').on, false); assert.match((await w.post(w.owner, '/tools/leader', { on: false })).error, /once it has moved/); assert.equal((await w.post(w.owner, '/tools/base', { on: false })).code, 400); assert.equal((await w.post(w.owner, '/tools/adder', {})).code, 400);
 });
 
 test('500 customers are listed quickly', async () => {

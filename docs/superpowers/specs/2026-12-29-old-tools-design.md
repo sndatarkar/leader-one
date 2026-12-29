@@ -62,16 +62,16 @@ A post writes history without a customer, so Reporter can count it.
 
 **Keeps**
 
-- [ ] To write, follow-ups, drafts, waiting to send, sent, problems, and the search
-- [ ] An email: preview exactly as it will look, change, approve, take back, skip with a reason, never contact, and "Was it sent?" when the app isn't sure
-- [ ] Replies: to answer and done, the whole thread, labels, answer, undo. Last look at the mailbox, and its problem if there is one
-- [ ] What works: the counts by kind of email
-- [ ] Pause for everyone. Resume, real sending, test mode and the checklist before it: owner only
-- [ ] Settings (owner): sender, business name, postal address, signature, services, writing samples, proof of work, booking link, address for tests, check connection, send me a test
-- [ ] Never contact: see the list and take someone off it (owner), add someone (team). **In Socket this is in Settings, not in Mailer**
-- [ ] People: add, password, switch off, Prospector access (owner). **In Settings**
-- [ ] Actions `businesses_to_write`, `read_business`, `save_draft`, `followups_to_write`, `save_followup`
-- [ ] `outreach/reset-password.mjs` works from its old place
+- [x] To write, follow-ups, drafts, waiting to send, sent, problems, and the search
+- [x] An email: preview exactly as it will look, change, approve, take back, skip with a reason, never contact, and "Was it sent?" when the app isn't sure
+- [x] Replies: to answer and done, the whole thread, labels, answer, undo. Last look at the mailbox, and its problem if there is one
+- [x] What works: the counts by kind of email
+- [x] Pause for everyone. Resume, real sending, test mode and the checklist before it: owner only
+- [x] Settings (owner): sender, business name, postal address, signature, services, writing samples, proof of work, booking link, address for tests, check connection, send me a test
+- [x] Never contact: see the list and take someone off it (owner), add someone (team). **In Socket this is in Settings, not in Mailer**
+- [x] People: add, password, switch off, Prospector access (owner). **In Settings**
+- [x] Actions `businesses_to_write`, `read_business`, `save_draft`, `followups_to_write`, `save_followup`
+- [x] `outreach/reset-password.mjs` works from its old place
 
 **All limits stay exactly:** Monday to Saturday 10:00 to 18:00, the daily limit that grows, 10 an hour, a pause of 2 to 9 minutes between emails, replies read in the last 15 minutes before anything goes,
 no second first email to an address, stop after bounces, and three later tries for a short fault only.

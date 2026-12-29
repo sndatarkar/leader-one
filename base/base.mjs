@@ -1,9 +1,10 @@
 // What every tool gets when it starts. It begins with today's O, so older code keeps working. What each call does is in
-// ARCHITECTURE.md, "What the base gives a tool". Email, pictures and health are added by the step that first needs them.
+// ARCHITECTURE.md, "What the base gives a tool". Pictures and health are added by the step that first needs them.
 import * as brands from './brands.mjs';
 import * as busy from './busy.mjs';
 import * as customers from './customers.mjs';
 import * as dnc from './dnc.mjs';
+import { makeEmail } from './email/email.mjs';
 import * as history from './history.mjs';
 import * as next from './next.mjs';
 import * as numbers from './numbers.mjs';
@@ -13,10 +14,10 @@ import { hidePeople, sameEmail } from './text.mjs';
 import { together } from './together.mjs';
 import * as undo from './undo.mjs';
 
-// outside: what only the app itself can give: the keys in .env (asked each time), the address X sends the browser back to, and stand-ins for tests
+// outside: what only the app itself can give: the keys in .env (asked each time), the mailbox, the address X sends the browser back to, and stand-ins for tests
 export function makeBase(O, now = Date.now, outside = {}) {
   const b = { ...O, now }, calls = (from, ...names) => Object.fromEntries(names.map(n => [n, (...a) => from[n](b, ...a)]));
-  return Object.assign(b, {
+  Object.assign(b, {
     outside: { secrets: () => ({}), callback: '', ...outside },
     together: (work) => together(b, work),
     customers: { ...calls(customers, 'get', 'add', 'change', 'setStatus', 'wrongContact', 'stopEmails', 'find', 'same', 'join', 'apart', 'separate'), fill: () => fill(b) },
@@ -38,4 +39,5 @@ export function makeBase(O, now = Date.now, outside = {}) {
     hidePeople,
     today: () => [], // makeTools puts the real one here, because only it knows the tools
   });
+  return Object.assign(b, { email: makeEmail(b) });
 }

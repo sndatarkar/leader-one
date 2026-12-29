@@ -56,7 +56,7 @@ export async function saveBrand(form, id, ctx) {
   ctx.menu();
   return true;
 }
-export const brandsHtml = (brands) => `<p class="s">Customers are shared by all brands.</p>${brands.map(b => `<form novalidate data-brand="${Number(b.id)}"><h3>${esc(b.name)}</h3><p class="s">${Number(b.customers) || 0} ${b.customers === 1 ? 'customer' : 'customers'}</p>${brandFields(b)}<button type="submit" class="btn">Save</button></form>`).join('')}<p><a class="lnk" href="/old#mail-settings">Sender, prices and voice are in the old settings</a></p>`;
+export const brandsHtml = (brands) => `<p class="s">Customers are shared by all brands.</p>${brands.map(b => `<form novalidate data-brand="${Number(b.id)}"><h3>${esc(b.name)}</h3><p class="s">${Number(b.customers) || 0} ${b.customers === 1 ? 'customer' : 'customers'}</p>${brandFields(b)}<button type="submit" class="btn">Save</button></form>`).join('')}<p><a class="lnk" href="#settings/mailer">Sender, services and writing samples are in Mailer</a></p>`;
 
 export const roleName = (role) => role === 'owner' ? 'Owner' : 'Team member';
 export function peopleHtml(users, meId) {
@@ -78,7 +78,8 @@ export function neverHtml({ customers = [], others = [] }) {
 
 export function connectHtml(tools) {
   const poster = tools.some(t => t.id === 'poster' && t.old === false) ? '#settings/poster' : '/old#poster-settings';
-  const c = [['Mailbox', 'Mailer sends from your own address.', '/old#mail-settings'], ['X', 'Poster needs this to post.', poster]];
+  const mailer = tools.some(t => t.id === 'mailer' && t.old === false) ? '#settings/mailer' : '/old#mail-settings';
+  const c = [['Mailbox', 'Mailer sends from your own address.', mailer], ['X', 'Poster needs this to post.', poster]];
   if (tools.some(t => t.id === 'prospector')) c.push(['Prospector\'s mailbox', 'Prospector sends from its own address.', '/old#prospects-settings']);
   return `<p class="s">These settings move here when their tool moves.</p>${c.map(([n, s, href]) => `<div class="set"><div><b>${n}</b><span class="s">${s}</span></div>${btn('Open settings', { href, more: `aria-label="Open settings for ${n}"` })}</div>`).join('')}`;
 }

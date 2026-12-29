@@ -159,7 +159,7 @@ export async function work(el, job, ctx) {
     if (r.error) {
       st = S.jobs[job.id] = kept;
       st.error = r.error;
-      if (el.isConnected) { draw(); focus('[role="alert"]'); }
+      if (el.isConnected) { draw(); focus('.err[tabindex]'); }
     }
     return r;
   }
@@ -210,7 +210,7 @@ export async function work(el, job, ctx) {
     if (a === 'wa') {
       if (sending.has(job.id)) return;
       const tab = window.open('', '_blank'), to = waUrl(j.whatsapp, el.querySelector('#cl-msg').value); // inside the click, or the browser blocks it
-      if (!tab) { st.error = 'Your browser blocked WhatsApp. Allow pop-ups for this page, then try again.'; draw(); return focus('[role="alert"]'); }
+      if (!tab) { st.error = 'Your browser blocked WhatsApp. Allow pop-ups for this page, then try again.'; draw(); return focus('.err[tabindex]'); }
       tab.opener = null;
       let r = {};
       try { r = await result('details'); } finally { if (r.ok) tab.location = to; else tab.close(); } // refused, such as Never contact a moment ago: then nobody is written to

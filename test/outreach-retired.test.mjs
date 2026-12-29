@@ -15,9 +15,9 @@ function* files(dir) {
   }
 }
 
-test('only outreach/mailer.mjs may load the email library or talk to a mail server', () => {
+test('only base/email/mailbox.mjs may load the email library or talk to a mail server', () => {
   const found = [...files(root)].map(f => [path.relative(root, f).split(path.sep).join('/'), fs.readFileSync(f, 'utf8')])
-    .filter(([f, text]) => f !== 'outreach/mailer.mjs' && /nodemailer|smtp\.gmail\.com/.test(text)).map(([f]) => f);
+    .filter(([f, text]) => f !== 'base/email/mailbox.mjs' && /nodemailer|smtp\.gmail\.com/.test(text)).map(([f]) => f);
   assert.deepEqual(found, []);
 });
 test('the old sender, online sync and hosting files are gone', () => {

@@ -12,7 +12,7 @@ export function openDb(file) {
 export function pending(db, tools) {
   const known = db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='changes_done'`).get();
   const done = new Set(known ? db.prepare('SELECT tool, n FROM changes_done').all().map(r => `${r.tool} ${r.n}`) : []);
-  return tools.flatMap(t => t.changes.map(c => ({ tool: t.id, ...c }))).filter(c => !done.has(`${c.tool} ${c.n}`));
+  return tools.flatMap(t => t.changes.map(c => ({ tool: t.id, ...c }))).filter(c => { const k = `${c.tool} ${c.n}`; return !done.has(k) && done.add(k); }); // a tool can be listed twice: Mailer's first change also runs in its old place
 }
 
 // All of them or none, so a failed start leaves the database as it was. before: runs first and is given what will be done (a backup).

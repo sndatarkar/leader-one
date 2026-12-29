@@ -28,7 +28,7 @@ import { makeAuth, canAccess, isProspects, sessionCookie } from './outreach/auth
 import { loadSecrets } from './outreach/secrets.mjs';
 import { makeMailer } from './outreach/mailer.mjs';
 import { pollInbox } from './outreach/inbox.mjs';
-import { makeWorker, makeMailLoop } from './outreach/worker.mjs';
+import { makeMailLoop } from './base/email/sender.mjs';
 import { makeRoutes } from './outreach/routes.mjs';
 import { makeProspectRoutes } from './prospects/routes.mjs';
 import { makeReader } from './prospects/reader.mjs';
@@ -154,11 +154,10 @@ const O = MAIN ? initOutreach(db) : null;
 const backups = MAIN ? makeBackups({ db, O, dir: BACKUP_DIR, appDir: __dirname }) : null;
 const auth = MAIN ? makeAuth(O) : null;
 const secrets = () => loadSecrets(ENV_FILE);
-const outside = { secrets, callback: `http://127.0.0.1:${PORT}/x-callback`, xApi: process.env.X_API }; // X_API is for tests
-const tools = MAIN ? makeTools({ O, found, taken: OLD_ACTIONS, outside }) : null;
 const mailer = MAIN ? makeMailer(secrets) : null;
-const mailLoop = MAIN ? makeMailLoop({ mailer, worker: makeWorker({ O, mailer }), poll: () => pollInbox({ O, mailer }) }) : null;
-const outreachRoutes = MAIN ? makeRoutes({ O, auth, secrets, mailer, mailLoop, readBody }) : null;
+const outside = { secrets, mailer, callback: `http://127.0.0.1:${PORT}/x-callback`, xApi: process.env.X_API }; // X_API is for tests
+const tools = MAIN ? makeTools({ O, found, taken: OLD_ACTIONS, outside }) : null;
+const outreachRoutes = MAIN ? makeRoutes({ O: tools.base, auth, secrets, readBody }) : null; // for the page from before
 const webReader = MAIN ? makeReader() : null; // one for the whole app, so its pauses hold for every visit to a website
 const checker = MAIN ? makeChecker({ O, reader: webReader }) : null;
 const checkNow = () => { if (process.env.CHECKS_OFF !== '1') checker.run().catch(e => console.error('Website checks:', e.message)); }; // CHECKS_OFF is for tests
@@ -895,8 +894,8 @@ function startWork() {
   backups.run();
   setInterval(() => backups.run(), 3600_000);
 
-  // replies, then approved emails. Does nothing until the mailbox is in .env. MAIL_OFF is for tests.
-  if (process.env.MAIL_OFF !== '1') { mailLoop.run(); setInterval(() => mailLoop.run(), 60_000); mailNow(); setInterval(mailNow, 60_000); }
+  // replies, then approved emails of every tool. Also while Mailer is off: a STOP counts for all. Does nothing until the mailbox is in .env. MAIL_OFF is for tests.
+  if (process.env.MAIL_OFF !== '1') { const mail = () => tools.base.email.run().catch(e => console.error('Email:', e.message)); mail(); setInterval(mail, 60_000); mailNow(); setInterval(mailNow, 60_000); }
 
   // Prospects: website checks, and details nobody answered to for six months
   checkNow(); setInterval(checkNow, 60_000);

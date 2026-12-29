@@ -5,10 +5,10 @@ import { brandJobs, isDue } from './today.mjs';
 const { esc, icon, btn, mod, socket, toast, wrong } = parts;
 const TOOL_IDS = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder'];
 const PAGES = ['today', 'customers', 'settings', 'setup'];
-const OLD = ['leads', 'scrape', 'backlinks', 'emails', 'replies', 'mail-settings', 'prospects', 'prospects-emails', 'prospects-import', 'prospects-settings'];
+const OLD = ['leads', 'scrape', 'backlinks', 'prospects', 'prospects-emails', 'prospects-import', 'prospects-settings'];
 
 // Old addresses whose page has moved into this frame
-const MOVED = { dashboard: '#today', people: '#settings/people', 'poster-week': '#poster/calendar', 'poster-posted': '#poster/results', 'poster-settings': '#settings/poster' };
+const MOVED = { dashboard: '#today', people: '#settings/people', 'poster-week': '#poster/calendar', 'poster-posted': '#poster/results', 'poster-settings': '#settings/poster', emails: '#mailer', replies: '#mailer', 'mail-settings': '#settings/mailer' };
 
 export function oldAddress(hash) {
   const a = String(hash || '').replace(/^#/, '');
@@ -127,7 +127,7 @@ async function toolPage(el, id, sub) {
 async function draw(moved) {
   const old = $('#app main'), { page, sub } = parse(location.hash, ctx.tools.map(t => t.id));
   const same = old && old.dataset.page === page, again = !moved;
-  const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '';
+  const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '', inWork = !!active?.closest?.('.work');
   const places = same ? ['.list', '.work', '.cust'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
   const el = document.createElement('main');
   el.dataset.page = page;
@@ -154,7 +154,7 @@ async function draw(moved) {
   keep();
   if (document.activeElement && document.activeElement !== document.body && (again || el.contains(document.activeElement))) return;
   if ($('dialog[open]')) return;
-  if (again) { if (key) (el.querySelector(key) ?? el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
+  if (again) { if (key) (el.querySelector(key) ?? (inWork ? el.querySelector('.work h2') : null) ?? el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
   const h = (sub && el.querySelector('.work h2')) || el.querySelector('h1');
   h?.focus({ preventScroll: true });
 }
