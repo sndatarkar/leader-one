@@ -1,7 +1,7 @@
 // poster/routes.mjs — /api/poster/*. The caller has already checked the login and role.
 import { allowExtra, lastRound } from './claude.mjs';
 import { community, switchCommunity } from './community.mjs';
-import { money, saveMoney } from './budget.mjs';
+import { costs, money, saveMoney } from './budget.mjs';
 import { auto, settings, switchAuto } from './db.mjs';
 import { approve, approveMany, backToDraft, calendar, editPost, hold, LANES, markPosted, posted, saveResults, setTime, skip, VOICES } from './posts.mjs';
 import { addNote, notes, removeNote } from './sources.mjs';
@@ -28,11 +28,11 @@ export function makePosterRoutes({ O, readBody, secrets = () => ({}), sender, x,
     const answer = (r) => json(res, r.error ? 400 : 200, r);
     const body = async () => { try { return JSON.parse((await readBody(req)) || '{}') || {}; } catch { return {}; } };
     if (at === 'GET /calendar') { const q = url.searchParams, c = calendar(O, t, { from: q.get('from') || undefined, days: q.get('days') || undefined }); return answer(c.error ? c : { ...c, ...notes(O, t, user), last: lastRound(O), community: community(O), x: x.view(), money: money(O) }); }
-    if (at === 'GET /posted') return json(res, 200, posted(O, t));
+    if (at === 'GET /posted') return json(res, 200, { ...posted(O, t), money: money(O), costs: costs(O, t) });
     if (at === 'GET /settings') return json(res, 200, { ...settings(O), community: community(O), x: x.view(), auto: { on: auto(O).on }, money: money(O) });
     if (at === 'POST /settings') return answer(saveSettings(O, await body(), user));
     if (at === 'POST /community') { const r = switchCommunity(O, (await body()).on, secrets().communityKey, user, t); if (r.ok) sender?.retry(); return answer(r); }
-    if (at === 'POST /auto') { const b = await body(), r = b.budget === undefined && b.until === undefined ? { ok: true } : saveMoney(O, b, user, t); return answer(r.error || b.on === undefined ? r : switchAuto(O, b.on, user, t)); }
+    if (at === 'POST /auto') { const b = await body(), r = [b.budget, b.until, b.rate].every(v => v === undefined) ? { ok: true } : saveMoney(O, b, user, t); return answer(r.error || b.on === undefined ? r : switchAuto(O, b.on, user, t)); }
     if (at === 'POST /x') return answer(x.switchOn((await body()).on, user));
     if (at === 'POST /x/connect') return answer(x.startConnect((await body()).voice, user));
     if (at === 'POST /x/disconnect') return answer(await x.disconnect((await body()).voice, user));

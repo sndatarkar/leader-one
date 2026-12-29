@@ -336,6 +336,7 @@ X charges about $0.015 for each post, from credit you buy first. There is no mon
 - Leader-One doesn't add the first reply. The post under **Results** shows it for two days, ready to copy.
 - For a post you scheduled on X by hand, enter its time. The app's own posts make way for it. Leader-One finds it on the profile after it's out and marks it as posted.
 - **Settings** holds a budget, $22 until 31 March 2027 to start with. Leader-One adds up its own costs, posts less when the money gets short, and stops when it is used. X's console has the real balance.
+- **Results** shows what X charged for each post in rupees, and totals for today, this month and each account. Change the dollar rate in **Settings**. A new rate changes the older amounts too.
 - If X refuses a post, the reason shows on it. Move it back to draft to change it.
 - If X's answer gets lost, the post is never sent again. Leader-One looks for it on the profile for three hours. If a note is still there after that, look on X, and click **Mark as posted** or **Back to draft**.
 - Views, likes, replies and saves come in by themselves two days after posting. Numbers you typed stay.

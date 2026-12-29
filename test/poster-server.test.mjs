@@ -53,7 +53,8 @@ test('bad settings are refused and change nothing', async () => {
 });
 test('hands-off mode and the budget are saved, and bad ones change nothing', async () => {
   const get = async () => { const [, s] = await ask(owner, 'GET', '/settings'); return [s.auto.on, s.money.budget, s.money.until]; }; assert.deepEqual(await get(), [false, 22, '2027-03-31']);
-  for (const bad of [{ on: 'yes' }, { budget: 0 }, { budget: 'x', on: true }, { until: '2020-01-01' }, { until: 'soon' }]) assert.equal((await ask(owner, 'POST', '/auto', bad))[0], 400, JSON.stringify(bad)); assert.deepEqual(await get(), [false, 22, '2027-03-31']);
+  for (const bad of [{ on: 'yes' }, { budget: 0 }, { budget: 'x', on: true }, { until: '2020-01-01' }, { until: 'soon' }, { rate: 'x' }]) assert.equal((await ask(owner, 'POST', '/auto', bad))[0], 400, JSON.stringify(bad)); assert.deepEqual(await get(), [false, 22, '2027-03-31']);
   assert.equal((await ask(owner, 'POST', '/auto', { on: true }))[0], 200); assert.equal((await ask(owner, 'POST', '/auto', { budget: '30.5', until: '2099-12-31' }))[0], 200); assert.deepEqual(await get(), [true, 30.5, '2099-12-31']);
+  assert.equal((await ask(owner, 'POST', '/auto', { rate: 95 }))[0], 200); const r = (await ask(owner, 'GET', '/posted'))[1]; assert.equal(r.money.rate, 95); assert.deepEqual(r.costs.founder, { today: 0, month: 0, all: 0 });
   const c = (await ask(owner, 'GET', '/calendar'))[1]; assert.deepEqual([c.auto.on, c.money.budget], [true, 30.5]); assert.equal((await ask(owner, 'POST', '/auto', { on: false }))[0], 200);
 });

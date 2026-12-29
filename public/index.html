@@ -377,7 +377,7 @@
       <p>Claude checks each post against its source, and Leader-One posts the ones that pass. Posts about your prices, money, privacy, mistakes or numbers wait for you. So do posts that show someone in a bad light, give tax, legal or health advice, or were edited by a person.</p>
       <div class="row" style="margin-top:14px;align-items:center"><button type="button" id="psAuto">Turn on</button><span id="psAutoSaid" class="dim" role="status"></span></div>
       <p class="dim" style="margin-top:10px">X asks accounts like this to turn on its Automated label, in the account's settings on X.</p>
-      <form class="row" id="psMoney" style="margin-top:18px"><div><label for="psBudget">Budget for X, in dollars</label><input id="psBudget" type="number" min="1" max="1000" step="any" required></div><div><label for="psUntil">Make it last until</label><input id="psUntil" type="date" required></div><button>Save</button><span id="psMoneySaid" role="status"></span></form>
+      <form class="row" id="psMoney" style="margin-top:18px"><div><label for="psBudget">Budget for X, in dollars</label><input id="psBudget" type="number" min="1" max="1000" step="any" required></div><div><label for="psUntil">Make it last until</label><input id="psUntil" type="date" required></div><div><label for="psRate">One dollar in rupees</label><input id="psRate" type="number" min="10" max="1000" step="any" required></div><button>Save</button><span id="psMoneySaid" role="status"></span></form>
       <p class="dim nums" id="psUsed" style="margin-top:8px"></p></div></div>
     <div class="panel"><h3 class="panel-h">Meeticulous community</h3><div class="panel-b">
       <p>Puts the founder's posts on the sndatarkar account, one at each of the founder's times. Posts with facts to check wait until you approve them. The rest go without approval.</p>
@@ -644,6 +644,7 @@ function poCard(p){
   else if(c.byItself&&PO.community?.on) h+='<p class="dim">Nothing to check, so this goes to the community without approval. Skip it to stop that.</p>';
   const holdBtn=!own||p.postingAt?'':p.held?b('release','Let Leader-One post it'):PO.x?.accounts[p.voice].connected?b('hold','Already scheduled on X'):'';
   if(retime&&p.held&&!p.at&&!o) h+=`<p class="po-warn">When is it set to go out on X?</p>${timeForm()}`;
+  if(p.cost!=null) h+=`<p class="dim nums">${poCost(p)}</p>`;
   if(PO.err[id]) h+=`<p class="po-err" role="alert">${esc(PO.err[id])}</p>`;
   if(o?.mode==='edit') h+=`<div class="row">${b('save','Save','')}${b('close','Cancel')}</div>`;
   else if(o?.mode==='time') h+=timeForm();
@@ -665,7 +666,9 @@ const PO_SHOW={posted:['posted'],coming:['going','checking','onx'],needs:['needs
 const poWho=v=>`<span class="po-acct a-${esc(v)}">${esc(cap(v))}</span>`;
 const poTile=p=>`<button type="button" class="po-tile s-${p.state}" data-open="${p.id}"><span class="po-top"><b class="nums">${p.when?poClock(p.when):'No time'}</b>${poWho(p.voice)}</span>${poMark(p.state)}<span class="po-clip">${esc(p.text)}</span></button>`;
 const poWhy=p=>p.dropped||p.xError||(p.held&&!p.at?'Enter the time you set on X.':'')||(p.state==='needs'&&(p.check?.wrong||p.check?.sensitive))||'';
-const poRow=p=>`<div><button type="button" class="po-line s-${p.state}" data-open="${p.id}"><span class="nums">${p.when?poAt(p.when):'No time'}</span>${poWho(p.voice)}${poMark(p.state)}<span class="po-clip">${esc(p.text)}</span>${poWhy(p)?`<span class="po-why">${esc(cap(poWhy(p)))}</span>`:''}</button>${p.state==='posted'?`<p class="po-res dim nums">${p.url?link(p.url,'Open on X'):''}${['views','likes'].filter(k=>p[k]!=null).map(k=>`<span>${p[k].toLocaleString('en-IN')} ${k}</span>`).join('')}</p>`:''}</div>`;
+const poRow=p=>`<div><button type="button" class="po-line s-${p.state}" data-open="${p.id}"><span class="nums">${p.when?poAt(p.when):'No time'}</span>${poWho(p.voice)}${poMark(p.state)}<span class="po-clip">${esc(p.text)}</span>${poWhy(p)?`<span class="po-why">${esc(cap(poWhy(p)))}</span>`:''}</button>${p.state==='posted'?`<p class="po-res dim nums">${p.url?link(p.url,'Open on X'):''}${['views','likes'].filter(k=>p[k]!=null).map(k=>`<span>${p[k].toLocaleString('en-IN')} ${k}</span>`).join('')}${p.cost==null?'':`<span>${poCost(p)}</span>`}</p>`:''}</div>`;
+const poRs=usd=>'₹'+(usd*PO.rate).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const poCost=p=>p.cost==null?'':p.cost?`X cost ${poRs(p.cost)}`:'X cost nothing';
 const poReady=j=>j.attention.filter(p=>p.state==='needs'&&p.status==='draft'&&!p.check?.wrong&&!p.check?.sensitive&&p.confirm.every((_,i)=>poProven(p,i)));
 
 async function loadPoster(){
@@ -689,17 +692,21 @@ function paintCalendar(j){
   }
   const loose=j.unplaced.filter(mine); $('#poUnplaced').innerHTML=loose.length?`<h3 class="po-h">No time yet</h3><div class="po-loose">${loose.map(poTile).join('')}</div>`:'';
 }
+function poSpent({costs:c,money:m}){
+  const row=(name,x)=>`<tr><td>${name}</td>${['today','month','all'].map(k=>`<td class="nums">${x[k]==null?'':poRs(x[k])}</td>`).join('')}</tr>`, both=Object.fromEntries(['today','month'].map(k=>[k,c.founder[k]+c.brand[k]]));
+  return `<div class="panel" style="margin-bottom:20px"><h3 class="panel-h">What X cost</h3><div class="tbl-wrap"><table><thead><tr><th>Account</th><th>Today</th><th>This month</th><th>So far</th></tr></thead><tbody>${row('Founder',c.founder)}${row('Brand',c.brand)}${c.earlier?row('Before costs were kept by account',{all:c.earlier}):''}${row('<b>Both</b>',{...both,all:m.used})}</tbody></table></div><p class="dim panel-b">Counted by Leader-One at X's list prices, at ₹${esc(m.rate)} to a dollar. X's console shows the real balance.</p></div>`;
+}
 function paintPoster(){
-  const v=poView(), j=PO.last; if(j.accounts) PO.accounts=j.accounts; if(j.community) PO.community=j.community; if(j.x) PO.x=j.x;
+  const v=poView(), j=PO.last; if(j.accounts) PO.accounts=j.accounts; if(j.community) PO.community=j.community; if(j.x) PO.x=j.x; if(j.money) PO.rate=j.money.rate;
   if(v==='poster-posted'){
-    poKeep(j.posts); $('#poSummary').innerHTML=j.summary.length?`<div class="panel" style="margin-bottom:20px"><h3 class="panel-h">What does best</h3><div class="tbl-wrap"><table><thead><tr><th>Account</th><th>Kind</th><th>Posts</th><th>Usual views</th></tr></thead><tbody>${j.summary.map(r=>`<tr><td>${cap(r.voice)}</td><td>${PO_KIND[r.kind]}</td><td class="nums">${r.count}</td><td class="nums">${r.views.toLocaleString('en-IN')}</td></tr>`).join('')}</tbody></table></div></div>`:'<p class="dim" style="margin-bottom:16px">Kinds of post are compared here once a kind has five results.</p>';
+    poKeep(j.posts); $('#poSummary').innerHTML=poSpent(j)+(j.summary.length?`<div class="panel" style="margin-bottom:20px"><h3 class="panel-h">What does best</h3><div class="tbl-wrap"><table><thead><tr><th>Account</th><th>Kind</th><th>Posts</th><th>Usual views</th></tr></thead><tbody>${j.summary.map(r=>`<tr><td>${cap(r.voice)}</td><td>${PO_KIND[r.kind]}</td><td class="nums">${r.count}</td><td class="nums">${r.views.toLocaleString('en-IN')}</td></tr>`).join('')}</tbody></table></div></div>`:'<p class="dim" style="margin-bottom:16px">Kinds of post are compared here once a kind has five results.</p>');
     poList('#poPosted',j.posts,'Nothing posted yet.'); return;
   }
   if(v!=='poster'||!j.attention) return; // still holding the other screen's data
   poKeep([...j.posts,...j.attention,...j.unplaced]);
   if(j.from<=j.today&&j.today<=poAdd(j.from,6)) PO.count={posted:j.posts.filter(p=>p.state==='posted').length,coming:j.posts.filter(p=>PO_SHOW.coming.includes(p.state)).length}; // stays on this week while another is on screen
   const need=j.attention.length, m=j.money, onOff=b=>b?'On':'Off';
-  $('#poSum').innerHTML=`<p><span><b>${PO.count?.posted??0}</b> posted this week</span><span><b>${PO.count?.coming??0}</b> coming this week</span><span><b>${need}</b> ${need===1?'needs':'need'} you</span><span>$${m.used.toFixed(2)} of $${esc(m.budget)} used</span></p><p><span>Posting on X: <b>${onOff(j.x.on)}</b></span><span>Hands-off mode: <b>${onOff(j.auto.on)}</b></span></p>`;
+  $('#poSum').innerHTML=`<p><span><b>${PO.count?.posted??0}</b> posted this week</span><span><b>${PO.count?.coming??0}</b> coming this week</span><span><b>${need}</b> ${need===1?'needs':'need'} you</span><span>${poRs(m.used)} of ${poRs(m.budget)} used</span></p><p><span>Posting on X: <b>${onOff(j.x.on)}</b></span><span>Hands-off mode: <b>${onOff(j.auto.on)}</b></span></p>`;
   $('#poX').classList.toggle('hidden',!(j.x.on&&j.x.problem)); $('#poX').textContent=`Some posts are not going to X. ${j.x.problem||''}`;
   $('#poOff').innerHTML=(j.x.on?'':'<p>Posting on X is off, so nothing goes out by itself. Turn it on in Settings.</p>')+(j.auto.late?"<p>Claude hasn't checked posts for over six hours. Open the Claude app.</p>":'');
   $('#nav-poster').textContent=need||'';
@@ -763,11 +770,11 @@ async function loadPoSettings(){
 }
 function paintAuto(s){ const on=!!s.auto?.on, b=$('#psAuto'), m=s.money;
   b.dataset.on=on?'1':''; b.className=on?'ghost':''; b.textContent=on?'Turn off':'Turn on'; $('#psAutoSaid').className='dim'; $('#psAutoSaid').textContent=on?'On.':'Off. You approve every post.';
-  if(m){ $('#psBudget').value=m.budget; $('#psUntil').value=m.until; $('#psUsed').textContent=`$${Number(m.used).toFixed(2)} used so far.`; } }
+  if(m){ $('#psBudget').value=m.budget; $('#psUntil').value=m.until; PO.rate=m.rate; $('#psRate').value=m.rate; $('#psUsed').textContent=`${poRs(m.used)} ($${m.used.toFixed(2)}) used so far.`; } }
 async function setAuto(body,said){ const r=await poPost('/auto',body); if(r.error){ $(said).className='po-err'; $(said).textContent=r.error; return; }
   try{ paintAuto(await api('/api/poster/settings')); }catch{ toast("Leader-One isn't answering"); } $('#psMoneySaid').className='dim'; $('#psMoneySaid').textContent=body.budget===undefined?'':'Saved.'; }
 $('#psAuto').onclick=()=>setAuto({on:!$('#psAuto').dataset.on},'#psAutoSaid');
-$('#psMoney').onsubmit=e=>{ e.preventDefault(); setAuto({budget:Number($('#psBudget').value),until:$('#psUntil').value},'#psMoneySaid'); };
+$('#psMoney').onsubmit=e=>{ e.preventDefault(); setAuto({budget:Number($('#psBudget').value),until:$('#psUntil').value,rate:Number($('#psRate').value)},'#psMoneySaid'); };
 function paintCommunity(c,error){ $('#psCom').dataset.on=c.on?'1':''; $('#psCom').className=c.on?'ghost':''; $('#psCom').textContent=c.on?'Turn off':'Turn on';
   const bad=error||c.problem; $('#psComSaid').className=bad?'po-err':'dim'; $('#psComSaid').textContent=bad?bad+(error?'':' Trying again every 10 minutes.'):c.on?'On.':'Off.'; }
 $('#psCom').onclick=async()=>{ const on=!$('#psCom').dataset.on, r=await poPost('/community',{on}); paintCommunity({on:r.error?!on:on},r.error); };
