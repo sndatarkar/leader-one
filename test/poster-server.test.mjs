@@ -14,7 +14,7 @@ const ask = async (as, method, p, body) => { const r = await app.req('/api/poste
 const shown = async (as, id) => { const c = (await ask(as, 'GET', '/calendar?days=42'))[1]; return [...c.attention, ...c.unplaced, ...c.posts].find(p => p.id === id); };
 
 const BOTH = [['GET', '/calendar'], ['GET', '/posted'], ['POST', '/ideas'], ['POST', '/ideas/1/remove'], ['POST', '/posts/1/save'], ['POST', '/posts/1/posted'], ['POST', '/posts/1/results']];
-const OWNER_ONLY = [['POST', '/posts/1/approve'], ['POST', '/posts/1/skip'], ['POST', '/posts/1/back'], ['POST', '/posts/1/time'], ['POST', '/auto'], ['POST', '/approve-many'], ['POST', '/extra'], ['POST', '/community'], ['POST', '/x'], ['POST', '/x/connect'], ['POST', '/x/disconnect'], ['POST', '/posts/1/hold'], ['GET', '/settings'], ['POST', '/settings']];
+const OWNER_ONLY = [['POST', '/posts/1/approve'], ['POST', '/posts/1/skip'], ['POST', '/posts/1/back'], ['POST', '/posts/1/time'], ['POST', '/auto'], ['POST', '/approve-many'], ['POST', '/extra'], ['POST', '/community'], ['POST', '/x'], ['POST', '/x/connect'], ['POST', '/x/disconnect'], ['POST', '/x/people'], ['POST', '/posts/1/hold'], ['GET', '/settings'], ['POST', '/settings']];
 
 test('nothing opens before signing in, and other websites are refused', async () => {
   for (const [m, p] of [...BOTH, ...OWNER_ONLY]) {

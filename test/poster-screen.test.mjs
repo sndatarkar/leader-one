@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as parts from '../base/ui/parts.mjs';
-import { badBox, buttons, calendarHtml, card, filterPosts, S, jobPosts, ready, settingsBody } from '../tools/poster/screen.mjs';
+import { badBox, buttons, calendarHtml, card, filterPosts, S, jobPosts, peopleHtml, ready, settingsBody } from '../tools/poster/screen.mjs';
 
 const post = (more = {}) => ({ id: 1, voice: 'founder', kind: 'story', text: 'Sample post', length: 11, version: 'a', status: 'draft', state: 'needs', confirm: [], warnings: [], check: null, at: null, when: null, ...more });
 const x = { accounts: { founder: { connected: true }, brand: { connected: false } } };
@@ -68,4 +68,10 @@ test('settings boxes become what the server takes, and a refusal finds its box',
   assert.equal(badBox('The daily limit is a number from 1 to 20.', v), 'ps-bl');
   assert.equal(badBox("Brand rules and product facts can't be empty.", v), 'ps-facts');
   assert.equal(badBox('One of these is too long.', v), '');
+});
+
+test('what strangers wrote about themselves on X is shown as text, with the cost and who was left out', () => {
+  const f = { word: 'book.example', at: 1, usd: 0.3, most: 0.3, more: true, quiet: 2, elsewhere: 0, list: [{ username: 'sample_1', name: '<img src=x>', bio: '<script>x</script>', link: '', location: '', followers: 1200, lastAt: Date.now(), weekly: 9, where: 'both' }] };
+  const html = peopleHtml(parts, f, 93, Date.now()); assert.doesNotMatch(html, /<script>|<img/); assert.match(html, /1 person with .*₹27\.90.*2 left out/); assert.match(html, /1,200 followers/); assert.match(html, /Find more \(up to ₹27\.90\)/);
+  assert.equal(peopleHtml(parts, { at: 0 }, 93, 0), ''); assert.match(peopleHtml(parts, { ...f, list: [], more: false }, 93, Date.now()), /Nobody with/);
 });

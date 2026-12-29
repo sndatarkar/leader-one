@@ -395,6 +395,15 @@ export function xHtml(P, x, name, error) {
   return `<p>Posts what was approved, at its time, and brings back the results two days later. X takes a small charge for each post from the credit in your X Developer Console. Posts with a link are left for you to post by hand.</p>${accounts}<div class="fl">${btn(x.on ? 'Turn off' : 'Turn on', { a: 'x', more: `aria-label="Posting on X: turn ${x.on ? 'off' : 'on'}"${!x.on && !Object.values(x.accounts).some(a => a.connected) ? ' disabled' : ''}` })}<span role="status"${bad ? ' class="lt"' : ''}>${esc(bad || (x.on ? 'On.' : 'Off.'))}</span></div>`;
 }
 
+const FOUND = { bio: 'In the bio', link: 'In the link', both: 'In the bio and the link' };
+// What the last look found. Everything about a person was written by a stranger
+export function peopleHtml(P, f, rate, now) {
+  if (!f?.at) return '';
+  const { esc } = P, one = f.list.length === 1, left = [f.quiet && `${num(f.quiet)} left out: quiet for two weeks, or closed.`, f.elsewhere && `${num(f.elsewhere)} left out: the words are not in their bio or link.`].filter(Boolean).join(' ');
+  const rows = f.list.map(p => `<div class="set"><div class="g"><b><a href="https://x.com/${encodeURIComponent(p.username)}" target="_blank" rel="noopener noreferrer">@${esc(p.username)}</a> ${esc(p.name)}</b><span class="s">${esc(p.bio || 'No bio')}</span><span class="s n">${[`${num(p.followers)} followers`, `last posted ${P.day(p.lastAt, now)}`, `about ${num(p.weekly)} posts a week since joining`, p.location && esc(p.location), FOUND[p.where]].filter(Boolean).join(' · ')}</span></div></div>`).join('');
+  return `<p role="status">${f.list.length ? `${num(f.list.length)} ${one ? 'person' : 'people'} with “${esc(f.word)}” ${one ? 'has' : 'have'} posted in the last two weeks.` : `Nobody with “${esc(f.word)}” has posted in the last two weeks.`} It cost ${rs(P, f.usd, rate)}.${left ? ` ${left}` : ''}</p>${rows}${f.more ? P.btn(`Find more (up to ${rs(P, f.most, rate)})`, { a: 'more-people' }) : f.list.length ? '<p class="s">That is everyone this search gives.</p>' : ''}`;
+}
+
 let back = () => {}; // coming back from X's page loads X's part again
 if (typeof window !== 'undefined') addEventListener('focus', () => back());
 
@@ -422,11 +431,24 @@ async function settings(el, ctx) {
       part('com').innerHTML = `<p>Puts the founder's posts in the community, one at each of the founder's times. Posts with facts to check wait until you approve them. The rest go without approval.</p><div class="fl">${btn(c.on ? 'Turn off' : 'Turn on', { a: 'community', more: `aria-label="Community: turn ${c.on ? 'off' : 'on'}"` })}<span role="status"${bad ? ' class="lt"' : ''}>${esc(bad || (c.on ? 'On.' : 'Off.'))}</span></div>`;
     },
   };
+  let looks = 0;
+  paint.people = () => { // only after a look or when something changed: coming back to the window must not take away what is being typed, or an error
+    const f = s.people, off = !Object.values(s.x.accounts).some(a => a.connected), box = part('people'), is = JSON.stringify([f, off, s.money.rate, looks]); if (box.dataset.was === is) return;
+    box.dataset.was = is;
+    box.innerHTML = `<p>Looks for people by a word in their bio, or by the address of a website on their profile. X can't search the link on a profile, so those are found only if they shared the same address in a post in the last 7 days.</p><form data-form="people" novalidate>${field({ id: 'ps-people', label: 'Word or website address', value: val('ps-people', f.word), more: 'maxlength="50" spellcheck="false" autocomplete="off" placeholder="example.com"' })}<button type="submit" class="btn"${off ? ' disabled' : ''}>Find people (up to ${rs(P, f.most, s.money.rate)})</button></form>${off ? '<p class="s">Connect an account first.</p>' : ''}${peopleHtml(P, f, s.money.rate, Date.now())}`;
+  };
+  const look = async (word, more) => {
+    const r = await ctx.api('/api/poster/x/people', { word, more }); if (!r.error) delete S.typed['ps-people'];
+    looks++; await reload('people', 'auto'); if (!root.isConnected) return;
+    if (r.error && !more) return P.fieldError(root, 'ps-people', r.error);
+    if (r.error) P.toast(r.error);
+    focus(root.querySelector('[data-a="more-people"]') && more ? '[data-a="more-people"]' : '[data-form="people"] [type="submit"]');
+  };
   const box = (id, label, extra = {}) => field({ id, label, value: val(id, BOXES[id](s)), ...extra });
   const area = (id, label, more = '', help) => box(id, label, { type: 'textarea', more, help });
-  root.innerHTML = `<h3>Posting on X</h3><div data-part="x" class="po"></div><h3>Hands-off mode</h3><div data-part="auto" class="po"></div><h3>Community</h3><div data-part="com" class="po"></div>
+  root.innerHTML = `<h3>Posting on X</h3><div data-part="x" class="po"></div><h3>Find people on X</h3><div data-part="people" class="po"></div><h3>Hands-off mode</h3><div data-part="auto" class="po"></div><h3>Community</h3><div data-part="com" class="po"></div>
 <h3>Accounts, times and words</h3><form data-form="words" novalidate><div class="fr">${box('ps-fa', "Founder's account", { more: 'spellcheck="false" autocomplete="off"' })}${box('ps-ba', "Brand's account", { more: 'spellcheck="false" autocomplete="off"' })}</div><div class="fr">${box('ps-fl', "Founder's posts a day, at most", { type: 'number', more: 'min="1" max="20"' })}${box('ps-bl', "Brand's posts a day, at most", { type: 'number', more: 'min="1" max="20"' })}</div><div class="fr">${area('ps-ft', "Founder's times, one on each line")}${area('ps-bt', "Brand's times, one on each line")}</div><p class="s">After each time write what goes there: planned, search, pr (a merged change) or any (the best one left).</p>${area('ps-rules', 'Brand rules', 'maxlength="8000"')}${area('ps-facts', 'Product facts, such as prices. Both accounts must follow these', 'maxlength="8000"')}${area('ps-search', 'Search questions, 21 lines. Each round uses the next three', 'rows="21"')}${area('ps-dates', 'Dates coming up, one on each line', 'maxlength="8000" placeholder="1 January: New Year"')}<p class="err" data-wrong="words" role="alert" hidden></p><button type="submit" class="btn go">Save</button></form>`;
-  paint.x(); paint.auto(); paint.com();
+  paint.x(); paint.people(); paint.auto(); paint.com();
 
   const reload = async (...which) => {
     const r = await ctx.api('/api/poster/settings');
@@ -434,7 +456,7 @@ async function settings(el, ctx) {
     if (r.error) return P.toast(r.error);
     s = r; which.forEach(w => paint[w]());
   };
-  back = () => { if (root.isConnected) { xError = ''; reload('x'); } };
+  back = () => { if (root.isConnected) { xError = ''; reload('x', 'people'); } };
   const wrong = (where, text) => { const p = root.querySelector(`[data-wrong="${where}"]`); if (p) { p.textContent = text || ''; p.hidden = !text; } };
   const focus = sel => root.querySelector(sel)?.focus({ preventScroll: true });
   async function click(a, v, t) {
@@ -446,7 +468,8 @@ async function settings(el, ctx) {
       tab?.close(); xError = r.error || (r.url ? 'Your browser blocked the X page. Allow pop-ups here, then click Connect again.' : '');
       return reload('x');
     }
-    if (a === 'disconnect') { const r = await ctx.api('/api/poster/x/disconnect', { voice: v }); xError = r.error || ''; await reload('x'); focus(`[data-v="${v}"]`); return; }
+    if (a === 'disconnect') { const r = await ctx.api('/api/poster/x/disconnect', { voice: v }); xError = r.error || ''; await reload('x', 'people'); focus(`[data-v="${v}"]`); return; }
+    if (a === 'more-people') return look(s.people.word, true);
     if (a === 'x') { const r = await ctx.api('/api/poster/x', { on: !s.x.on }); xError = r.error || ''; await reload('x'); focus('[data-a="x"]'); return; }
     if (a === 'community') { const r = await ctx.api('/api/poster/community', { on: !s.community.on }); comError = r.error || ''; await reload('com'); focus('[data-a="community"]'); return; }
     if (a === 'auto') { const r = await ctx.api('/api/poster/auto', { on: !s.auto?.on }); if (r.error) return wrong('auto', r.error); await reload('auto'); focus('[data-a="auto"]'); }
@@ -465,6 +488,7 @@ async function settings(el, ctx) {
     send.disabled = true;
     try {
       const kind = form.dataset.form;
+      if (kind === 'people') return await look(v['ps-people'], false);
       wrong(kind, ''); Object.keys(v).forEach(id => P.fieldError(form, id, ''));
       const r = await ctx.api(kind === 'money' ? '/api/poster/auto' : '/api/poster/settings', kind === 'money' ? { budget: Number(v['ps-budget']), until: v['ps-until'], rate: Number(v['ps-rate']) } : settingsBody(v));
       if (r.error) {

@@ -377,6 +377,15 @@ X charges about $0.015 for each post, from credit you buy first. There is no mon
 > [!WARNING]
 > X may ban accounts that are driven through a browser by software. Don't post with Claude in Chrome.
 
+#### Find people on X
+
+**Settings > Poster > Find people on X** (owner) lists people with a word or a website address on their profile who posted in the last two weeks. It needs a connected account.
+
+1. Type the word or address, such as `example.com`, then click **Find people**.
+2. Click **Find more** to go on. Each click brings up to 20 people and costs at most $0.30 of X credit, counted in the budget. It stops after six clicks for one word.
+
+X can search a bio, but not the link on a profile. Socket finds those links only when the person also shared the same address in a post in the last 7 days.
+
 #### Let posts go out by themselves
 
 In hands-off mode, most posts go on X with nobody reading them first. It starts switched off.
