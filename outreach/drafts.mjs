@@ -2,7 +2,7 @@
 import { starter } from './compose.mjs';
 import { isUsableEmail } from './policy.mjs';
 import { addDnc, isDnc } from '../base/dnc.mjs';
-import { haltedLeads } from '../base/old-work.mjs';
+import { haltedLeads, meetLead } from '../base/old-work.mjs';
 import { canSend } from './queue.mjs';
 import { earlier, followupsDue, numberOf } from './followups.mjs';
 
@@ -28,7 +28,7 @@ function toWrite(O, search) {
     AND lower(email) NOT IN (SELECT lower(email) FROM outreach_sends WHERE status='sent' AND email IS NOT NULL)
     ORDER BY tw_score DESC, review_count DESC, key`).iterate(like);
   for (const l of rows) {
-    const e = l.email.toLowerCase(); if (seen.has(e) || !isUsableEmail(e) || halted.has(l.key) || isDnc(O, l)) continue;
+    const e = l.email.toLowerCase(); if (seen.has(e) || !isUsableEmail(e) || halted.has(l.key) || isDnc(O, { ...l, domain: l.website })) continue;
     seen.add(e); out.push(l); if (out.length === LIMIT) break;
   }
   return out;
@@ -54,12 +54,12 @@ export function readEmail(O, id) {
 }
 
 export function openDraft(O, key, user) {
-  const l = lead(O, key); if (!l) return { error: "Can't find that business." };
+  meetLead({ ...O, now: Date.now }, key); const l = lead(O, key); if (!l) return { error: "Can't find that business." };
   const open = O.db.prepare(`SELECT id, status FROM messages WHERE lead_key=? AND kind='first' AND (status IN ('draft','manual','approved','sending','unsure') OR (status='sent' AND test=0)) ORDER BY id DESC`).get(l.key);
   if (waiting(open)) return { id: open.id };
   if (open || !['new', 'drafted'].includes(l.outreach_status || 'new')) return { error: 'This business already has an email or was contacted.' };
   if (!isUsableEmail(l.email)) return { error: 'This business has no usable email address.' };
-  const halt = haltedLeads(O, l.key).get(l.key); if (isDnc(O, l) || halt === 'never') return { error: 'This business is on the do-not-contact list.' };
+  const halt = haltedLeads(O, l.key).get(l.key); if (isDnc(O, { ...l, domain: l.website }) || halt === 'never') return { error: 'This business is on the do-not-contact list.' };
   if (halt && !user) return { error: 'Emails to this business were stopped. Only a person may write to them.' };
   const tested = O.db.prepare(`SELECT subject, body, analysis_id FROM messages WHERE lead_key=? AND kind='first' AND status='sent' AND test=1 ORDER BY id DESC`).get(l.key);
   const { subject, body, analysis_id = null } = tested || starter(l, O.getSetting('identity', {})); // a tested email keeps Claude's notes

@@ -1,14 +1,15 @@
 // Everything the base reads from or writes to the tables of Leader, Mailer and Prospector. It goes away with them, when each
 // has moved to tools/. Until then the shared list follows what happens in the old screens: at every start, and every minute.
 import { MEETICULOUS, RAJMUDRA } from './brands.mjs';
-import { addSource, bySource, emailsStopped, group, insert, link, matches, moveStatus, saveContacts, statusOf } from './customers.mjs';
+import { addSource, bySource, emailsStopped, group, insert, link, matches, moveStatus, saveContacts, side, statusOf } from './customers.mjs';
 import { websiteOf } from '../prospects/website.mjs';
 import { sameEmail, samePhone, tidy } from './text.mjs';
-import { together } from './together.mjs';
-import { note } from './undo.mjs';
+import { ask, together } from './together.mjs';
+import { note, noteRow } from './undo.mjs';
 
-const json = JSON.stringify, IN = '(SELECT value FROM json_each(?))', all = (b, sql, ...a) => b.db.prepare(sql).all(...a), row = (b, sql, ...a) => b.db.prepare(sql).get(...a);
-const refs = (b, ids, tool) => all(b, `SELECT ref FROM customer_sources WHERE tool=? AND customer_id IN ${IN} ORDER BY customer_id, ref`, tool, json(ids)).map(r => r.ref);
+const json = JSON.stringify, IN = '(SELECT value FROM json_each(?))', all = (b, sql, ...a) => ask(b, sql).all(...a), row = (b, sql, ...a) => ask(b, sql).get(...a);
+// the +: look up by customer, not through every line of the tool
+const refs = (b, ids, tool) => all(b, `SELECT ref FROM customer_sources WHERE +tool=? AND customer_id IN ${IN} ORDER BY customer_id, ref`, tool, json(ids)).map(r => r.ref);
 const idsAt = (b, id) => group(b, id).map(c => c.id);
 
 // ---------- Leader's column: "drafted" is still new, "won" is a client ----------
@@ -18,8 +19,8 @@ const wordOf = (column) => WORDS[column || 'new'] ?? 'new';
 export function writeOld(b, ids, status, at) {
   for (const key of refs(b, ids, 'leader')) {
     const l = row(b, 'SELECT outreach_status s FROM gmaps_leads WHERE key=?', key); if (!l) continue;
-    if (wordOf(l.s) !== status) b.db.prepare(`UPDATE gmaps_leads SET outreach_status=?1, contacted_at=CASE ?1 WHEN 'new' THEN contacted_at ELSE COALESCE(contacted_at,?2) END WHERE key=?3`).run(status === 'client' ? 'won' : status, at, key);
-    b.db.prepare(`UPDATE customer_sources SET seen=? WHERE tool='leader' AND ref=?`).run(status, key);
+    if (wordOf(l.s) !== status) ask(b, `UPDATE gmaps_leads SET outreach_status=?1, contacted_at=CASE ?1 WHEN 'new' THEN contacted_at ELSE COALESCE(contacted_at,?2) END WHERE key=?3`).run(status === 'client' ? 'won' : status, at, key);
+    ask(b, `UPDATE customer_sources SET seen=? WHERE tool='leader' AND ref=?`).run(status, key);
   }
 }
 
@@ -30,12 +31,14 @@ const WORKED = `(COALESCE(l.outreach_status,'new')<>'new' OR trim(COALESCE(l.not
 // Google's and Prospector's details as they are: a strange one is left out, and never stops the rest
 const contactsIn = (d) => [['phone', d.phone, samePhone(d.phone)], ['whatsapp', d.whatsapp, samePhone(d.whatsapp)], ['email', d.email, sameEmail(d.email)]].filter(([kind, , same]) => (kind === 'email' ? /^[^\s@]+@[^\s@]+$/.test(same) : same.length >= 7)).map(([kind, v, same]) => ({ kind, value: tidy(v, 200), same, person: d.person ?? null }));
 
+// Someone another tool or a person added, whom Google knows too
+function known(b, l) { const at = row(b, 'SELECT * FROM customers WHERE place_key=?', l.key); if (at) return at; const m = matches(b, { site: websiteOf(l.website).website, contacts: contactsIn(l), placeKey: l.key }); return m.length === 1 && !m[0].place_key ? m[0] : null; }
 function addLead(b, l) {
-  const contacts = contactsIn(l), found = matches(b, { site: websiteOf(l.website).website, contacts, placeKey: l.key }), word = wordOf(l.outreach_status), hand = row(b, 'SELECT * FROM customers WHERE place_key=?', l.key) ?? (found.length === 1 && !found[0].place_key ? found[0] : null); // someone another tool or a person added, whom Google knows too
+  const contacts = contactsIn(l), word = wordOf(l.outreach_status), hand = known(b, l);
   const id = hand?.id ?? insert(b, { name: tidy(l.name) || 'No name', kind: l.category, area: l.locality, address: l.address, city: l.city, website: l.website, placeKey: l.key }, contacts, { tool: 'leader' });
-  if (hand) { note(b, idsAt(b, id)); b.db.prepare('UPDATE customers SET place_key=? WHERE id=?').run(l.key, id); saveContacts(b, id, contacts, 'leader'); }
+  if (hand) { note(b, idsAt(b, id)); ask(b, 'UPDATE customers SET place_key=? WHERE id=?').run(l.key, id); saveContacts(b, id, contacts, 'leader'); }
   addSource(b, id, 'leader', l.key, word);
-  moveStatus(b, id, RAJMUDRA, word, { quiet: true }); if (hand) writeOld(b, idsAt(b, id), statusOf(b, idsAt(b, id), RAJMUDRA), b.now());
+  moveStatus(b, id, RAJMUDRA, word, { quiet: true }); if (hand) writeOld(b, side(b, id), statusOf(b, side(b, id), RAJMUDRA), b.now());
   return id;
 }
 // The customer of a find, made now if there is none. Its old column wins if someone changed it since it was last read
@@ -46,6 +49,14 @@ export function ofLead(b, key, { user = null, quiet = true } = {}) {
     if (!s) { const id = addLead(b, { ...l, outreach_status: quiet ? l.outreach_status : 'new' }); if (!quiet) moveStatus(b, id, RAJMUDRA, word, { user, tool: 'leader', fix: true }); link(b); return id; }
     if (s.seen !== word) moveStatus(b, s.id, RAJMUDRA, word, { user, tool: 'leader', fix: true, quiet }); return s.id;
   });
+}
+// Before Mailer writes to a find: is it someone we know already? Then what is said about them, such as Lost, counts for the find too
+export function meetLead(b, key) { if (bySource(b, 'leader', key)) return; const l = row(b, `SELECT ${LEAD} FROM gmaps_leads l WHERE l.key=?`, String(key)); if (l && known(b, l)) together(b, () => { addLead(b, l); link(b); }); }
+// The same for all finds. ponytail: reads every find each minute once someone was added by hand. Remember which were read if that gets slow
+function meetAll(b) {
+  const want = new Set(all(b, `SELECT x.same v FROM customer_contacts x JOIN customers c ON c.id=x.customer_id WHERE c.place_key IS NULL AND c.tool<>'prospector' AND x.wrong_at IS NULL UNION SELECT site FROM customers WHERE place_key IS NULL AND tool<>'prospector' AND site IS NOT NULL`).map(r => r.v));
+  for (const l of all(b, `SELECT l.key, l.phone, l.whatsapp, l.email, l.website, l.key IN (SELECT place_key FROM customers WHERE place_key IS NOT NULL) here FROM gmaps_leads l WHERE l.key NOT IN (SELECT ref FROM customer_sources WHERE tool='leader') AND (?1 OR here)`, want.size ? 1 : 0))
+    if (l.here || want.has(samePhone(l.phone)) || want.has(samePhone(l.whatsapp)) || want.has(sameEmail(l.email)) || (l.website && want.has(websiteOf(l.website).website))) meetLead(b, l.key);
 }
 // The old screens say what happened to a business
 export function leadStatus(b, key, status, how = {}) { return together(b, () => { const id = ofLead(b, key); return id ? moveStatus(b, id, RAJMUDRA, status, how) : null; }); }
@@ -58,12 +69,19 @@ const PROSPECT = `SELECT p.id, p.website, p.city, p.bounced_at, c.email, c.first
   FROM prospects p LEFT JOIN prospect_contacts c ON c.prospect_id=p.id LEFT JOIN customer_sources s ON s.tool='prospector' AND s.ref=CAST(p.id AS TEXT) WHERE p.decision='fits' AND p.ended IS NOT 'expired'`;
 function followProspect(b, p) {
   const contacts = contactsIn(p); let id = p.customer_id;
-  if (!id) { id = insert(b, { name: p.website, city: p.city, website: p.website }, contacts, { tool: 'prospector' }); addSource(b, id, 'prospector', p.id, p.word); moveStatus(b, id, MEETICULOUS, p.word, { quiet: true }); }
-  else {
-    if (contacts.length) { saveContacts(b, id, contacts, 'prospector'); if (p.person) b.db.prepare('UPDATE customer_contacts SET person=? WHERE customer_id=? AND same=? AND person IS NOT ?').run(p.person, id, contacts[0].same, p.person); }
-    if (p.seen !== p.word) { moveStatus(b, id, MEETICULOUS, p.word, { tool: 'prospector', fix: statusOf(b, idsAt(b, id), MEETICULOUS) === p.seen }); b.db.prepare(`UPDATE customer_sources SET seen=? WHERE tool='prospector' AND ref=?`).run(p.word, String(p.id)); } // only forward, if someone moved it elsewhere meanwhile
+  if (!id) {
+    // someone added by hand for Prospector, before it found them
+    const hand = row(b, `SELECT id FROM customers WHERE tool='prospector' AND id NOT IN (SELECT customer_id FROM customer_sources WHERE tool='prospector') AND (site=? OR id IN (SELECT customer_id FROM customer_contacts WHERE kind='email' AND same=?)) ORDER BY id`, p.website, contacts[0]?.same ?? '')?.id; if (hand) saveContacts(b, hand, contacts, 'prospector');
+    id = hand ?? insert(b, { name: p.website, city: p.city, website: p.website }, contacts, { tool: 'prospector' }); addSource(b, id, 'prospector', p.id, p.word); moveStatus(b, id, MEETICULOUS, p.word, { quiet: true });
+  } else {
+    if (contacts.length) { saveContacts(b, id, contacts, 'prospector'); if (p.person) ask(b, 'UPDATE customer_contacts SET person=? WHERE customer_id=? AND same=? AND person IS NOT ?').run(p.person, id, contacts[0].same, p.person); }
+    if (p.seen !== p.word) { moveStatus(b, id, MEETICULOUS, p.word, { tool: 'prospector', fix: statusOf(b, idsAt(b, id), MEETICULOUS) === p.seen }); ask(b, `UPDATE customer_sources SET seen=? WHERE tool='prospector' AND ref=?`).run(p.word, String(p.id)); } // only forward, if someone moved it elsewhere meanwhile
   }
-  if (p.bounced_at && contacts[0]) b.db.prepare('UPDATE customer_contacts SET wrong_at=? WHERE customer_id=? AND same=? AND wrong_at IS NULL').run(p.bounced_at, id, contacts[0].same);
+  if (p.bounced_at && contacts[0]) ask(b, 'UPDATE customer_contacts SET wrong_at=? WHERE customer_id=? AND same=? AND wrong_at IS NULL').run(p.bounced_at, id, contacts[0].same);
+}
+// An address a person marked as wrong. Prospector doesn't use it again
+export function prospectBounced(b, ids, email) {
+  for (const { id } of all(b, `SELECT p.id FROM prospects p JOIN prospect_contacts c ON c.prospect_id=p.id WHERE p.bounced_at IS NULL AND lower(c.email)=? AND p.id IN ${IN}`, email, json(refs(b, ids, 'prospector').map(Number)))) { noteRow(b, 'prospects', id); ask(b, 'UPDATE prospects SET bounced_at=? WHERE id=?').run(b.now(), id); }
 }
 // Why Prospector writes nothing more to someone: never, stopped, lost, or they are talking to us already. Not what Prospector itself knows
 export function prospectHalt(b, id) {
@@ -77,6 +95,7 @@ export function fill(b) {
   return together(b, () => {
     let added = 0;
     for (const l of all(b, `SELECT ${LEAD} FROM gmaps_leads l WHERE l.key NOT IN (SELECT ref FROM customer_sources WHERE tool='leader') AND ${WORKED} ORDER BY l.key`)) { addLead(b, l); added++; }
+    meetAll(b);
     const have = new Set(all(b, `SELECT customer_id||' '||kind||' '||same k FROM customer_contacts WHERE tool<>'prospector'`).map(r => r.k));
     for (const l of all(b, `SELECT s.customer_id, s.seen, ${LEAD} FROM customer_sources s JOIN gmaps_leads l ON l.key=s.ref WHERE s.tool='leader'`)) {
       const more = contactsIn(l).filter(c => !have.has(`${l.customer_id} ${c.kind} ${c.same}`)); if (more.length) saveContacts(b, l.customer_id, more, 'leader');
@@ -118,23 +137,26 @@ export function oldFacts(b, ids) {
 export const knownNumbers = oldFacts;
 
 // ---------- what the old tools have to follow ----------
-export const skipWaiting = (b, ids, why) => Number(b.db.prepare(`UPDATE messages SET status='skipped', skip_reason=? WHERE kind IN ('first','followup1','followup2','followup3') AND status IN ('draft','manual','approved') AND lead_key IN ${IN}`).run(why.slice(0, 200), json(refs(b, ids, 'leader'))).changes);
+export const skipWaiting = (b, ids, why) => Number(ask(b, `UPDATE messages SET status='skipped', skip_reason=? WHERE kind IN ('first','followup1','followup2','followup3') AND status IN ('draft','manual','approved') AND lead_key IN ${IN}`).run(why.slice(0, 200), json(refs(b, ids, 'leader'))).changes);
 // Finds Mailer leaves alone: key → 'never' or 'stopped'. With a key: only that one
 export function haltedLeads(O, key = null) {
-  return new Map(all(O, `WITH halted AS (SELECT COALESCE(g.joined_to,g.id) root, MAX(g.never_at IS NOT NULL) never FROM customers g LEFT JOIN customer_brands x ON x.customer_id=g.id AND x.brand_id=${RAJMUDRA} AND x.emails_stopped_at IS NOT NULL
+  return new Map(all(O, `WITH halted AS (SELECT COALESCE(g.joined_to,g.id) root, MAX(g.never_at IS NOT NULL) never FROM customers g LEFT JOIN customer_brands x ON x.customer_id=g.id AND x.brand_id=${RAJMUDRA} AND (x.emails_stopped_at IS NOT NULL OR x.status='lost')
       WHERE g.never_at IS NOT NULL OR x.customer_id IS NOT NULL GROUP BY 1)
     SELECT s.ref, h.never FROM customer_sources s JOIN customers c ON c.id=s.customer_id JOIN halted h ON h.root=COALESCE(c.joined_to,c.id) WHERE s.tool='leader' AND (?1 IS NULL OR s.ref=?1)`, key).map(r => [r.ref, r.never ? 'never' : 'stopped']));
 }
+// When emails to the customer of a find were stopped, or they were lost on a side the old column doesn't show. Otherwise null. An email a person approved after that may still go
+export const stoppedAt = (O, key) => row(O, `SELECT MAX(MAX(COALESCE(x.emails_stopped_at,0), CASE x.status WHEN 'lost' THEN x.changed_at ELSE 0 END)) at FROM customer_sources s JOIN customers c ON c.id=s.customer_id JOIN customers g ON g.id=COALESCE(c.joined_to,c.id) OR g.joined_to=COALESCE(c.joined_to,c.id)
+  JOIN customer_brands x ON x.customer_id=g.id AND x.brand_id=${RAJMUDRA} WHERE s.tool='leader' AND s.ref=?`, String(key)).at;
 // Someone added by hand also gets a row in Leader's table, because today's Mailer writes only to people in it
 export function leaderRow(b, id, placeKey) {
   const ids = idsAt(b, id); if (refs(b, ids, 'leader').length) return;
   const known = placeKey && row(b, 'SELECT key, outreach_status s FROM gmaps_leads WHERE key=?', placeKey), key = known?.key ?? `customer:${id}`;
-  if (!known) { b.db.prepare(`INSERT INTO gmaps_leads (key,name,outreach_status,first_seen,last_seen,ts) VALUES (?,'','new',?,?,?)`).run(key, b.now(), b.now(), b.now()); }
+  if (!known) { ask(b, `INSERT INTO gmaps_leads (key,name,outreach_status,first_seen,last_seen,ts) VALUES (?,'','new',?,?,?)`).run(key, b.now(), b.now(), b.now()); }
   addSource(b, id, 'leader', key, known ? wordOf(known.s) : 'new'); if (known) moveStatus(b, id, RAJMUDRA, wordOf(known.s), { quiet: true });
-  writeOld(b, ids, statusOf(b, ids, RAJMUDRA), b.now()); mirror(b, id);
+  writeOld(b, ids, statusOf(b, side(b, id), RAJMUDRA), b.now()); mirror(b, id);
 }
 export function mirror(b, id) {
   const c = group(b, id)[0], key = refs(b, [id], 'leader').find(k => k.startsWith('customer:')); if (!key) return;
   const best = (kind) => row(b, 'SELECT value v FROM customer_contacts WHERE customer_id=? AND kind=? AND wrong_at IS NULL ORDER BY id DESC', id, kind)?.v ?? '', yes = (v) => (v ? 'YES' : 'NO'), phone = best('phone') || best('whatsapp'), email = best('email'), website = c.website ?? '';
-  b.db.prepare(`UPDATE gmaps_leads SET name=?, category=?, locality=?, address=?, phone=?, whatsapp=?, email=?, website=?, has_website=?, has_phone=?, has_email=? WHERE key=?`).run(c.name, c.kind ?? '', c.area ?? '', c.address ?? '', phone, best('whatsapp'), email, website, yes(website), yes(phone), yes(email), key);
+  ask(b, `UPDATE gmaps_leads SET name=?, category=?, locality=?, address=?, phone=?, whatsapp=?, email=?, website=?, has_website=?, has_phone=?, has_email=? WHERE key=?`).run(c.name, c.kind ?? '', c.area ?? '', c.address ?? '', phone, best('whatsapp'), email, website, yes(website), yes(phone), yes(email), key);
 }

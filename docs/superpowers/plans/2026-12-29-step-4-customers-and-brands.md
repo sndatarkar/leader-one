@@ -54,7 +54,7 @@
 - [x] All tests, and the scoring check
 - [x] In a browser, on the practice app: marking Lost, a note, Never contact, and Prospector's list
 - [x] Privacy: someone without Prospector finds nothing in find, history, Today or the export
-- [ ] A fresh review of the change
+- [x] A fresh review of the change
 
 ## Left for the step that needs it
 

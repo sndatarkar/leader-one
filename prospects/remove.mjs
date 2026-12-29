@@ -2,6 +2,7 @@
 import { addDnc, hashOf } from '../base/dnc.mjs';
 import { prospectHalt } from '../base/old-work.mjs';
 import { log, one, together } from './db.mjs';
+import { websiteOf } from './website.mjs';
 
 export const contactOf = (O, id) => O.db.prepare('SELECT * FROM prospect_contacts WHERE prospect_id=?').get(id);
 // What was written, and when, is still counted. The words and the person are gone. A copied email may have left, so it counts.
@@ -19,7 +20,7 @@ export const settle = (O) => { try { O.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'
 
 function never(O, p, user, reason, now) {
   // always an entry of its own: one that came from Mailer can be taken off the list
-  const email = contactOf(O, p.id)?.email; if (email || !O.db.prepare('SELECT 1 FROM dnc WHERE domain=?').get(p.website)) addDnc(O, { domain: p.website, email, hide: true, reason, userId: user?.id ?? null, now });
+  const email = contactOf(O, p.id)?.email; if (email || (websiteOf(p.website).website && !O.db.prepare('SELECT 1 FROM dnc WHERE domain=?').get(p.website))) addDnc(O, { domain: p.website, email, hide: true, reason, userId: user?.id ?? null, now });
 }
 export function block(O, id, user, now = Date.now(), reason = 'Do not contact') {
   const p = one(O, id); if (!p) return { error: "Can't find that website." };

@@ -7,3 +7,7 @@ export function together(O, work) {
     const r = run(); O.db.exec('COMMIT'); return r;
   } catch (e) { if (O.db.isTransaction) O.db.exec('ROLLBACK'); throw e; }
 }
+
+// A statement that is used often, made ready once. With the guards in the database, making one ready takes longer than running it
+const ready = new WeakMap();
+export function ask(b, sql) { let m = ready.get(b.db); if (!m) ready.set(b.db, m = new Map()); let s = m.get(sql); if (!s) m.set(sql, s = b.db.prepare(sql)); return s; }

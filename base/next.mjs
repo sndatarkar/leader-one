@@ -1,7 +1,7 @@
 // The next step for a customer, handed from one tool to another. The database refuses one for a blocked customer.
 import { closedTo } from './access.mjs';
 import { get as brandOf } from './brands.mjs';
-import { get as customerOf, group, visible } from './customers.mjs';
+import { get as customerOf, side, visible } from './customers.mjs';
 import { together } from './together.mjs';
 import { note, noteRow } from './undo.mjs';
 
@@ -34,7 +34,7 @@ export function add(b, { tool, type, ref = '', customerId = null, brandId = null
   if (type === 'call' && !c.brands[brandId].talked && !String(fill?.why ?? '').trim()) return { error: 'You never talked to them. Say why you call.' };
   const x = { tool, type, ref, brandId, dueAt, when, line, note: words, fill: fill ?? {} };
   return together(b, () => {
-    const ids = c ? group(b, customerId).map(r => r.id) : [], had = openLike(b, ids, x); if (c) note(b, [customerId]);
+    const ids = c ? side(b, customerId) : [], had = openLike(b, ids, x); if (c) note(b, [customerId]);
     if (had) { merge(b, had, x); return { id: had.id, existed: true }; }
     const id = Number(b.db.prepare('INSERT INTO next_actions (tool,type,ref,customer_id,brand_id,line,note,fill_json,due_at,"when",user_id,made_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(tool, type, ref, customerId, brandId, line, words, JSON.stringify(x.fill), dueAt, when, user?.id ?? null, b.now()).lastInsertRowid);

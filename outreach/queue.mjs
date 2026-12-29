@@ -1,7 +1,7 @@
 // outreach/queue.mjs — approving emails, and the checks each one must pass at the moment it leaves.
 import { DEFAULT_HOURS, HOURLY_CAP, dailyCap, inSendingHours, isUsableEmail, startOfIndiaDay } from './policy.mjs';
 import { addDnc, isDnc } from '../base/dnc.mjs';
-import { haltedLeads, leadStatus } from '../base/old-work.mjs';
+import { haltedLeads, leadStatus, meetLead, stoppedAt } from '../base/old-work.mjs';
 import { together } from '../base/together.mjs';
 import { knownDomain } from './domains.mjs';
 import { checkText } from './compose.mjs';
@@ -14,7 +14,7 @@ const PREVIOUS = { followup1: 'first', followup2: 'followup1', followup3: 'follo
 const REAL = `test=0 AND sent_at IS NOT NULL AND kind IN ('first','followup1','followup2','followup3')`;
 
 const message = (O, id) => O.db.prepare('SELECT * FROM messages WHERE id=?').get(Number(id) || 0);
-const blocked = (O, m, lead) => isDnc(O, { email: m.to_email, phone: lead?.phone }) || haltedLeads(O, m.lead_key).get(m.lead_key) === 'never';
+const blocked = (O, m, lead) => isDnc(O, { email: m.to_email, phone: lead?.phone, domain: lead?.website }) || haltedLeads(O, m.lead_key).get(m.lead_key) === 'never';
 const leadOf = (O, m) => O.db.prepare('SELECT key,email,phone,outreach_status,name,rating,review_count,address,locality,website FROM gmaps_leads WHERE key=?').get(m.lead_key);
 export const sendingState = (O) => ({ paused: false, live: false, ...O.getSetting('sending', {}) });
 export const setSending = (O, change) => O.setSetting('sending', { ...O.getSetting('sending', {}), ...change });
@@ -27,6 +27,7 @@ export function approve(O, id, user, { warningsAck = false, now = Date.now() } =
   if (m.kind === 'whatsapp') return { error: 'WhatsApp messages are sent by hand.' };
   if (!m.subject?.trim() || !m.body?.trim()) return { error: 'Add a subject and a message first.' };
   if (!isUsableEmail(m.to_email)) return { error: "This email address can't be used." };
+  meetLead({ ...O, now: () => now }, m.lead_key);
   if (blocked(O, m, leadOf(O, m))) return { error: 'This business is on the do-not-contact list.' };
   if (m.kind !== 'reply') {
     const read = m.analysis_id && O.db.prepare('SELECT facts_json FROM analyses WHERE id=?').get(m.analysis_id)?.facts_json;
@@ -94,6 +95,8 @@ export function canSend(O, m, { now = Date.now() } = {}) {
   if (blocked(O, m, lead)) return never('on the do-not-contact list');
   const status = lead.outreach_status || 'new';
   if (status === 'lost' || (status === 'won' && !reply)) return never(`lead is marked ${status}`);
+
+  if (!reply && stoppedAt(O, m.lead_key) > m.approved_at) return never('emails to them were stopped');
 
   if (first) {
     if (!['new', 'drafted'].includes(status)) return never('lead was already contacted');

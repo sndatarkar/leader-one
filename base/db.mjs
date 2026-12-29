@@ -25,10 +25,19 @@ const BRANDS = [
     colours: { ink: '#2B0A14', soft: '#6B524F', main: '#960D32', link: '#960D32', paper: '#FBF5F3', line: '#EBDCD9', strip: ['#960D32', '#E0506F', '#FF9FB0', '#FFE4EA'] }, logo: 'https://meeticulous.com/images/email/meeticulous-wordmark-full-color.png', mark: 'https://meeticulous.com/brand/ds/06-favicon/android-chrome-512x512.png' },
 ];
 
-// Two website names that belong together: the same one, or one is part of the other
-const related = (a, b) => `(${a}=${b} OR substr(${a},-length(${b})-1)='.'||${b} OR substr(${b},-length(${a})-1)='.'||${a})`;
+// Two website names belong together when they are the same, or one is part of the other. part: a name, and all it is part of.
+// me: what the end of a name inside it looks like, worked out once, because a list of thousands is compared with it
+const PART = (site) => `WITH RECURSIVE part(x) AS (SELECT ${site} UNION ALL SELECT substr(x,instr(x,'.')+1) FROM part WHERE instr(x,'.')>0),
+      me(n,inside,mail) AS MATERIALIZED (SELECT -length(${site})-1, '.'||${site}, '@'||${site})`;
+// The customers a website belongs to, by their own website or an email address at it
+const AT_SITE = (site) => `id IN (${PART(site)}
+      SELECT id FROM me CROSS JOIN customers WHERE site IN (SELECT x FROM part) OR substr(site,n)=inside
+      UNION ALL SELECT customer_id FROM me CROSS JOIN customer_contacts WHERE kind='email' AND (substr(same,n) IN (mail,inside) OR ${at('same')} IN (SELECT x FROM part)))`;
 const at = (email) => `substr(${email},instr(${email},'@')+1)`, REAL = `reason IS NOT 'Email bounced'`; // a bounce stops an address, not a customer
-const SITE_BLOCKED = (site) => `(EXISTS (SELECT 1 FROM dnc WHERE domain IS NOT NULL AND ${REAL} AND ${related(site, 'lower(domain)')}) OR EXISTS (SELECT 1 FROM never_sites WHERE ${related(site, 'website')}))`;
+// The site itself and what it is part of are looked up. Only the names inside it need a walk through the list
+const SITE_BLOCKED = (site) => `EXISTS (${PART(site)}
+  SELECT 1 FROM part WHERE EXISTS (SELECT 1 FROM dnc WHERE domain=x AND ${REAL}) OR EXISTS (SELECT 1 FROM never_sites WHERE website=x)
+  UNION ALL SELECT 1 FROM me CROSS JOIN dnc WHERE domain IS NOT NULL AND substr(domain,n)=inside COLLATE NOCASE AND ${REAL} UNION ALL SELECT 1 FROM me CROSS JOIN never_sites WHERE substr(website,n)=inside)`;
 const NOW = `CAST(strftime('%s','now') AS INTEGER)*1000`, group = (row) => `(id=COALESCE(${row}.joined_to,${row}.id) OR joined_to=COALESCE(${row}.joined_to,${row}.id))`;
 const twice = (events, make) => events.map(make).join('\n');
 
@@ -56,6 +65,7 @@ CREATE TABLE customer_apart (a INTEGER NOT NULL REFERENCES customers(id) ON DELE
 CREATE INDEX idx_customer_apart ON customer_apart(b);
 CREATE TABLE customer_numbers (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE, what TEXT NOT NULL, value NOT NULL, source TEXT, at INTEGER NOT NULL);
 CREATE INDEX idx_customer_numbers ON customer_numbers(customer_id);
+-- what a person blocked by hand and may allow again. website: a website, or a private number or address in its scrambled form
 CREATE TABLE never_sites (website TEXT PRIMARY KEY, customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL, at INTEGER NOT NULL, user_id INTEGER);
 CREATE INDEX idx_never_sites ON never_sites(customer_id);
 CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, tool TEXT NOT NULL, brand_id INTEGER, customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE, user_id INTEGER,
@@ -67,21 +77,25 @@ CREATE UNIQUE INDEX one_open_step ON next_actions(COALESCE(customer_id,0), COALE
 
 -- ---- people we must never contact: marked by the database, whoever writes the line ----
 ${twice(['INSERT', 'UPDATE'], e => `CREATE TRIGGER dnc_marks_customers_${e.toLowerCase()} AFTER ${e} ON dnc WHEN NEW.${REAL} BEGIN
-  UPDATE customers SET never_at=COALESCE(NEW.ts,${NOW}) WHERE never_at IS NULL AND (id IN (SELECT customer_id FROM customer_contacts WHERE (kind='email' AND same=lower(NEW.email)) OR (kind<>'email' AND same=NEW.phone AND length(same)=10 AND wrong_at IS NULL))
-    OR (NEW.domain IS NOT NULL AND (${related('site', 'lower(NEW.domain)')} OR id IN (SELECT customer_id FROM customer_contacts WHERE kind='email' AND ${related(at('same'), 'lower(NEW.domain)')}))));
+  UPDATE customers SET never_at=COALESCE(NEW.ts,${NOW}) WHERE never_at IS NULL AND id IN (SELECT customer_id FROM customer_contacts WHERE (kind='email' AND same=lower(NEW.email)) OR (kind<>'email' AND same=NEW.phone AND length(same)=10 AND wrong_at IS NULL));
+  UPDATE customers SET never_at=COALESCE(NEW.ts,${NOW}) WHERE never_at IS NULL AND NEW.domain IS NOT NULL AND ${AT_SITE('lower(NEW.domain)')};
 END;`)}
 CREATE TRIGGER dnc_marks_bounced AFTER INSERT ON dnc WHEN NEW.reason='Email bounced' BEGIN
   UPDATE customer_contacts SET wrong_at=COALESCE(NEW.ts,${NOW}) WHERE kind='email' AND same=lower(NEW.email) AND wrong_at IS NULL;
 END;
 CREATE TRIGGER never_sites_mark_customers AFTER INSERT ON never_sites BEGIN
-  UPDATE customers SET never_at=NEW.at WHERE never_at IS NULL AND (${related('site', 'NEW.website')} OR id IN (SELECT customer_id FROM customer_contacts WHERE kind='email' AND ${related(at('same'), 'NEW.website')}));
+  UPDATE customers SET never_at=NEW.at WHERE never_at IS NULL AND ${AT_SITE('NEW.website')};
 END;
 ${twice([['added', 'INSERT'], ['changed', 'UPDATE OF kind, same, customer_id, wrong_at']], ([name, e]) => `CREATE TRIGGER contacts_${name} AFTER ${e} ON customer_contacts BEGIN
   UPDATE customers SET never_at=${NOW} WHERE id=NEW.customer_id AND never_at IS NULL AND CASE WHEN NEW.kind='email'
-    THEN EXISTS (SELECT 1 FROM dnc WHERE email=NEW.same AND ${REAL}) OR ${SITE_BLOCKED(at('NEW.same'))} ELSE NEW.wrong_at IS NULL AND length(NEW.same)=10 AND EXISTS (SELECT 1 FROM dnc WHERE phone=NEW.same AND ${REAL}) END;
+    THEN EXISTS (SELECT 1 FROM dnc WHERE email=NEW.same AND ${REAL}) OR (${SITE_BLOCKED(at('NEW.same'))}) ELSE NEW.wrong_at IS NULL AND length(NEW.same)=10 AND EXISTS (SELECT 1 FROM dnc WHERE phone=NEW.same AND ${REAL}) END;
 END;`)}
+-- an address that bounced before
+CREATE TRIGGER contacts_bounced AFTER INSERT ON customer_contacts WHEN NEW.kind='email' AND NEW.wrong_at IS NULL AND EXISTS (SELECT 1 FROM dnc WHERE email=NEW.same AND reason='Email bounced') BEGIN
+  UPDATE customer_contacts SET wrong_at=${NOW} WHERE id=NEW.id;
+END;
 ${twice([['added', 'INSERT'], ['site_changed', 'UPDATE OF site']], ([name, e]) => `CREATE TRIGGER customers_${name} AFTER ${e} ON customers WHEN NEW.site IS NOT NULL AND NEW.never_at IS NULL BEGIN
-  UPDATE customers SET never_at=${NOW} WHERE id=NEW.id AND ${SITE_BLOCKED('NEW.site')};
+  UPDATE customers SET never_at=${NOW} WHERE id=NEW.id AND (${SITE_BLOCKED('NEW.site')});
 END;`)}
 -- all entries of one customer are blocked together, and their open steps close
 ${twice([['added', 'INSERT', 'NEW.never_at IS NOT NULL'], ['changed', 'UPDATE OF never_at, joined_to', '(NEW.never_at IS NOT NULL AND OLD.never_at IS NULL) OR (NEW.joined_to IS NOT OLD.joined_to AND NEW.joined_to IS NOT NULL)']], ([name, e, when]) => `CREATE TRIGGER never_together_${name} AFTER ${e} ON customers WHEN ${when} BEGIN
@@ -105,8 +119,8 @@ CREATE TRIGGER customer_numbers_stay BEFORE UPDATE ON customer_numbers BEGIN SEL
 
 -- ---- what Prospector deletes is deleted here in the same step, also by an older version ----
 -- (someone who no longer fits stays, if anything was written about them here)
-${twice([['contact_deleted', 'DELETE ON prospect_contacts', 'OLD.prospect_id'], ['deleted', 'DELETE ON prospects', 'OLD.id'], ['not_fit', `UPDATE OF decision ON prospects WHEN OLD.decision='fits' AND NEW.decision<>'fits'`, 'OLD.id', ` AND (NEW.decision='blocked' OR (id NOT IN (SELECT customer_id FROM history WHERE customer_id IS NOT NULL) AND id NOT IN (SELECT customer_id FROM next_actions WHERE customer_id IS NOT NULL)))`]], ([name, e, id, more = '']) => `CREATE TRIGGER prospector_${name} AFTER ${e} BEGIN
-  DELETE FROM customers WHERE tool='prospector' AND id IN (SELECT customer_id FROM customer_sources WHERE tool='prospector' AND ref=CAST(${id} AS TEXT))${more};
+${twice([['contact_deleted', 'DELETE ON prospect_contacts', 'OLD.prospect_id'], ['deleted', 'DELETE ON prospects', 'OLD.id', '', ' OR site=OLD.website'], ['not_fit', `UPDATE OF decision ON prospects WHEN OLD.decision='fits' AND NEW.decision<>'fits'`, 'OLD.id', ` AND (NEW.decision='blocked' OR (id NOT IN (SELECT customer_id FROM history WHERE customer_id IS NOT NULL) AND id NOT IN (SELECT customer_id FROM next_actions WHERE customer_id IS NOT NULL)))`]], ([name, e, id, more = '', or = '']) => `CREATE TRIGGER prospector_${name} AFTER ${e} BEGIN
+  DELETE FROM customers WHERE tool='prospector' AND (id IN (SELECT customer_id FROM customer_sources WHERE tool='prospector' AND ref=CAST(${id} AS TEXT))${or})${more};
 END;`)}
 CREATE TRIGGER prospector_new_address AFTER UPDATE OF email ON prospect_contacts WHEN NEW.email<>OLD.email BEGIN
   DELETE FROM customer_contacts WHERE tool='prospector' AND kind='email' AND same=lower(OLD.email) AND customer_id IN (SELECT customer_id FROM customer_sources WHERE tool='prospector' AND ref=CAST(OLD.prospect_id AS TEXT));

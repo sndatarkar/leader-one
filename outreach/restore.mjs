@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { openDb, runChanges } from '../base/changes.mjs';
 import { makeBase } from '../base/base.mjs';
 import { TOOLS } from '../base/old-tools.mjs';
+import { BOUNCED } from '../base/dnc.mjs';
 import { allTools } from '../base/tools.mjs';
 import { block, forget } from '../prospects/remove.mjs';
 import { initOutreach } from './db.mjs';
@@ -56,10 +57,11 @@ function carryBlocks(O, from, now) {
     const rows = old.prepare('SELECT * FROM dnc').all(), saved = old.prepare(`SELECT value_json v FROM settings WHERE key='dncKey'`).get(), key = saved && JSON.parse(saved.v);
     let complete = !!old.prepare('SELECT 1 FROM users').get(), added = 0; // nobody in it: an empty file the app made after the real one was gone
     if (key && !O.getSetting('dncKey')) O.setSetting('dncKey', key);
-    const known = O.db.prepare('SELECT 1 FROM dnc WHERE email IS ? AND email_hash IS ? AND phone IS ? AND domain IS ?'), add = O.db.prepare('INSERT INTO dnc (email,email_hash,phone,domain,reason,added_by,ts) VALUES (?,?,?,?,?,?,?)');
+    const known = O.db.prepare('SELECT id, reason FROM dnc WHERE email IS ? AND email_hash IS ? AND phone IS ? AND domain IS ?'), add = O.db.prepare('INSERT INTO dnc (email,email_hash,phone,domain,reason,added_by,ts) VALUES (?,?,?,?,?,?,?)');
     for (const r of rows) {
       let hash = r.email_hash ?? null; if (hash && key !== O.getSetting('dncKey')) { hash = null; complete = false; } // made with another key, so it would never match
-      const who = [r.email, hash, r.phone, r.domain ?? null]; if (who.every(x => x == null) || known.get(...who)) continue;
+      const who = [r.email, hash, r.phone, r.domain ?? null]; if (who.every(x => x == null)) continue;
+      const had = known.get(...who); if (had) { if (had.reason === BOUNCED && r.reason !== BOUNCED) O.db.prepare('UPDATE dnc SET reason=?, added_by=?, ts=? WHERE id=?').run(r.reason, r.added_by, r.ts, had.id); continue; } // it had only bounced then
       add.run(...who, r.reason, r.added_by, r.ts); added++;
       // their details are in the backup: take them away again, the way it was done then
       const p = r.domain && O.db.prepare('SELECT id FROM prospects WHERE lower(website)=lower(?)').get(r.domain); if (p) (r.reason === 'Details deleted' ? forget : block)(O, p.id, null, r.ts, r.reason || undefined);
@@ -67,8 +69,10 @@ function carryBlocks(O, from, now) {
     // the same for the shared list of customers, which an older file doesn't have yet
     if (old.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='never_sites'`).get()) {
       const known = O.db.prepare(`SELECT customer_id id FROM customer_sources WHERE tool=? AND ref=?`);
-      for (const s of old.prepare('SELECT website, at, user_id FROM never_sites').all()) added += Number(O.db.prepare('INSERT INTO never_sites (website,at,user_id) VALUES (?,?,?) ON CONFLICT DO NOTHING').run(s.website, s.at, s.user_id).changes);
+      for (const s of old.prepare('SELECT website, at, user_id FROM never_sites').all()) if (!s.website.includes('.') && key !== O.getSetting('dncKey')) complete = false; else added += Number(O.db.prepare('INSERT INTO never_sites (website,at,user_id) VALUES (?,?,?) ON CONFLICT DO NOTHING').run(s.website, s.at, s.user_id).changes);
       for (const c of old.prepare('SELECT s.tool, s.ref, c.never_at FROM customer_sources s JOIN customers c ON c.id=s.customer_id WHERE c.never_at IS NOT NULL').all()) { const id = known.get(c.tool, c.ref)?.id; if (id) O.db.prepare('UPDATE customers SET never_at=? WHERE id=? AND never_at IS NULL').run(c.never_at, id); }
+      // and those no old tool knows: the same entry has the same number and was added at the same moment
+      for (const c of old.prepare('SELECT id, tool, added_at, never_at FROM customers WHERE never_at IS NOT NULL').all()) O.db.prepare('UPDATE customers SET never_at=? WHERE id=? AND tool=? AND added_at=? AND never_at IS NULL').run(c.never_at, c.id, c.tool, c.added_at);
     }
     makeBase(O, () => now).dnc.check(); // also the ones only their scrambled address gives away
     return { added, complete };

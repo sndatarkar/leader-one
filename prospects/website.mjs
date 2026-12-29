@@ -3,14 +3,18 @@
 
 const words = (s) => new Set(s.trim().split(/\s+/));
 
-// Never prospects, whatever the page or subdomain
+// Never prospects, whatever the page or subdomain. Many businesses share a directory, and everyone shares a mail provider, so one of them is never one business
 const SOCIAL = [...words(`linkedin.com instagram.com facebook.com fb.com twitter.com x.com threads.net youtube.com youtu.be tiktok.com pinterest.com
-  reddit.com quora.com whatsapp.com wa.me t.me telegram.me calendly.com`)];
+  reddit.com quora.com whatsapp.com wa.me t.me telegram.me calendly.com g.page goo.gl g.co bit.ly
+  justdial.com jsdl.in sulekha.com practo.com urbanpro.com indiamart.com tradeindia.com exportersindia.com zomato.com swiggy.com magicpin.in dineout.co.in
+  tripadvisor.com tripadvisor.in booking.com makemytrip.com yellowpages.com yellowpages.in 99acres.com magicbricks.com housing.com olx.in quikr.com near.in askme.com
+  gmail.com googlemail.com yahoo.com yahoo.in yahoo.co.in ymail.com rocketmail.com rediffmail.com rediff.com outlook.com outlook.in hotmail.com live.com live.in msn.com
+  icloud.com me.com mac.com aol.com proton.me protonmail.com zohomail.com zohomail.in gmx.com mail.com yandex.com`)];
 // The platform itself is not a prospect. A person's own subdomain on it, such as asha.substack.com, is.
 const PLATFORMS = words(`github.com github.io gitlab.com medium.com dev.to producthunt.com notion.so notion.site substack.com wordpress.com wordpress.org
   blogspot.com tumblr.com wix.com wixsite.com weebly.com squarespace.com godaddy.com canva.com carrd.co webflow.io netlify.app vercel.app web.app
   behance.net dribbble.com slideshare.net gitbook.io readthedocs.io vimeo.com crunchbase.com g2.com capterra.com trustpilot.com yelp.com glassdoor.com
-  stackoverflow.com hashnode.com justdial.com practo.com sulekha.com urbanpro.com`);
+  stackoverflow.com hashnode.com business.site godaddysites.com dudaone.com`);
 // Many people share one host here, so the first parts of the path say whose page it is
 const SHARED = { 'linktr.ee': 1, 'bio.link': 1, 'beacons.ai': 1, 'about.me': 1, 'linkin.bio': 1, 'solo.to': 1, 'komi.io': 1, 'msha.ke': 1, 'topmate.io': 1, 'sites.google.com': 2 };
 
