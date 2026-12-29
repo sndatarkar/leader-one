@@ -1,4 +1,4 @@
-// poster/db.mjs — Poster's three tables in leads.db, and its settings.
+// poster/db.mjs — Poster's four tables in leads.db, and its settings.
 import { DEFAULTS } from './rules.mjs';
 
 const SCHEMA = `
@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS poster_posts (
   at INTEGER,                 -- when it is meant to go out
   checked_version TEXT, check_json TEXT, -- what the second check found, and the words it read
   owner_only TEXT, moved INTEGER NOT NULL DEFAULT 0); -- owner_only: why nothing but the owner may approve it. moved: a person chose the time
+CREATE TABLE IF NOT EXISTS poster_costs ( -- what X charged, at its list prices. No post: signing in, or looking at a profile
+  id INTEGER PRIMARY KEY, at INTEGER NOT NULL, voice TEXT, post_id INTEGER, usd REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_poster_costs_post ON poster_costs(post_id);
 CREATE INDEX IF NOT EXISTS idx_poster_posts_status ON poster_posts(status);
 `;
 

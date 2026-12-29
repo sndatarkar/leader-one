@@ -1,6 +1,6 @@
 // poster/posts.mjs — a post's life: drafted by Claude, given a time, checked, approved by a person or (in hands-off mode) by its check, posted, then its results.
 import { createHash } from 'node:crypto';
-import { limitFor } from './budget.mjs';
+import { costOf, limitFor } from './budget.mjs';
 import { auto, settings } from './db.mjs';
 import { BLOCKING, isDay, isLink, istDay, problems, sentences, xLength } from './rules.mjs';
 
@@ -35,6 +35,7 @@ const show = (O, r, now) => r && { id: r.id, voice: r.voice, lane: r.lane, kind:
   source: r.source_url && { name: r.source_name, url: r.source_url, date: r.source_date }, confirm: JSON.parse(r.confirm_json), picture: r.picture, firstReply: r.first_reply, expiresAt: r.expires_at,
   warnings: r.status === 'draft' ? problems(source(r), now) : [], postedAt: r.posted_at, postingAt: r.posting_at, held: !!r.held, xError: r.x_error, url: r.post_url, views: r.views, likes: r.likes, replies: r.replies, saves: r.saves,
   community: { at: r.community_at, url: r.community_url, error: r.community_error, byItself: !r.community_at && unattended(O, r, now) },
+  cost: costOf(O, r.id) ?? (r.status === 'posted' && (r.posted_by || r.held) ? 0 : null), // in dollars
   due: r.status === 'posted' && !r.results_at && now - r.posted_at >= RESULTS_AFTER };
 const log = (O, user, action, id) => O.log({ userId: user?.id ?? null, action, detail: { post: Number(id) } });
 
