@@ -90,6 +90,7 @@ export function makeBackups({ db, O, dir, appDir, now = Date.now }) {
   async function setFolder(input, userId = null) {
     const want = String(input ?? '').trim().replace(/^"(.*)"$/, '$1').trim();
     if (want) {
+      if (process.env.PRACTICE === '1') return { error: 'This is the practice app, so it keeps no second copy. It could replace a real one.' };
       if (/^[\\/]{2}/.test(want)) return { error: 'Choose a folder on this PC, not a network address.' };
       if (!path.isAbsolute(want)) return { error: 'Enter the full folder path, such as G:\\My Drive.' };
       if (!await isDir(want)) return { error: "Can't find that folder. Check the path and that Google Drive is running." };

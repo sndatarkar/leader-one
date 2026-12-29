@@ -737,10 +737,15 @@ const server = http.createServer(async (req, res) => {
     // this PC only: also stops other websites open in the browser from calling the app
     if (!isLocalRequest(req)) return send(res, 403, 'text/plain', 'Leader-One opens only on the PC that runs it.');
     // UI fonts: public, fixed names only
-    const font = url.pathname.match(/^\/fonts\/(anek-(?:latin|latin-ext|devanagari)\.woff2)$/);
+    const font = url.pathname.match(/^\/fonts\/((?:anek-(?:latin|latin-ext|devanagari)|host-grotesk-(?:latin|latin-ext)|noto-sans-devanagari)\.woff2)$/);
     if (req.method === 'GET' && font) {
       res.writeHead(200, { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=604800' });
       return res.end(fs.readFileSync(path.join(__dirname, 'public', 'fonts', font[1])));
+    }
+    // the spreadsheet reader, kept in the app so an import works without the internet
+    if (req.method === 'GET' && url.pathname === '/vendor/xlsx-0.20.3.min.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=604800' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'public', 'vendor', 'xlsx-0.20.3.min.js')));
     }
     // ---- who is asking ----
     const html = (code, page) => send(res, code, 'text/html; charset=utf-8', page);
@@ -825,7 +830,7 @@ const server = http.createServer(async (req, res) => {
 
     // ---- saved lists admin: /admin/lists , /admin/lists/<name>/<period>[.csv] ----
     if (req.method === 'GET' && url.pathname.startsWith('/admin/lists')) {
-      const LISTS = path.join(__dirname, 'lists');
+      const LISTS = path.join(path.dirname(path.resolve(DB_FILE)), 'lists'); // beside the database, so the practice app never shows real ones
       const SAFE = /^[a-z0-9][a-z0-9-]*$/i;              // no dots/slashes -> no path traversal
       const rest = url.pathname.slice('/admin/lists'.length).replace(/^\/+|\/+$/g, '');
       if (!rest) return send(res, 200, 'text/html; charset=utf-8', listsIndex(LISTS));

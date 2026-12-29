@@ -19,11 +19,22 @@ const login = async () => ({ cookie });
 const names = async (qs, headers) => (await (await fetch(`${base}/api/gmaps/tw-leads?${qs}`, { headers })).json()).rows.map(r => r.name);
 
 test('fonts load before login; nothing else in the folder does', async () => {
-  for (const f of ['anek-latin', 'anek-latin-ext', 'anek-devanagari']) {
+  for (const f of ['anek-latin', 'anek-latin-ext', 'anek-devanagari', 'host-grotesk-latin', 'host-grotesk-latin-ext', 'noto-sans-devanagari']) {
     const r = await fetch(`${base}/fonts/${f}.woff2`);
     assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'font/woff2');
   }
   for (const p of ['/fonts/LICENSE.txt', '/fonts/..%2findex.html', '/fonts/other.woff2']) assert.equal((await fetch(base + p)).status, 401);
+});
+test('spreadsheets are read by the app itself, without the internet', async () => {
+  const page = await (await fetch(base + '/', { headers: await login() })).text();
+  const from = [...page.matchAll(/<(?:script|link|img|iframe)\b[^>]*?(?:src|href)="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(from.includes('/vendor/xlsx-0.20.3.min.js')); assert.deepEqual(from.filter(a => /^(https?:)?\/\//.test(a)), []);
+  const r = await fetch(base + '/vendor/xlsx-0.20.3.min.js'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /javascript/);
+  const XLSX = {}; new Function('exports', 'module', 'require', await r.text())(XLSX, { exports: XLSX }, undefined); assert.equal(XLSX.version, '0.20.3');
+  const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['Name', 'शहर'], ['Sample Clinic', 'नागपुर']]), 'Leads');
+  const again = XLSX.read(XLSX.write(book, { type: 'array', bookType: 'xlsx' }), { type: 'array' });
+  assert.deepEqual(XLSX.utils.sheet_to_json(again.Sheets.Leads, { header: 1 }), [['Name', 'शहर'], ['Sample Clinic', 'नागपुर']]);
+  for (const p of ['/vendor/LICENSE-xlsx.txt', '/vendor/..%2findex.html', '/vendor/other.js']) assert.equal((await fetch(base + p)).status, 401);
 });
 test('leads can be limited to those with an email', async () => {
   assert.deepEqual(await names('email=1', await login()), ['Beta']);

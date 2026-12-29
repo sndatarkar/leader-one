@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Leader-One</title>
 <link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="/vendor/xlsx-0.20.3.min.js"></script>
 <style>
   @font-face { font-family:Anek; src:url(/fonts/anek-latin.woff2) format('woff2'); font-weight:100 800; font-stretch:75% 125%; font-display:swap; }
   @font-face { font-family:Anek; src:url(/fonts/anek-latin-ext.woff2) format('woff2'); font-weight:100 800; font-stretch:75% 125%; font-display:swap; unicode-range:U+0100-02BA,U+1E00-1E9F,U+20A0-20C0; }
@@ -1267,7 +1267,7 @@ async function prOpen(f){
     // CSV as text, so names in Hindi and dates arrive as they are written
     const wb=/\.csv$/i.test(f.name)?XLSX.read(new TextDecoder().decode(await f.arrayBuffer()),{type:'string',raw:true}):XLSX.read(await f.arrayBuffer(),{type:'array'});
     PR.book=wb; PR.file=f.name; names=prSheets(wb); prSheet(names[0]);
-  }catch{ prErr(window.XLSX?"Couldn't read that file. Export it from Semrush again as Excel or CSV.":"The part that reads spreadsheets didn't load. Check the internet connection and reload the page."); return; }
+  }catch{ prErr(window.XLSX?"Couldn't read that file. Export it from Semrush again as Excel or CSV.":"The part that reads spreadsheets didn't load. Reload the page."); return; }
   if(names.length<2&&!PR.grid.length){ prClose(); prErr('That file has no rows.'); return; }
   $('#prSheet').innerHTML=names.map(n=>`<option>${esc(n)}</option>`).join(''); prShow('#prSheetBox',names.length>1);
   prMatch(); prShow('#prStep',true);

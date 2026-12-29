@@ -20,8 +20,8 @@ If the code disagrees with ARCHITECTURE.md, look at the moving plan. That part m
 
 - **Build in a separate worktree,** never in the live folder. Don't switch its branch, stop the app, or restart it without asking.
 - **Never open, copy or change `leads.db`, `.env` or `backups/`** without the owner's yes for that. A second app on a copy of `leads.db` can break the X sign-in and send things twice.
-- **Never restore a backup by copying files.** An old copy sends its approved emails and posts again. See the moving plan, step 1.
-- **Try things on an empty database** with invented customers: `test/helpers/server.mjs` starts one on a free port with email and website checks off.
+- **Never restore a backup by copying files.** An old copy sends its approved emails and posts again. `npm run restore` is the only way, and only when the owner asks.
+- **Try things on an empty database** with invented customers: `npm run try` opens one at http://127.0.0.1:5179. Tests use `test/helpers/server.mjs`.
 - The live app loads new code only when it is restarted. The Claude app needs a full quit and start as well. Say so when you hand work over.
 
 ## This repository is public

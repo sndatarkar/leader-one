@@ -113,3 +113,6 @@ test('backup settings answer only to this PC', () => {
   assert.equal(isLocalRequest(req('127.0.0.1', 'localhost:5178', 'https://evil.example')), false);
   assert.equal(isLocalRequest(req('127.0.0.1', 'localhost:5178', 'null')), false);
 });
+test('the practice app never writes into a real backup folder', async (t) => {
+  const s = setup(t); process.env.PRACTICE = '1'; t.after(() => { delete process.env.PRACTICE; }); assert.match((await s.B.setFolder(s.drive)).error, /practice/); assert.equal(fs.existsSync(s.copies), false);
+});
