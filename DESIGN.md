@@ -44,6 +44,7 @@ from the others at 24 px. The owner approves it.
 | Leader | `#2f6bff` | same | `#6f9bff` |
 | Prospector | `#00b3c4` | `#008fa0` | `#00b3c4` |
 | Poster | `#a071ff` | `#8a55f5` | `#b190ff` |
+| Listener | `#7f97b8` | `#5b7291` | `#a3b8d6` |
 | Mailer | `#ff8a1f` | `#db6a00` | `#ff8a1f` |
 | Caller | `#12a150` | `#0d8541` | `#2fcb74` |
 | Maker | `#ee7be0` | `#c94db9` | `#ee7be0` |

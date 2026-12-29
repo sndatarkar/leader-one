@@ -1,5 +1,8 @@
 # Five new tools: the whole plan
 
+> **Replaced on 29 December 2026.** All ten tools are now built in one week, two a day. The order is in the [moving plan](2026-12-29-move-to-socket.md),
+> and each tool has its own design in [specs](../specs/). **Don't build from this file.** It is kept for the reasons. Its dates and weekly plans no longer hold.
+
 Status: approved by the owner in chat on 29 December 2026. Nothing here is built yet.
 **Changed the same day:** the owner asked for ground rules first. The [moving plan](2026-12-29-move-to-socket.md) now sets the order and dates, and
 [PRODUCT.md](../../../PRODUCT.md), [ARCHITECTURE.md](../../../ARCHITECTURE.md) and [DESIGN.md](../../../DESIGN.md) win where they differ. The jobs, reasons and daily plans below still hold.
@@ -300,7 +303,7 @@ Counts first. Under 50 of anything, it says "too early to judge".
 | Papertrail's fixes take longer than a day | Reminder gives up its spare days, and Quoter gets them |
 | February's websites take all the time | The "before" picture is already saved by the base. Reporter's screens can wait |
 | The PC has little memory and scraping uses most of it | Nothing new runs all the time. Pictures are made one at a time, never during a search |
-| Nine tools on the left are too many | They are in four groups: Find, Talk, Sell, Keep |
+| Nine or ten tools on the left are too many | They are in four groups: Find, Talk, Sell, Keep |
 
 ## Next step
 
