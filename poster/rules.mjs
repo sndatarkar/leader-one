@@ -100,6 +100,6 @@ Nagpur startups and small business`.split('\n');
 export const DEFAULTS = {
   accounts: { founder: '@sndatarkar', brand: '@meeticulous' },
   times: { founder: at('9:30 planned, 12:30 search, 15:30 planned, 18:30 search, 21:30 any'), brand: at('10:30 pr, 13:30 search, 16:30 planned, 19:30 search, 20:30 any') },
-  limits: { founder: 5, brand: 5 },
+  limits: { founder: 3, brand: 3 },
   brandRules: BRAND_RULES, facts: FACTS, searches: SEARCHES, dates: '',
 };

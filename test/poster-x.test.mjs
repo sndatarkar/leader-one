@@ -4,24 +4,27 @@ import assert from 'node:assert';
 import { createHash } from 'node:crypto';
 import { makeWorld } from './helpers/outreach.mjs';
 import { fakeX } from './helpers/fake-x.mjs';
+import { money, saveMoney, spend } from '../poster/budget.mjs';
 import { initPoster } from '../poster/db.mjs';
-import { addDraft, approve, backToDraft, editPost, hold, markPosted, posted, saveResults, today } from '../poster/posts.mjs';
+import { addDraft, approve, backToDraft, editPost, hold, markPosted, calendar, posted, saveResults, setTime } from '../poster/posts.mjs';
 import { hasLink } from '../poster/rules.mjs';
 import { makeX } from '../poster/x.mjs';
 
 const OWNER = { id: 1 }, MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, KEYS = { xId: 'the-id', xSecret: 'the-secret' }, BACK = 'http://127.0.0.1:5178/x-callback';
 let n = 0;
-// Friday 25 December 2026, 9:00 in India. Planned posts fill the founder's times in this order: 9:30, 15:30, 12:30. The brand's: 16:30, 10:30.
+// Friday 25 December 2026, 9:00 in India. Planned posts get the founder's times in this order: 9:30, 15:30, 21:30, 12:30, 18:30. The brand's: 16:30, 20:30, 10:30.
 async function world({ connect = ['founder', 'brand'], on = true, keys = KEYS } = {}) {
   const w = makeWorld({ now: Date.parse('2026-12-25T03:30:00Z') }), now = w.clock.now, x = fakeX(), secret = { ...keys }; x.now = now;
   const make = () => makeX({ O: w.O, secret: () => secret, send: x.send, now, callback: BACK }), app = make();
   const signIn = async (voice, who = voice === 'founder' ? 'sndatarkar' : 'meeticulous') => { x.who = who; const { url } = app.startConnect(voice, OWNER); return app.finishConnect({ state: new URL(url).searchParams.get('state'), code: 'good-code' }); };
   for (const v of connect) assert.deepEqual(await signIn(v), { ok: true, name: `@${x.who}` });
   if (on) assert.deepEqual(app.switchOn(true, OWNER), { ok: true });
+  w.O.setSetting('poster', { limits: { founder: 5, brand: 5 } });
   const ready = (o = {}) => { const r = addDraft(w.O, { voice: 'founder', lane: 'planned', kind: 'joke', text: `Line number ${++n}`, ...o }, { now: now() }); assert.equal(r.error, undefined); assert.equal(approve(w.O, r.id, {}, OWNER, now()).ok, true); return r.id; };
   const at = async (hhmm, day = 25, by = app) => { w.clock.t = Date.parse(`2026-12-${day}T${hhmm}:00+05:30`); const before = x.posts.length; await by.run(); return x.posts.slice(before).map(p => p.text); };
   const row = (id) => w.db.prepare('SELECT * FROM poster_posts WHERE id=?').get(id), text = (id) => row(id).text;
-  return { ...w, now, x, app, make, secret, signIn, ready, at, row, text, sends: () => x.calls.filter(c => c.at === 'POST /2/tweets').length };
+  const shown = (id) => { const c = calendar(w.O, now()); return [...c.attention, ...c.unplaced, ...c.posts].find(p => p.id === id); };
+  return { ...w, now, x, app, make, shown, secret, signIn, ready, at, row, text, sends: () => x.calls.filter(c => c.at === 'POST /2/tweets').length };
 }
 
 // ---------- signing in ----------
@@ -94,23 +97,23 @@ test('the daily limit holds', async () => {
 });
 test('a post with a link stays here, because X charges much more for it', async () => {
   const w = await world(), a = w.ready({ text: 'Read this https://example.com/a' }), b = w.ready();
-  assert.deepEqual(await w.at('09:30'), []); assert.match(w.row(a).x_error, /link/); assert.equal(w.sends(), 0); assert.deepEqual(await w.at('09:31'), [w.text(b)], 'its place goes to the next post');
+  assert.deepEqual(await w.at('09:30'), []); assert.match(w.row(a).x_error, /link/); assert.equal(w.sends(), 0); assert.equal(w.shown(a).state, 'problem'); assert.deepEqual(await w.at('15:30'), [w.text(b)], 'the next post keeps its own time');
 });
 test('a post someone scheduled on X by hand is left alone until released', async () => {
-  const w = await world(), a = w.ready(); assert.deepEqual(hold(w.O, a, true, OWNER), { ok: true }); assert.deepEqual(await w.at('09:30'), []); assert.equal(today(w.O, w.now()).ready[0].held, true);
-  hold(w.O, a, false, OWNER); assert.deepEqual(await w.at('09:31'), [w.text(a)]); assert.ok(hold(w.O, a, true, OWNER).error); assert.ok(hold(w.O, 999, true, OWNER).error); assert.ok(hold(w.O, a, 'x', OWNER).error);
+  const w = await world(), a = w.ready(); assert.deepEqual(hold(w.O, a, true, OWNER), { ok: true }); assert.deepEqual(await w.at('09:30'), []); assert.equal(w.shown(a).state, 'onx');
+  hold(w.O, a, false, OWNER); assert.deepEqual(await w.at('15:30'), [w.text(a)], 'it gets a new time'); assert.ok(hold(w.O, a, true, OWNER).error); assert.ok(hold(w.O, 999, true, OWNER).error); assert.ok(hold(w.O, a, 'x', OWNER).error);
 });
 test('one account can work while the other is not connected, or was renamed in Settings', async () => {
-  const w = await world({ connect: ['brand'] }); w.ready(); const b = w.ready({ voice: 'brand' }), c = w.ready({ voice: 'brand' }); assert.deepEqual(await w.at('09:30'), []); assert.deepEqual(await w.at('10:30'), [w.text(c)]);
-  w.O.setSetting('poster', { accounts: { founder: '@sndatarkar', brand: '@other' } }); assert.deepEqual(await w.at('16:30'), []); assert.equal(w.row(b).status, 'approved'); assert.equal(w.app.view().accounts.brand.connected, false);
+  const w = await world({ connect: ['brand'] }); w.ready(); const b = w.ready({ voice: 'brand' }), c = w.ready({ voice: 'brand' }); assert.deepEqual(await w.at('09:30'), []); assert.deepEqual(await w.at('16:30'), [w.text(b)]);
+  w.O.setSetting('poster', { accounts: { founder: '@sndatarkar', brand: '@other' } }); assert.deepEqual(await w.at('20:30'), []); assert.equal(w.row(c).status, 'approved'); assert.equal(w.app.view().accounts.brand.connected, false);
 });
 
 // ---------- when X says no ----------
 test('X refusing the words shows on the post, and it may go again once changed', async () => {
   const w = await world(), a = w.ready(), b = w.ready(); w.x.next = { status: 403, body: { title: 'Forbidden', detail: 'You are not allowed to create a Tweet with duplicate content.' } };
-  assert.deepEqual(await w.at('09:30'), []); assert.match(w.row(a).x_error, /duplicate content/); assert.equal(w.row(a).posting_at, null); assert.equal(today(w.O, w.now()).ready.find(p => p.id === a).xError, w.row(a).x_error);
-  assert.deepEqual(await w.at('09:31'), [w.text(b)]);
-  backToDraft(w.O, a, OWNER); assert.equal(w.row(a).x_error, null); editPost(w.O, a, { text: 'Different words' }, OWNER, w.now()); approve(w.O, a, {}, OWNER, w.now()); assert.deepEqual(await w.at('15:30'), ['Different words']);
+  assert.deepEqual(await w.at('09:30'), []); assert.match(w.row(a).x_error, /duplicate content/); assert.equal(w.row(a).posting_at, null); assert.equal(w.shown(a).xError, w.row(a).x_error);
+  assert.deepEqual(await w.at('15:30'), [w.text(b)]);
+  backToDraft(w.O, a, OWNER); assert.equal(w.row(a).x_error, null); editPost(w.O, a, { text: 'Different words' }, OWNER, w.now()); approve(w.O, a, {}, OWNER, w.now()); assert.deepEqual(await w.at('21:30'), ['Different words']);
 });
 test('no credit, a limit or a locked account holds everything and says why, without blaming the post', async () => {
   for (const [how, why, wait] of [
@@ -153,7 +156,7 @@ test('while a post is on its way to X, nobody can move, hold or mark it', async 
   const w = await world(), a = w.ready(); w.x.next = { status: 503 }; await w.at('09:30'); w.clock.add(3 * MIN); assert.equal(backToDraft(w.O, a, OWNER, w.now()).ok, true, 'a person decides once it is clear no answer comes');
 });
 test('news that was sent does not expire while its answer is missing', async () => {
-  const w = await world(), a = w.ready(); w.x.next = 'lost'; await w.at('09:30'); w.db.prepare('UPDATE poster_posts SET expires_at=? WHERE id=?').run(w.now(), a); w.clock.add(MIN); today(w.O, w.now()); await w.at('09:33'); assert.equal(w.row(a).status, 'posted');
+  const w = await world(), a = w.ready(); w.x.next = 'lost'; await w.at('09:30'); w.db.prepare('UPDATE poster_posts SET expires_at=? WHERE id=?').run(w.now(), a); w.clock.add(MIN); calendar(w.O, w.now()); await w.at('09:33'); assert.equal(w.row(a).status, 'posted');
 });
 test('anything X could turn into a link counts as one', () => {
   for (const t of ['wa.me/9198', 'see bit.ly/x', 'meeticulous.xyz', 'www.foo.tech', 'https://a.b', 'Go to example.com.', 'उदाहरण.भारत']) assert.ok(hasLink(t), t);
@@ -161,24 +164,24 @@ test('anything X could turn into a link counts as one', () => {
 });
 test('trouble with one account does not stop the other, and names the account', async () => {
   const w = await world(), a = w.ready(), b = w.ready({ voice: 'brand' }), c = w.ready({ voice: 'brand' }); w.x.lock = 'sndatarkar';
-  assert.deepEqual(await w.at('10:30'), [w.text(c)]); assert.deepEqual(await w.at('16:30'), [w.text(b)]); assert.match(w.app.view().problem, /@sndatarkar.*locked/); assert.equal(w.row(a).x_error, null);
-  w.x.lock = null; assert.deepEqual(await w.at('17:00'), [w.text(a)]); assert.equal(w.app.view().problem, null);
+  assert.deepEqual(await w.at('16:30'), [w.text(b)]); assert.deepEqual(await w.at('20:30'), [w.text(c)]); assert.match(w.app.view().problem, /@sndatarkar.*locked/); assert.equal(w.row(a).x_error, null);
+  w.x.lock = null; assert.deepEqual(await w.at('21:00'), [w.text(a)]); assert.equal(w.app.view().problem, null);
 });
 test('words X blocks are about the post; the same refusal twice in a row is about the account', async () => {
   const w = await world(), a = w.ready(), no = (detail) => { w.x.next = { status: 403, body: { detail } }; }; no('It contains a phrase blocked by X.'); await w.at('09:30'); assert.match(w.row(a).x_error, /blocked/);
-  const b = w.ready(), sends = w.sends(); no('You are not permitted to perform this action.'); await w.at('09:31'); assert.equal(w.row(b).x_error, null); assert.match(w.app.view().problem, /@sndatarkar.*not permitted/);
-  await w.at('09:32'); assert.equal(w.sends(), sends + 1, 'it waits'); assert.deepEqual(await w.at('10:01'), [w.text(b)]); assert.equal(w.app.view().problem, null);
+  const b = w.ready(), sends = w.sends(); no('You are not permitted to perform this action.'); await w.at('15:30'); assert.equal(w.row(b).x_error, null); assert.match(w.app.view().problem, /@sndatarkar.*not permitted/);
+  await w.at('15:31'); assert.equal(w.sends(), sends + 1, 'it waits'); assert.deepEqual(await w.at('16:00'), [w.text(b)]); assert.equal(w.app.view().problem, null);
 });
 test('the notice says what is wrong now, not what was', async () => {
   const w = await world(), a = w.ready(); w.x.down = true; await w.at('09:30'); assert.match(w.app.view().problem, /reached/); w.x.down = false; backToDraft(w.O, a, OWNER, w.now()); await w.at('09:41'); assert.equal(w.app.view().problem, null, 'nothing to send, nothing wrong');
-  approve(w.O, a, {}, OWNER, w.now()); w.x.down = true; await w.at('12:30'); w.x.down = false; w.x.codes.clear(); await w.at('12:41'); assert.match(w.app.view().problem, /@sndatarkar.*connected again/);
+  approve(w.O, a, {}, OWNER, w.now()); w.x.down = true; await w.at('15:30'); w.x.down = false; w.x.codes.clear(); await w.at('15:41'); assert.match(w.app.view().problem, /@sndatarkar.*connected again/);
   const v = await world({ connect: ['founder'] }); assert.equal(v.app.view().problem, null); v.ready({ voice: 'brand' }); assert.match(v.app.view().problem, /@meeticulous is not connected/);
 });
 test('posts scheduled on X by hand leave their times to the others', async () => {
   const w = await world(); for (let i = 0; i < 5; i++) hold(w.O, w.ready(), true, OWNER); const a = w.ready(); assert.deepEqual(await w.at('09:30'), [w.text(a)]);
 });
 test('a post found after midnight counts for the day it went out', async () => {
-  const w = await world(), a = w.ready(); w.x.next = 'lost'; await w.at('22:10'); assert.ok(w.row(a).posting_at, 'late, but before 22:30'); await w.at('00:10', 26); assert.equal(w.row(a).status, 'posted'); assert.equal(today(w.O, w.now()).counts.founder.posted, 0);
+  const w = await world(), a = w.ready(); w.x.next = 'lost'; await w.at('22:10'); assert.ok(w.row(a).posting_at, 'late, but before 22:30'); await w.at('00:10', 26); assert.equal(w.row(a).status, 'posted'); assert.equal(calendar(w.O, w.now()).free['2026-12-26'].founder, 5);
 });
 
 // ---------- results ----------
@@ -192,6 +195,19 @@ test('the first reply is offered on the posted card', async () => {
   const w = await world(), a = w.ready({ first_reply: 'https://a.in/b' }); await w.at('09:30'); assert.equal(posted(w.O, w.now()).posts.find(p => p.id === a).firstReply, 'https://a.in/b'); assert.equal(w.sends(), 1, 'and never sent by the app');
 });
 test('a database from before this gets the new columns', () => {
-  const { db, O } = makeWorld(); for (const c of ['held', 'x_error']) db.exec(`ALTER TABLE poster_posts DROP COLUMN ${c}`); initPoster(O); initPoster(O);
-  assert.equal(db.prepare(`SELECT COUNT(*) n FROM pragma_table_info('poster_posts') WHERE name IN ('held','x_error')`).get().n, 2);
+  const { db, O } = makeWorld(); for (const c of ['held', 'x_error', 'at', 'checked_version', 'check_json']) db.exec(`ALTER TABLE poster_posts DROP COLUMN ${c}`); initPoster(O); initPoster(O);
+  assert.equal(db.prepare(`SELECT COUNT(*) n FROM pragma_table_info('poster_posts') WHERE name IN ('held','x_error','at','checked_version','check_json')`).get().n, 5);
+});
+
+// ---------- posts scheduled on X by hand, and money ----------
+test('a post scheduled on X by hand is found on the profile once it is out', async () => {
+  const w = await world(), a = w.ready({ text: 'Tea & rain' }), b = w.ready(), at = Date.parse('2026-12-25T13:30:00+05:30'), looks = () => w.x.calls.filter(c => /users\/11\/tweets/.test(c.url)).length; for (const id of [a, b]) { hold(w.O, id, true, OWNER); assert.deepEqual(setTime(w.O, id, at, OWNER, w.now()), { ok: true }); }
+  await w.at('13:35'); assert.equal(looks(), 0, 'not before ten minutes'); w.x.posts.push({ id: '777', text: 'Tea & rain', who: 'sndatarkar', created_at: '2026-12-25T08:00:01.000Z' });
+  await w.at('13:41'); assert.deepEqual([w.row(a).status, w.row(a).post_url, w.row(a).posted_at], ['posted', 'https://x.com/sndatarkar/status/777', at + 1000]); assert.equal(w.row(b).status, 'approved');
+  await w.at('13:42'); assert.equal(looks(), 1, 'not every minute'); await w.at('16:42'); assert.equal(looks(), 2); await w.at('17:00', 26); const n = looks(); await w.at('21:00', 26); assert.equal(looks(), n, 'it gives up after a day'); assert.equal(w.shown(b).state, 'missing'); assert.equal(w.sends(), 0);
+});
+test('spending adds up, and posting stops when the budget is used', async () => {
+  const w = await world(); assert.equal(money(w.O).used, 0.02, 'two sign-ins'); const a = w.ready(); await w.at('09:30'); assert.equal(w.row(a).status, 'posted'); assert.equal(money(w.O).used, 0.035); const v = await world(); v.ready(); v.x.next = 'lost'; await v.at('09:30'); assert.equal(money(v.O).used, 0.035, 'X may have taken it');
+  await w.at('10:00', 27); assert.equal(money(w.O).used, 0.04, 'its results were read'); w.x.next = { status: 403, body: { detail: 'No.' } }; w.ready(); await w.at('15:30', 27); assert.equal(money(w.O).used, 0.04, 'a refused post costs nothing');
+  spend(w.O, 21.95); const b = w.ready(); for (const d of [28, 29]) await w.at('15:30', d); assert.equal(w.row(b).status, 'approved'); assert.match(w.app.view().problem, /budget/); assert.equal(saveMoney(w.O, { budget: 40 }, OWNER, w.now()).ok, true); assert.equal(w.app.view().problem, null); await w.at('15:31', 29); await w.at('18:30', 29); await w.at('21:30', 29); assert.equal(w.row(b).status, 'posted');
 });

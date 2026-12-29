@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import { makeWorld } from './helpers/outreach.mjs';
 import { initPoster } from '../poster/db.mjs';
 import { community, makeCommunity, switchCommunity } from '../poster/community.mjs';
-import { addDraft, approve, editPost, markPosted, skip, week } from '../poster/posts.mjs';
+import { addDraft, approve, editPost, markPosted, calendar, skip } from '../poster/posts.mjs';
 import { makePosterTools } from '../poster/claude.mjs';
 
 const OWNER = { id: 1 }, MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, KEY = 'k'.repeat(40), URL = 'https://meeticulous.com/community/p/x';
@@ -66,7 +66,7 @@ test('when Meeticulous is down it tries again later with the same key, and says 
 });
 test('refused words are shown, do not block the next post, and may go again once edited', async () => {
   const w = world(), a = w.draft(), b = w.draft(); Object.assign(w.reply, { status: 400, body: { message: 'No phone numbers.' } });
-  assert.deepEqual(await w.at('09:30'), [a]); assert.equal(week(w.O, w.now()).spares.find(p => p.id === a).community.error, 'No phone numbers.');
+  assert.deepEqual(await w.at('09:30'), [a]); assert.equal(calendar(w.O, w.now()).attention.find(p => p.id === a).community.error, 'No phone numbers.');
   Object.assign(w.reply, { status: 201, body: { url: URL } }); assert.deepEqual(await w.at('09:31'), [b]);
   editPost(w.O, a, { text: 'Better words' }, OWNER, w.now()); assert.deepEqual(await w.at('12:30'), [a]);
 });

@@ -1,8 +1,9 @@
 // poster/routes.mjs — /api/poster/*. The caller has already checked the login and role.
 import { allowExtra, lastRound } from './claude.mjs';
 import { community, switchCommunity } from './community.mjs';
-import { settings } from './db.mjs';
-import { approve, approveMany, backToDraft, editPost, hold, LANES, markPosted, posted, saveResults, setDay, skip, today, VOICES, week } from './posts.mjs';
+import { money, saveMoney } from './budget.mjs';
+import { auto, settings, switchAuto } from './db.mjs';
+import { approve, approveMany, backToDraft, calendar, editPost, hold, LANES, markPosted, posted, saveResults, setTime, skip, VOICES } from './posts.mjs';
 import { addNote, notes, removeNote } from './sources.mjs';
 
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); return true; };
@@ -26,12 +27,12 @@ export function makePosterRoutes({ O, readBody, secrets = () => ({}), sender, x,
     const p = url.pathname.slice('/api/poster'.length), at = `${req.method} ${p}`, t = now();
     const answer = (r) => json(res, r.error ? 400 : 200, r);
     const body = async () => { try { return JSON.parse((await readBody(req)) || '{}') || {}; } catch { return {}; } };
-    if (at === 'GET /today') return json(res, 200, { ...today(O, t), ...notes(O, t, user), last: lastRound(O), community: community(O), x: x.view() });
-    if (at === 'GET /week') return json(res, 200, { ...week(O, t), community: community(O), x: x.view() });
+    if (at === 'GET /calendar') { const q = url.searchParams, c = calendar(O, t, { from: q.get('from') || undefined, days: q.get('days') || undefined }); return answer(c.error ? c : { ...c, ...notes(O, t, user), last: lastRound(O), community: community(O), x: x.view(), money: money(O) }); }
     if (at === 'GET /posted') return json(res, 200, posted(O, t));
-    if (at === 'GET /settings') return json(res, 200, { ...settings(O), community: community(O), x: x.view() });
+    if (at === 'GET /settings') return json(res, 200, { ...settings(O), community: community(O), x: x.view(), auto: { on: auto(O).on }, money: money(O) });
     if (at === 'POST /settings') return answer(saveSettings(O, await body(), user));
     if (at === 'POST /community') { const r = switchCommunity(O, (await body()).on, secrets().communityKey, user, t); if (r.ok) sender?.retry(); return answer(r); }
+    if (at === 'POST /auto') { const b = await body(), r = b.budget === undefined && b.until === undefined ? { ok: true } : saveMoney(O, b, user, t); return answer(r.error || b.on === undefined ? r : switchAuto(O, b.on, user, t)); }
     if (at === 'POST /x') return answer(x.switchOn((await body()).on, user));
     if (at === 'POST /x/connect') return answer(x.startConnect((await body()).voice, user));
     if (at === 'POST /x/disconnect') return answer(await x.disconnect((await body()).voice, user));
@@ -39,13 +40,13 @@ export function makePosterRoutes({ O, readBody, secrets = () => ({}), sender, x,
     if (at === 'POST /approve-many') return answer(approveMany(O, (await body()).posts, user, t));
     if (at === 'POST /extra') return answer(allowExtra(O, (await body()).kind));
     const note = req.method === 'POST' && p.match(/^\/ideas\/(\d+)\/remove$/); if (note) return answer(removeNote(O, note[1], user));
-    const [, id, what] = (req.method === 'POST' && p.match(/^\/posts\/(\d+)\/(save|approve|skip|back|hold|day|posted|results)$/)) || [];
+    const [, id, what] = (req.method === 'POST' && p.match(/^\/posts\/(\d+)\/(save|approve|skip|back|hold|time|posted|results)$/)) || [];
     if (!id) return false;
     const b = await body();
     return answer({
       save: () => editPost(O, id, { text: b.text, firstReply: b.firstReply, seen: b.seen }, user, t), approve: () => approve(O, id, { confirmed: b.confirmed, seen: b.seen }, user, t),
-      skip: () => skip(O, id, b.reason, user), back: () => backToDraft(O, id, user, t), hold: () => hold(O, id, b.on, user), day: () => setDay(O, id, b.day, user),
-      posted: () => markPosted(O, id, { url: b.url, place: b.place }, user, t), results: () => saveResults(O, id, b, user, t),
+      skip: () => skip(O, id, b.reason, user), back: () => backToDraft(O, id, user, t), hold: () => hold(O, id, b.on, user), time: () => setTime(O, id, b.at, user, t),
+      posted: () => markPosted(O, id, { url: b.url }, user, t), results: () => saveResults(O, id, b, user, t),
     }[what]());
   };
 }
