@@ -39,6 +39,6 @@ export async function show(el, sub, ctx) {
     const send = e.target.querySelector('[type=submit]');
     if (send.disabled) return;
     send.disabled = true;
-    if (await saveBrand(e.target, Number(ctx.brands[0]?.id ?? 1), ctx)) { step = 2; await ctx.reload(); } else send.disabled = false;
+    if (await saveBrand(e.target, Number(ctx.brands[0]?.id ?? 1), ctx)) { step = 2; await ctx.reload(); document.querySelector('#app h1')?.focus(); } else send.disabled = false;
   };
 }

@@ -17,6 +17,7 @@ const LANGUAGES = ['en', 'hi', 'mr'];
 export function change(b, id, { name, city, languages } = {}, user) {
   if (user?.role !== 'owner') return { error: 'Only the owner can change this.' };
   const r = b.db.prepare('SELECT * FROM brands WHERE id=?').get(Number(id) || 0), line = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); if (!r) return { error: "Can't find that brand." };
+  if ([name, city].some(v => v != null && typeof v !== 'string')) return { error: 'Write the name and the city as words.' };
   if (!line(name, 80)) return { error: 'Write the name customers know.' };
   if (!Array.isArray(languages) || !languages.length || languages.some(l => !LANGUAGES.includes(l))) return { error: 'Choose at least one language.' };
   b.db.prepare('UPDATE brands SET name=?, profile_json=? WHERE id=?').run(line(name, 80), JSON.stringify({ ...JSON.parse(r.profile_json), city: line(city, 80), languages: LANGUAGES.filter(l => languages.includes(l)) }), r.id);

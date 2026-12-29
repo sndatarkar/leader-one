@@ -14,6 +14,7 @@ const TABLES = {
 const COLUMNS = { gmaps_leads: 'key,name,category,locality,address,phone,whatsapp,email,website,has_website,has_phone,has_email,outreach_status,contacted_at', messages: 'status,skip_reason,approved_by,approved_at', prospects: 'bounced_at' };
 const CHILDREN = ['customer_contacts', 'customer_brands', 'customer_sources', 'customer_numbers', 'next_actions', 'history'];
 const read = (b, t, where, ...a) => b.db.prepare(`SELECT rowid AS r, ${COLUMNS[t] ?? '*'} FROM ${t} WHERE ${where}`).all(...a), row = (b, t, r) => read(b, t, 'rowid=?', r)[0] ?? null;
+const blocked = (b, id) => !!b.db.prepare('SELECT 1 FROM customers WHERE id=? AND never_at IS NOT NULL').get(id);
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 
 // Before a change to these customers. isNew: right after adding them, so there was nothing before
@@ -27,6 +28,8 @@ export function noteRow(b, t, id, was = row(b, t, id)) {
   const { rec, tokens } = storeOf(b); for (const k of tokens.values()) if (k.rows.some(c => c.t === t && c.r === id)) k.later = true;
   if (rec && !rec.before.has(`${t} ${id}`)) rec.before.set(`${t} ${id}`, { t, r: id, was });
 }
+// Someone asks for what another person did a moment ago: that one's Undo may not take it away. Their own second click changes nothing
+export function stands(b, ids, user) { for (const k of storeOf(b).tokens.values()) if (k.userId !== user.id && k.rows.some(c => c.t === 'customers' && ids.includes(c.r))) k.later = true; }
 
 function changed(b, rec) {
   const all = new Map(rec.before);
@@ -47,7 +50,7 @@ export function around(b, user, fn, putBack) {
     });
   } finally { s.rec = null; }
   if (r?.error) return r;
-  const token = crypto.randomUUID(); s.tokens.set(token, { userId: user.id, until: b.now() + FOR, rows, putBack });
+  const token = crypto.randomUUID(); s.tokens.set(token, { userId: user.id, until: b.now() + FOR, rows, putBack, free: [...rec.customers].filter(id => !blocked(b, id)) });
   setTimeout(() => s.tokens.delete(token), FOR + 5000).unref(); // it holds a person's details
   return { ...r, undo: token };
 }
@@ -56,7 +59,7 @@ const LATER = { error: "This can't be undone, because it was changed again since
 export function back(b, token, user) {
   const { tokens } = storeOf(b), t = tokens.get(String(token)); if (!t || b.now() > t.until) return { error: 'It is too late to undo this.' };
   if (t.userId !== user?.id) return { error: 'Only the person who did this can undo it.' };
-  if (t.later || t.rows.some(c => !same(row(b, c.t, c.r), c.is))) return LATER;
+  if (t.later || t.rows.some(c => !same(row(b, c.t, c.r), c.is)) || t.free.some(id => blocked(b, id))) return LATER; // a block by someone else in between stands
   const made = new Set(t.rows.filter(c => c.t === 'customers' && !c.was).map(c => c.r)), known = new Set(t.rows.map(c => `${c.t} ${c.r}`));
   for (const id of made) for (const child of CHILDREN) if (read(b, child, 'customer_id=?', id).some(x => !known.has(`${child} ${x.r}`))) return LATER; // someone has worked on the new customer already
   const NO = Symbol('no'); let r;

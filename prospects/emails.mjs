@@ -129,6 +129,9 @@ export function reply(O, id, said, user, now = Date.now()) {
 
 // ---------- the list ----------
 const TABS = { now: ['answer', 'unsure', 'write', 'draft', 'approved'], later: ['wait', 'queued'], done: ['replied', 'done', 'bounced', 'expired'] };
+// For Today: the people whose email waits for a yes, or may not have arrived. Without those who said no
+export const emailsWaiting = (O, now = Date.now()) => O.db.prepare(`SELECT * FROM prospects WHERE decision='fits' AND id IN (SELECT prospect_id FROM prospect_emails WHERE status='draft'
+  UNION SELECT e.prospect_id FROM prospect_outbox o JOIN prospect_emails e ON e.id=o.email_id WHERE o.state='unsure' AND o.test=0)`).all().filter(p => prospectHalt(O, p.id) !== 'never').map(p => sequence(O, p, now).state);
 export function emailList(O, tab, now = Date.now()) {
   if (!Object.hasOwn(TABS, tab)) return null;
   const all = O.db.prepare(`SELECT * FROM prospects WHERE decision='fits' ORDER BY id`).all().map(p => ({ id: p.id, website: p.website, group: p.grp, ...sequence(O, p, now) }));

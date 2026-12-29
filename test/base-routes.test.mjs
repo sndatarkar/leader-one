@@ -100,3 +100,22 @@ test('500 customers are listed quickly', async () => {
   const w = await office(); for (let i = 0; i < 500; i++) w.message(w.lead({ outreach_status: 'contacted' })); w.b.customers.fill(); await w.get(w.gita, '/customers');
   const at = performance.now(), r = await w.get(w.gita, '/customers'), took = performance.now() - at; assert.equal(r.customers.length, 500); assert.ok(took < 1500, `${Math.round(took)} ms`);
 });
+
+test('a block by someone else stands: no earlier Undo takes it away, brings emails back or breaks', async () => {
+  const LATER = /changed again since/, w = await office(), key = w.lead({ outreach_status: 'contacted' }), draft = w.message(key, { status: 'draft' }); w.b.customers.fill(); const id = w.of('leader', key), undo = (r) => w.post(w.gita, '/undo', { token: r.undo });
+  const never = () => w.get(w.gita, `/customers/${id}`).then(c => c.customer.never);
+  const first = await w.post(w.gita, `/customers/${id}/never`, { why: 'Asked us' }); assert.match((await w.post(w.ravi, `/customers/${id}/never`)).error, /already/); assert.match((await undo(first)).error, LATER); assert.equal(await never(), true);
+  const bare = w.add({ name: 'Demo Bare' }).id, one = await w.post(w.gita, `/customers/${bare}/never`); await w.post(w.ravi, `/customers/${bare}/never`); assert.match((await undo(one)).error, LATER); // no number, address or website to go by
+  await w.post(w.owner, `/customers/${id}/allow`); w.db.prepare(`UPDATE messages SET status='draft', skip_reason=NULL WHERE id=?`).run(draft);
+  const stop = await w.post(w.gita, `/customers/${id}/stop-emails`, { brandId: RAJ }); await w.post(w.ravi, `/customers/${id}/never`); assert.match((await undo(stop)).error, LATER); assert.equal(w.db.prepare('SELECT status s FROM messages WHERE id=?').get(draft).s, 'skipped');
+  const other = w.add({ name: 'Demo Two', phone: '90000 20031' }).id; await w.post(w.gita, `/customers/${other}/step`, { type: 'email', brandId: RAJ });
+  const done = await w.post(w.gita, `/steps/${w.db.prepare('SELECT id FROM next_actions WHERE customer_id=?').get(other).id}/done`); await w.post(w.ravi, `/customers/${other}/never`); const r = await undo(done); assert.equal(r.code, 400); assert.match(r.error, LATER);
+});
+
+test('only words are saved as details, only a real brand counts, and a step is for today or later', async () => {
+  const w = await office(), { id } = w.add({ name: 'Demo Words', phone: '90000 20041' });
+  for (const [path, body] of [['/customers', { name: { a: 1 } }], ['/customers', { name: 'X', area: ['a'] }], ['/customers', { name: 'X', brandId: true }], ['/customers', { name: 'X', brandId: [1] }], [`/customers/${id}/change`, { name: { a: 1 } }], [`/customers/${id}/note`, { text: 'Hi', brandId: true }], ['/brands/1', { name: { a: 1 }, city: '', languages: ['en'] }], ['/brands/1', { name: 'X', city: 5, languages: ['en'] }]]) assert.equal((await w.post(w.owner, path, body)).code, 400, path + JSON.stringify(body));
+  const add = (dueAt) => w.post(w.gita, `/customers/${id}/step`, { type: 'email', brandId: RAJ, dueAt, when: 'day' }), start = Math.floor((w.clock.t + 19_800_000) / DAY) * DAY - 19_800_000;
+  assert.match((await add(start - 1)).error, /today or a later/); assert.equal((await add(start)).ok, true); const step = w.db.prepare('SELECT id FROM next_actions').get().id;
+  assert.match((await w.post(w.gita, `/steps/${step}/move`, { dueAt: start - 1, when: 'day' })).error, /today or a later/); assert.equal((await w.post(w.gita, `/steps/${step}/move`, { dueAt: start + DAY, when: 'day' })).ok, true);
+});

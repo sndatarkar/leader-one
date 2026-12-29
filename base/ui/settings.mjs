@@ -40,7 +40,7 @@ export async function saveBrand(form, id, ctx) {
   if (r.error) return false;
   // only the words change, so what is typed for another brand stays
   Object.assign(ctx.brands.find(b => Number(b.id) === id) ?? {}, now);
-  form.querySelector('h3').textContent = name;
+  if (form.querySelector('h3')) form.querySelector('h3').textContent = name; // setup has the same boxes without it
   ctx.menu();
   return true;
 }

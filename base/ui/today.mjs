@@ -1,5 +1,5 @@
 // Today: the list on the left, the job's work on the right. A tool's page is the same board with only its own jobs
-import { esc, btn, row, own, lockup, empty, wrong, field, fieldError, day, when, toTime } from './parts.mjs';
+import { STEP, esc, btn, row, own, lockup, empty, wrong, field, fieldError, day, when, toTime } from './parts.mjs';
 
 export const isDue = j => j.group === 'late' || j.group === 'approve' || j.group === 'today';
 export const brandJobs = (jobs, brand, keep) => jobs.filter(j => !brand || !j.brandId || Number(j.brandId) === brand || j.id === keep);
@@ -28,6 +28,8 @@ const india = ts => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' 
 export const tomorrow = now => india(now + 86_400_000);
 export const afterToday = (date, now) => !!date && date > india(now);
 
+// A step without words of its own says what to do
+const lineOf = j => j.line || STEP[j.type] || '';
 const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const address = (base, id) => `#${base}${id ? '/' + encodeURIComponent(id) : ''}`;
 const narrow = () => matchMedia('(max-width: 820px)').matches;
@@ -36,7 +38,7 @@ let last = { base: '', id: '', brand: 0, jobs: [] };
 const opened = new Set(); // folded groups the person opened
 
 export function listHtml(jobs, cur, base, now) {
-  const one = j => row({ href: address(base, j.id), tool: j.tool, title: j.title, line: j.line, time: when(j.dueAt, j.when, now), late: j.group === 'late', current: cur?.id === j.id });
+  const one = j => row({ href: address(base, j.id), tool: j.tool, title: j.title, line: lineOf(j), time: when(j.dueAt, j.when, now), late: j.group === 'late', current: cur?.id === j.id });
   return groupJobs(jobs).map(g => {
     const rows = g.jobs.map(one).join(''), head = `${esc(g.label)} <span class="n">${g.jobs.length}</span>`;
     if (!g.folded) return `<h2 class="${g.key === 'late' ? 'lt' : ''}">${head}</h2>${rows}`;
@@ -57,7 +59,7 @@ function moveForm(job, now) {
 // One job, drawn into the work side
 async function drawWork(box, job, ctx, base, now) {
   const tool = toolName(ctx, job.tool), back = `<a class="btn bk" href="#${esc(base)}">Back to the list</a>`;
-  const head = `${back}${lockup(job.tool, 36)}<h2 tabindex="-1">${esc(job.title)}</h2>${job.line ? `<p>${esc(job.line)}</p>` : ''}`;
+  const head = `${back}${lockup(job.tool, 36)}<h2 tabindex="-1">${esc(job.title)}</h2>${lineOf(job) ? `<p>${esc(lineOf(job))}</p>` : ''}`;
 
   if (job.href && !job.reminder) {
     box.innerHTML = `${head}${said(job)}<div class="acts">${btn('Open in ' + tool, { href: job.href, kind: 'go' })}${customerButton(job)}</div>`;

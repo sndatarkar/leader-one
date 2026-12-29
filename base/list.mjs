@@ -5,7 +5,7 @@ import { of } from './history.mjs';
 import { foundAt, oldLast } from './old-work.mjs';
 import { ask } from './together.mjs';
 
-const CLOSED = '(SELECT value FROM json_each(?1))', TALKED = ['reply', 'interested', 'quote_yes', 'quote_no', 'paid', 'client'];
+const CLOSED = '(SELECT value FROM json_each(?1))', byName = new Intl.Collator('en', { sensitivity: 'base' }), TALKED = ['reply', 'interested', 'quote_yes', 'quote_no', 'paid', 'client'];
 
 export function list(b, user) {
   const closed = JSON.stringify(closedTo(b.db, user)), out = new Map(), rootOf = new Map();
@@ -19,7 +19,7 @@ export function list(b, user) {
   for (const x of ask(b, 'SELECT customer_id id, brand_id, status FROM customer_brands ORDER BY changed_at, customer_id').all()) { const c = at(x.id); if (c) c.brands[x.brand_id] = x.status; } // the newest is read last
   for (const x of [...ask(b, `SELECT customer_id id, what, MAX(at) at FROM history WHERE undone_at IS NULL AND test=0 AND what<>'never' AND customer_id IS NOT NULL AND tool NOT IN ${CLOSED} GROUP BY customer_id`).all(closed), ...oldLast(b)]) { const c = at(x.id); if (c && x.at > (c.last?.at ?? 0)) c.last = { what: x.what, at: x.at }; }
   for (const s of b.next.open({ user })) { const c = s.customerId && at(s.customerId); if (c && !c.next && !c.never) c.next = { id: s.id, type: s.type, tool: s.tool, line: s.line, dueAt: s.dueAt, when: s.when }; } // sooner ones come first
-  return [...out.values()].sort((x, y) => x.name.localeCompare(y.name, 'en', { sensitivity: 'base' }));
+  return [...out.values()].sort((x, y) => byName.compare(x.name, y.name));
 }
 
 // One customer with everything that happened, how far they are, and what can be done next. able: the tools that work now

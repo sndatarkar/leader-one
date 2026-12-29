@@ -5,8 +5,10 @@ import { followupsDue } from '../outreach/followups.mjs';
 import { startOfIndiaDay } from '../outreach/policy.mjs';
 import { sendingState } from '../outreach/queue.mjs';
 import { waiting as postsWaiting } from '../poster/posts.mjs';
-import { emailList } from '../prospects/emails.mjs';
+import { emailsWaiting } from '../prospects/emails.mjs';
+import { dncCheck } from './dnc.mjs';
 import { bySource, visible } from './customers.mjs';
+import { haltedLeads } from './old-work.mjs';
 import { ask } from './together.mjs';
 
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
@@ -14,12 +16,13 @@ const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const who = (b, tool, ref, user) => { const id = bySource(b, tool, ref), rows = id ? visible(b, id, user) : []; return rows.length ? { id: rows[0].id, name: rows[0].name, never: rows.some(c => c.never_at) } : null; };
 
 function mailer(b, user) {
-  const now = b.now(), one = (sql) => ask(b, sql).get().n, jobs = [];
-  for (const r of ask(b, `SELECT r.id, r.lead_key, r.from_email, r.body, r.received_at, l.name FROM replies r LEFT JOIN gmaps_leads l ON l.key=r.lead_key WHERE r.test=0 AND r.handled_at IS NULL AND r.label NOT IN ('auto','stop') ORDER BY r.received_at LIMIT 100`).all()) {
+  const now = b.now(), halted = haltedLeads(b), isDnc = dncCheck(b), jobs = [];
+  for (const r of ask(b, `SELECT r.id, r.lead_key, r.from_email, r.body, r.received_at, l.name FROM replies r LEFT JOIN gmaps_leads l ON l.key=r.lead_key WHERE r.test=0 AND r.handled_at IS NULL AND r.label NOT IN ('auto','stop') ORDER BY r.received_at`).all()) {
     const c = who(b, 'leader', r.lead_key, user); if (c?.never) continue;
     jobs.push({ id: `reply-${r.id}`, type: 'reply', customerId: c?.id ?? null, brandId: 1, title: c?.name ?? r.name ?? r.from_email, line: 'They replied', said: String(r.body ?? '').slice(0, 2000), dueAt: r.received_at, when: 'day', href: '/old#replies' });
   }
-  const drafts = one(`SELECT COUNT(*) n FROM messages WHERE status='draft' AND kind IN ('first','followup1','followup2','followup3')`), wrong = one(`SELECT COUNT(*) n FROM messages WHERE status IN ('failed','unsure') AND kind<>'whatsapp'`);
+  const count = (where) => ask(b, `SELECT m.lead_key, m.to_email email, l.phone, l.website domain FROM messages m LEFT JOIN gmaps_leads l ON l.key=m.lead_key WHERE ${where}`).all().filter(m => halted.get(m.lead_key) !== 'never' && !isDnc(m)).length; // emails to someone who said no don't wait for anything
+  const drafts = count(`m.status='draft' AND m.kind IN ('first','followup1','followup2','followup3')`), wrong = count(`m.status IN ('failed','unsure') AND m.test=0 AND m.kind<>'whatsapp'`);
   if (drafts) jobs.push({ id: 'drafts', type: 'email', brandId: 1, title: many(drafts, 'email to read', 'emails to read'), line: 'They go out only if you approve', dueAt: now, when: 'day', approve: true, href: '/old#emails' });
   if (wrong) jobs.push({ id: 'problems', type: 'email', brandId: 1, title: many(wrong, 'email needs a look', 'emails need a look'), line: "It isn't sure that they arrived", dueAt: now, when: 'day', href: '/old#emails' });
   const due = sendingState(b).live ? followupsDue(b, now).filter(f => f.due_at < startOfIndiaDay(now) + 86_400_000).length : 0; // in test mode all of them are shown there, due or not
@@ -37,11 +40,11 @@ function poster(b, user) {
 
 function prospector(b, user) {
   const now = b.now(), jobs = [];
-  for (const r of ask(b, `SELECT r.id, r.prospect_id, r.body, r.received_at, p.website FROM prospect_replies r JOIN prospects p ON p.id=r.prospect_id WHERE r.test=0 AND r.handled_at IS NULL AND r.label NOT IN ('auto','stop') ORDER BY r.received_at LIMIT 100`).all()) {
+  for (const r of ask(b, `SELECT r.id, r.prospect_id, r.body, r.received_at, p.website FROM prospect_replies r JOIN prospects p ON p.id=r.prospect_id WHERE r.test=0 AND r.handled_at IS NULL AND r.label NOT IN ('auto','stop') ORDER BY r.received_at`).all()) {
     const c = who(b, 'prospector', r.prospect_id, user); if (c?.never) continue;
     jobs.push({ id: `reply-${r.id}`, type: 'reply', customerId: c?.id ?? null, brandId: 2, title: c?.name ?? r.website, line: 'They replied', said: String(r.body ?? '').slice(0, 2000), dueAt: r.received_at, when: 'day', href: '/old#prospects-emails' });
   }
-  const { rows } = emailList(b, 'now', now), count = (...states) => rows.filter(r => states.includes(r.state)).length, drafts = count('draft'), wrong = count('unsure');
+  const states = emailsWaiting(b, now), count = (state) => states.filter(s => s === state).length, drafts = count('draft'), wrong = count('unsure');
   if (drafts) jobs.push({ id: 'drafts', type: 'email', brandId: 2, title: many(drafts, 'email to read', 'emails to read'), line: 'They go out only if you approve', dueAt: now, when: 'day', approve: true, href: '/old#prospects-emails' });
   if (wrong) jobs.push({ id: 'problems', type: 'email', brandId: 2, title: many(wrong, 'email needs a look', 'emails need a look'), line: "It isn't sure that they arrived", dueAt: now, when: 'day', href: '/old#prospects-emails' });
   return jobs;

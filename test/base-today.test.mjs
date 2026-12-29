@@ -1,6 +1,7 @@
 // What the older tools bring to Today: one line for each person who waits, one for all drafts of a kind.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { addDnc } from '../base/dnc.mjs';
 import { OLD_ACTIONS } from '../base/old-tools.mjs';
 import { makeTools } from '../base/tools.mjs';
 import { makeOffice } from './helpers/base.mjs';
@@ -25,4 +26,12 @@ test('posts are for the owner, who approves them. An old draft is gone, and look
 test('Prospector: only for the people the owner named', () => {
   const w = office(), id = w.prospect('coach.example'); w.b.customers.fill(); w.db.prepare(`INSERT INTO prospect_emails (prospect_id,number,subject,body,status,created_by) VALUES (?,1,'Hi','Hello','draft',1)`).run(id);
   assert.deepEqual(w.today(w.ravi).map(j => [j.id, j.title]), [['prospector-drafts', '1 email to read']]); assert.deepEqual(w.today(w.gita), []); assert.deepEqual(w.today({ ...w.ravi, active: 0 }), []);
+});
+test('blocked people and failed test emails leave Today, and no waiting reply is left out', () => {
+  const w = office(), key = w.lead({ email: 'no@demo-no.example' }); w.message(key, { status: 'draft' }); const sure = w.lead(); w.message(sure, { status: 'unsure' }); w.message(w.lead(), { status: 'failed', test: 1 }); w.b.customers.fill();
+  assert.deepEqual(w.today(w.gita).map(j => j.id), ['mailer-drafts', 'mailer-problems']); addDnc(w.O, { email: 'no@demo-no.example', reason: 'Asked us' }); w.b.dnc.block(w.of('leader', sure), 'Asked us', w.gita); assert.deepEqual(w.today(w.gita), []);
+  const blocked = w.lead({ outreach_status: 'replied' }); w.b.customers.fill(); w.b.dnc.block(w.of('leader', blocked), 'Asked us', w.gita); for (let i = 0; i < 3; i++) reply(w, blocked);
+  for (let i = 0; i < 101; i++) reply(w, w.lead({ outreach_status: 'replied' }), { at: w.clock.t + i }); w.b.customers.fill(); assert.equal(w.today(w.gita).length, 101);
+  const p = w.prospect('no-coach.example'); w.b.customers.fill(); w.db.prepare(`INSERT INTO prospect_emails (prospect_id,number,subject,body,status,created_by) VALUES (?,1,'Hi','Hello','draft',1)`).run(p); const theirs = () => w.today(w.ravi).filter(j => j.tool === 'prospector').map(j => j.id);
+  assert.deepEqual(theirs(), ['prospector-drafts']); w.b.dnc.block(w.of('prospector', p), 'Asked us', w.ravi); assert.deepEqual(theirs(), []);
 });
