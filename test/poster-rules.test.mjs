@@ -63,3 +63,10 @@ test('the brand is tagged when the founder speaks of it', () => {
   for (const t of ['We fixed it at @meeticulous.', 'I fixed it', 'A US client paid', 'Read meeticulous.com/pricing', 'A famous hour', '']) assert.equal(tag(t), null, t);
 });
 test('a hyphen does not hide a commission claim', () => { for (const t of ['We are a zero-commission platform', '0%-commission bookings', '0 % commission']) assert.ok(problems({ text: t, kind: 'tip' }, Date.now()).some(p => p.code === 'commission'), t); });
+test("the fee facts match the pricing page, also when the old line was saved in Settings", () => {
+  const { O } = makeWorld({ now: NOW }), old = 'Gateway charges and taxes are separate on appointments.', now = /Starter's 9% covers the payment charge, GST, TDS and TCS, with a PAN on file\. On Pro, the payment charge and any TDS and TCS come off the payout\./;
+  assert.match(settings(O).facts, now); assert.ok(!settings(O).facts.includes(old));
+  O.setSetting('poster', { facts: `Our own first line.\n${old}\nOur own last line.` });
+  assert.match(settings(O).facts, now); assert.ok(!settings(O).facts.includes(old)); assert.match(settings(O).facts, /^Our own first line\.\n[^]*\nOur own last line\.$/);
+  O.setSetting('poster', { facts: 'Only our own words.' }); assert.equal(settings(O).facts, 'Only our own words.');
+});

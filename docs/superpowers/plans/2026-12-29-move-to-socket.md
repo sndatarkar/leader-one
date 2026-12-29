@@ -131,7 +131,7 @@ Each design has the abilities, tables, routes, tests and "Finished when". Here i
 | 12 | **Quoter** | Prices in Settings, Brands. Its own pull request in Papertrail, **merged first** |
 | 13 | **Reporter** | None. It uses `base.look`, `base.numbers` and `base.browser` |
 | 14 | **Reminder** | `base.health()` |
-| 15 | **Listener** | None. The idea step has been in the base since Wednesday |
+| 15 | **Listener** | None. The idea step has been in the base since Wednesday. **For step 17:** the key of a link to X is `x:<the post's number>`, whichever name is in the link, so a post added by hand is never offered again |
 
 - [ ] 6 Poster  - [ ] 7 Caller  - [ ] 8 Mailer  - [ ] 9 Maker  - [ ] 10 Leader  - [ ] 11 Prospector  - [ ] 12 Quoter  - [ ] 13 Reporter  - [ ] 14 Reminder  - [ ] 15 Listener
 
@@ -151,6 +151,19 @@ On the practice app, by hand, with invented customers:
 
 Not building, but using. 5 to 18 January: each tool on real work, faults fixed worst first, and the checklist in CLAUDE.md finished for each. Then the old screens, old fonts and unused files go, in one pull request, after a backup.
 "28 Days, 28 Websites" starts on 1 February with every tool already used for four weeks.
+
+## Tuesday 19 January: step 17, Listener looks on X itself
+
+[Its design](../specs/2026-12-29-listener-x-design.md) was approved by the owner on 29 December 2026. One pull request. Its task list is written that morning, because the files it changes don't exist before 4 January.
+
+- [ ] **Before any code:** a person types each topic and each competitor into X's own search, and the owner approves the accounts. They are typed into Settings, never into this repository
+- [ ] **First the X connection moves from Poster to the base,** with nothing else changed. Poster's tests pass with only their import lines changed, and nobody signs in again. Opus does this part
+- [ ] ARCHITECTURE.md gets its lines: `base.x.read`, the money kept for posts, the two switches, and what a restore carries over
+- [ ] Then Listener: its new columns and the quiet list, the two looks a day, the rules and the voice for X, **Reply on X**, and Claude's two actions
+- [ ] The restore carries over the quiet list and the numbers of X posts, and leaves reading off
+- [ ] After the restart: a post goes out as before, and one real look costs what the design says. **The owner is asked before the scheduled task is made and before reading is switched on**
+
+**Done when** the design's "Finished when" list is done. **Going back:** the version before still finds the sign-in and the costs where they are today, so neither moves to another table or setting.
 
 ## What survives, and how
 
