@@ -78,7 +78,7 @@ test('every screen sits in one tool and can be opened from the rails', async () 
   }
   assert.deepEqual(ownerOnly, ['backlinks', 'people', 'mail-settings', 'poster-settings']);
   assert.ok(page.indexOf('id="mlPanel"') > page.indexOf('id="v-mail-settings"'), 'email settings are in Mailer');
-  assert.deepEqual(tools.poster, ['poster', 'poster-week', 'poster-posted', 'poster-settings']); assert.doesNotMatch(page, /Coming soon|isn't built yet/);
+  assert.deepEqual(tools.poster, ['poster', 'poster-posted', 'poster-settings']); assert.doesNotMatch(page, /Coming soon|isn't built yet/);
 });
 test('Semrush columns are matched by name, and only matched cells are sent', async () => {
   const page = await (await fetch(base + '/', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ prospects -+\n([\s\S]*?)\nconst prShow=/)[1];
@@ -104,4 +104,35 @@ test('a post that changed loses its ticks', async () => {
   const { PO, poCard } = new Function('isOwner', 'esc', 'cap', 'copyable', 'link', 'location', src + ';return {PO,poCard}')(() => true, String, String, String, String, { hash: '#poster' });
   const post = { id: 1, voice: 'brand', kind: 'tip', status: 'draft', text: 'a', version: 'v1', confirm: ['True?'], warnings: [], length: 1 };
   poCard(post); PO.ticks[1].add(0); assert.match(poCard(post), /checked>/); assert.doesNotMatch(poCard({ ...post, text: 'b', version: 'v2' }), /checked>/); assert.match(poCard({ ...post, version: 'v2' }), /Approve once checked/);
+});
+const cards = async () => {
+  const page = await (await fetch(base + '/', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ poster -+\n([\s\S]*?)\nconst poList=/)[1];
+  return new Function('isOwner', 'esc', 'cap', 'copyable', 'link', 'location', src + ';return {PO,poCard}')(() => true, String, String, String, String, { hash: '#poster' });
+};
+const plain = { id: 1, voice: 'founder', kind: 'tip', status: 'approved', state: 'going', text: 'a', version: 'v1', confirm: [], warnings: [], length: 1, at: Date.UTC(2026, 11, 30, 8), when: Date.UTC(2026, 11, 30, 8) };
+test('a fact Claude proved needs no tick, and an unproven one does', async () => {
+  const { PO, poCard } = await cards();
+  const facts = [{ holds: true, proof: 'https://a.in/proof', note: 'Seen on the page' }, { holds: false, proof: null, note: 'Could not find it' }];
+  const post = { ...plain, status: 'draft', state: 'needs', confirm: ['Proven one', 'Open one'], check: { facts, sensitive: 'It names a price.', wrong: 'The date looks old.' } }, card = poCard(post);
+  assert.doesNotMatch(card, /data-tick="0"/); assert.match(card, /data-tick="1"/); assert.match(card, /Checked by Claude/); assert.match(card, /a\.in\/proof/); assert.match(card, /Could not find it/);
+  assert.match(card, /It names a price\./); assert.match(card, /The date looks old\./); assert.match(card, /Approve once checked/);
+  PO.ticks[1].add(1); assert.match(poCard(post), /data-po="approve" >Approve</);
+  assert.doesNotMatch(poCard({ ...post, confirm: ['Proven one'], check: { facts: [facts[0]] } }), /data-tick|Approve once checked/);
+});
+test('an approved post can be moved or stopped, but not while it is being sent', async () => {
+  const { poCard } = await cards(), card = poCard(plain);
+  assert.match(card, /Goes out Wed 30 Dec, 1:30\s?pm/); assert.match(card, /data-po="retime">Change time</); assert.match(card, /data-po="skip">Stop this post</);
+  assert.doesNotMatch(poCard({ ...plain, state: 'sent', postingAt: 5 }), /data-po="(retime|skip)"/);
+});
+test('a post scheduled on X by hand asks for its time when it has none', async () => {
+  const { PO, poCard } = await cards(), held = { ...plain, held: true, state: 'onx' };
+  assert.match(poCard({ ...held, at: null, when: null }), /type="datetime-local"[\s\S]*data-po="time"/);
+  assert.doesNotMatch(poCard(held), /datetime-local/); assert.match(poCard(held), /data-po="retime">Time on X</);
+  PO.open[1] = { mode: 'time', when: '2026-12-30T13:30' }; assert.match(poCard(held), /value="2026-12-30T13:30"/);
+});
+test('a post that needs the owner is one line on the calendar, with the reason', async () => {
+  const page = await (await fetch(base + '/', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ poster -+\n([\s\S]*?)\nconst poReady=/)[1];
+  const poRow = new Function('isOwner', 'esc', 'cap', 'copyable', 'link', 'location', 'localStorage', src + ';return poRow')(() => true, String, String, String, String, { hash: '#poster' }, {});
+  const post = { id: 1, voice: 'brand', state: 'needs', status: 'draft', text: 'a', when: null, at: null }; assert.match(poRow({ ...post, check: { sensitive: 'It names a price.', wrong: '' } }), /data-open="1"[\s\S]*It names a price\./);
+  assert.match(poRow({ ...post, state: 'problem', xError: 'X refused it.' }), /X refused it\./); assert.match(poRow({ ...post, check: { sensitive: '', wrong: 'The date looks old.' } }), /The date looks old\./); assert.doesNotMatch(poRow(post), /po-why/); assert.match(poRow({ ...post, state: 'onx', held: true }), /Enter the time/); assert.doesNotMatch(poRow({ ...post, state: 'onx', held: true, at: 5, when: 5 }), /po-why/); assert.match(page, /poNeeds'\)\.innerHTML=j\.attention\.map\(poRow\)/);
 });

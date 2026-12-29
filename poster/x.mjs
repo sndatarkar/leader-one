@@ -1,12 +1,13 @@
-// poster/x.mjs — posts to X through its official API: signing in to each account, sending what a person approved, and fetching results.
+// poster/x.mjs — posts to X through its official API: signing in to each account, sending what was approved, and fetching results.
 // A post is claimed before it is sent. If X's answer is lost, it is never sent again: the app looks for it on the profile, then a person does.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { broke, limitFor, money, PRICE, spend } from './budget.mjs';
 import { settings } from './db.mjs';
-import { due, finishPosting, refused, saveResults, startPosting, VOICES } from './posts.mjs';
-import { hasLink, istDay } from './rules.mjs';
+import { APART, due, finishPosting, found, refused, replan, saveResults, startPosting, VOICES } from './posts.mjs';
+import { hasLink } from './rules.mjs';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, PAUSE = 10 * MIN, LONG = 30 * MIN;
-const APART = 30 * MIN, LAST = '22:30', SIGN_IN = 10 * MIN, LOOK = { from: 2 * MIN, every: 30 * MIN, until: 3 * HOUR }, RESULTS = { from: 2 * DAY, until: 14 * DAY, every: 6 * HOUR };
+const LAST = '22:30', SIGN_IN = 10 * MIN, LOOK = { from: 2 * MIN, every: 30 * MIN, until: 3 * HOUR }, RESULTS = { from: 2 * DAY, until: 14 * DAY, every: 6 * HOUR }, HELD = { from: 10 * MIN, every: 3 * HOUR, until: DAY + 3 * HOUR };
 const SCOPES = 'tweet.read tweet.write users.read offline.access', NO_KEYS = 'Add X_CLIENT_ID and X_CLIENT_SECRET to the .env file first.';
 const NOT_SENT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT']); // the request never left, so the post can't be on X
 // X's words for trouble with the app or the account, not with the post
@@ -21,7 +22,7 @@ function seal(o, secret) { const iv = randomBytes(12), c = createCipheriv('aes-2
 function unseal(s, secret) { try { const b = Buffer.from(s, 'base64'), d = createDecipheriv('aes-256-gcm', lockKey(secret), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()])); } catch { return null; } }
 
 export function makeX({ O, secret, callback, send = fetch, now = Date.now, base = 'https://api.x.com' }) {
-  let busy = false, wait = 0; const pending = new Map(), looked = new Map(), pause = new Map(), noes = new Map(); // pause: one account waits. noes: refusals in a row
+  let busy = false, wait = 0; const pending = new Map(), looked = new Map(), sought = new Map(), pause = new Map(), noes = new Map(); // pause: one account waits. noes: refusals in a row
   const state = () => ({ on: false, since: 0, problem: null, resultsAt: 0, accounts: {}, ...O.getSetting('poster_x', {}) });
   const set = (change) => O.setSetting('poster_x', { ...state(), ...change });
   const setAccount = (voice, a) => { const accounts = { ...state().accounts, [voice]: a }; if (!a) delete accounts[voice]; set({ accounts }); };
@@ -59,7 +60,7 @@ export function makeX({ O, secret, callback, send = fetch, now = Date.now, base 
     try {
       const t = await call('POST', '/2/oauth2/token', { form: { grant_type: 'authorization_code', code: grant, redirect_uri: callback, code_verifier: p.verifier } });
       if (!t.ok || !t.body.access_token || !t.body.refresh_token) return { error: `X refused the sign-in (${t.status}). Check the Client ID and Secret in .env, then click Connect again.` };
-      const me = await call('GET', '/2/users/me', { token: t.body.access_token }), { id, username } = me.body.data ?? {};
+      const me = await call('GET', '/2/users/me', { token: t.body.access_token }), { id, username } = me.body.data ?? {}; if (me.ok) spend(O, PRICE.user);
       if (!/^\d+$/.test(id ?? '')) return { error: me.status === 402 ? 'X has no credit left for this app. Add some in the X Developer Console, then click Connect again.' : `X didn't say which account this is (${me.status}). Click Connect again.` };
       const want = settings(O).accounts[p.voice];
       if (!same(`@${username}`, want)) { await forget(t.body.refresh_token); return { error: `You signed in as @${username}, but this is for ${want}. Switch account on X, then click Connect again.` }; }
@@ -77,13 +78,14 @@ export function makeX({ O, secret, callback, send = fetch, now = Date.now, base 
     if (typeof on !== 'boolean') return { error: 'Choose on or off.' };
     if (on && !keys()) return { error: NO_KEYS };
     if (on && !VOICES.some(account)) return { error: 'Connect an account first.' };
-    if (on !== state().on) { set({ on, since: now(), problem: null }); O.log({ userId: user.id, action: `posting to X switched ${on ? 'on' : 'off'}` }); }
+    if (on !== state().on) { set({ on, since: now(), problem: null }); if (on) replan(O, now()); O.log({ userId: user.id, action: `posting to X switched ${on ? 'on' : 'off'}` }); }
     wait = 0; pause.clear(); return { ok: true };
   }
   function problemNow() { // the one a person can do something about comes first
     const { problem, accounts } = state(), names = settings(O).accounts, lost = VOICES.find(v => accounts[v] && !account(v)); if (lost) return `X needs ${names[lost]} to be connected again in Settings.`;
     const waiting = O.db.prepare(`SELECT 1 FROM poster_posts WHERE voice=? AND status='approved' AND posting_at IS NULL AND held=0 AND x_error IS NULL`), missing = VOICES.find(v => !accounts[v] && waiting.get(v));
-    return problem || VOICES.map(v => accounts[v]?.problem).find(Boolean) || (missing ? `${names[missing]} is not connected. Connect it in Settings.` : null);
+    const spent = VOICES.every(v => !limitFor(O, v, now())) && (money(O).used >= money(O).budget - PRICE.post ? 'The budget in Settings is used up.' : 'The budget in Settings leaves no post for today.');
+    return problem || spent || VOICES.map(v => accounts[v]?.problem).find(Boolean) || (missing ? `${names[missing]} is not connected. Connect it in Settings.` : null);
   }
   const view = () => { const { on, accounts } = state(), names = settings(O).accounts; return { on, problem: on ? problemNow() : null, keys: !!keys(), callback, accounts: Object.fromEntries(VOICES.map(v => [v, { name: names[v], connected: !!account(v), lost: !!accounts[v] && !account(v) }])) }; };
 
@@ -102,21 +104,21 @@ export function makeX({ O, secret, callback, send = fetch, now = Date.now, base 
   function nextFor(voice) {
     const t = now(), name = settings(O).accounts[voice];
     const last = O.db.prepare(`SELECT MAX(MAX(ifnull(posting_at,0), ifnull(posted_at,0))) t FROM poster_posts WHERE voice=?`).get(voice).t ?? 0; if (t - last < APART) return null;
-    return due(O, t).find(p => { const at = Date.parse(`${istDay(t)}T${p.time.padStart(5, '0')}:00+05:30`); return p.account === name && at >= state().since && (clock(t) <= LAST || t - at < APART); });
+    return due(O, t).find(p => p.account === name && (clock(t) <= LAST || t - p.at < APART));
   }
   async function post(voice) {
     if (!account(voice) || now() < (pause.get(voice) ?? 0)) return;
     const p = nextFor(voice); if (!p) return;
-    if (hasLink(p.text)) return refused(O, p.id, "It has a link, or words joined by a dot that X would turn into one, and X charges about 13 times more for that. Post it by hand, or move the link to the first reply.");
+    if (hasLink(p.text)) return refused(O, p.id, "It has a link, or words joined by a dot that X would turn into one, and X charges about 13 times more for that. Take the link out, or post it by hand.");
     const token = await tokenFor(voice), a = account(voice); if (!token || !a || !state().on) return; // it may have been switched off meanwhile
     if (startPosting(O, p.id, p.seen, now()).error) return;
     const release = () => finishPosting(O, p.id, { not_posted: true }, now());
     let r;
     try { r = await call('POST', '/2/tweets', { token, json: { text: p.text } }); }
-    catch (e) { if (NOT_SENT.has(e.cause?.code)) { release(); later("X can't be reached."); } return; } // any other failure: it may be on X
+    catch (e) { if (NOT_SENT.has(e.cause?.code)) { release(); later("X can't be reached."); } else spend(O, PRICE.post); return; } // any other failure: it may be on X
     const type = String(r.body.type ?? ''), why = String(r.body.detail || r.body.title || '').slice(0, 300);
-    if (r.ok) { if (/^\d+$/.test(r.body.data?.id ?? '')) { finishPosting(O, p.id, { url: `https://x.com/${a.name}/status/${r.body.data.id}` }, now()); noes.delete(voice); update(voice, a, { problem: null }); well(); } return; }
-    if (r.status >= 500 || r.status === 408) return; // it may be on X
+    if (r.ok) { spend(O, PRICE.post); if (/^\d+$/.test(r.body.data?.id ?? '')) { finishPosting(O, p.id, { url: `https://x.com/${a.name}/status/${r.body.data.id}` }, now()); noes.delete(voice); update(voice, a, { problem: null }); well(); } return; }
+    if (r.status >= 500 || r.status === 408) return void spend(O, PRICE.post); // it may be on X
     release();
     if (r.status === 401) return void update(voice, a, { lost: true });
     if (r.status === 402) return later(NO_CREDIT, LONG);
@@ -131,16 +133,24 @@ export function makeX({ O, secret, callback, send = fetch, now = Date.now, base 
     if (!rows.length) return;
     const token = await tokenFor(voice); if (!token) return;
     for (const p of rows) looked.set(p.id, t);
-    const r = await call('GET', `/2/users/${a.id}/tweets?max_results=10&exclude=replies,retweets&tweet.fields=created_at`, { token }); if (!r.ok) return;
+    const r = await call('GET', `/2/users/${a.id}/tweets?max_results=10&exclude=replies,retweets&tweet.fields=created_at`, { token }); if (!r.ok) return; spend(O, PRICE.read * (r.body.data ?? []).length);
     for (const p of rows) { const hit = (r.body.data ?? []).find(x => plain(x.text) === plain(p.text) && Date.parse(x.created_at) >= p.posting_at - MIN); if (hit) finishPosting(O, p.id, { url: `https://x.com/${a.name}/status/${hit.id}` }, Date.parse(hit.created_at)); }
+  }
+  // posts a person scheduled on X itself: once their time has passed, are they on the profile?
+  async function seek(voice) {
+    const t = now(), a = account(voice); if (!a || broke(O) || t - (sought.get(voice) ?? 0) < HELD.every) return;
+    const rows = O.db.prepare(`SELECT id, text, created_at, at FROM poster_posts WHERE voice=? AND held=1 AND status IN ('draft','approved')`).all(voice); if (!rows.some(p => p.at && t - p.at >= HELD.from && t - p.at < HELD.until)) return;
+    const token = await tokenFor(voice); if (!token) return; sought.set(voice, t);
+    const r = await call('GET', `/2/users/${a.id}/tweets?max_results=10&exclude=replies,retweets&tweet.fields=created_at`, { token }); if (!r.ok) return; spend(O, PRICE.read * (r.body.data ?? []).length);
+    for (const p of rows) { const hit = (r.body.data ?? []).find(x => plain(x.text) === plain(p.text) && Date.parse(x.created_at) >= p.created_at); if (hit) found(O, p.id, `https://x.com/${a.name}/status/${hit.id}`, Date.parse(hit.created_at)); }
   }
   // each post's numbers, once, two days after it went out. A post deleted from X is asked for until it is two weeks old, which costs nothing
   async function results() {
-    const t = now(); if (t - state().resultsAt < RESULTS.every) return;
+    const t = now(); if (broke(O) || t - state().resultsAt < RESULTS.every) return;
     const rows = O.db.prepare(`SELECT id, post_url FROM poster_posts WHERE status='posted' AND results_at IS NULL AND post_url LIKE '%/status/%' AND posted_at BETWEEN ? AND ? ORDER BY posted_at LIMIT 100`).all(t - RESULTS.until, t - RESULTS.from); if (!rows.length) return;
     const token = await tokenFor(VOICES.find(account)); if (!token) return;
     set({ resultsAt: t });
-    const byX = new Map(rows.map(p => [p.post_url.match(/\/status\/(\d+)/)?.[1], p.id])), r = await call('GET', `/2/tweets?ids=${[...byX.keys()].join(',')}&tweet.fields=public_metrics`, { token }); if (!r.ok) return;
+    const byX = new Map(rows.map(p => [p.post_url.match(/\/status\/(\d+)/)?.[1], p.id])), r = await call('GET', `/2/tweets?ids=${[...byX.keys()].join(',')}&tweet.fields=public_metrics`, { token }); if (!r.ok) return; spend(O, PRICE.read * (r.body.data ?? []).length);
     for (const { id, public_metrics: m } of r.body.data ?? []) {
       const mine = byX.get(id); if (!m || !O.db.prepare('SELECT 1 FROM poster_posts WHERE id=? AND results_at IS NULL').get(mine ?? 0)) continue;
       saveResults(O, mine, { views: m.impression_count, likes: m.like_count, replies: m.reply_count, saves: m.bookmark_count }, null, t);
@@ -151,7 +161,7 @@ export function makeX({ O, secret, callback, send = fetch, now = Date.now, base 
     if (busy || now() < wait || !state().on) return;
     if (!keys()) return later(NO_KEYS);
     busy = true;
-    try { for (const v of VOICES) { await look(v); if (now() >= wait) await post(v); } if (now() >= wait) await results(); if (now() >= wait && ![NO_CREDIT, LIMIT].includes(state().problem)) well(); }
+    try { for (const v of VOICES) { await look(v); await seek(v); if (now() >= wait) await post(v); } if (now() >= wait) await results(); if (now() >= wait && ![NO_CREDIT, LIMIT].includes(state().problem)) well(); }
     catch (e) { if (e.name === 'TypeError' || e.name === 'TimeoutError') later("X can't be reached."); else throw e; } // reading or renewing failed, nothing was being posted
     finally { busy = false; }
   }

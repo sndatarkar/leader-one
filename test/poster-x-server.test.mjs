@@ -27,7 +27,7 @@ test('the owner connects both accounts and switches posting on', async () => {
     assert.equal((await back({ state, code: 'good-code' }))[0], 400, 'the same way back does not work twice');
   }
   assert.deepEqual(await ask(owner, 'POST', '/x', { on: true }), [200, { ok: true }]); const [, s] = await ask(owner, 'GET', '/settings'); assert.equal(s.x.on, true); assert.ok(s.x.accounts.founder.connected && s.x.accounts.brand.connected);
-  assert.doesNotMatch(JSON.stringify(s), /the-secret|sealed|access-\d/); assert.doesNotMatch(app.output(), /the-secret|access-\d|refresh-\d/); assert.equal((await ask(owner, 'GET', '/today'))[1].x.on, true);
+  assert.doesNotMatch(JSON.stringify(s), /the-secret|sealed|access-\d/); assert.doesNotMatch(app.output(), /the-secret|access-\d|refresh-\d/); assert.equal((await ask(owner, 'GET', '/calendar'))[1].x.on, true);
   assert.deepEqual(await ask(owner, 'POST', '/x/disconnect', { voice: 'brand' }), [200, { ok: true }]); assert.equal((await ask(owner, 'GET', '/settings'))[1].x.accounts.brand.connected, false);
 });
 test('a stranger on the way back gets nothing, and their words are not put on the page', async () => {
@@ -37,5 +37,5 @@ test('a stranger on the way back gets nothing, and their words are not put on th
 test('only the owner can hold a post back, and the screens show it', async () => {
   const id = app.open((db) => { const O = initOutreach(db); initPoster(O); return addDraft(O, { voice: 'founder', lane: 'planned', kind: 'joke', text: 'already on X' }, { now: Date.now() }).id; });
   assert.equal((await ask(eng, 'POST', `/posts/${id}/hold`, { on: true }))[0], 403); assert.deepEqual(await ask(owner, 'POST', `/posts/${id}/hold`, { on: true }), [200, { ok: true }]);
-  assert.equal((await ask(owner, 'GET', '/week'))[1].spares.find(p => p.id === id).held, true);
+  assert.equal((await ask(owner, 'GET', '/calendar'))[1].attention.find(p => p.id === id).held, true);
 });

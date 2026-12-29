@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import { makeWorld } from './helpers/outreach.mjs';
 import { initPoster } from '../poster/db.mjs';
 import { community, makeCommunity, switchCommunity } from '../poster/community.mjs';
-import { addDraft, approve, editPost, markPosted, skip, week } from '../poster/posts.mjs';
+import { addDraft, approve, editPost, markPosted, calendar, skip } from '../poster/posts.mjs';
 import { makePosterTools } from '../poster/claude.mjs';
 
 const OWNER = { id: 1 }, MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, KEY = 'k'.repeat(40), URL = 'https://meeticulous.com/community/p/x';
@@ -52,7 +52,7 @@ test('a post marked as posted on X goes without waiting, but not one from before
   assert.deepEqual([...await w.at('09:10'), ...await w.at('09:11')], [after]);
 });
 test('it is signed, X names are plain, and the link goes at the end', async () => {
-  const w = world(); w.draft({ text: 'Comedian @ReheSamay charges ₹59.\n\nWe built @meeticulous for you. Mail a@b.in', first_reply: 'Source: https://a.in/@x/1' }); await w.at('09:30');
+  const w = world(), id = w.draft({ text: 'Comedian @ReheSamay charges ₹59.\n\nWe built @meeticulous for you. Mail a@b.in', first_reply: 'Source: https://a.in/@x/1' }); approve(w.O, id, {}, OWNER, w.now()); await w.at('09:30');
   const [s] = w.sent; assert.equal(s.text, 'Comedian ReheSamay charges ₹59.\n\nWe built Meeticulous for you. Mail a@b.in\n\nSource: https://a.in/@x/1');
   assert.equal(s.url, 'https://meeticulous-api.onrender.com/api/webhooks/founder-post'); assert.equal(s.headers['X-Poster-Signature'], 'sha256=' + createHmac('sha256', KEY).update(s.body).digest('hex')); assert.match(s.key, /^[a-z0-9-]{1,40}$/);
 });
@@ -66,9 +66,9 @@ test('when Meeticulous is down it tries again later with the same key, and says 
 });
 test('refused words are shown, do not block the next post, and may go again once edited', async () => {
   const w = world(), a = w.draft(), b = w.draft(); Object.assign(w.reply, { status: 400, body: { message: 'No phone numbers.' } });
-  assert.deepEqual(await w.at('09:30'), [a]); assert.equal(week(w.O, w.now()).spares.find(p => p.id === a).community.error, 'No phone numbers.');
+  assert.deepEqual(await w.at('09:30'), [a]); assert.equal(calendar(w.O, w.now()).attention.find(p => p.id === a).community.error, 'No phone numbers.');
   Object.assign(w.reply, { status: 201, body: { url: URL } }); assert.deepEqual(await w.at('09:31'), [b]);
-  editPost(w.O, a, { text: 'Better words' }, OWNER, w.now()); assert.deepEqual(await w.at('12:30'), [a]);
+  editPost(w.O, a, { text: 'Better words' }, OWNER, w.now()); assert.deepEqual(await w.at('12:30'), [], 'changed words wait for the owner'); approve(w.O, a, {}, OWNER, w.now()); assert.deepEqual(await w.at('12:31'), [a]);
 });
 test('Claude is told only while it is on, and posts already out do not fill the waiting list', async () => {
   for (const on of [true, false]) {

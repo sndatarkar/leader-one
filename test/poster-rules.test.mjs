@@ -39,7 +39,7 @@ test('sentences are compared by their words, and days follow India', () => {
 test('set-up can run twice and a changed setting survives', () => {
   const { O } = makeWorld(); O.setSetting('poster', { dates: '1 Jan' }); initPoster(O); initPoster(O);
   const s = settings(O); assert.equal(s.dates, '1 Jan'); assert.equal(s.searches.length, 21); assert.equal(new Set(s.searches).size, 21);
-  assert.deepEqual(s.accounts, { founder: '@sndatarkar', brand: '@meeticulous' }); assert.deepEqual(s.limits, { founder: 5, brand: 5 });
+  assert.deepEqual(s.accounts, { founder: '@sndatarkar', brand: '@meeticulous' }); assert.deepEqual(s.limits, { founder: 3, brand: 3 });
   assert.deepEqual(s.times.founder.map(t => `${t.time} ${t.lane}`), ['9:30 planned', '12:30 search', '15:30 planned', '18:30 search', '21:30 any']);
   assert.deepEqual(s.times.brand.map(t => `${t.time} ${t.lane}`), ['10:30 pr', '13:30 search', '16:30 planned', '19:30 search', '20:30 any']);
   assert.match(s.brandRules, /Never attack a competitor/); assert.match(s.facts, /₹1,199/);
