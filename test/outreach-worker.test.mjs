@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld, seedLead, upgrade } from './helpers/outreach.mjs';
-import { addDnc, isDnc, removeDnc } from '../outreach/dnc.mjs';
+import { addDnc, isDnc, removeDnc } from '../base/dnc.mjs';
 import { checkMailDomain, defaultResolver } from '../outreach/domains.mjs';
 import { approve, undoApprove, canSend, pause, resume, recordBounce, settleUnsure } from '../outreach/queue.mjs';
 import { makeWorker } from '../outreach/worker.mjs';

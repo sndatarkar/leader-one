@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld, seedLead } from './helpers/outreach.mjs';
 import { processIncoming } from '../outreach/inbox.mjs';
-import { isDnc } from '../outreach/dnc.mjs';
+import { isDnc } from '../base/dnc.mjs';
 import { canSend, undoApprove } from '../outreach/queue.mjs';
 import { labelReply, listReplies, openReplies, readThread, results, sendReply } from '../outreach/replies.mjs';
 

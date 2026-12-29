@@ -1,6 +1,6 @@
 // prospects/check.mjs — the background job that reads each imported website once and saves what it found.
 import dns from 'node:dns/promises';
-import { isDnc } from '../outreach/dnc.mjs';
+import { isDnc } from '../base/dnc.mjs';
 import { change, log, one, settings, together } from './db.mjs';
 import { textOf } from '../outreach/site.mjs';
 import { cityOf, cleanPage, findings } from './findings.mjs';

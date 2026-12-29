@@ -9,7 +9,7 @@ import { approveEmail, backToDraft, copyEmail, createTemplate, draftEmail, email
 import { makeSender, mailState, pauseMail, queueAnswer, queueEmail, resumeMail, settleSend, takeBack, turnLive, turnTest } from '../prospects/send.mjs';
 import { labelReply, processReply } from '../prospects/replies.mjs';
 import { makeFinder } from '../prospects/contacts.mjs';
-import { addDnc, isDnc } from '../outreach/dnc.mjs';
+import { addDnc, isDnc } from '../base/dnc.mjs';
 import { pollInbox } from '../outreach/inbox.mjs';
 
 const U = { id: 1, role: 'owner' }, G = { id: 2, role: 'gtm_engineer' }, DAY = 86400_000, MIN = 60_000, ME = 'shubham@meeticulous.example', TESTER = 'tester@home.example';

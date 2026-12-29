@@ -4,7 +4,7 @@ import assert from 'node:assert';
 import http from 'node:http';
 import { makeWorld } from './helpers/outreach.mjs';
 import { importRows } from '../prospects/import.mjs';
-import { addDnc } from '../outreach/dnc.mjs';
+import { addDnc } from '../base/dnc.mjs';
 import { isPrivate } from '../outreach/site.mjs';
 import { httpGet, makeReader, parseRobots, UA } from '../prospects/reader.mjs';
 import { checksState, makeChecker, recheck, setChecks } from '../prospects/check.mjs';

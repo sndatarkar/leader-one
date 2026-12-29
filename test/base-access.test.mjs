@@ -13,7 +13,7 @@ const named = (db) => db.prepare(`SELECT user_id FROM tool_access WHERE tool='pr
 test('the people who may open Prospects before the update are the ones who may after it', () => {
   const db = openDb(':memory:'), before = TOOLS.filter(t => t.id !== 'base'); runChanges(db, before);
   person(db, 1, 'owner'); person(db, 2, 'gtm_engineer', 1); person(db, 3, 'gtm_engineer'); person(db, 4, 'owner', 1);
-  assert.deepEqual(runChanges(db, TOOLS).map(c => c.tool), ['base']); assert.deepEqual(named(db), [2, 4]);
+  assert.ok(runChanges(db, TOOLS).every(c => c.tool === 'base')); assert.deepEqual(named(db), [2, 4]);
 });
 test('both places always agree, also when an older version writes only the old one', () => {
   const { db, O } = makeWorld(), auth = makeAuth(O); person(db, 1, 'owner'); person(db, 2, 'gtm_engineer');
@@ -27,5 +27,6 @@ test('team, owner and named, and anything else is refused', () => {
   const { db } = makeWorld(); person(db, 1, 'owner'); person(db, 2, 'gtm_engineer'); const boss = { id: 1, role: 'owner', active: true }, eng = { id: 2, role: 'gtm_engineer', active: true };
   const may = (access, u) => mayOpen(db, u, { id: 'demo', access }); assert.deepEqual([may('team', boss), may('team', eng), may('owner', boss), may('owner', eng), may('named', boss), may('named', eng)], [true, true, true, false, false, false]);
   giveAccess(db, 2, 'demo', true); giveAccess(db, 2, 'demo', true); assert.equal(may('named', eng), true); assert.equal(may('named', boss), false, 'owners are named too'); assert.equal(isNamed(db, 2, 'other'), false); giveAccess(db, 2, 'demo', false); assert.equal(may('named', eng), false);
+  giveAccess(db, 2, 'demo', true); db.exec(`UPDATE tool_access SET "on"=0 WHERE tool='demo'`); assert.equal(may('named', eng), false, 'switched off for this person'); giveAccess(db, 2, 'demo', true); assert.equal(may('named', eng), true);
   for (const [a, u] of [['everyone', boss], [undefined, boss], ['team', null], ['team', { ...eng, active: false }], ['team', { ...eng, role: 'guest' }]]) assert.equal(may(a, u), false);
 });

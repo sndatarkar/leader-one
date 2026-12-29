@@ -1,6 +1,7 @@
 // outreach/inbox.mjs — finds replies, opt-outs and bounces among new mail. Anything else is not kept.
 import crypto from 'node:crypto';
-import { addDnc } from './dnc.mjs';
+import { addDnc } from '../base/dnc.mjs';
+import { leadStatus } from '../base/old-work.mjs';
 import { recordBounce } from './queue.mjs';
 
 const MAX_BODY = 20_000, MAX_BATCHES = 20;
@@ -76,10 +77,10 @@ export function processIncoming(O, m, { now = Date.now(), self = '' } = {}) {
     db.prepare(`INSERT INTO replies (lead_key,message_id,in_reply_to,from_email,subject,body,received_at,label,label_source,test) VALUES (?,?,?,?,?,?,?,?,'code',?)`)
       .run(key, id, m.ids?.[0] || null, from, String(m.subject || '').slice(0, 500), (said || String(m.text || '').trim()).slice(0, MAX_BODY), m.receivedAt ?? now, label, sent.test);
     if (!sent.test && label !== 'auto') {
-      const lead = db.prepare('SELECT email, phone FROM gmaps_leads WHERE key=?').get(key);
+      const lead = db.prepare('SELECT email, phone, outreach_status s FROM gmaps_leads WHERE key=?').get(key);
       if (label === 'stop') for (const who of [{ email: sent.to_email, phone: lead?.phone }, { email: from }, { email: lead?.email }]) if (who.email) addDnc(O, { ...who, reason: 'Asked us to stop', now });
       db.prepare(`UPDATE messages SET status='cancelled', error='they replied' WHERE lead_key=? AND kind IN ('followup1','followup2','followup3') AND status IN ('draft','manual','approved')`).run(key);
-      db.prepare(`UPDATE gmaps_leads SET outreach_status='replied' WHERE key=? AND COALESCE(outreach_status,'new') IN ('new','drafted','contacted')`).run(key);
+      if (label !== 'stop' || lead?.s !== 'lost') leadStatus({ ...O, now: () => now }, key, 'replied', { tool: 'mailer' }); // someone lost who writes again counts, but not with a "stop"
     }
     O.log({ action: sent.test ? 'test reply received' : 'reply received', leadKey: key, detail: { label } });
     db.exec('COMMIT');

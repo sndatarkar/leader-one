@@ -3,18 +3,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { makeBase } from '../base/base.mjs';
 import { addColumns, openDb, pending, runChanges } from '../base/changes.mjs';
 import { TOOLS } from '../base/old-tools.mjs';
+import { initOutreach } from '../outreach/db.mjs';
 
 const DIR = new URL('./fixtures/databases/', import.meta.url), VERSIONS = fs.readdirSync(DIR).sort(), LATEST = '2026-12-29-before-numbers.sql';
 const old = (name) => { const db = openDb(':memory:'); db.exec(fs.readFileSync(new URL(name, DIR), 'utf8')); return db; };
 const has = (db, table) => !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name=?`).get(table);
 
+// what the numbered changes of the base add: its own tables, and triggers that watch older ones
+const ALL = TOOLS.flatMap(t => t.changes).length, names = (db) => db.prepare('SELECT name FROM sqlite_master').all().map(r => r.name);
+const OURS = (() => { const db = openDb(':memory:'); runChanges(db, TOOLS.filter(t => t.id !== 'base')); const before = new Set(names(db)); runChanges(db, TOOLS); return new Set(names(db).filter(n => !before.has(n))); })();
 // Everything that decides what a database accepts. The order of columns is left out: a column added later is last
 function layout(db) {
   const one = (s) => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').replace(/ ?([(),]) ?/g, '$1').trim(), out = {};
   const checks = (sql) => { const found = []; for (const m of sql.matchAll(/CHECK ?\(/g)) { let i = m.index + m[0].length, deep = 1; while (deep) { if (sql[i] === '(') deep++; if (sql[i] === ')') deep--; i++; } found.push(sql.slice(m.index, i)); } return found.sort(); };
-  for (const { type, name, sql } of db.prepare(`SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name<>'changes_done' AND name NOT IN ('tool_access','job_runs') AND name NOT LIKE 'prospector_access_%'`).all()) {
+  for (const { type, name, sql } of db.prepare(`SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name<>'changes_done' AND tbl_name NOT IN ('tool_access','job_runs')`).all().filter(x => !OURS.has(x.name))) {
     if (type !== 'table') { out[name] = one(sql).replaceAll('"', ''); continue; }
     const rows = (pragma) => db.prepare(`SELECT * FROM ${pragma}('${name}')`).all();
     out[name] = { checks: checks(one(sql)), again: /AUTOINCREMENT/.test(sql), nocase: (sql.match(/COLLATE NOCASE/g) || []).length,
@@ -44,7 +49,7 @@ test('there is a layout of each older version, back to the one before Mailer', (
 
 for (const name of [null, ...VERSIONS]) test(`${name || 'an empty database'} ends up like the last version without numbers, and loses nothing`, () => {
   const db = name ? old(name) : openDb(':memory:'), before = name ? fill(db) : {};
-  assert.equal(pending(db, TOOLS).length, 5); assert.equal(runChanges(db, TOOLS, { now: () => 5 }).length, 5); assert.equal(pending(db, TOOLS).length, 0);
+  assert.equal(pending(db, TOOLS).length, ALL); assert.equal(runChanges(db, TOOLS, { now: () => 5 }).length, ALL); assert.equal(pending(db, TOOLS).length, 0);
   assert.deepEqual(layout(db), layout(old(LATEST)));
   for (const [t, row] of Object.entries(before)) { const now = db.prepare(`SELECT * FROM ${t} ORDER BY rowid LIMIT 1`).get(); assert.deepEqual(Object.fromEntries(Object.keys(row).map(k => [k, now[k]])), { ...row }, t); }
   assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok'); assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
@@ -79,4 +84,10 @@ test('a column is added once, and a real problem is not hidden', () => {
 test('every program opens the file with the same three things switched on', () => {
   const db = openDb(':memory:'), on = (p) => Object.values(db.prepare(`PRAGMA ${p}`).get())[0];
   assert.equal(on('busy_timeout'), 3000); assert.equal(on('foreign_keys'), 1); assert.equal(on('secure_delete'), 1);
+});
+for (const name of VERSIONS) test(`${name} with data in it: the customers are found, blocked people stay blocked, and twice changes nothing`, () => {
+  const db = old(name), col = (t, c) => db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name=?').get(t, c); db.exec(`INSERT INTO gmaps_leads (key,name,phone,outreach_status) VALUES ('a','Sample Clinic','90000 10001','contacted'),('b','Demo Gym','90000 10002','lost'),('c','Demo Find','90000 10003','new')`);
+  if (has(db, 'dnc')) db.exec(`INSERT INTO dnc (phone,reason) VALUES ('9000010001','Asked us to stop')`); if (has(db, 'prospects') && col('prospects', 'decision')) db.exec(`INSERT INTO prospects (website,url,imported_at,decision) VALUES ('coach.example','https://coach.example',1,'fits')`);
+  runChanges(db, TOOLS); const b = makeBase(initOutreach(db), () => 5), people = has(db, 'prospects') && db.prepare('SELECT COUNT(*) n FROM prospects').get().n; assert.equal(b.customers.fill(), 2 + people); assert.equal(b.customers.fill(), 0);
+  const got = (ref) => b.customers.get(db.prepare(`SELECT customer_id id FROM customer_sources WHERE tool='leader' AND ref=?`).get(ref).id, null); assert.equal(got('b').brands[1].status, 'lost'); assert.equal(got('a').never, db.prepare('SELECT COUNT(*) n FROM dnc').get().n > 0); assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });

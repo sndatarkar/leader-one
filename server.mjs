@@ -13,8 +13,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, runChanges } from './base/changes.mjs';
+import { busy } from './base/busy.mjs';
 import { OLD_ACTIONS, TOOLS } from './base/old-tools.mjs';
-import { changeTools, findTools, makeTools, TOOLS_DIR } from './base/tools.mjs';
+import { followLead, isOldWord } from './base/old-work.mjs';
+import { together } from './base/together.mjs';
+import { allTools, changeTools, makeTools, TOOLS_DIR } from './base/tools.mjs';
 import { codeVersion } from './base/version.mjs';
 import { parseCSV, renderAdminHTML } from './admin-template.mjs';
 import { initGmaps } from './gmaps/db.mjs';
@@ -120,7 +123,7 @@ const SOCIAL_RES = {
 
 // ---------- db ----------
 const BACKUP_DIR = path.join(path.dirname(path.resolve(DB_FILE)), 'backups');
-const found = MAIN ? await findTools(process.env.TOOLS_DIR || TOOLS_DIR) : []; // another folder is for tests
+const { old, found } = MAIN ? await allTools(process.env.TOOLS_DIR || TOOLS_DIR) : { old: TOOLS, found: [] }; // another folder is for tests
 const VERSION = MAIN ? codeVersion() : ''; // of the files as they are now, while they are being loaded
 const db = openDb(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL');
@@ -130,7 +133,7 @@ function saveCopy([first]) {
   try { console.log('Saved a copy before upgrading: ' + backupNow(db, BACKUP_DIR, Date.now(), `before-upgrade-${first.tool}-${first.n}`)); }
   catch (e) { throw Object.assign(new Error(`Couldn't save a backup before upgrading, so nothing was changed. Free up disk space and start again. (${e.message})`), { plain: true }); }
 }
-try { runChanges(db, TOOLS, { before: saveCopy }); }
+try { runChanges(db, old, { before: saveCopy }); }
 catch (e) { console.error(e.plain ? e.message : `Couldn't bring the database up to date, so nothing in it was changed. Your customers and emails are safe. Don't delete anything, and ask for help with this message: ${e.message}`); process.exit(1); }
 changeTools(db, found, { before: saveCopy });
 if (MAIN) process.on('unhandledRejection', (e) => console.error('Something went wrong in the background:', e)); // a slip in one tool doesn't stop the app
@@ -432,13 +435,13 @@ function startGmapsJob(jobId) {
   if (gmapsRunning.has(jobId)) return { ok: true, running: true };
   if (gmapsRunning.size >= GMAPS_MAX_CONCURRENT) return { ok: false, capped: true };
   gmapsRunning.add(jobId); gmapsStop.delete(jobId);
-  runJob(G, jobId, {
+  busy({ db }, 'search', () => runJob(G, jobId, { // waits if other heavy work is going on
     runCell: provider.runCell,
     enrichDeps: { fetchText, extract, fetchStatus },
     cfg: gScoreCfg,
     broadcast,
     shouldStop: () => gmapsStop.has(jobId),
-  }).catch(e => {
+  })).catch(e => {
     G.setJobStatus.run({ id: jobId, status: 'error', completed_at: Date.now() });
     broadcast({ type: 'gmaps_error', job_id: jobId, error: String(e).slice(0, 200) });
   }).finally(() => gmapsRunning.delete(jobId));
@@ -479,12 +482,15 @@ async function handleGmaps(req, res, url, user) {
     const lead = G.getLead.get(key);
     if (!lead) return send(res, 404, 'application/json', JSON.stringify({ error: 'no such lead' }));
     const body = JSON.parse((await readBody(req)) || '{}');
-    const outreach_status = String(body.status || lead.outreach_status || 'new');
+    const outreach_status = String(body.status || lead.outreach_status || 'new'); if (body.status && !isOldWord(outreach_status)) return send(res, 400, 'application/json', JSON.stringify({ error: 'No such status.' }));
     const notes = body.notes != null ? String(body.notes) : (lead.notes || '');
     // stamp first contact time when moving off 'new'
     const contacted_at = (outreach_status !== 'new' && !lead.contacted_at) ? Date.now() : (lead.contacted_at || null);
-    G.updateOutreach.run({ key, outreach_status, notes, contacted_at });
-    O.log({ userId: user.id, action: 'status', leadKey: key, detail: { from: lead.outreach_status || 'new', to: outreach_status } });
+    together(O, () => {
+      G.updateOutreach.run({ key, outreach_status, notes, contacted_at });
+      O.log({ userId: user.id, action: 'status', leadKey: key, detail: { from: lead.outreach_status || 'new', to: outreach_status } });
+      followLead({ ...O, now: Date.now }, key, user); // the shared list of customers
+    });
     return send(res, 200, 'application/json', JSON.stringify({ ok: true, key, outreach_status }));
   }
 
@@ -871,6 +877,10 @@ for (const signal of MAIN ? ['SIGINT', 'SIGTERM', 'SIGHUP'] : []) {
 }
 
 function startWork() {
+  // The shared list of customers follows what happens in the older tools. First, so every sender knows it
+  try { tools.base.dnc.check(); } catch (e) { console.error('Checking who may not be contacted:', e.message); }
+  const follow = () => { try { tools.base.customers.fill(); } catch (e) { console.error('Bringing the customers up to date:', e.message); } }; follow(); setInterval(follow, 60_000);
+
   tools.runJobs(); setInterval(() => tools.runJobs(), 1000);
 
   // daily backup: at start, then hourly so a new day or a returning drive is picked up

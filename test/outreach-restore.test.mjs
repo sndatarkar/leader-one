@@ -6,11 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { makeDb } from './helpers/outreach.mjs';
+import { makeBase } from '../base/base.mjs';
 import { runChanges } from '../base/changes.mjs';
 import { TOOLS } from '../base/old-tools.mjs';
 import { initOutreach } from '../outreach/db.mjs';
 import { backupNow } from '../outreach/backup.mjs';
-import { addDnc, isDnc } from '../outreach/dnc.mjs';
+import { addDnc, isDnc } from '../base/dnc.mjs';
 import { canSend } from '../outreach/queue.mjs';
 import { due } from '../poster/posts.mjs';
 import { makeWorker } from '../outreach/worker.mjs';
@@ -180,4 +181,24 @@ test('old sign-ins do not come back', (t) => {
 test('the list shows our backups, newest first', (t) => {
   const s = setup(t), dir = path.join(s.dir, 'backups'); for (const f of ['leads-2026-12-25.db', 'leads-2026-12-26-before-upgrade.db', 'leads-2026-12-26-before-upgrade-poster-2.db', 'notes.db', 'leads-2026-12-27.db.partial']) fs.writeFileSync(path.join(dir, f), '');
   assert.deepEqual(listBackups(dir), ['leads-2026-12-28.db', 'leads-2026-12-26-before-upgrade.db', 'leads-2026-12-26-before-upgrade-poster-2.db', 'leads-2026-12-25.db']); assert.deepEqual(listBackups(path.join(s.dir, 'none')), []); s.O.db.close();
+});
+test('a customer who said no after the backup stays blocked in the shared list too', (t) => {
+  const s = setup(t, (O) => { makeBase(O, () => NOW).customers.fill(); }), b = makeBase(s.O, () => NOW), id = (O, ref) => O.db.prepare(`SELECT customer_id id FROM customer_sources WHERE tool='leader' AND ref=?`).get(ref).id; assert.ok(b.dnc.block(id(s.O, 'b'), 'Said no', { id: 1, role: 'owner' }).ok);
+  s.O.db.exec(`INSERT INTO never_sites (website,at) VALUES ('new.example',${NOW})`); s.O.db.prepare('UPDATE customers SET never_at=? WHERE id=?').run(NOW, id(s.O, 'a')); assert.equal(s.go().error, undefined);
+  look(s.file, (O) => { const back = makeBase(O, () => NOW); for (const ref of ['a', 'b']) assert.equal(back.dnc.has({ customerId: id(O, ref) }), true, ref); assert.equal(back.dnc.has({ website: 'https://new.example' }), true); assert.equal(back.dnc.has({ phone: '90000 10002' }), true); assert.equal(one(O, 'SELECT COUNT(*) n FROM next_actions WHERE done_at IS NULL').n, 0); });
+});
+test('someone no old tool knows, a secret address and a bounce that became a real no stay blocked too', (t) => {
+  const own = { id: 1, role: 'owner', active: 1 }, ids = {};
+  const s = setup(t, (O) => {
+    O.db.exec(`INSERT INTO tool_access (user_id,tool) VALUES (1,'prospector') ON CONFLICT DO NOTHING; UPDATE users SET prospects=1`); O.db.exec(`INSERT INTO prospect_contacts (prospect_id,email,source_url,found_at,confirmed_by,first_name) VALUES (1,'asha@mail.example','https://coach.example/',1,1,'Asha')`);
+    const b = makeBase(O, () => NOW); ids.name = b.customers.add({ name: 'Demo Only A Name', tool: 'caller', brandId: 2, user: own }).id; ids.other = b.customers.add({ name: 'Demo Free', tool: 'caller', brandId: 2, user: own }).id; b.customers.fill(); addDnc(O, { email: 'was@bounced.example', reason: 'Email bounced' }); O.setSetting('dncKey', 'k');
+  }), b = makeBase(s.O, () => NOW), half = s.O.db.prepare(`SELECT customer_id id FROM customer_sources WHERE tool='prospector' AND ref='1'`).get().id;
+  assert.ok(b.dnc.block(ids.name, 'No', own).ok); assert.ok(b.dnc.block(half, 'No', own).ok); addDnc(s.O, { email: 'was@bounced.example', reason: 'Asked us to stop' }); assert.equal(s.go().error, undefined);
+  look(s.file, (O) => { const back = makeBase(O, () => NOW); assert.equal(back.dnc.has({ customerId: ids.name }), true); assert.equal(back.dnc.has({ customerId: half }), true); assert.equal(back.dnc.has({ customerId: ids.other }), false); assert.equal(back.dnc.has({ email: 'asha@mail.example' }), true); assert.equal(one(O, `SELECT reason FROM dnc WHERE email='was@bounced.example'`).reason, 'Asked us to stop'); });
+});
+test('each new tool takes back its own approvals, in the same step, or nothing is restored', (t) => {
+  const tool = (restored) => [...TOOLS, { id: 'demo', name: 'Demo', changes: [{ n: 1, name: 'x', up: (db) => db.exec('CREATE TABLE IF NOT EXISTS demo_posts (id INTEGER PRIMARY KEY, approved_by)') }], restored }];
+  const s = setup(t, (O) => { runChanges(O.db, tool()); O.db.exec('INSERT INTO demo_posts VALUES (1,1)'); }), was = () => fs.readFileSync(s.file); s.O.db.close(); const before = was();
+  for (const bad of [() => { throw new Error('broke'); }, async () => {}]) { assert.ok(s.go({ tools: tool(bad) }).error); assert.ok(before.equals(was()), 'nothing changed'); }
+  assert.equal(s.go({ tools: tool((db) => { db.exec('UPDATE demo_posts SET approved_by=NULL'); }) }).error, undefined); look(s.file, (O) => assert.equal(one(O, 'SELECT approved_by a FROM demo_posts').a, null));
 });

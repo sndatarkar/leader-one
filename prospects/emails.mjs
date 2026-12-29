@@ -1,6 +1,7 @@
 // prospects/emails.mjs — templates, one draft at a time, and the limits. Nothing here sends: a person copies the
 // approved email, sends it from their own mailbox and marks it as sent.
-import { isDnc } from '../outreach/dnc.mjs';
+import { isDnc } from '../base/dnc.mjs';
+import { prospectHalt } from '../base/old-work.mjs';
 import { addWorkingDays, startOfIndiaDay } from '../outreach/policy.mjs';
 import { log, one, settings, together } from './db.mjs';
 import { composeLetter } from './letter.mjs';
@@ -45,11 +46,13 @@ export function sequence(O, p, now = Date.now()) {
 // from the log, so deleting a person doesn't free up a place
 export const newToday = (O, now) => O.db.prepare(`SELECT COUNT(*) n FROM activity WHERE action='prospect new person' AND ts>=?`).get(startOfIndiaDay(now)).n;
 
+const HALT = { never: BLOCKED, stopped: { error: 'Emails to this customer were stopped.' }, lost: { error: 'This customer is marked Lost.' }, talked: { error: 'You are already talking with this customer, so no more emails go out.' } };
 export function stopped(O, p, now) { // why no more emails may go to this person
   const c = p && contactOf(O, p.id); if (!p) return { error: "Can't find that website." };
   if (isDnc(O, { email: c?.email, domain: p.website })) return BLOCKED;
   if (p.decision !== 'fits' || !c) return { error: 'Choose "Fits" and save an email address first.' };
   if (p.ended) return { error: p.ended === 'replied' ? 'This person replied, so no more emails go out.' : 'The details of this person were deleted after six months.' };
+  const halt = prospectHalt(O, p.id); if (halt) return HALT[halt];
   if (p.bounced_at) return { error: 'The email address does not work: a message to it came back.' };
   if (!p.grp) return { error: 'Choose a group first. It sets how many emails this person may get.' };
   const s = sequence(O, p, now); return s.number > s.max ? { error: `At most ${s.max} emails for someone in group ${p.grp}.` } : null;

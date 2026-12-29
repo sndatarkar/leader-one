@@ -8,7 +8,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { openDb, runChanges } from '../base/changes.mjs';
+import { makeBase } from '../base/base.mjs';
 import { TOOLS } from '../base/old-tools.mjs';
+import { BOUNCED } from '../base/dnc.mjs';
+import { allTools } from '../base/tools.mjs';
 import { block, forget } from '../prospects/remove.mjs';
 import { initOutreach } from './db.mjs';
 
@@ -21,7 +24,7 @@ const indiaStamp = (t) => new Date(t + 5.5 * 3600_000).toISOString().slice(0, 19
 const spoken = (day) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
 // Everything approved or waiting goes back to a person, and every sender stops
-function makeSafe(O, day, now) {
+function makeSafe(O, day, now, tools) {
   const { db } = O, from = day ? `A backup from ${spoken(day)} was restored.` : 'An older copy was restored.', run = (sql, ...a) => Number(db.prepare(sql).run(...a).changes);
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -37,6 +40,7 @@ function makeSafe(O, day, now) {
     drafts += run(`UPDATE poster_posts SET status='draft', approved_by=NULL, x_error=NULL WHERE status='approved' AND held=0 AND posting_at IS NULL`);
     run(`UPDATE poster_posts SET owner_only=? WHERE status='draft'`, `${from} Check that this isn't posted already.`); // so hands-off mode leaves them alone
     run(`UPDATE poster_posts SET community_error=? WHERE status IN ('draft','approved') AND community_at IS NULL AND community_error IS NULL`, `${from} It may be in the community already, so it isn't sent there by itself.`); // the community also takes drafts, and posts scheduled by hand
+    for (const t of tools) { const r = t.restored?.(db); if (typeof r?.then === 'function') { r.then(null, () => {}); throw new Error(`${t.name}: restored() must finish at once`); } } // each tool in tools/ knows its own approvals
     run('DELETE FROM sessions'); // someone switched off since then would be signed in again
     const paused = { paused: true, pausedReason: `${from} Anything sent after it is not known here. Compare with the Sent folder before you resume.`, pausedAt: now };
     for (const key of ['sending', 'prospectSending']) O.setSetting(key, { ...O.getSetting(key, {}), ...paused });
@@ -47,20 +51,30 @@ function makeSafe(O, day, now) {
 }
 
 // People who said no after the backup was made. added: how many. complete: false when some of them couldn't be taken over
-function carryBlocks(O, from) {
+function carryBlocks(O, from, now) {
   const old = new DatabaseSync(from, { readOnly: true });
   try {
     const rows = old.prepare('SELECT * FROM dnc').all(), saved = old.prepare(`SELECT value_json v FROM settings WHERE key='dncKey'`).get(), key = saved && JSON.parse(saved.v);
     let complete = !!old.prepare('SELECT 1 FROM users').get(), added = 0; // nobody in it: an empty file the app made after the real one was gone
     if (key && !O.getSetting('dncKey')) O.setSetting('dncKey', key);
-    const known = O.db.prepare('SELECT 1 FROM dnc WHERE email IS ? AND email_hash IS ? AND phone IS ? AND domain IS ?'), add = O.db.prepare('INSERT INTO dnc (email,email_hash,phone,domain,reason,added_by,ts) VALUES (?,?,?,?,?,?,?)');
+    const known = O.db.prepare('SELECT id, reason FROM dnc WHERE email IS ? AND email_hash IS ? AND phone IS ? AND domain IS ?'), add = O.db.prepare('INSERT INTO dnc (email,email_hash,phone,domain,reason,added_by,ts) VALUES (?,?,?,?,?,?,?)');
     for (const r of rows) {
       let hash = r.email_hash ?? null; if (hash && key !== O.getSetting('dncKey')) { hash = null; complete = false; } // made with another key, so it would never match
-      const who = [r.email, hash, r.phone, r.domain ?? null]; if (who.every(x => x == null) || known.get(...who)) continue;
+      const who = [r.email, hash, r.phone, r.domain ?? null]; if (who.every(x => x == null)) continue;
+      const had = known.get(...who); if (had) { if (had.reason === BOUNCED && r.reason !== BOUNCED) O.db.prepare('UPDATE dnc SET reason=?, added_by=?, ts=? WHERE id=?').run(r.reason, r.added_by, r.ts, had.id); continue; } // it had only bounced then
       add.run(...who, r.reason, r.added_by, r.ts); added++;
       // their details are in the backup: take them away again, the way it was done then
       const p = r.domain && O.db.prepare('SELECT id FROM prospects WHERE lower(website)=lower(?)').get(r.domain); if (p) (r.reason === 'Details deleted' ? forget : block)(O, p.id, null, r.ts, r.reason || undefined);
     }
+    // the same for the shared list of customers, which an older file doesn't have yet
+    if (old.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='never_sites'`).get()) {
+      const known = O.db.prepare(`SELECT customer_id id FROM customer_sources WHERE tool=? AND ref=?`);
+      for (const s of old.prepare('SELECT website, at, user_id FROM never_sites').all()) if (!s.website.includes('.') && key !== O.getSetting('dncKey')) complete = false; else added += Number(O.db.prepare('INSERT INTO never_sites (website,at,user_id) VALUES (?,?,?) ON CONFLICT DO NOTHING').run(s.website, s.at, s.user_id).changes);
+      for (const c of old.prepare('SELECT s.tool, s.ref, c.never_at FROM customer_sources s JOIN customers c ON c.id=s.customer_id WHERE c.never_at IS NOT NULL').all()) { const id = known.get(c.tool, c.ref)?.id; if (id) O.db.prepare('UPDATE customers SET never_at=? WHERE id=? AND never_at IS NULL').run(c.never_at, id); }
+      // and those no old tool knows: the same entry has the same number and was added at the same moment
+      for (const c of old.prepare('SELECT id, tool, added_at, never_at FROM customers WHERE never_at IS NOT NULL').all()) O.db.prepare('UPDATE customers SET never_at=? WHERE id=? AND tool=? AND added_at=? AND never_at IS NULL').run(c.never_at, c.id, c.tool, c.added_at);
+    }
+    makeBase(O, () => now).dnc.check(); // also the ones only their scrambled address gives away
     return { added, complete };
   } finally { old.close(); }
 }
@@ -72,7 +86,7 @@ function fold(file) {
   finally { try { db?.close(); } catch { /* never opened */ } }
 }
 
-export function restoreBackup({ file, backup, now = Date.now() }) {
+export function restoreBackup({ file, backup, now = Date.now(), tools = TOOLS }) {
   file = path.resolve(file); backup = path.resolve(backup);
   if (backup === file) return { error: 'That is the file the app uses now. Choose a backup.' };
   if (!fs.existsSync(backup)) return { error: `Can't find ${backup}.` };
@@ -84,8 +98,8 @@ export function restoreBackup({ file, backup, now = Date.now() }) {
     db = openDb(next);
     if (db.prepare('PRAGMA quick_check').get().quick_check !== 'ok') return stop('That backup is damaged. Choose another one.');
     if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='gmaps_leads'`).get()) return stop("That file isn't a backup of this app.");
-    runChanges(db, TOOLS); O = initOutreach(db); // an older backup gets today's tables, as it would when the app starts
-    drafts = makeSafe(O, day, now);
+    runChanges(db, tools); O = initOutreach(db); // an older backup gets today's tables, as it would when the app starts
+    drafts = makeSafe(O, day, now, tools);
   } catch (e) { return stop(/not a database|malformed/i.test(e.message) ? 'That backup is damaged. Choose another one.' : `Couldn't prepare the backup, so nothing was changed. (${e.message})`); }
 
   // leads.db is replaced in one move, so it is there at every moment: the old one or the new one, also after a power cut.
@@ -97,7 +111,7 @@ export function restoreBackup({ file, backup, now = Date.now() }) {
       for (const x of had) { const to = path.join(kept, 'leads.db' + x); fs.copyFileSync(file + x, to); const f = fs.openSync(to, 'r+'); try { fs.fsyncSync(f); } finally { fs.closeSync(f); } }
       if (state === 'ok') state = fold(file);
       if (state === 'in use') throw Object.assign(new Error(), { code: 'EBUSY' });
-      if (state === 'ok') try { const r = carryBlocks(O, file); blocked = r.added; blockedLost = !r.complete; } catch { /* damaged after all: the owner is told */ }
+      if (state === 'ok') try { const r = carryBlocks(O, file, now); blocked = r.added; blockedLost = !r.complete; } catch { /* damaged after all: the owner is told */ }
     }
     db.exec('PRAGMA journal_mode=DELETE'); db.close(); // everything in one file, so one move is enough
     cleared = true; for (const x of SIDES) fs.rmSync(file + x, { force: true }); // what a damaged file left behind would be mixed into the new one
@@ -120,7 +134,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const fail = (text) => { console.error(text); process.exit(1); };
   if (!want) { console.log(all.length ? `Your backups:\n${all.map(f => '  ' + f).join('\n')}\n\nTo put one back, stop the app, quit the Claude app, and type its day. For example:\n  npm run restore ${all[0].match(OURS)[2] ? all[0] : all[0].match(OURS)[1]}` : `There are no backups in ${dir}.`); process.exit(0); }
   if (await running(Number(process.env.PORT || 5178))) fail('The app is still running, so nothing was changed. Close its window first, then try again.');
-  const r = restoreBackup({ file, backup: all.includes(`leads-${want}.db`) ? path.join(dir, `leads-${want}.db`) : all.includes(want) ? path.join(dir, want) : want });
+  const { all: tools, found } = await allTools(process.env.TOOLS_DIR || undefined), broken = found.find(f => f.why); // without it, what it approved in the backup could go out again
+  if (broken) fail(`${broken.name} couldn't be loaded, so nothing was changed. Ask for help with this message: ${broken.why}`);
+  const r = restoreBackup({ tools, file, backup: all.includes(`leads-${want}.db`) ? path.join(dir, `leads-${want}.db`) : all.includes(want) ? path.join(dir, want) : want });
   if (r.error) fail(r.error);
   console.log(['The backup is in place. Nothing will be sent until you switch it on again.', '',
     `- Emails and posts that need your approval again: ${r.drafts}.`, '- Both mailboxes are paused. Posting to X, posting to the community and hands-off mode are off.',

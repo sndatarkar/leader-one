@@ -1,6 +1,6 @@
 // prospects/replies.mjs — replies, opt-outs and bounces among new mail in the Meeticulous mailbox. Anything else is not kept.
 import crypto from 'node:crypto';
-import { addDnc, hashOf } from '../outreach/dnc.mjs';
+import { addDnc, hashOf } from '../base/dnc.mjs';
 import { isShared, isStop, stripQuoted } from '../outreach/inbox.mjs';
 import { log, one } from './db.mjs';
 import { reply } from './emails.mjs';

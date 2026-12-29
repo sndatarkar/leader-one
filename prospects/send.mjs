@@ -1,7 +1,8 @@
 // prospects/send.mjs — sends approved prospect emails and answers from the Meeticulous mailbox, one at a time.
 // Works like Mailer's queue and worker, with its own tables, switch and pause, so neither can stop or start the other.
 import crypto from 'node:crypto';
-import { isDnc } from '../outreach/dnc.mjs';
+import { isDnc } from '../base/dnc.mjs';
+import { prospectHalt } from '../base/old-work.mjs';
 import { checkMailDomain, defaultResolver, knownDomain } from '../outreach/domains.mjs';
 import { DEFAULT_HOURS, inSendingHours, isUsableEmail } from '../outreach/policy.mjs';
 import { log, one, settings, together } from './db.mjs';
@@ -34,7 +35,7 @@ export function queueEmail(O, id, user, now = Date.now(), shown) {
 
 function cantAnswer(O, r) {
   const p = r && one(O, r.prospect_id), c = p && contactOf(O, p.id); if (!r) return { error: "Can't find that reply." };
-  if (p.decision !== 'fits' || !c || [c.email, r.from_email].some(email => isDnc(O, { email, domain: p.website }))) return { error: 'This person is not written to any more.' };
+  if (p.decision !== 'fits' || !c || prospectHalt(O, p.id) === 'never' || [c.email, r.from_email].some(email => isDnc(O, { email, domain: p.website }))) return { error: 'This person is not written to any more.' };
   if (['stop', 'auto'].includes(r.label)) return { error: 'This reply is not answered.' };
   const { live } = state(O); if (live && r.test) return { error: 'This was a reply to a test.' }; if (!live && !r.test) return { error: 'Real sending is off, so answer this one from your mailbox.' };
   return cantStart(O, live);

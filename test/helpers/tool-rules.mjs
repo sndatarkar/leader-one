@@ -25,6 +25,7 @@ export async function checkRules(dir) {
     for (const [name, sql] of before) if (after.get(name) !== sql) bad.push(`${f.id}: its change touches ${name}, which belongs to ${owner.get(name)}`);
     for (const name of after.keys()) if (!owner.has(name)) owner.set(name, f.id);
   }
+  for (const f of found) if (f.tool && !f.tool.restored) for (const [name, who] of owner) if (who === f.id && db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name IN ('approved_by','approved_at')`).get(name)) bad.push(`${f.id}: ${name} holds approvals, so it needs restored(db)`);
   for (const t of makeTools({ O: initOutreach(db), found, taken: OLD_ACTIONS, log: quiet }).list()) if (t.why) bad.push(`${t.id}: ${t.why}`);
   for (const f of found) for (const file of fs.readdirSync(path.join(dir, f.id), { recursive: true }).filter(x => /\.[cm]?js$/.test(x))) {
     if (!file.endsWith('.mjs')) { bad.push(`${f.id}/${file}: name it .mjs, so these checks read it`); continue; }

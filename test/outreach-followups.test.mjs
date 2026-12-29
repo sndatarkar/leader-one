@@ -4,7 +4,7 @@ import { makeDb, makeWorld, seedLead, upgrade } from './helpers/outreach.mjs';
 import { followupsDue, openFollowup } from '../outreach/followups.mjs';
 import { listEmails, readEmail, saveDraft, skipDraft } from '../outreach/drafts.mjs';
 import { approve, canSend } from '../outreach/queue.mjs';
-import { addDnc } from '../outreach/dnc.mjs';
+import { addDnc } from '../base/dnc.mjs';
 import { processIncoming } from '../outreach/inbox.mjs';
 import { makeClaudeTools } from '../outreach/claude.mjs';
 

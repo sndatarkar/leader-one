@@ -1,5 +1,5 @@
 // prospects/import.mjs — turns the rows of a Semrush export into prospects, one for each website.
-import { addDnc, related, websiteBlocks } from '../outreach/dnc.mjs';
+import { addDnc, related, websiteBlocks } from '../base/dnc.mjs';
 import { together } from './db.mjs';
 import { hasDetails, hideDetails } from './findings.mjs';
 import { block } from './remove.mjs';

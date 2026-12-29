@@ -1,6 +1,8 @@
 // prospects/remove.mjs — taking a person's details away: after a "no", on request, and after six quiet months.
-import { addDnc, hashOf } from '../outreach/dnc.mjs';
+import { addDnc, hashOf } from '../base/dnc.mjs';
+import { prospectHalt } from '../base/old-work.mjs';
 import { log, one, together } from './db.mjs';
+import { websiteOf } from './website.mjs';
 
 export const contactOf = (O, id) => O.db.prepare('SELECT * FROM prospect_contacts WHERE prospect_id=?').get(id);
 // What was written, and when, is still counted. The words and the person are gone. A copied email may have left, so it counts.
@@ -18,7 +20,7 @@ export const settle = (O) => { try { O.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'
 
 function never(O, p, user, reason, now) {
   // always an entry of its own: one that came from Mailer can be taken off the list
-  const email = contactOf(O, p.id)?.email; if (email || !O.db.prepare('SELECT 1 FROM dnc WHERE domain=?').get(p.website)) addDnc(O, { domain: p.website, email, hide: true, reason, userId: user?.id ?? null, now });
+  const email = contactOf(O, p.id)?.email; if (email || (websiteOf(p.website).website && !O.db.prepare('SELECT 1 FROM dnc WHERE domain=?').get(p.website))) addDnc(O, { domain: p.website, email, hide: true, reason, userId: user?.id ?? null, now });
 }
 export function block(O, id, user, now = Date.now(), reason = 'Do not contact') {
   const p = one(O, id); if (!p) return { error: "Can't find that website." };
@@ -43,6 +45,7 @@ export function expire(O, now = Date.now()) {
   const before = new Date(now); before.setUTCMonth(before.getUTCMonth() - MONTHS);
   const old = O.db.prepare(`SELECT p.id, (SELECT COUNT(*) FROM prospect_emails WHERE prospect_id=p.id AND copied_at IS NOT NULL) sent FROM prospects p JOIN prospect_contacts c ON c.prospect_id=p.id
     WHERE p.ended IS NOT 'replied' AND MAX(c.found_at, COALESCE((SELECT MAX(MAX(COALESCE(sent_at,0),COALESCE(copied_at,0))) FROM prospect_emails WHERE prospect_id=p.id),0)) < ?`).all(before.getTime());
-  for (const { id, sent } of old) together(O, () => { wipe(O, id); if (sent) O.db.prepare(`UPDATE prospects SET ended='expired', ended_at=? WHERE id=?`).run(now, id); log(O, null, 'details expired', id); });
-  if (old.length) settle(O); return old.length;
+  const gone = old.map(p => ({ ...p, halt: prospectHalt(O, p.id) })).filter(p => p.halt !== 'talked'); // a customer now, so not quiet
+  for (const { id, sent, halt } of gone) together(O, () => { wipe(O, id); if (sent || halt) O.db.prepare(`UPDATE prospects SET ended='expired', ended_at=? WHERE id=?`).run(now, id); log(O, null, 'details expired', id); });
+  if (gone.length) settle(O); return gone.length;
 }

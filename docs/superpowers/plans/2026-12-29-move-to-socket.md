@@ -79,25 +79,27 @@ Two pull requests, in this order. **Still the biggest day of the week,** althoug
 
 ### Step 4. Customers and brands, once
 
-- [ ] Every table under "Shared tables" in ARCHITECTURE.md, except `emails_out`, which comes on Friday. **They can hold what all ten tools need from the first day,** because SQLite can't loosen a rule later without copying the table
-- [ ] The calls under "What the base gives a tool" that need no email, Google or browser. Today `base/base.mjs` has only `now()` and `together()`
-- [ ] A change to `tool_access` from step 3: `on INTEGER NOT NULL DEFAULT 1`, and `isNamed` checks it. Taking Prospector away still deletes the line, so an older version stays safe. `restored` joins the parts `base/tools.mjs` accepts
-- [ ] `base.busy`, one lock for heavy work. `server.mjs` takes it while a search runs, until Leader moves
-- [ ] `allTools()`, used by the app, the restore, `reset-password` and the tests
-- [ ] Settings `owner.email`
-- [ ] `restored(db)` in a tool's description, called by `npm run restore`, with a test over every tool that has an approval
-- [ ] `outreach/dnc.mjs` moves to the base with its table unchanged
-- [ ] Two brands, filled from what is in the code today. Their prices stay empty until the owner gives them
-- [ ] Fill the customers. Only businesses someone has worked on: a status other than "Not contacted", a note, an email, a reply, or "Fits" in Prospector. Other finds stay in Leader
-- [ ] Two entries become one only on exactly one match. Several matches wait in a list for the owner
-- [ ] The fill runs at every start and adds only what is missing, so work done in an old screen or an older version is caught
-- [ ] **One status.** `setStatus` also writes Leader's old column, which Mailer reads until Friday. The four old places that change that column (the Leads screen, sending, the inbox, replies) go through the base
-- [ ] `stopEmails` works in Mailer from now on
-- [ ] A customer added by hand also gets a row in Leader's old table while something still reads it
-- [ ] When Prospector deletes someone, by hand or after six months, their copies in the base go in the same step
-- [ ] Past emails and replies are shown on a customer's page through `history()`, without copying them
-- [ ] Becoming a client saves the first numbers we know: rating, reviews and website, each with its date. Clients we already have get no `client` line in the history
-- [ ] Privacy test: a person without Prospector access can't find its people through Search, history, Today or export
+How it was built: [its own plan](2026-12-29-step-4-customers-and-brands.md).
+
+- [x] Every table under "Shared tables" in ARCHITECTURE.md, except `emails_out`, which comes on Friday. **They can hold what all ten tools need from the first day,** because SQLite can't loosen a rule later without copying the table
+- [x] The calls under "What the base gives a tool" that need no email, Google or browser. Today `base/base.mjs` has only `now()` and `together()`
+- [x] A change to `tool_access` from step 3: `on INTEGER NOT NULL DEFAULT 1`, and `isNamed` checks it. Taking Prospector away still deletes the line, so an older version stays safe. `restored` joins the parts `base/tools.mjs` accepts
+- [x] `base.busy`, one lock for heavy work. `server.mjs` takes it while a search runs, until Leader moves
+- [x] `allTools()`, used by the app, the restore, `reset-password` and the tests
+- [x] Settings `owner.email`
+- [x] `restored(db)` in a tool's description, called by `npm run restore`, with a test over every tool that has an approval
+- [x] `outreach/dnc.mjs` moves to the base with its table unchanged
+- [x] Two brands, filled from what is in the code today. Their prices stay empty until the owner gives them
+- [x] Fill the customers. Only businesses someone has worked on: a status other than "Not contacted", a note, an email, a reply, or "Fits" in Prospector. Other finds stay in Leader
+- [x] Two entries become one only on exactly one match. Several matches wait in a list for the owner
+- [x] The fill runs at every start and adds only what is missing, so work done in an old screen or an older version is caught
+- [x] **One status.** `setStatus` also writes Leader's old column, which Mailer reads until Friday. The four old places that change that column (the Leads screen, sending, the inbox, replies) go through the base
+- [x] `stopEmails` works in Mailer from now on
+- [x] A customer added by hand also gets a row in Leader's old table while something still reads it
+- [x] When Prospector deletes someone, by hand or after six months, their copies in the base go in the same step
+- [x] Past emails and replies are shown on a customer's page through `history()`, without copying them
+- [x] Becoming a client saves the first numbers we know: rating, reviews and website, each with its date. Clients we already have get no `client` line in the history
+- [x] Privacy test: a person without Prospector access can't find its people through Search, history, Today or export
 
 **Done when** the numbers match on both sides, a blocked person is refused by the database itself, and marking someone Lost in either place stops their emails.
 

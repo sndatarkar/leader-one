@@ -3,15 +3,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { mayOpen } from './access.mjs';
+import { mayOpen, NAMED } from './access.mjs';
 import { makeBase } from './base.mjs';
 import { pending, runChanges } from './changes.mjs';
 import { TOOLS as OLD } from './old-tools.mjs';
+import { sortJobs } from './today.mjs';
 
 export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools');
 const GROUPS = ['find', 'talk', 'sell', 'keep'], ACCESS = ['team', 'owner', 'named'], NEEDS = ['mailbox', 'docker', 'chrome', 'papertrail', 'x'], METHODS = ['GET', 'POST', 'DELETE'];
 const TAKEN = [...OLD.map(t => t.id), 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset']; // ids in use, and addresses that server.mjs answers
-const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'start'], PARTS = ['today', 'note', 'history', 'routes', 'jobs', 'claude'];
+const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'history', 'routes', 'jobs', 'claude'];
 const text = (s) => typeof s === 'string' && s.trim() !== '', fn = (f) => typeof f === 'function', words = (a) => Array.isArray(a) && a.every(text), object = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const BASE = OLD.find(t => t.id === 'base');
 const reason = (e) => { try { return String(e?.message || e || '').slice(0, 300) || 'unknown problem'; } catch { return 'unknown problem'; } }; // a tool can throw anything
@@ -30,6 +31,7 @@ function checkTool(t, folder) {
   if (!words(t.needs) || t.needs.some(n => !NEEDS.includes(n))) return `its needs may only hold ${NEEDS.join(', ')}`;
   if (!words(t.takes)) return 'takes must be a list of words';
   if (t.offer !== undefined && !fn(t.offer)) return 'offer must be a function';
+  if (t.restored !== undefined && !fn(t.restored)) return 'restored must be a function';
   if (!Array.isArray(t.changes) || t.changes.some((c, i) => c?.n !== i + 1 || !text(c.name) || !fn(c.up))) return 'its changes must be numbered 1, 2, 3, each with a name and up()';
   return fn(t.start) ? null : 'start() is missing';
 }
@@ -62,6 +64,9 @@ export async function findTools(dir = TOOLS_DIR, patience = 5000) {
   return found;
 }
 
+// The older tools with the base, those in tools/, and all that can be used together in the order of their changes
+export async function allTools(dir = TOOLS_DIR) { const found = await findTools(dir); return { old: OLD, found, all: [...OLD, ...found.filter(f => !f.why).map(f => f.tool)] }; }
+
 // Each tool by itself, so one that breaks leaves the others alone. Only the app calls this
 export function changeTools(db, found, { before = () => {}, now, log = console.error } = {}) {
   for (const f of found) if (!f.why) try { runChanges(db, [f.tool], { before, now }); } catch (e) { f.why = reason(e); log(`${f.name} couldn't start: ${f.why}`); }
@@ -71,7 +76,8 @@ export function changeTools(db, found, { before = () => {}, now, log = console.e
 export function makeTools({ O, found, now = Date.now, taken = [], log = console.error }) {
   const { db } = O, base = makeBase(O, now), names = new Set(taken), running = new Set();
   const isOn = (id) => !O.getSetting('toolsOff', []).includes(id); // asked each time: the app and Claude's connection are two programs
-  const all = found.map(f => ({ ...f, parts: null }));
+  const all = found.map(f => ({ ...f, parts: null })); for (const f of found) if (f.tool?.access === 'named') NAMED.add(f.id);
+  base.today = today;
   const broken = (t, why) => { t.why = why; t.parts = null; log(`${t.name} couldn't start: ${why}`); return null; };
 
   // Work a tool began in the database and never finished. Left open, everything saved after it by anyone would be lost
@@ -116,6 +122,21 @@ export function makeTools({ O, found, now = Date.now, taken = [], log = console.
     catch (e) { log(`${t.name}, ${method} ${hit.r.path}:`, e); return say(500, `${t.name} had a problem. Try again.`); } finally { tidy(t); }
   }
 
+  // What this person has to do now: the jobs of the tools they may open. The open steps of a tool that is off, broken or not
+  // built yet are plain reminders, so nothing someone promised gets lost
+  function today(user) {
+    const jobs = [], able = new Set(); if (!mayOpen(db, user, { id: 'today', access: 'team' })) return [];
+    for (const t of all) if (mayOpen(db, user, t.tool ?? { id: t.id, access: 'owner' })) {
+      const p = parts(t); if (!p) continue; able.add(t.id);
+      try { for (const j of p.today(user)) if (object(j) && Number.isFinite(j.dueAt)) jobs.push({ ...j, tool: t.id }); } catch (e) { log(`${t.name}, today:`, e); } finally { tidy(t); }
+    }
+    for (const s of base.next.open({ user })) {
+      const t = all.find(x => x.id === s.tool); if (t && (able.has(t.id) || parts(t) || !mayOpen(db, user, t.tool ?? { id: t.id, access: 'owner' }))) continue;
+      jobs.push({ id: `step-${s.id}`, tool: s.tool, type: s.type, customerId: s.customerId, brandId: s.brandId, title: s.name ?? s.line ?? '', line: s.line ?? '', note: s.note, dueAt: s.dueAt, when: s.when, reminder: true });
+    }
+    return sortJobs(jobs, now());
+  }
+
   // Runs what is due, one run of each job at a time. The app calls it every second
   const lastRun = (...key) => db.prepare('SELECT last_at FROM job_runs WHERE tool=? AND job=?').get(...key)?.last_at;
   const wrote = (...row) => db.prepare('INSERT INTO job_runs (tool,job,last_at,ok,error) VALUES (?,?,?,?,?) ON CONFLICT DO UPDATE SET last_at=excluded.last_at, ok=excluded.ok, error=excluded.error').run(...row);
@@ -142,7 +163,7 @@ export function makeTools({ O, found, now = Date.now, taken = [], log = console.
     async call(name, args = {}) { const hit = all.flatMap(forClaude).find(x => x.c.name === name); if (!hit) return null; try { return await hit.c.run(object(args) ? args : {}) ?? { ok: true }; } finally { tidy(hit.t); } },
   };
 
-  return { answer, runJobs, claude,
+  return { base, answer, runJobs, claude, today,
     list: () => all.map(t => ({ id: t.id, name: t.name, on: isOn(t.id), why: t.why || null })),
     switchTool(user, id, on) {
       if (user?.role !== 'owner') return { error: 'Only the owner can do this.' };

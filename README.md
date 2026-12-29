@@ -185,7 +185,7 @@ Start small, so you can see it work before running a big search.
 
 The score looks for established businesses with a weak or missing website, search or social presence. Use the buttons above the list to see who to contact first, who has an email, or who has no website. **More filters** has the rest.
 
-Use the status and notes on each business to track who you contacted, who replied, and who said no.
+Use the status and notes on each business to track who you contacted, who replied, and who said no. A business marked **Lost** gets no more emails or follow-ups. If it writes to you again, it becomes **Replied** by itself.
 
 ---
 
@@ -460,7 +460,7 @@ Real emails leave one at a time, Monday to Saturday, 10 AM to 6 PM, within the l
 
 **Privacy:** contact details are deleted after six months without a reply, or at once with **Delete this person**. Only the website and a coded copy of the address stay, so nobody writes to them again. Backups keep deleted details until the last 7 daily copies are replaced. Every view, copy, edit and deletion is listed in **Prospects > Settings**.
 
-Mailer and Prospects share one do-not-contact list. An entry made in Prospects can't be taken off it.
+Mailer and Prospects share one do-not-contact list. An entry made in Prospects can't be taken off it. When an email bounces, only that address is stopped, not everyone at the same website. A business whose website is on the list gets no email either, whatever its address is.
 
 Don't load these files in **Leader > Backlinks**. That screen collects emails and phone numbers straight away.
 

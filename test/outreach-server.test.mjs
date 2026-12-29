@@ -40,6 +40,11 @@ test('GTM Engineer gets 403 on owner routes and can do daily work', async () => 
   assert.equal((await (await app.req('/api/gmaps/tw-leads', { as: eng })).json()).total, 1);
   assert.equal((await app.req('/api/gmaps/leads/k1/status', { as: eng, method: 'POST', body: { status: 'contacted' } })).status, 200);
 });
+test('a status the app does not know is refused, and Lost reaches the shared list at once', async () => {
+  assert.equal((await app.req('/api/gmaps/leads/k1/status', { as: eng, method: 'POST', body: { status: 'nonsense' } })).status, 400);
+  const now = () => app.open(db => db.prepare(`SELECT l.outreach_status old, b.status FROM gmaps_leads l JOIN customer_sources s ON s.tool='leader' AND s.ref=l.key JOIN customer_brands b ON b.customer_id=s.customer_id AND b.brand_id=1 WHERE l.key='k1'`).get());
+  assert.deepEqual({ ...now() }, { old: 'contacted', status: 'contacted' }); await app.req('/api/gmaps/leads/k1/status', { as: eng, method: 'POST', body: { status: 'lost' } }); assert.deepEqual({ ...now() }, { old: 'lost', status: 'lost' }); await app.req('/api/gmaps/leads/k1/status', { as: eng, method: 'POST', body: { status: 'contacted' } }); assert.equal(now().status, 'contacted', 'put right by hand');
+});
 test('a status change records who made it', () => {
   const r = app.open(db => db.prepare(`SELECT u.username, a.lead_key, a.detail_json FROM activity a JOIN users u ON u.id=a.user_id WHERE a.action='status'`).get());
   assert.equal(r.username, 'gita'); assert.equal(r.lead_key, 'k1'); assert.match(r.detail_json, /contacted/);

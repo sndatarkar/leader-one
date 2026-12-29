@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { makeWorld, seedLead, upgrade } from './helpers/outreach.mjs';
-import { isDnc } from '../outreach/dnc.mjs';
+import { isDnc } from '../base/dnc.mjs';
 import { approve, canSend } from '../outreach/queue.mjs';
 import { readMail } from '../outreach/mailer.mjs';
 import { processIncoming, pollInbox, stripQuoted, isStop } from '../outreach/inbox.mjs';
@@ -59,7 +59,7 @@ test('automatic replies keep follow-ups and status; human replies cancel follow-
   approve(w.O, w.follow, ENG); w.take(await eml('reply')); assert.equal(w.msg(w.follow).status, 'cancelled'); assert.equal(w.msg(w.sent).status, 'sent');
 });
 test('a newsletter from the same company is not a reply from a person', () => { const w = world(); assert.equal(w.take(w.mail({ from: 'no-reply@clinic.example.in' })).label, 'auto'); assert.equal(w.msg(w.follow).status, 'draft'); });
-test('a reply never changes a won or lost lead', () => { for (const s of ['won', 'lost', 'interested']) { const w = world(); w.db.prepare('UPDATE gmaps_leads SET outreach_status=?').run(s); w.take(w.mail()); assert.equal(w.lead().outreach_status, s); } });
+test('a reply never changes a won or interested lead. A lost one is replied again, but not by a stop', () => { for (const [s, text, then] of [['lost', undefined, 'replied'], ['lost', 'STOP', 'lost']]) { const w = world(); w.db.prepare('UPDATE gmaps_leads SET outreach_status=?').run(s); w.take(w.mail(text && { text })); assert.equal(w.lead().outreach_status, then); } for (const s of ['won', 'interested']) { const w = world(); w.db.prepare('UPDATE gmaps_leads SET outreach_status=?').run(s); w.take(w.mail()); assert.equal(w.lead().outreach_status, s); } });
 test('hard bounce blocks the address; soft bounce does not; a delay is not a bounce', async () => {
   const run = async (f) => { const w = world(); const r = w.take(await eml(f)); assert.equal(r.label, 'bounce'); assert.equal(w.replies().length, 0); return [!!w.msg(w.sent).bounced_at, isDnc(w.O, { email: w.lead().email })]; };
   assert.deepEqual(await run('bounce-hard'), [true, true]); assert.deepEqual(await run('bounce-soft'), [true, false]); assert.deepEqual(await run('delayed'), [false, false]);

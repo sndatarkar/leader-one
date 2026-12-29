@@ -6,7 +6,7 @@ import { importRows } from '../prospects/import.mjs';
 import { decide, detail, forget, list } from '../prospects/review.mjs';
 import { expire, makeFinder, saveDetails } from '../prospects/contacts.mjs';
 import { Stop } from '../prospects/reader.mjs';
-import { addDnc, isDnc, removeDnc } from '../outreach/dnc.mjs';
+import { addDnc, isDnc, removeDnc } from '../base/dnc.mjs';
 import { createTemplate, copyEmail, approveEmail, draftEmail, markSent, reply } from '../prospects/emails.mjs';
 import { change } from '../prospects/db.mjs';
 

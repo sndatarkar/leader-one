@@ -5,7 +5,7 @@ import { makeWorld, upgrade } from './helpers/outreach.mjs';
 import { change } from '../prospects/db.mjs';
 import { importRows } from '../prospects/import.mjs';
 import { decide, detail, forget } from '../prospects/review.mjs';
-import { addDnc, isDnc } from '../outreach/dnc.mjs';
+import { addDnc, isDnc } from '../base/dnc.mjs';
 import { approveEmail, backToDraft, copyEmail, createTemplate, deleteTemplate, draftEmail, emailList, letter, markSent, reply, saveEmail, saveTemplate, templates } from '../prospects/emails.mjs';
 import { htmlToText } from '../outreach/text.mjs';
 
