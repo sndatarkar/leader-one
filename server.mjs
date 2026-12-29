@@ -30,9 +30,6 @@ import { makeMailer } from './outreach/mailer.mjs';
 import { pollInbox } from './outreach/inbox.mjs';
 import { makeWorker, makeMailLoop } from './outreach/worker.mjs';
 import { makeRoutes } from './outreach/routes.mjs';
-import { makeCommunity } from './tools/poster/community.mjs';
-import { makePosterRoutes } from './tools/poster/routes.mjs';
-import { makeX } from './tools/poster/x.mjs';
 import { makeProspectRoutes } from './prospects/routes.mjs';
 import { makeReader } from './prospects/reader.mjs';
 import { makeChecker } from './prospects/check.mjs';
@@ -129,9 +126,10 @@ const VERSION = MAIN ? codeVersion() : ''; // of the files as they are now, whil
 const db = openDb(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL');
 const fresh = !db.prepare('SELECT 1 FROM sqlite_master').get(); // a new database has nothing to save
+let copied = false; // one copy is enough: it is from before all of them
 function saveCopy([first]) {
-  if (!MAIN || fresh) return;
-  try { console.log('Saved a copy before upgrading: ' + backupNow(db, BACKUP_DIR, Date.now(), `before-upgrade-${first.tool}-${first.n}`)); }
+  if (!MAIN || fresh || copied) return;
+  try { console.log('Saved a copy before upgrading: ' + backupNow(db, BACKUP_DIR, Date.now(), `before-upgrade-${first.tool}-${first.n}`)); copied = true; }
   catch (e) { throw Object.assign(new Error(`Couldn't save a backup before upgrading, so nothing was changed. Free up disk space and start again. (${e.message})`), { plain: true }); }
 }
 try { runChanges(db, old, { before: saveCopy }); }
@@ -155,14 +153,12 @@ const G = initGmaps(db);
 const O = MAIN ? initOutreach(db) : null;
 const backups = MAIN ? makeBackups({ db, O, dir: BACKUP_DIR, appDir: __dirname }) : null;
 const auth = MAIN ? makeAuth(O) : null;
-const tools = MAIN ? makeTools({ O, found, taken: OLD_ACTIONS }) : null;
 const secrets = () => loadSecrets(ENV_FILE);
+const outside = { secrets, callback: `http://127.0.0.1:${PORT}/x-callback`, xApi: process.env.X_API }; // X_API is for tests
+const tools = MAIN ? makeTools({ O, found, taken: OLD_ACTIONS, outside }) : null;
 const mailer = MAIN ? makeMailer(secrets) : null;
 const mailLoop = MAIN ? makeMailLoop({ mailer, worker: makeWorker({ O, mailer }), poll: () => pollInbox({ O, mailer }) }) : null;
 const outreachRoutes = MAIN ? makeRoutes({ O, auth, secrets, mailer, mailLoop, readBody }) : null;
-const communitySender = MAIN ? makeCommunity({ O, secret: () => secrets().communityKey }) : null;
-const xPoster = MAIN ? makeX({ O, secret: secrets, callback: `http://127.0.0.1:${PORT}/x-callback`, base: process.env.X_API }) : null; // X_API is for tests
-const posterRoutes = MAIN ? makePosterRoutes({ O, readBody, secrets, sender: communitySender, x: xPoster }) : null;
 const webReader = MAIN ? makeReader() : null; // one for the whole app, so its pauses hold for every visit to a website
 const checker = MAIN ? makeChecker({ O, reader: webReader }) : null;
 const checkNow = () => { if (process.env.CHECKS_OFF !== '1') checker.run().catch(e => console.error('Website checks:', e.message)); }; // CHECKS_OFF is for tests
@@ -764,7 +760,7 @@ const server = http.createServer(async (req, res) => {
     }
     // back from X after Connect. X can't bring the login cookie along: the one-time code in the address is checked instead
     if (req.method === 'GET' && url.pathname === '/x-callback') {
-      const r = await xPoster.finishConnect(Object.fromEntries(url.searchParams)); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('Cache-Control', 'no-store');
+      const poster = tools.list().find(t => t.id === 'poster'), r = poster?.on && !poster.why ? await tools.base.outside.finishX(Object.fromEntries(url.searchParams)) : { error: 'Poster is switched off. Switch it on in Settings, then click Connect again.' }; res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('Cache-Control', 'no-store');
       return html(r.error ? 400 : 200, xPage(r));
     }
     const user = auth.userFor(req.headers.cookie);
@@ -783,7 +779,6 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Set-Cookie': sessionCookie(''), 'Content-Type': 'application/json' }); return res.end('{"ok":true}');
     }
     if (url.pathname.startsWith('/api/outreach/') && await outreachRoutes(req, res, url, user)) return;
-    if (url.pathname.startsWith('/api/poster/') && await posterRoutes(req, res, url, user)) return;
     if (isProspects(url.pathname)) return await prospectRoutes(req, res, url, user);
     if (req.method === 'GET' && url.pathname === '/') {
       const page = fs.readFileSync(path.join(UI, 'index.html'), 'utf8').replaceAll('{{name}}', NAME), own = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
@@ -902,12 +897,6 @@ function startWork() {
 
   // replies, then approved emails. Does nothing until the mailbox is in .env. MAIL_OFF is for tests.
   if (process.env.MAIL_OFF !== '1') { mailLoop.run(); setInterval(() => mailLoop.run(), 60_000); mailNow(); setInterval(mailNow, 60_000); }
-
-  // Poster: the founder's posts to the Meeticulous community. Does nothing until the owner switches it on.
-  setInterval(() => communitySender.run().catch(e => console.error('Community posts:', e.message)), 60_000);
-
-  // Poster: approved posts to X, and their results. Does nothing until the owner switches it on.
-  setInterval(() => xPoster.run().catch(e => console.error('Posts to X:', e.message)), 60_000);
 
   // Prospects: website checks, and details nobody answered to for six months
   checkNow(); setInterval(checkNow, 60_000);

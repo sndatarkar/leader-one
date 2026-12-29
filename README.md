@@ -325,7 +325,7 @@ Replies show under **Replies** within 5 minutes. Say what they meant, write your
 Poster fills a calendar of X posts for two accounts, the founder's and the brand's. The Claude app writes the drafts, and each gets a day and a time. A person approves every post, then posts it by hand or lets Socket [post it](#let-socket-post-approved-posts). In [hands-off mode](#let-posts-go-out-by-themselves), only the sensitive ones wait for a person. The founder's posts can also go to the [Meeticulous community](#post-to-the-meeticulous-community), where only posts with facts to check wait for approval.
 
 1. Connect the Claude app as in [Let Claude write the emails](#let-claude-write-the-emails). For the founder's posts, also add the `shubham-ceo-on-twitter` skill to Claude. Without it, Claude writes only the brand's posts.
-2. In **Poster > Settings**, check the accounts, times, brand rules, product facts and search questions.
+2. In **Settings > Poster**, check the accounts, times, brand rules, product facts and search questions.
 3. In **Poster > Calendar**, under **What happened today?**, type things that really happened. About ten a week gives Claude enough for the founder's plan.
 4. In a new Claude chat, ask: *Run a Poster round in Socket.* For the week's plan, ask: *Run the Poster weekly plan in Socket.*
 5. Tick the facts Claude asks you to check, then **Approve**, **Edit** or **Skip**.
@@ -335,6 +335,12 @@ Poster fills a calendar of X posts for two accounts, the founder's and the brand
 Each round reads the product's changelog, merged changes, RBI press releases and business news (Business Standard and MediaNama), and gives Claude three questions to search the web for. A round saves at most 3 drafts, and may save none. Rounds run from 9 AM to 10 PM, India time, at least 90 minutes apart. **Allow a round now** lets one run outside that. A news draft is dropped if it is not posted within three days.
 
 **The calendar** shows one week for both accounts, as columns or as a list: what is posted, what goes out when, and what needs you. Each account takes 3 posts a day unless you change that in **Settings**. A draft nobody approved in time moves to the next free time. To move a post yourself, click it, then **Change time**.
+
+**To write one yourself,** click **Write post** at the top of Poster (owner). It is saved as a draft with a time, and goes out only after you approve it.
+
+**Undo** stays for 10 seconds after you approve, edit, move, skip or mark a post. An approved post waits those 10 seconds before it can go out.
+
+**The old Poster screen** is still at `/old#poster-week` for the first weeks. Both show the same posts.
 
 **Keep the list short.** When 15 drafts from rounds are waiting, or the next three days are full, new rounds stop. Approve or skip some to go on. Skip old ones as "too late" to start fresh. The weekly plan doesn't count towards the 15.
 
@@ -348,12 +354,12 @@ X charges about $0.015 for each post, from credit you buy first. There is no mon
 
 1. If Claude used to post for you through Chrome, delete that scheduled task and restart the Claude app.
 2. At [console.x.com](https://console.x.com), make an app. In its sign-in (OAuth 2.0) settings, choose **Web App, Automated App or Bot**, and give it permission to read and write.
-3. As the callback address, enter exactly what **Poster > Settings** shows under **Posting on X**. It is normally `http://127.0.0.1:5178/x-callback`.
+3. As the callback address, enter exactly what **Settings > Poster** shows under **Posting on X**. It is normally `http://127.0.0.1:5178/x-callback`.
 4. In Socket's `.env`, put the app's OAuth 2.0 Client ID after `X_CLIENT_ID=` and its Client Secret after `X_CLIENT_SECRET=`.
 5. In X's console, buy credit and set a monthly spending limit. Leave automatic top-up off if you want a hard stop.
-6. In **Poster > Settings**, click **Connect** for each account. Check first which account X shows.
+6. In **Settings > Poster**, click **Connect** for each account. Check first which account X shows.
 7. If a post is already scheduled on X by hand, click **Already scheduled on X** on it, so it can't go out twice.
-8. In **Poster > Settings**, under **Posting on X**, click **Turn on**.
+8. In **Settings > Poster**, under **Posting on X**, click **Turn on**.
 
 - Each post goes out at the time the calendar shows. If the PC was off then, it goes out when it can that day, at most one for each account every 30 minutes, and not after 22:30. After midnight it moves to the next free time.
 - **A post with a link is not sent**, because X charges $0.20 for it. Name the source in words.
@@ -382,7 +388,7 @@ To set it up:
 1. Set up [posting on X](#let-socket-post-approved-posts) first.
 2. In the Claude app, add a scheduled task for the app's folder, every 2 hours from 10 AM to 10 PM, that says: *Check the waiting Poster posts in Socket. Start with posts_to_check.* It must be its own task: the session that wrote a post can't check it.
 3. On X, turn on the **Automated** label for each account. X asks for it on accounts that post by themselves.
-4. In **Poster > Settings**, under **Hands-off mode**, click **Turn on**.
+4. In **Settings > Poster**, under **Hands-off mode**, click **Turn on**.
 
 - To stop one post, click it on the calendar, then **Stop this post**.
 - To stop everything, turn off **Posting on X**. The Meeticulous community has its own switch. Turning off hands-off mode alone doesn't stop posts that were already approved.
@@ -400,7 +406,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 2. On Render, open the Meeticulous API and add the key under **Environment** as `POSTER_WEBHOOK_SECRET`.
 3. In Socket's `.env`, add the same key after `COMMUNITY_WEBHOOK_SECRET=`.
-4. In **Poster > Settings**, under **Meeticulous community**, click **Turn on**.
+4. In **Settings > Poster**, under **Community**, click **Turn on**.
 
 - **A post with facts to check waits until you approve it, and so does a sensitive one or one a person edited. The rest go without approval.** In hands-off mode, a post goes only after its check or your approval. Claude decides which facts need checking, so look through the calendar now and then, and **Skip** what you don't want.
 - One post goes out at each of the founder's times. A time that passes while the app is closed is not made up for later, except the most recent one. A post you mark as posted on X goes at once.

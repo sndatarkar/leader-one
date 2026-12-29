@@ -15,15 +15,16 @@ export async function show(el, sub, ctx, id) {
     el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">${esc(name)}</h1>${msg('warn', why, '', btn('Open Settings', { href: '#settings' }))}</div></div>`;
     return;
   }
-  const start = screen.start, action = kind => (start ? btn(start.name, { a: 'start', kind }) : '');
+  const start = screen.start?.owner && !ctx.owner ? null : screen.start, action = kind => (start ? btn(start.name, { a: 'start', kind }) : '');
   await board(el, sub, ctx, {
     base: id,
     filter: j => j.tool === id,
     pick: true,
+    views: screen.views,
     style: ` style="${own(id)}"`,
     head: () => `<h1 tabindex="-1" aria-label="${esc(name)}">${lockup(id, 34)}</h1>${action('')}<p class="s">${esc(tool.job)}</p>`,
     blank: () => '',
-    after: jobs => (jobs.length ? '' : empty('done', `Nothing waiting in ${name}`, tool.job, action(jobs.some(isDue) ? '' : 'go'))),
+    after: (jobs, blank, view) => (jobs.length || view ? '' : empty('done', `Nothing waiting in ${name}`, tool.job, action(jobs.some(isDue) ? '' : 'go'))),
   });
   if (!el.isConnected) return;
   el.addEventListener('click', async e => {

@@ -80,7 +80,7 @@ kbd{font:400 13px 'Host Grotesk',sans-serif;min-width:20px;height:20px;border-ra
 
 /* list and work */
 .day{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);flex:1;min-height:0}
-.day.one{display:block;overflow:auto}
+.day.one{display:block;overflow:auto}.day.wide{grid-template-columns:minmax(0,270px) minmax(0,1fr)}
 .list{padding:22px 10px 70px;overflow:auto}
 .list header{padding:0 14px 6px;display:flex;align-items:center;gap:12px;min-height:44px;flex-wrap:wrap}.list header .btn{margin-left:auto}.list header p{flex:1 0 100%}
 .list h1{font-size:28px;letter-spacing:-.03em}
@@ -195,3 +195,11 @@ main{border-radius:16px 16px 0 0;min-height:88vh}
 .res kbd{display:none}.set{flex-wrap:wrap}.setup{padding:24px 18px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+
+/* poster */
+.po{display:flex;flex-direction:column;gap:12px}.po>h3{margin-top:16px}.po section,.po form{display:grid;gap:8px;justify-items:stretch}.po form .f{margin:0}.po form>.btn,.po form .fl>.btn{justify-self:start}
+.po .row{align-items:flex-start;text-align:left}.po .row .g{display:grid;gap:2px}.po-clip{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:pre-line}
+.po-card{display:grid;gap:10px;max-width:none;margin-bottom:4px}.po-words{white-space:pre-line}.po-card .f{margin:0}.po-card .in,.po-card textarea.in{max-width:none}.po-card textarea.in{height:130px}.po-copy{text-align:left;white-space:pre-line}
+.po .btn[aria-pressed=true]{background:var(--pick);box-shadow:inset 0 0 0 2px var(--ink)}.po .po-which{width:auto}.po .set{max-width:none}
+.po-days{container-type:inline-size}.po-week{display:grid;gap:18px}
+@container(min-width:740px){.po-week{grid-template-columns:repeat(7,minmax(0,1fr));gap:0}.po-week section{align-content:start;padding:0 6px;border-left:1px solid var(--line)}.po-week section:first-child{border:0}.po-week .row{padding:8px;margin:0 -4px;width:auto}.po-week .chip{white-space:normal;padding:2px 5px}.po-week .fl{gap:4px}.po-week .po-clip{-webkit-line-clamp:4;overflow-wrap:anywhere}}

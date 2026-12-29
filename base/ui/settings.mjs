@@ -5,12 +5,24 @@ export const LANG = { en: 'English', hi: 'Hindi', mr: 'Marathi' };
 const PARTS = [['tools', 'Tools', 'Switch tools on and off'], ['brands', 'Brands', 'Names, cities and languages'], ['people', 'People', 'Who can sign in'], ['never', 'Never contact', 'People no tool may reach'], ['connect', 'Connections', 'Mailbox and X'], ['backup', 'Backup', 'Copies on this PC'], ['look', 'Look', 'Light, dark and sign out']];
 
 // ---------- what is shown (pure) ----------
-export const partsFor = (owner) => owner ? PARTS : PARTS.filter(p => p[0] === 'look');
+// more: the tools' own parts, as [id, name, line, show]
+export const partsFor = (owner, more = []) => owner ? [...PARTS, ...more] : PARTS.filter(p => p[0] === 'look');
 // null: this person may not open that address
-export function partFor(sub, owner) {
+export function partFor(sub, owner, more = []) {
   const k = String(sub || '').split('/')[0];
-  if (!PARTS.some(p => p[0] === k)) return owner ? 'tools' : 'look';
-  return partsFor(owner).some(p => p[0] === k) ? k : null;
+  if (![...PARTS, ...more].some(p => p[0] === k)) return owner ? 'tools' : 'look';
+  return partsFor(owner, more).some(p => p[0] === k) ? k : null;
+}
+
+// One screen that does not load has no part, and the rest of Settings still opens
+export async function toolParts(tools, load = id => import(`/tools/${encodeURIComponent(id)}/screen.mjs`)) {
+  const all = await Promise.all(tools.filter(t => t.on && !t.old).map(async t => {
+    try {
+      const s = (await load(t.id)).default.settings;
+      return s && [t.id, t.name, s.line, s.show];
+    } catch (e) { console.error(e); return null; }
+  }));
+  return all.filter(Boolean);
 }
 
 export function toolRow(t) {
@@ -65,7 +77,8 @@ export function neverHtml({ customers = [], others = [] }) {
 }
 
 export function connectHtml(tools) {
-  const c = [['Mailbox', 'Mailer sends from your own address.', '/old#mail-settings'], ['X', 'Poster needs this to post.', '/old#poster-settings']];
+  const poster = tools.some(t => t.id === 'poster' && t.old === false) ? '#settings/poster' : '/old#poster-settings';
+  const c = [['Mailbox', 'Mailer sends from your own address.', '/old#mail-settings'], ['X', 'Poster needs this to post.', poster]];
   if (tools.some(t => t.id === 'prospector')) c.push(['Prospector\'s mailbox', 'Prospector sends from its own address.', '/old#prospects-settings']);
   return `<p class="s">These settings move here when their tool moves.</p>${c.map(([n, s, href]) => `<div class="set"><div><b>${n}</b><span class="s">${s}</span></div>${btn('Open settings', { href, more: `aria-label="Open settings for ${n}"` })}</div>`).join('')}`;
 }
@@ -92,11 +105,25 @@ const showError = (form, text) => { const p = form.querySelector('[data-wrong]')
 
 // ---------- the page ----------
 export async function show(el, sub, ctx) {
-  const part = partFor(sub, ctx.owner), title = PARTS.find(p => p[0] === part)?.[1] || 'Settings';
+  const more = await toolParts(ctx.tools);
+  if (!el.isConnected) return;
+  const part = partFor(sub, ctx.owner, more), title = esc([...PARTS, ...more].find(p => p[0] === part)?.[1] || 'Settings');
   ctx.title('Settings');
-  el.innerHTML = `<div class="day ${sub ? 'open' : ''}"><section class="list"><header><h1 tabindex="-1">Settings</h1></header>${partsFor(ctx.owner).map(([id, t, line]) => row({ href: '#settings/' + id, title: t, line, current: id === part })).join('')}</section><section class="work plain" aria-label="${title}">${btn('Back to the list', { href: '#settings', kind: 'bk' })}<h2 tabindex="-1">${title}</h2><div class="bod"></div></section></div>`;
+  el.innerHTML = `<div class="day ${sub ? 'open' : ''}"><section class="list"><header><h1 tabindex="-1">Settings</h1></header>${partsFor(ctx.owner, more).map(([id, t, line]) => row({ href: '#settings/' + id, title: t, line, current: id === part })).join('')}</section><section class="work plain" aria-label="${title}">${btn('Back to the list', { href: '#settings', kind: 'bk' })}<h2 tabindex="-1">${title}</h2><div class="bod"></div></section></div>`;
   const root = el.firstElementChild, box = root.querySelector('.bod');
   if (!part) { box.innerHTML = '<p>Only the owner can open this.</p>'; return; }
+  // a tool's part handles its own clicks and forms, so none of the listeners below may hear them
+  const mine = more.find(p => p[0] === part);
+  if (mine) {
+    try {
+      await mine[3](box, ctx);
+    } catch (e) {
+      console.error(e);
+      box.innerHTML = wrong('This part did not open.');
+      box.querySelector('[data-a="again"]').onclick = () => ctx.refresh();
+    }
+    return;
+  }
 
   // everything is drawn inside root, so a later page drops these listeners with it
   let data, users;

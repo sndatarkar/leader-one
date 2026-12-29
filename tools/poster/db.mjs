@@ -1,6 +1,7 @@
 // db.mjs — Poster's four tables in leads.db, and its settings.
+import { own } from '../../base/brands.mjs';
 import { addColumns } from '../../base/changes.mjs';
-import { DEFAULTS, FEES, OLD_FEES } from './rules.mjs';
+import { DEFAULTS, plainly } from './rules.mjs';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS poster_ideas (
@@ -36,7 +37,11 @@ CREATE INDEX IF NOT EXISTS idx_poster_costs_post ON poster_costs(post_id);
 CREATE INDEX IF NOT EXISTS idx_poster_posts_status ON poster_posts(status);
 `;
 
-export const changes = [{ n: 1, name: 'tables up to December 2026', up: tablesOf2026 }];
+export const changes = [{ n: 1, name: 'tables up to December 2026', up: tablesOf2026 }, { n: 2, name: 'history, and when a post was approved', up(db) {
+  const had = db.prepare(`SELECT 1 FROM pragma_table_info('poster_posts') WHERE name='history_id'`).get(); // looks first, because a test brings the older tools up to date twice
+  addColumns(db, 'poster_posts', [['history_id', 'INTEGER'], ['approved_at', 'INTEGER']]); // history_id: its line in the history. 0: it was out before the history began. approved_at: only when a person approved it
+  if (!had) db.exec(`UPDATE poster_posts SET history_id=0 WHERE status='posted'`);
+} }];
 
 // Has shipped: never edit it or the SQL above, add change 2. It also brings every older database up to date, so it looks before it adds.
 function tablesOf2026(db) {
@@ -47,7 +52,14 @@ function tablesOf2026(db) {
   if (old) db.exec('INSERT INTO poster_ideas SELECT * FROM poster_ideas_old; DROP TABLE poster_ideas_old');
   addColumns(db, 'poster_posts', [['posting_at', 'INTEGER'], ['community_at', 'INTEGER'], ['community_url', 'TEXT'], ['community_error', 'TEXT'], ['held', 'INTEGER NOT NULL DEFAULT 0'], ['x_error', 'TEXT'], ['at', 'INTEGER'], ['checked_version', 'TEXT'], ['check_json', 'TEXT'], ['owner_only', 'TEXT'], ['moved', 'INTEGER NOT NULL DEFAULT 0']]);
 }
-export const settings = (O) => { const s = { ...DEFAULTS, ...O.getSetting('poster', {}) }; return { ...s, facts: s.facts.replace(OLD_FEES, FEES) }; };
+export const BRAND = 2; // ponytail: one brand posts today. A second one needs a choice of brand on each post
+// The times, limits and dates are Poster's own. The rest belongs to the brand
+export function settings(O) {
+  const { times, limits, dates } = { ...DEFAULTS, ...O.getSetting('poster', {}) }, { name, facts, rules, posts: { accounts, searches, ...more } } = own(O, BRAND);
+  return { accounts, times, limits, searches, brandRules: rules, facts, dates, brand: { name, ...more } };
+}
+// "Meeticulous" and "@meeticulous", as they may stand in a post
+export const names = (O) => { const { accounts, brand } = settings(O); return `(?:@?(?:${[...new Set([brand.name, accounts.brand.slice(1)].map(plainly))].join('|')}))`; };
 // hands-off mode: a post goes out once its check holds, unless it is sensitive
 export const auto = (O) => ({ on: false, since: 0, ...O.getSetting('poster_auto', {}) });
 export function switchAuto(O, on, user, now) {

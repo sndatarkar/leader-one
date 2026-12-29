@@ -4,12 +4,14 @@ import assert from 'node:assert';
 import { createHash } from 'node:crypto';
 import { makeWorld, upgrade } from './helpers/outreach.mjs';
 import { fakeX } from './helpers/fake-x.mjs';
+import { own, setPosts } from '../base/brands.mjs';
+import { BRAND } from '../tools/poster/db.mjs';
 import { money, saveMoney, spend } from '../tools/poster/budget.mjs';
 import { addDraft, approve, backToDraft, editPost, hold, markPosted, calendar, posted, saveResults, setTime } from '../tools/poster/posts.mjs';
 import { hasLink } from '../tools/poster/rules.mjs';
 import { makeX } from '../tools/poster/x.mjs';
 
-const OWNER = { id: 1 }, MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, KEYS = { xId: 'the-id', xSecret: 'the-secret' }, BACK = 'http://127.0.0.1:5178/x-callback';
+const OWNER = { id: 1, role: 'owner' }, MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, KEYS = { xId: 'the-id', xSecret: 'the-secret' }, BACK = 'http://127.0.0.1:5178/x-callback';
 let n = 0;
 // Friday 25 December 2026, 9:00 in India. Planned posts get the founder's times in this order: 9:30, 15:30, 21:30, 12:30, 18:30. The brand's: 16:30, 20:30, 10:30.
 async function world({ connect = ['founder', 'brand'], on = true, keys = KEYS } = {}) {
@@ -104,7 +106,7 @@ test('a post someone scheduled on X by hand is left alone until released', async
 });
 test('one account can work while the other is not connected, or was renamed in Settings', async () => {
   const w = await world({ connect: ['brand'] }); w.ready(); const b = w.ready({ voice: 'brand' }), c = w.ready({ voice: 'brand' }); assert.deepEqual(await w.at('09:30'), []); assert.deepEqual(await w.at('16:30'), [w.text(b)]);
-  w.O.setSetting('poster', { accounts: { founder: '@sndatarkar', brand: '@other' } }); assert.deepEqual(await w.at('20:30'), []); assert.equal(w.row(c).status, 'approved'); assert.equal(w.app.view().accounts.brand.connected, false);
+  const s = own(w.O, BRAND); setPosts(w.O, BRAND, { ...s, posts: { accounts: { founder: '@sndatarkar', brand: '@other' } } }, OWNER); assert.deepEqual(await w.at('20:30'), []); assert.equal(w.row(c).status, 'approved'); assert.equal(w.app.view().accounts.brand.connected, false);
 });
 
 // ---------- when X says no ----------
@@ -208,9 +210,9 @@ test('a post scheduled on X by hand is found on the profile once it is out', asy
 test('spending adds up, and posting stops when the budget is used', async () => {
   const w = await world(); assert.equal(money(w.O).used, 0.02, 'two sign-ins'); const a = w.ready(); await w.at('09:30'); assert.equal(w.row(a).status, 'posted'); assert.equal(money(w.O).used, 0.035); const v = await world(); v.ready(); v.x.next = 'lost'; await v.at('09:30'); assert.equal(money(v.O).used, 0.035, 'X may have taken it');
   await w.at('10:00', 27); assert.equal(money(w.O).used, 0.04, 'its results were read'); w.x.next = { status: 403, body: { detail: 'No.' } }; w.ready(); await w.at('15:30', 27); assert.equal(money(w.O).used, 0.04, 'a refused post costs nothing');
-  spend(w.O, 21.95); const b = w.ready(); for (const d of [28, 29]) await w.at('15:30', d); assert.equal(w.row(b).status, 'approved'); assert.match(w.app.view().problem, /budget/); assert.equal(saveMoney(w.O, { budget: 40 }, OWNER, w.now()).ok, true); assert.equal(w.app.view().problem, null); await w.at('15:31', 29); await w.at('18:30', 29); await w.at('21:30', 29); assert.equal(w.row(b).status, 'posted');
+  spend(w.O, 21.95, { at: w.now() }); const b = w.ready(); for (const d of [28, 29]) await w.at('15:30', d); assert.equal(w.row(b).status, 'approved'); assert.match(w.app.view().problem, /budget/); assert.equal(saveMoney(w.O, { budget: 40 }, OWNER, w.now()).ok, true); assert.equal(w.app.view().problem, null); await w.at('15:31', 29); await w.at('18:30', 29); await w.at('21:30', 29); assert.equal(w.row(b).status, 'posted');
 });
 test('with the budget used up nothing more is read, and an unclear answer counts as paid', async () => {
-  const w = await world(), h = w.ready(), at = Date.parse('2026-12-25T09:40:00+05:30'); hold(w.O, h, true, OWNER); setTime(w.O, h, at, OWNER, w.now()); spend(w.O, 22); const used = money(w.O).used, n = w.x.calls.length; w.x.posts.push({ id: '9', text: 'Other', who: 'sndatarkar', created_at: '2026-12-25T04:10:00.000Z' }); await w.at('10:00'); assert.equal(money(w.O).used, used); assert.equal(w.x.calls.length, n);
+  const w = await world(), h = w.ready(), at = Date.parse('2026-12-25T09:40:00+05:30'); hold(w.O, h, true, OWNER); setTime(w.O, h, at, OWNER, w.now()); spend(w.O, 22, { at: w.now() }); const used = money(w.O).used, n = w.x.calls.length; w.x.posts.push({ id: '9', text: 'Other', who: 'sndatarkar', created_at: '2026-12-25T04:10:00.000Z' }); await w.at('10:00'); assert.equal(money(w.O).used, used); assert.equal(w.x.calls.length, n);
   const v = await world(); v.ready(); v.x.next = { status: 503, body: {} }; await v.at('09:30'); assert.equal(money(v.O).used, 0.035);
 });

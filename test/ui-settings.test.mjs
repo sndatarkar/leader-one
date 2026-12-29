@@ -1,7 +1,7 @@
 // The words and choices of Settings and first-time setup. No browser and no server.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { partsFor, partFor, toolRow, peopleHtml, neverHtml, backupLine, backupHtml, connectHtml, brandsHtml } from '../base/ui/settings.mjs';
+import { partsFor, partFor, toolRow, peopleHtml, neverHtml, backupLine, backupHtml, connectHtml, brandsHtml, toolParts } from '../base/ui/settings.mjs';
 import { stepHtml, firstCustomers } from '../base/ui/setup.mjs';
 
 const BAD = '<img src=x onerror=alert(1)>', AT = Date.parse('2026-12-29T16:30:00+05:30');
@@ -13,6 +13,21 @@ test('the owner sees every part, a team member only Look', () => {
   assert.equal(partFor('', false), 'look');
   assert.equal(partFor('nothing', false), 'look');
   assert.equal(partFor('people', false), null);
+});
+
+test('a tool\'s own settings are the owner\'s, and a broken screen costs only its part', async t => {
+  t.mock.method(console, 'error', () => {});
+  const tools = ['poster', 'broken', 'plain', 'off', 'aged'].map(id => ({ id, name: id, on: id !== 'off', old: id === 'aged' }));
+  const more = await toolParts(tools, async id => {
+    if (id === 'broken') throw new Error('no');
+    return { default: id === 'plain' ? {} : { settings: { line: 'L', show() {} } } };
+  });
+  assert.deepEqual(more.map(p => p[0]), ['poster']);
+  assert.equal(partFor('poster', true, more), 'poster');
+  assert.equal(partFor('poster', false, more), null);
+  assert.equal(partsFor(false, more).length, 1);
+  assert.match(connectHtml([{ id: 'poster', old: false }]), /#settings\/poster/);
+  assert.match(connectHtml([{ id: 'poster', old: true }]), /\/old#poster-settings/);
 });
 
 test('an old tool has no switch', () => {

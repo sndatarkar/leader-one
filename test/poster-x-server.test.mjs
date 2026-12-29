@@ -35,6 +35,6 @@ test('a stranger on the way back gets nothing, and their words are not put on th
 });
 test('only the owner can hold a post back, and the screens show it', async () => {
   const id = app.open((db) => { const O = initOutreach(db); return addDraft(O, { voice: 'founder', lane: 'planned', kind: 'joke', text: 'already on X' }, { now: Date.now() }).id; });
-  assert.equal((await ask(eng, 'POST', `/posts/${id}/hold`, { on: true }))[0], 403); assert.deepEqual(await ask(owner, 'POST', `/posts/${id}/hold`, { on: true }), [200, { ok: true }]);
+  assert.equal((await ask(eng, 'POST', `/posts/${id}/hold`, { on: true }))[0], 403); const [code, r] = await ask(owner, 'POST', `/posts/${id}/hold`, { on: true }); assert.deepEqual([code, r.ok, r.said], [200, true, 'Socket will leave it']);
   assert.equal((await ask(owner, 'GET', '/calendar'))[1].attention.find(p => p.id === id).held, true);
 });

@@ -132,3 +132,48 @@ changes.push({ n: 2, name: 'customers, brands, history and next steps', up(db) {
   const add = db.prepare('INSERT INTO brands (id,name,profile_json) VALUES (?,?,?)');
   for (const { id, name, ...profile } of BRANDS) add.run(id, name, JSON.stringify(profile));
 } });
+
+// What Poster needs to know about its brand. It stood in Poster's code and in its settings until step 6
+const BRAND_RULES = `Speak as Meeticulous, "we".
+Short, plain and human, with dry wit. Mostly English. No forced Hinglish, buzzwords, hashtags or em dashes.
+The humour is aimed at the situation, never at hosts or guests.
+Never attack a competitor. Never claim results or customers without proof.`;
+// Starter's fee changed on 25 December 2026. Settings saved before that still hold the old line, so it is swapped once
+const OLD_FEES = 'Gateway charges and taxes are separate on appointments.';
+const FEES = "On appointments, Starter's 9% covers the payment charge, GST, TDS and TCS, with a PAN on file. On Pro, the payment charge and any TDS and TCS come off the payout.";
+const FACTS = `Meeticulous is paid appointment booking for independent professionals in India.
+Starter is free and takes 9% of appointments.
+Pro is ₹1,199 a year or ₹199 a month and takes 0% of appointments.
+Products, courses and memberships are 12% on Starter and 6% on Pro.
+${FEES}
+Never write "0% commission" without "on appointments with Pro".
+Correct in December 2026. Check meeticulous.com/pricing before using a price.`;
+// three for each round of the day, in order: 9, 11, 13, 15, 17, 19, 21
+const SEARCHES = `New UPI rules or charges
+Freelancer tax or GST changes
+WhatsApp Business new features
+RBI rules on failed payments and refunds
+Doctors and clinic appointment no-shows
+Google Calendar or Meet changes
+Fake payment screenshot scams
+Private tutors and coaching fees
+Zomato, Swiggy, Blinkit or Zepto odd data
+Late payments to small businesses
+Freelancer and side income surveys
+Office meetings and working hours surveys
+Bank SMS, holiday or fee changes
+Astrologers and online consultations
+IRCTC booking changes
+GST Council decisions for services
+Creators, courses and paid memberships
+Calendly, Cal.com or booking software news
+Indian spending and payment habits data
+Salon, fitness and photography business news
+Nagpur startups and small business`.split('\n');
+const POSTS = { accounts: { founder: '@sndatarkar', brand: '@meeticulous' }, founder: 'Shubham', skill: 'shubham-ceo-on-twitter', site: 'meeticulous.com', changelog: 'https://meeticulous.com/changelog/rss.xml',
+  pulls: 'https://api.github.com/repos/sndatarkar/meeticulous/pulls?state=closed', webhook: 'https://meeticulous-api.onrender.com/api/webhooks/founder-post' }; // webhook: its community takes the founder's posts there
+changes.push({ n: 3, name: 'what Poster knows about its brand', up(db) {
+  const saved = JSON.parse(db.prepare(`SELECT value_json v FROM settings WHERE key='poster'`).get()?.v ?? '{}'), brand = db.prepare('SELECT profile_json p FROM brands WHERE id=2').get(); // the owner's saved words win. They also stay where they are, for the version before this one
+  const { accounts = POSTS.accounts, searches = SEARCHES, brandRules = BRAND_RULES, facts = FACTS } = saved;
+  db.prepare('UPDATE brands SET profile_json=? WHERE id=2').run(JSON.stringify({ ...JSON.parse(brand.p), facts: facts.replace(OLD_FEES, FEES), rules: brandRules, posts: { ...POSTS, accounts, searches } }));
+} });

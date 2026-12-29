@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { makeDb } from './helpers/outreach.mjs';
 import { makeBase } from '../base/base.mjs';
 import { runChanges } from '../base/changes.mjs';
-import { TOOLS } from '../base/old-tools.mjs';
+import { allTools } from '../base/tools.mjs';
 import { initOutreach } from '../outreach/db.mjs';
 import { backupNow } from '../outreach/backup.mjs';
 import { addDnc, isDnc } from '../base/dnc.mjs';
@@ -22,6 +22,7 @@ import { block, forget } from '../prospects/remove.mjs';
 import { fakeX } from './helpers/fake-x.mjs';
 import { listBackups, restoreBackup } from '../outreach/restore.mjs';
 
+const { all: TOOLS } = await allTools(), tools = TOOLS;
 const NOW = Date.parse('2026-12-29T06:00:00Z'), DAY = 86400_000;
 const open = (file) => { return initOutreach(makeDb(file), () => NOW); };
 const look = (file, fn) => { const O = open(file); try { return fn(O); } finally { O.db.close(); } };
@@ -47,7 +48,7 @@ function setup(t, before = () => {}) {
   O.setSetting('sending', { live: true, paused: false }); O.setSetting('prospectSending', { live: true });
   O.setSetting('poster_x', { on: true, since: 1, accounts: { founder: { name: '@sample' } } }); O.setSetting('poster_community', { on: true, since: 1 }); O.setSetting('poster_auto', { on: true, since: 1 });
   before(O); const backup = backupNow(O.db, path.join(dir, 'backups'), NOW - DAY);
-  return { dir, file, backup, O, go: (o = {}) => { if (O.db.isOpen) O.db.close(); return restoreBackup({ file, backup, now: NOW, ...o }); } };
+  return { dir, file, backup, O, go: (o = {}) => { if (O.db.isOpen) O.db.close(); return restoreBackup({ tools, file, backup, now: NOW, ...o }); } };
 }
 
 test('nothing that was approved goes out again by itself', (t) => {
@@ -123,11 +124,11 @@ test('a missing database can be put back too', (t) => {
 test('a file that is not ours, or is broken, changes nothing', (t) => {
   const s = setup(t), other = path.join(s.dir, 'other.db'), broken = path.join(s.dir, 'broken.db'); const d = new DatabaseSync(other); d.exec('CREATE TABLE notes (a)'); d.close(); fs.writeFileSync(broken, 'nonsense');
   s.O.db.close(); const was = fs.readFileSync(s.file);
-  for (const backup of [other, broken, path.join(s.dir, 'none.db'), s.file]) { assert.ok(restoreBackup({ file: s.file, backup, now: NOW }).error, backup); assert.ok(was.equals(fs.readFileSync(s.file))); }
+  for (const backup of [other, broken, path.join(s.dir, 'none.db'), s.file]) { assert.ok(restoreBackup({ tools, file: s.file, backup, now: NOW }).error, backup); assert.ok(was.equals(fs.readFileSync(s.file))); }
   assert.deepEqual(fs.readdirSync(s.dir).filter(f => /restoring/.test(f)), []); assert.deepEqual(fs.readdirSync(path.join(s.dir, 'backups')), ['leads-2026-12-28.db']);
 });
 test('while another program has the file open, nothing changes', (t) => {
-  const s = setup(t), r = restoreBackup({ file: s.file, backup: s.backup, now: NOW }); assert.match(r.error, /Claude/); assert.equal(one(s.O, 'SELECT COUNT(*) n FROM gmaps_leads').n, 2);
+  const s = setup(t), r = restoreBackup({ tools, file: s.file, backup: s.backup, now: NOW }); assert.match(r.error, /Claude/); assert.equal(one(s.O, 'SELECT COUNT(*) n FROM gmaps_leads').n, 2);
   assert.deepEqual(fs.readdirSync(path.join(s.dir, 'backups')), ['leads-2026-12-28.db']); s.O.db.close();
 });
 test('a backup from before Mailer, Poster and Prospects can be put back', (t) => {

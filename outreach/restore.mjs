@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { openDb, runChanges } from '../base/changes.mjs';
 import { makeBase } from '../base/base.mjs';
-import { TOOLS } from '../base/old-tools.mjs';
 import { BOUNCED } from '../base/dnc.mjs';
 import { allTools } from '../base/tools.mjs';
 import { block, forget } from '../prospects/remove.mjs';
@@ -36,15 +35,10 @@ function makeSafe(O, day, now, tools) {
     run(`DELETE FROM prospect_outbox WHERE state='queued'`);
     drafts += run(`UPDATE prospect_emails SET status='draft', approved_by=NULL, approved_at=NULL WHERE status='approved' AND copied_at IS NULL AND id NOT IN (SELECT email_id FROM prospect_outbox WHERE email_id IS NOT NULL AND state IN ('sending','unsure'))
       AND prospect_id IN (SELECT id FROM prospects WHERE decision='fits' AND lower(website) NOT IN (SELECT lower(domain) FROM dnc WHERE domain IS NOT NULL))`); // the database refuses any change for the others, and nothing is sent to them
-    // held: scheduled on X by hand. posting_at: it may be on X already, and is never sent again by itself
-    drafts += run(`UPDATE poster_posts SET status='draft', approved_by=NULL, x_error=NULL WHERE status='approved' AND held=0 AND posting_at IS NULL`);
-    run(`UPDATE poster_posts SET owner_only=? WHERE status='draft'`, `${from} Check that this isn't posted already.`); // so hands-off mode leaves them alone
-    run(`UPDATE poster_posts SET community_error=? WHERE status IN ('draft','approved') AND community_at IS NULL AND community_error IS NULL`, `${from} It may be in the community already, so it isn't sent there by itself.`); // the community also takes drafts, and posts scheduled by hand
-    for (const t of tools) { const r = t.restored?.(db); if (typeof r?.then === 'function') { r.then(null, () => {}); throw new Error(`${t.name}: restored() must finish at once`); } } // each tool in tools/ knows its own approvals
+    for (const t of tools) { const r = t.restored?.(db, { from, getSetting: O.getSetting, setSetting: O.setSetting }); if (typeof r?.then === 'function') { r.then(null, () => {}); throw new Error(`${t.name}: restored() must finish at once`); } drafts += Number(r) || 0; } // each tool in tools/ knows its own approvals and switches
     run('DELETE FROM sessions'); // someone switched off since then would be signed in again
     const paused = { paused: true, pausedReason: `${from} Anything sent after it is not known here. Compare with the Sent folder before you resume.`, pausedAt: now };
     for (const key of ['sending', 'prospectSending']) O.setSetting(key, { ...O.getSetting(key, {}), ...paused });
-    for (const key of ['poster_x', 'poster_community', 'poster_auto']) O.setSetting(key, { ...O.getSetting(key, {}), on: false, ...(key !== 'poster_auto' && { problem: null }) });
     O.log({ userId: null, action: 'backup restored', detail: { day, drafts } });
     db.exec('COMMIT'); return drafts;
   } catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -86,7 +80,7 @@ function fold(file) {
   finally { try { db?.close(); } catch { /* never opened */ } }
 }
 
-export function restoreBackup({ file, backup, now = Date.now(), tools = TOOLS }) {
+export function restoreBackup({ file, backup, now = Date.now(), tools }) {
   file = path.resolve(file); backup = path.resolve(backup);
   if (backup === file) return { error: 'That is the file the app uses now. Choose a backup.' };
   if (!fs.existsSync(backup)) return { error: `Can't find ${backup}.` };

@@ -14,7 +14,7 @@ const tidy = (n) => Math.round(n * 1000) / 1000;
 const saved = (O) => ({ budget: 22, until: '2027-03-31', used: 0, rate: 93, ...O.getSetting('poster_money', {}) });
 export const money = (O) => ({ ...saved(O), used: tidy(saved(O).used + O.db.prepare('SELECT ifnull(SUM(usd),0) n FROM poster_costs').get().n) });
 export const broke = (O) => money(O).used >= money(O).budget;
-export const spend = (O, usd, { voice = null, post = null, at = Date.now() } = {}) => { if (usd) O.db.prepare('INSERT INTO poster_costs (at,voice,post_id,usd) VALUES (?,?,?,?)').run(at, voice, post, usd); };
+export const spend = (O, usd, { voice = null, post = null, at }) => { if (usd) O.db.prepare('INSERT INTO poster_costs (at,voice,post_id,usd) VALUES (?,?,?,?)').run(at, voice, post, usd); };
 // what one post cost, or null when nothing was charged for it
 export const costOf = (O, id) => { const { n } = O.db.prepare('SELECT SUM(usd) n FROM poster_costs WHERE post_id=?').get(id); return n === null ? null : tidy(n); };
 export function costs(O, now) {

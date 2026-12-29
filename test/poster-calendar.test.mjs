@@ -122,7 +122,7 @@ test('drafting stops when three days are full, and posts that are out of Claude\
 // ---------- money ----------
 test('the budget is spread over the days left, and a smaller one means fewer posts', () => {
   const w = world({ limits: { founder: 5, brand: 5 } }), day = () => [limitFor(w.O, 'founder', w.now()), limitFor(w.O, 'brand', w.now())], until = (d) => saveMoney(w.O, { until: d }, OWNER, w.now()); assert.deepEqual(day(), [5, 5], '$22 over 97 days pays for 11 a day');
-  saveMoney(w.O, { budget: 14 }, OWNER, w.now()); assert.deepEqual(day(), [4, 3]); until('2026-12-25'); assert.deepEqual(day(), [5, 5]); spend(w.O, 13.98); assert.deepEqual(day(), [1, 0]); spend(w.O, 0.02); assert.deepEqual(day(), [0, 0]); assert.equal(money(w.O).used, 14); assert.equal(w.time(w.draft()), null);
+  saveMoney(w.O, { budget: 14 }, OWNER, w.now()); assert.deepEqual(day(), [4, 3]); until('2026-12-25'); assert.deepEqual(day(), [5, 5]); spend(w.O, 13.98, { at: w.now() }); assert.deepEqual(day(), [1, 0]); spend(w.O, 0.02, { at: w.now() }); assert.deepEqual(day(), [0, 0]); assert.equal(money(w.O).used, 14); assert.equal(w.time(w.draft()), null);
 });
 
 // ---------- what a review found ----------
@@ -155,6 +155,6 @@ test('approving all leaves out what was flagged', () => {
 test('news with no fact to check waits for the owner', () => { const w = world({ auto: true }), a = w.draft({ ...NEWS, text: 'UPI crossed 20 billion payments' }); w.check(a); assert.equal(w.row(a).status, 'draft'); assert.match(w.shown(a).check.sensitive, /no fact/); });
 test('a time the owner chose survives a check that finds the post sensitive', () => { const w = world({ auto: true }), a = w.draft(); setTime(w.O, a, on(26, '11:07'), OWNER, w.now()); w.check(a, { sensitive: 'It names a person' }); approve(w.O, a, {}, OWNER, w.now()); assert.equal(w.time(a), '26 11:07'); });
 test('posts sent today do not shrink the same day\'s limit', () => {
-  const w = world({ limits: { founder: 5, brand: 5 } }); saveMoney(w.O, { budget: 1, until: '2026-12-25' }, OWNER, w.now()); spend(w.O, 0.88); const day = () => VOICES.map(v => limitFor(w.O, v, w.now())); assert.deepEqual(day(), [3, 3]);
-  const a = w.ready(); w.go(25, '09:30'); startPosting(w.O, a, due(w.O, w.now())[0].seen, w.now()); spend(w.O, 0.015); assert.deepEqual(day(), [3, 3]); finishPosting(w.O, a, { url: 'https://x.com/sndatarkar/status/5' }, w.now()); assert.deepEqual(day(), [3, 3]); spend(w.O, 0.1); assert.deepEqual(day(), [0, 0]);
+  const w = world({ limits: { founder: 5, brand: 5 } }); saveMoney(w.O, { budget: 1, until: '2026-12-25' }, OWNER, w.now()); spend(w.O, 0.88, { at: w.now() }); const day = () => VOICES.map(v => limitFor(w.O, v, w.now())); assert.deepEqual(day(), [3, 3]);
+  const a = w.ready(); w.go(25, '09:30'); startPosting(w.O, a, due(w.O, w.now())[0].seen, w.now()); spend(w.O, 0.015, { at: w.now() }); assert.deepEqual(day(), [3, 3]); finishPosting(w.O, a, { url: 'https://x.com/sndatarkar/status/5' }, w.now()); assert.deepEqual(day(), [3, 3]); spend(w.O, 0.1, { at: w.now() }); assert.deepEqual(day(), [0, 0]);
 });

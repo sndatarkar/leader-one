@@ -1,12 +1,14 @@
-// routes.mjs — /api/poster/*. The caller has already checked the login and role.
+// routes.mjs — /api/poster/*. The base checks the login and who may use each address.
+import { NAME } from '../../base/name.mjs';
 import { allowExtra, lastRound } from './claude.mjs';
 import { community, switchCommunity } from './community.mjs';
 import { costs, money, saveMoney } from './budget.mjs';
-import { auto, settings, switchAuto } from './db.mjs';
-import { approve, approveMany, backToDraft, calendar, editPost, hold, LANES, markPosted, posted, saveResults, setTime, skip, VOICES } from './posts.mjs';
-import { addNote, notes, removeNote } from './sources.mjs';
+import { auto, BRAND, settings, switchAuto } from './db.mjs';
+import { approve, approveMany, backToDraft, calendar, editPost, hold, LANES, markPosted, plan, posted, saveResults, setTime, skip, undoable, VOICES, writeHistory, writePost } from './posts.mjs';
+import { addNote, notes, removeNote, takeIdeas } from './sources.mjs';
 
-const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); return true; };
+// Ideas from other tools come into the box, and posts that are out go into the history
+export function keepUp(b) { takeIdeas(b); writeHistory(b, BRAND); }
 
 function saveSettings(O, b, user) {
   const lines = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim(), both = (o, f) => o && typeof o === 'object' ? Object.fromEntries(VOICES.map(v => [v, f(o[v])])) : null;
@@ -18,35 +20,42 @@ function saveSettings(O, b, user) {
   const searches = (Array.isArray(b.searches) ? b.searches : []).map(q => String(q ?? '').trim()); if (searches.length !== 21 || searches.some(q => !q || q.length > 200)) return { error: 'There must be 21 search questions, one on each line.' };
   const brandRules = lines(b.brandRules), facts = lines(b.facts), dates = lines(b.dates);
   if (!brandRules || !facts) return { error: 'Brand rules and product facts can\'t be empty.' }; if ([brandRules, facts, dates].some(t => t.length > 8000)) return { error: 'One of these is too long.' };
-  O.setSetting('poster', { accounts, times, limits, searches, brandRules, facts, dates }); O.log({ userId: user.id, action: 'poster settings saved' });
-  return { ok: true };
+  return O.together(() => {
+    const r = O.brands.setPosts(BRAND, { facts, rules: brandRules, posts: { accounts, searches } }, user); if (r.error) return r;
+    O.setSetting('poster', { ...O.getSetting('poster', {}), times, limits, dates }); O.log({ userId: user.id, action: 'poster settings saved' });
+    return { ok: true };
+  });
 }
 
-export function makePosterRoutes({ O, readBody, secrets = () => ({}), sender, x, now = Date.now }) {
-  return async (req, res, url, user) => {
-    const p = url.pathname.slice('/api/poster'.length), at = `${req.method} ${p}`, t = now();
-    const answer = (r) => json(res, r.error ? 400 : 200, r);
-    const body = async () => { try { return JSON.parse((await readBody(req)) || '{}') || {}; } catch { return {}; } };
-    if (at === 'GET /calendar') { const q = url.searchParams, c = calendar(O, t, { from: q.get('from') || undefined, days: q.get('days') || undefined }); return answer(c.error ? c : { ...c, ...notes(O, t, user), last: lastRound(O), community: community(O), x: x.view(), money: money(O) }); }
-    if (at === 'GET /posted') return json(res, 200, { ...posted(O, t), money: money(O), costs: costs(O, t) });
-    if (at === 'GET /settings') return json(res, 200, { ...settings(O), community: community(O), x: x.view(), auto: { on: auto(O).on }, money: money(O) });
-    if (at === 'POST /settings') return answer(saveSettings(O, await body(), user));
-    if (at === 'POST /community') { const r = switchCommunity(O, (await body()).on, secrets().communityKey, user, t); if (r.ok) sender?.retry(); return answer(r); }
-    if (at === 'POST /auto') { const b = await body(), r = [b.budget, b.until, b.rate].every(v => v === undefined) ? { ok: true } : saveMoney(O, b, user, t); return answer(r.error || b.on === undefined ? r : switchAuto(O, b.on, user, t)); }
-    if (at === 'POST /x') return answer(x.switchOn((await body()).on, user));
-    if (at === 'POST /x/connect') return answer(x.startConnect((await body()).voice, user));
-    if (at === 'POST /x/disconnect') return answer(await x.disconnect((await body()).voice, user));
-    if (at === 'POST /ideas') return answer(addNote(O, (await body()).text, user, t));
-    if (at === 'POST /approve-many') return answer(approveMany(O, (await body()).posts, user, t));
-    if (at === 'POST /extra') return answer(allowExtra(O, (await body()).kind));
-    const note = req.method === 'POST' && p.match(/^\/ideas\/(\d+)\/remove$/); if (note) return answer(removeNote(O, note[1], user));
-    const [, id, what] = (req.method === 'POST' && p.match(/^\/posts\/(\d+)\/(save|approve|skip|back|hold|time|posted|results)$/)) || [];
-    if (!id) return false;
-    const b = await body();
-    return answer({
-      save: () => editPost(O, id, { text: b.text, firstReply: b.firstReply, seen: b.seen }, user, t), approve: () => approve(O, id, { confirmed: b.confirmed, seen: b.seen }, user, t),
-      skip: () => skip(O, id, b.reason, user), back: () => backToDraft(O, id, user, t), hold: () => hold(O, id, b.on, user), time: () => setTime(O, id, b.at, user, t),
-      posted: () => markPosted(O, id, { url: b.url }, user, t), results: () => saveResults(O, id, b, user, t),
-    }[what]());
-  };
+// What each address does, and who may use it. change: with an Undo. said: the message after the button
+export function posterRoutes(b, { sender, x }) {
+  const now = b.now, { secrets } = b.outside, team = (method, path, run) => ({ method, path, who: 'team', run }), owner = (method, path, run) => ({ method, path, who: 'owner', run });
+  // keepUp comes first as well: what is already out gets its line in the history outside this Undo
+  const change = (user, said, act) => (keepUp(b), undoable(b, user, (note) => { const r = act(note); if (r.error) return r; plan(b, now()); keepUp(b); return { said: typeof said === 'function' ? said(r) : said, ...r }; }));
+  const post = (who, what, said, act) => who('POST', `/posts/:id/${what}`, ({ user, params: { id }, body }) => change(user, () => (typeof said === 'function' ? said(body) : said), (note) => { note('poster_posts', id); return act(id, body, user); }));
+  const status = (id) => b.db.prepare('SELECT status FROM poster_posts WHERE id=?').get(Number(id) || 0)?.status;
+  return [
+    team('GET', '/calendar', ({ user, query: q }) => { keepUp(b); const t = now(), c = calendar(b, t, { from: q.from || undefined, days: q.days || undefined }); return c.error ? c : { ...c, ...notes(b, t, user), last: lastRound(b), community: community(b), x: x.view(), money: money(b) }; }),
+    team('GET', '/posted', () => ({ ...posted(b, now()), money: money(b), costs: costs(b, now()) })),
+    team('POST', '/ideas', ({ user, body }) => change(user, 'Added', () => addNote(b, body.text, user, now()))),
+    team('POST', '/ideas/:id/remove', ({ user, params }) => change(user, 'Removed', (note) => { note('poster_ideas', params.id); return removeNote(b, params.id, user); })),
+    post(team, 'save', 'Saved', (id, d, user) => editPost(b, id, { text: d.text, firstReply: d.firstReply, seen: d.seen }, user, now())),
+    post(team, 'posted', 'Marked as posted', (id, d, user) => markPosted(b, id, { url: d.url }, user, now())),
+    post(team, 'results', 'Saved', (id, d, user) => saveResults(b, id, d, user, now())),
+    owner('POST', '/posts', ({ user, body }) => change(user, 'Draft saved', () => writePost(b, body, user, now()))),
+    post(owner, 'approve', 'Approved', (id, d, user) => approve(b, id, { confirmed: d.confirmed, seen: d.seen }, user, now())),
+    owner('POST', '/posts/:id/skip', ({ user, params: { id }, body }) => { const said = status(id) === 'approved' ? 'Stopped' : 'Skipped'; return change(user, said, (note) => { note('poster_posts', id); return skip(b, id, body.reason, user); }); }),
+    post(owner, 'back', 'Back in drafts', (id, d, user) => backToDraft(b, id, user, now())),
+    post(owner, 'hold', (d) => `${NAME} will ${d.on ? 'leave' : 'post'} it`, (id, d, user) => hold(b, id, d.on, user)),
+    post(owner, 'time', 'Time saved', (id, d, user) => setTime(b, id, d.at, user, now())),
+    owner('POST', '/approve-many', ({ user, body }) => change(user, (r) => `${r.approved} approved${r.left ? `, ${r.left} left to look at again` : ''}`, () => approveMany(b, body.posts, user, now()))),
+    owner('POST', '/extra', ({ body }) => allowExtra(b, body.kind)),
+    owner('GET', '/settings', () => { const { brand, ...s } = settings(b); return { ...s, community: community(b), x: x.view(), auto: { on: auto(b).on }, money: money(b) }; }),
+    owner('POST', '/settings', ({ user, body }) => saveSettings(b, body, user)),
+    owner('POST', '/community', ({ user, body }) => { const r = switchCommunity(b, body.on, secrets().communityKey, user, now()); if (r.ok) sender.retry(); return r; }),
+    owner('POST', '/auto', ({ user, body: d }) => { const r = [d.budget, d.until, d.rate].every(v => v === undefined) ? { ok: true } : saveMoney(b, d, user, now()); return r.error || d.on === undefined ? r : switchAuto(b, d.on, user, now()); }),
+    owner('POST', '/x', ({ user, body }) => x.switchOn(body.on, user)),
+    owner('POST', '/x/connect', ({ user, body }) => x.startConnect(body.voice, user)),
+    owner('POST', '/x/disconnect', ({ user, body }) => x.disconnect(body.voice, user)),
+  ];
 }

@@ -1,9 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
+import { openDb, runChanges } from '../base/changes.mjs';
+import { allTools } from '../base/tools.mjs';
+import { initOutreach } from '../outreach/db.mjs';
 import { makeWorld, upgrade } from './helpers/outreach.mjs';
 import { settings } from '../tools/poster/db.mjs';
 import { brandTag, istDay, problems, sentences, smallLetter, xLength } from '../tools/poster/rules.mjs';
 
+const { all: TOOLS } = await allTools();
 const NOW = Date.parse('2026-12-25T06:30:00Z'); // 12:00 in India
 const codes = (p) => problems({ kind: 'joke', ...p }, NOW).map(x => x.code);
 
@@ -64,9 +68,10 @@ test('the brand is tagged when the founder speaks of it', () => {
 });
 test('a hyphen does not hide a commission claim', () => { for (const t of ['We are a zero-commission platform', '0%-commission bookings', '0 % commission']) assert.ok(problems({ text: t, kind: 'tip' }, Date.now()).some(p => p.code === 'commission'), t); });
 test("the fee facts match the pricing page, also when the old line was saved in Settings", () => {
-  const { O } = makeWorld({ now: NOW }), old = 'Gateway charges and taxes are separate on appointments.', now = /Starter's 9% covers the payment charge, GST, TDS and TCS, with a PAN on file\. On Pro, the payment charge and any TDS and TCS come off the payout\./;
-  assert.match(settings(O).facts, now); assert.ok(!settings(O).facts.includes(old));
-  O.setSetting('poster', { facts: `Our own first line.\n${old}\nOur own last line.` });
-  assert.match(settings(O).facts, now); assert.ok(!settings(O).facts.includes(old)); assert.match(settings(O).facts, /^Our own first line\.\n[^]*\nOur own last line\.$/);
-  O.setSetting('poster', { facts: 'Only our own words.' }); assert.equal(settings(O).facts, 'Only our own words.');
+  const from = (saved) => { const db = openDb(':memory:'), base = TOOLS.find(t => t.id === 'base'), n = base.changes.findIndex(c => c.name.startsWith('what Poster')); runChanges(db, TOOLS.map(t => t === base ? { ...t, changes: t.changes.slice(0, n) } : t)); const O = initOutreach(db); O.setSetting('poster', saved); runChanges(db, TOOLS); return settings(O); };
+  const old = 'Gateway charges and taxes are separate on appointments.', now = /Starter's 9% covers the payment charge, GST, TDS and TCS, with a PAN on file\. On Pro, the payment charge and any TDS and TCS come off the payout\./;
+  assert.match(from({}).facts, now); assert.ok(!from({}).facts.includes(old));
+  const { facts } = from({ facts: `Our own first line.\n${old}\nOur own last line.` }); assert.match(facts, now); assert.ok(!facts.includes(old)); assert.match(facts, /^Our own first line\.\n[^]*\nOur own last line\.$/);
+  const s = from({ facts: 'Only our own words.', brandRules: 'Be kind.', accounts: { founder: '@demo_a', brand: '@demo_b' }, searches: ['one'], limits: { founder: 1, brand: 2 }, dates: '1 January: demo' });
+  assert.deepEqual([s.facts, s.brandRules, s.accounts, s.searches, s.limits, s.dates], ['Only our own words.', 'Be kind.', { founder: '@demo_a', brand: '@demo_b' }, ['one'], { founder: 1, brand: 2 }, '1 January: demo'], 'what the owner saved is kept');
 });

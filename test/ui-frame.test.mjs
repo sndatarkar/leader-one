@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parse, oldAddress } from '../base/ui/frame.mjs';
-import { isDue, brandJobs, groupJobs, nextJob, tomorrow, afterToday } from '../base/ui/today.mjs';
+import { viewRows, viewFor, isDue, brandJobs, groupJobs, nextJob, tomorrow, afterToday } from '../base/ui/today.mjs';
 
 test('addresses', () => {
   assert.deepEqual(parse(''), { page: 'today', sub: '' });
@@ -17,6 +17,10 @@ test('old addresses', () => {
   assert.equal(oldAddress('#dashboard'), '#today');
   assert.equal(oldAddress('#people'), '#settings/people');
   assert.equal(oldAddress('#prospects-import'), '/old#prospects-import');
+  assert.equal(oldAddress('#poster-week'), '#poster/calendar');
+  assert.equal(oldAddress('#poster-posted'), '#poster/results');
+  assert.equal(oldAddress('#poster-settings'), '#settings/poster');
+  assert.equal(oldAddress('#poster/calendar'), null);
   assert.equal(oldAddress('#poster'), null);
   assert.equal(oldAddress('#today'), null);
 });
@@ -39,6 +43,20 @@ test('which job is next', () => {
   assert.equal(nextJob(list, without('c'), 'c'), 'a');
   assert.equal(nextJob(list, [j('b', 'later'), j('c', 'today')], 'b'), 'c');
   assert.equal(nextJob(list, [j('d', 'later')], 'a'), '');
+});
+
+test('a tool\'s own views', () => {
+  const views = [{ id: 'calendar' }, { id: 'money', owner: true }, { id: 'write', hidden: true, owner: true }];
+  const ids = owner => viewRows(views, owner).map(v => v.id);
+  assert.deepEqual(ids(true), ['calendar', 'money']);
+  assert.deepEqual(ids(false), ['calendar']);
+  const open = (sub, job, small, owner = true) => viewFor(views, sub, owner, job, small)?.id;
+  assert.equal(open('', undefined, false), 'calendar'); // wide, nothing waits
+  assert.equal(open('', j('a', 'late'), false), undefined);
+  assert.equal(open('', undefined, true), undefined); // a phone shows the list only
+  assert.equal(open('write', undefined, true), 'write');
+  assert.equal(open('money', undefined, false, false), 'money'); // named: the page then refuses it
+  assert.equal(viewFor([views[1]], '', false, undefined, false), undefined);
 });
 
 test('move to later takes only a day after today, in India', () => {

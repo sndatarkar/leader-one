@@ -13,15 +13,17 @@ import { hidePeople, sameEmail } from './text.mjs';
 import { together } from './together.mjs';
 import * as undo from './undo.mjs';
 
-export function makeBase(O, now = Date.now) {
+// outside: what only the app itself can give: the keys in .env (asked each time), the address X sends the browser back to, and stand-ins for tests
+export function makeBase(O, now = Date.now, outside = {}) {
   const b = { ...O, now }, calls = (from, ...names) => Object.fromEntries(names.map(n => [n, (...a) => from[n](b, ...a)]));
   return Object.assign(b, {
+    outside: { secrets: () => ({}), callback: '', ...outside },
     together: (work) => together(b, work),
     customers: { ...calls(customers, 'get', 'add', 'change', 'setStatus', 'wrongContact', 'stopEmails', 'find', 'same', 'join', 'apart', 'separate'), fill: () => fill(b) },
     dnc: calls(dnc, 'has', 'block', 'allow', 'check'),
     history: calls(history, 'add', 'of', 'count'),
     next: calls(next, 'add', 'done', 'move', 'get', 'open'),
-    brands: calls(brands, 'get', 'all', 'change'),
+    brands: calls(brands, 'get', 'all', 'change', 'own', 'setPosts'),
     numbers: calls(numbers, 'save', 'of'),
     undo: calls(undo, 'around', 'back'),
     busy: Object.assign((kind, fn) => busy.busy(b, kind, fn), { running: () => busy.running(b) }),

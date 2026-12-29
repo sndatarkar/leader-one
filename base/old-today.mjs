@@ -1,10 +1,9 @@
 // What the tools from before Socket want done today. It stands here and not in tools/, because a folder there may not load
 // their files. Each leaves this file on the day it moves. One line for each person who waits for an answer, and one for
-// all emails or posts of a kind, so fifty drafts never bury one promise.
+// all emails of a kind, so fifty drafts never bury one promise.
 import { followupsDue } from '../outreach/followups.mjs';
 import { startOfIndiaDay } from './policy.mjs';
 import { sendingState } from '../outreach/queue.mjs';
-import { waiting as postsWaiting } from '../tools/poster/posts.mjs';
 import { emailsWaiting } from '../prospects/emails.mjs';
 import { dncCheck } from './dnc.mjs';
 import { bySource, visible } from './customers.mjs';
@@ -30,14 +29,6 @@ function mailer(b, user) {
   return jobs;
 }
 
-function poster(b, user) {
-  if (user.role !== 'owner') return []; // only the owner approves posts
-  const { check, wrong } = postsWaiting(b, b.now()), now = b.now(), jobs = [];
-  if (check) jobs.push({ id: 'posts', type: 'post', title: many(check, 'post to read', 'posts to read'), line: 'They go out only if you approve', dueAt: now, when: 'day', approve: true, href: '/old#poster' });
-  if (wrong) jobs.push({ id: 'problems', type: 'post', title: many(wrong, 'post needs a look', 'posts need a look'), line: "It didn't go out as planned", dueAt: now, when: 'day', href: '/old#poster' });
-  return jobs;
-}
-
 function prospector(b, user) {
   const now = b.now(), jobs = [];
   for (const r of ask(b, `SELECT r.id, r.prospect_id, r.body, r.received_at, p.website FROM prospect_replies r JOIN prospects p ON p.id=r.prospect_id WHERE r.test=0 AND r.handled_at IS NULL AND r.label NOT IN ('auto','stop') ORDER BY r.received_at`).all()) {
@@ -51,4 +42,4 @@ function prospector(b, user) {
 }
 
 // Leader has none: new finds never fill Today
-export const OLD_TODAY = { mailer, poster, prospector };
+export const OLD_TODAY = { mailer, prospector };
