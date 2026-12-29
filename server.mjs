@@ -26,6 +26,7 @@ import { makeRoutes } from './outreach/routes.mjs';
 import { makeCommunity } from './poster/community.mjs';
 import { initPoster } from './poster/db.mjs';
 import { makePosterRoutes } from './poster/routes.mjs';
+import { makeX } from './poster/x.mjs';
 import { initProspects } from './prospects/db.mjs';
 import { makeProspectRoutes } from './prospects/routes.mjs';
 import { makeReader } from './prospects/reader.mjs';
@@ -33,7 +34,7 @@ import { makeChecker } from './prospects/check.mjs';
 import { makeSender } from './prospects/send.mjs';
 import { processReply } from './prospects/replies.mjs';
 import { expire, makeFinder } from './prospects/contacts.mjs';
-import { loginPage, setupPage } from './outreach/pages.mjs';
+import { loginPage, setupPage, xPage } from './outreach/pages.mjs';
 import { provider, dockerReady } from './gmaps/provider.mjs';
 import { runJob, createJob, coverageReport } from './gmaps/runner.mjs';
 import { loadScoringConfig } from './gmaps/scoring.mjs';
@@ -163,7 +164,8 @@ const mailer = MAIN ? makeMailer(secrets) : null;
 const mailLoop = MAIN ? makeMailLoop({ mailer, worker: makeWorker({ O, mailer }), poll: () => pollInbox({ O, mailer }) }) : null;
 const outreachRoutes = MAIN ? makeRoutes({ O, auth, secrets, mailer, mailLoop, readBody }) : null;
 const communitySender = MAIN ? makeCommunity({ O, secret: () => secrets().communityKey }) : null;
-const posterRoutes = MAIN ? makePosterRoutes({ O, readBody, secrets, sender: communitySender }) : null;
+const xPoster = MAIN ? makeX({ O, secret: secrets, callback: `http://127.0.0.1:${PORT}/x-callback`, base: process.env.X_API }) : null; // X_API is for tests
+const posterRoutes = MAIN ? makePosterRoutes({ O, readBody, secrets, sender: communitySender, x: xPoster }) : null;
 const webReader = MAIN ? makeReader() : null; // one for the whole app, so its pauses hold for every visit to a website
 const checker = MAIN ? makeChecker({ O, reader: webReader }) : null;
 const checkNow = () => { if (process.env.CHECKS_OFF !== '1') checker.run().catch(e => console.error('Website checks:', e.message)); }; // CHECKS_OFF is for tests
@@ -752,6 +754,11 @@ const server = http.createServer(async (req, res) => {
       const r = auth.createOwner(f.code, f);
       return r.error ? html(400, auth.needsSetup() ? setupPage(r.error, f) : loginPage(r.error)) : signIn(f.username, f.password);
     }
+    // back from X after Connect. X can't bring the login cookie along: the one-time code in the address is checked instead
+    if (req.method === 'GET' && url.pathname === '/x-callback') {
+      const r = await xPoster.finishConnect(Object.fromEntries(url.searchParams)); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('Cache-Control', 'no-store');
+      return html(r.error ? 400 : 200, xPage(r));
+    }
     const user = auth.userFor(req.headers.cookie);
     if (!user) {
       if (req.method === 'GET' && url.pathname === '/') return html(200, auth.needsSetup() ? setupPage() : loginPage());
@@ -872,6 +879,9 @@ function startWork() {
 
   // Poster: the founder's posts to the Meeticulous community. Does nothing until the owner switches it on.
   setInterval(() => communitySender.run().catch(e => console.error('Community posts:', e.message)), 60_000);
+
+  // Poster: approved posts to X, and their results. Does nothing until the owner switches it on.
+  setInterval(() => xPoster.run().catch(e => console.error('Posts to X:', e.message)), 60_000);
 
   // Prospects: website checks, and details nobody answered to for six months
   checkNow(); setInterval(checkNow, 60_000);

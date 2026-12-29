@@ -336,6 +336,7 @@
       <div class="row" style="margin-top:10px;align-items:center"><button>Add</button><span class="dim" id="poWeekly"></span></div>
       <ul id="poNotes" class="po-notes"></ul>
     </div></form>
+    <p class="po-warn hidden" id="poX" role="status" style="margin-bottom:16px"></p>
     <div class="grid2" id="poPlaces"></div>
     <h3 class="po-h">Drafts to check</h3><div id="poDrafts" class="po-list"></div>
     <h3 class="po-h">Ready to post</h3><div id="poReady" class="po-list"></div>
@@ -349,6 +350,10 @@
   </section>
   <section class="view hidden" id="v-poster-posted"><div id="poSummary"></div><div id="poPosted" class="po-list"></div></section>
   <section class="view hidden" id="v-poster-settings">
+    <div class="panel"><h3 class="panel-h">Posting on X</h3><div class="panel-b">
+      <p>Posts what you approved, at its time, and brings back the results two days later. X takes a small charge for each post from the credit in your X Developer Console. Posts with a link are left for you to post by hand.</p>
+      <div id="psXAcc" style="margin-top:14px"></div>
+      <div class="row" style="margin-top:14px;align-items:center"><button type="button" id="psX"></button><span id="psXSaid" role="status"></span></div></div></div>
     <div class="panel"><h3 class="panel-h">Meeticulous community</h3><div class="panel-b">
       <p>Puts the founder's posts on the sndatarkar account, one at each of the founder's times. Posts with facts to check wait until you approve them. The rest go without approval.</p>
       <div class="row" style="margin-top:14px;align-items:center"><button type="button" id="psCom"></button><span id="psComSaid" role="status"></span></div></div></div>
@@ -584,18 +589,22 @@ function poCard(p){
     if(p.confirm.length) h+=`<div><p class="dim">Check before approving:</p>${p.confirm.map((c,i)=>draft&&own?`<label class="check"><input type="checkbox" data-tick="${i}" ${ticks.has(i)?'checked':''}> <span>${esc(c)}</span></label>`:`<p>${esc(c)}</p>`).join('')}</div>`;
     h+=p.warnings.map(w=>`<p class="po-warn">${esc(w.message)}</p>`).join('')+`<p class="dim nums">${p.length} of 280</p>`;
   }
-  if(ready&&p.postingAt) h+=`<p class="po-warn">Claude started posting this at ${poTime(p.postingAt)}. Look on X. If it's there, mark it as posted. If not, move it back to draft.</p>`;
+  const outReply=p.postedAt&&Date.now()-p.postedAt<2*86400000&&(p.firstReply||p.source?.url); if(outReply) h+=`<p class="po-side">First reply, to add on X: ${copyable(outReply)}</p>`;
+  if(!p.postedAt&&p.held) h+='<p class="dim">Scheduled on X by hand, so Leader-One won\'t post it. Mark it as posted once it\'s out.</p>';
+  if(ready&&p.xError) h+=`<p class="po-warn">This didn't go to X: ${esc(p.xError)} To change it, move it back to draft.</p>`;
+  if(ready&&p.postingAt) h+=`<p class="po-warn">Leader-One sent this to X at ${poTime(p.postingAt)} and is waiting to hear that it's out. Look on X. If it's there, mark it as posted. If not, move it back to draft.</p>`;
   const c=p.community||{};
   if(c.at) h+=`<p class="dim">In the community since ${poTime(c.at)}. ${link(c.url,'Open it')}.${draft||ready?' Edit, skip or delete it there too: changes here stay here.':''}</p>`;
   else if(c.error) h+=`<p class="po-warn">The community refused this: ${esc(c.error)}${draft?' Edit it to try again.':''}</p>`;
   else if(c.byItself&&PO.community?.on) h+='<p class="dim">Nothing to check, so this goes to the community without approval. Skip it to stop that.</p>';
+  const holdBtn=!own||p.postingAt?'':p.held?b('release','Let Leader-One post it'):PO.x?.accounts[p.voice].connected?b('hold','Already scheduled on X'):'';
   if(PO.err[id]) h+=`<p class="po-err" role="alert">${esc(PO.err[id])}</p>`;
   if(o?.mode==='edit') h+=`<div class="row">${b('save','Save','')}${b('close','Cancel')}</div>`;
   else if(o?.mode==='skip') h+=`<div class="row" style="align-items:center"><span>Why?</span>${PO_NO.map(r=>`<button type="button" class="ghost" data-po="no" data-why="${r}">${cap(r)}</button>`).join('')}${b('close','Cancel')}</div>`;
   else if(o?.mode==='posted') h+=`<div class="row"><label style="flex:1 1 280px">Link of the post on X, if you have it<input data-f="url" style="width:100%" value="${esc(o.url)}" placeholder="https://x.com/"></label>${b('done','Mark as posted','')}${b('close','Cancel')}</div>`;
   else if(o?.mode==='results') h+=`<div class="row po-nums">${['views','likes','replies','saves'].map(k=>`<label>${cap(k)}<input data-f="${k}" inputmode="numeric" value="${esc(o[k])}"></label>`).join('')}${b('results','Save results','')}${b('close','Cancel')}</div>`;
-  else if(draft) h+=`<div class="row">${own?`<button type="button" data-po="approve" ${all?'':'disabled'}>${all?'Approve':'Approve once checked'}</button>`:''}${b('edit','Edit')}${own?b('skip','Skip'):''}</div>`;
-  else if(ready) h+=`<div class="row"><button type="button" data-copy="${esc(p.text)}">Copy</button><a class="btn ghost" href="https://x.com/intent/post?text=${encodeURIComponent(p.text)}" target="_blank" rel="noopener">Open in X</a>${b('posted','Mark as posted')}${own?b('back','Back to draft'):''}</div>`;
+  else if(draft) h+=`<div class="row">${own?`<button type="button" data-po="approve" ${all?'':'disabled'}>${all?'Approve':'Approve once checked'}</button>`:''}${b('edit','Edit')}${own?b('skip','Skip'):''}${holdBtn}</div>`;
+  else if(ready) h+=`<div class="row"><button type="button" data-copy="${esc(p.text)}">Copy</button><a class="btn ghost" href="https://x.com/intent/post?text=${encodeURIComponent(p.text)}" target="_blank" rel="noopener">Open in X</a>${b('posted','Mark as posted')}${own?b('back','Back to draft'):''}${holdBtn}</div>`;
   else if(p.postedAt) h+=(p.views??p.likes??p.replies??p.saves)==null?`<div class="row" style="align-items:center">${b('numbers','Enter results',p.due?'':'ghost')}${p.due?'<span class="dim">Two days have passed. How did it do?</span>':''}</div>`
     :`<div class="row" style="align-items:center"><span class="nums">${['views','likes','replies','saves'].filter(k=>p[k]!=null).map(k=>`${p[k].toLocaleString('en-IN')} ${k}`).join(' · ')}</span>${b('numbers','Change')}</div>`;
   if(poView()==='poster-week'&&own&&!o) h+=`<div class="row" style="align-items:center">${draft&&!p.confirm.length?`<label class="check" style="margin:0"><input type="checkbox" data-many ${PO.many.has(id)?'checked':''}> Tick to approve</label>`:''}<label>Day <select data-move><option value="">Spare</option>${PO.days.map(d=>`<option value="${d}" ${d===p.day?'selected':''}>${poDay(d)}</option>`).join('')}</select></label>${ready?'<span class="st st-done">Approved</span>':''}</div>`;
@@ -609,7 +618,7 @@ async function loadPoster(){
   if(v!==poView()||j.error) return; PO.last=j; PO.lastView=v; paintPoster();
 }
 function paintPoster(){
-  const v=poView(), j=PO.last; if(j.accounts) PO.accounts=j.accounts; if(j.community) PO.community=j.community;
+  const v=poView(), j=PO.last; if(j.accounts) PO.accounts=j.accounts; if(j.community) PO.community=j.community; if(j.x) PO.x=j.x;
   if(v==='poster-week'){
     PO.days=j.days.map(d=>d.day); poKeep([...j.days.flatMap(d=>d.posts),...j.spares]); PO.many=new Map([...PO.many].filter(([i,seen])=>PO.byId.get(i)?.status==='draft'&&PO.byId.get(i).version===seen));
     $('#poWeek').innerHTML=j.days.map(d=>`<h3 class="po-h">${poDay(d.day)}</h3><div class="po-list">${d.posts.map(poCard).join('')||'<p class="dim">Nothing planned.</p>'}</div>`).join('')+`<h3 class="po-h">Spares</h3><div class="po-list">${j.spares.map(poCard).join('')||'<p class="dim">No spares.</p>'}</div>`;
@@ -619,6 +628,7 @@ function paintPoster(){
     poKeep(j.posts); $('#poSummary').innerHTML=j.summary.length?`<div class="panel" style="margin-bottom:20px"><h3 class="panel-h">What does best</h3><div class="tbl-wrap"><table><thead><tr><th>Account</th><th>Kind</th><th>Posts</th><th>Usual views</th></tr></thead><tbody>${j.summary.map(r=>`<tr><td>${cap(r.voice)}</td><td>${PO_KIND[r.kind]}</td><td class="nums">${r.count}</td><td class="nums">${r.views.toLocaleString('en-IN')}</td></tr>`).join('')}</tbody></table></div></div>`:'<p class="dim" style="margin-bottom:16px">Kinds of post are compared here once a kind has five results.</p>';
     poList('#poPosted',j.posts,'Nothing posted yet.'); return;
   }
+  $('#poX').classList.toggle('hidden',!(j.x.on&&j.x.problem)); $('#poX').textContent=`Some posts are not going to X. ${j.x.problem||''}`;
   poKeep([...j.drafts,...j.ready]); $('#nav-poster').textContent=j.drafts.length||'';
   $('#poWeekly').textContent=`${j.notesThisWeek} true ${j.notesThisWeek===1?'thing':'things'} added in the last 7 days. The Sunday plan needs about ten.`;
   $('#poNotes').innerHTML=j.notes.map(n=>`<li><span>${esc(n.text)}</span>${n.canRemove?`<button type="button" class="copy" data-unnote="${n.id}">Remove</button>`:''}</li>`).join('');
@@ -637,9 +647,9 @@ $('main').addEventListener('click',async e=>{
   if(act==='skip') return open({mode:'skip'}); if(act==='posted') return open({mode:'posted',url:''});
   if(act==='numbers') return open({mode:'results',views:p.views??'',likes:p.likes??'',replies:p.replies??'',saves:p.saves??''});
   if(act==='close'){ delete PO.open[id]; return paintPoster(); }
-  const [path,body]={ save:['save',o], no:['skip',{reason:e.target.dataset.why}], approve:['approve',{confirmed:[...poTicks(p)],seen:p.version}], back:['back'], done:['posted',{url:o?.url,place:p.place}], results:['results',o] }[act];
+  const [path,body]={ save:['save',o], no:['skip',{reason:e.target.dataset.why}], approve:['approve',{confirmed:[...poTicks(p)],seen:p.version}], back:['back'], hold:['hold',{on:true}], release:['hold',{on:false}], done:['posted',{url:o?.url,place:p.place}], results:['results',o] }[act];
   e.target.disabled=true; const r=await poPost(`/posts/${id}/${path}`,body);
-  if(r.error) PO.err[id]=r.error; else { delete PO.open[id]; toast(r.warning||{save:'Saved',no:'Skipped',approve:'Approved',back:'Back in drafts',done:'Marked as posted',results:'Saved'}[act]); }
+  if(r.error) PO.err[id]=r.error; else { delete PO.open[id]; toast(r.warning||{save:'Saved',no:'Skipped',approve:'Approved',back:'Back in drafts',hold:'Leader-One will leave it',release:'Leader-One will post it',done:'Marked as posted',results:'Saved'}[act]); }
   await loadPoster(); if(!r.error) return;
   const p2=PO.byId.get(id), o2=PO.open[id];
   if(!p2){ delete PO.open[id]; poGone(r.error,o2?.mode==='edit'?o2.text:''); } // skipped, posted or expired meanwhile: keep what was typed
@@ -660,12 +670,24 @@ $('#v-poster').addEventListener('click',async e=>{ const kind=e.target.dataset.e
 
 const poTimes=a=>a.map(t=>`${t.time} ${t.lane}`).join('\n'), poUntimes=s=>s.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{ const [time,lane]=l.toLowerCase().split(/\s+/); return {time,lane}; });
 async function loadPoSettings(){
-  let s; try{ s=await api('/api/poster/settings'); }catch{ return toast("Leader-One isn't answering"); } if(s.error) return; $('#psSaid').textContent=''; paintCommunity(s.community);
+  let s; try{ s=await api('/api/poster/settings'); }catch{ return toast("Leader-One isn't answering"); } if(s.error) return; $('#psSaid').textContent=''; paintCommunity(s.community); paintX(s.x);
   Object.entries({Fa:s.accounts.founder,Ba:s.accounts.brand,Fl:s.limits.founder,Bl:s.limits.brand,Ft:poTimes(s.times.founder),Bt:poTimes(s.times.brand),Rules:s.brandRules,Facts:s.facts,Search:s.searches.join('\n'),Dates:s.dates}).forEach(([k,v])=>{ $('#ps'+k).value=v; });
 }
 function paintCommunity(c,error){ $('#psCom').dataset.on=c.on?'1':''; $('#psCom').className=c.on?'ghost':''; $('#psCom').textContent=c.on?'Turn off':'Turn on';
   const bad=error||c.problem; $('#psComSaid').className=bad?'po-err':'dim'; $('#psComSaid').textContent=bad?bad+(error?'':' Trying again every 10 minutes.'):c.on?'On.':'Off.'; }
 $('#psCom').onclick=async()=>{ const on=!$('#psCom').dataset.on, r=await poPost('/community',{on}); paintCommunity({on:r.error?!on:on},r.error); };
+function paintX(x,error){ PO.x=x;
+  const acc=x.keys?['founder','brand'].map(v=>{ const a=x.accounts[v]; return `<div class="row" style="align-items:center;margin-bottom:8px"><span style="min-width:150px">${esc(a.name)}</span><span class="${a.lost?'po-err':'dim'}" style="min-width:130px">${a.connected?'Connected':a.lost?'Connect it again':'Not connected'}</span><button type="button" class="ghost" data-x="${a.connected?'disconnect':'connect'}" data-voice="${v}">${a.connected?'Disconnect':'Connect'}</button></div>`; }).join('')+`<p class="dim">Callback address for your X app: ${copyable(x.callback)}</p>`
+    :`<p class="dim">First make an app in the X Developer Console with this callback address: ${copyable(x.callback)} Then put its Client ID and Client Secret in the .env file as X_CLIENT_ID and X_CLIENT_SECRET, and open this page again.</p>`;
+  if(acc!==PO.xAcc) $('#psXAcc').innerHTML=PO.xAcc=acc; // only when it changed, or a click that also brings the window forward is lost
+  const go=$('#psX'); go.className=x.on?'ghost':''; go.textContent=x.on?'Turn off':'Turn on'; go.disabled=!x.on&&!Object.values(x.accounts).some(a=>a.connected);
+  const bad=error||(x.on&&x.problem); $('#psXSaid').className=bad?'po-err':'dim'; $('#psXSaid').textContent=bad||(x.on?'On.':'Off.'); }
+async function loadX(error){ try{ const s=await api('/api/poster/settings'); if(!s.error) paintX(s.x,error); }catch{ toast("Leader-One isn't answering"); } }
+$('#psX').onclick=async()=>{ const r=await poPost('/x',{on:!PO.x.on}); loadX(r.error); };
+$('#psXAcc').onclick=async e=>{ const {x:act,voice}=e.target.dataset; if(!act) return;
+  const tab=act==='connect'?window.open('','_blank'):null, r=await poPost('/x/'+act,{voice}); // opened now, or the browser blocks it
+  if(r.url&&tab){ tab.opener=null; tab.location=r.url; } else { tab?.close(); loadX(r.error||(r.url&&'Your browser blocked the X page. Allow pop-ups here, then click Connect again.')); } };
+addEventListener('focus',()=>{ if(poView()==='poster-settings') loadX(); }); // back from X's page
 $('#poSet').onsubmit=async e=>{ e.preventDefault(); const v=k=>$('#ps'+k).value;
   const r=await poPost('/settings',{accounts:{founder:v('Fa'),brand:v('Ba')},limits:{founder:v('Fl'),brand:v('Bl')},times:{founder:poUntimes(v('Ft')),brand:poUntimes(v('Bt'))},brandRules:v('Rules'),facts:v('Facts'),searches:v('Search').split('\n').map(x=>x.trim()).filter(Boolean),dates:v('Dates')});
   $('#psSaid').className=r.error?'po-err':'dim'; $('#psSaid').textContent=r.error||'Saved.'; };

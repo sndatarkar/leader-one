@@ -24,7 +24,7 @@ const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 async function answer(method, p = {}) {
   if (method === 'initialize') return { protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'leader-one', title: 'Leader-One', version: '1.0.0' },
-    instructions: 'Writes personal outreach emails as drafts in Leader-One. For new businesses start with businesses_to_write, for follow-ups with followups_to_write, and follow the rules they return. A person approves every email. For Calendly users in Prospects, who hear about Meeticulous, start with prospects_to_write. Also drafts X posts in Poster. For those, start with poster_round. A person approves every one before it goes on X. To post approved ones, start with posts_to_publish.' };
+    instructions: 'Writes personal outreach emails as drafts in Leader-One. For new businesses start with businesses_to_write, for follow-ups with followups_to_write, and follow the rules they return. A person approves every email. For Calendly users in Prospects, who hear about Meeticulous, start with prospects_to_write. Also drafts X posts in Poster. For those, start with poster_round. A person approves every one before it goes on X.' };
   if (method === 'ping') return {};
   if (method === 'tools/list') return { tools: sets.flatMap(s => s.list) };
   if (method === 'tools/call') {

@@ -1,4 +1,4 @@
-// outreach/pages.mjs — the two pages shown before anyone is signed in.
+// outreach/pages.mjs — the pages shown without a login: signing in, setting up, and coming back from X.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const page = (title, form) => `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>${title} | Leader-One</title><style>
@@ -23,3 +23,5 @@ export const setupPage = (error, v = {}) => page('Set up', `<form method=POST ac
 <label>Username<input name=username value="${esc(v.username)}" autocomplete=username autocapitalize=none required></label>
 <label>Password, at least 10 characters<input type=password name=password autocomplete=new-password minlength=10 required></label>
 <button>Create login</button></form>`);
+
+export const xPage = (r) => page('X', `<form><h1>${r.error ? 'Not connected' : 'Connected'}</h1>${r.error ? alert(r.error) : `<p>${esc(r.name)} is connected.</p>`}<p>You can close this tab and go back to Leader-One.</p></form>`);
