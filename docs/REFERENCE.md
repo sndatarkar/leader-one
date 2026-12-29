@@ -159,9 +159,10 @@ prospects/      Calendly users in India, from Semrush exports (design: docs/supe
 
 poster/         X posts for the founder and the brand (design: docs/superpowers/specs/2026-12-25-poster-design.md)
   sources.mjs   changelog, released PRs, RBI and business news -> ideas; the notes people type
-  claude.mjs    tools for the Claude app: poster_round, save_post, finish_round, posts_to_publish, start_posting, finish_posting; the drafting and posting rules, when a round may start
+  claude.mjs    tools for the Claude app: poster_round, save_post, finish_round; the drafting rules, when a round may start
   rules.mjs     length on X, sources, capitals, the brand's account name; starting settings and the 21 search questions
   posts.mjs     draft -> approved -> posted -> results, or skipped or expired; today's places, the week, what was learned
+  x.mjs         X's API: signing in to each account, sending approved posts, results (design: docs/superpowers/specs/2026-12-29-poster-x-api-design.md)
   community.mjs the founder's posts -> the Meeticulous community: which one is next, the signed webhook, retries, the switch
   db.mjs        poster_ideas, poster_posts, poster_rounds
   routes.mjs    /api/poster/*
@@ -201,8 +202,11 @@ test/           node --test unit tests
 | POST | `/api/prospects/import` | `{rows[], file}` → `{rows, added, skipped}`, at most 100,000 rows |
 | GET | `/api/poster/{today,week,posted,settings}` | drafts and today's places, the plan, results, settings |
 | POST | `/api/poster/ideas`, `/ideas/:id/remove` | add or remove a note for Claude |
-| POST | `/api/poster/posts/:id/{save,approve,skip,back,day,posted,results}` | one step for one post |
+| POST | `/api/poster/posts/:id/{save,approve,skip,back,hold,day,posted,results}` | one step for one post |
 | POST | `/api/poster/approve-many` | `{posts: [{id, seen}]}` → `{approved, left}` |
+| POST | `/api/poster/x` | `{on}`: switch posting to X (owner) |
+| POST | `/api/poster/x/{connect,disconnect}` | `{voice}`: connect gives X's sign-in address (owner) |
+| GET | `/x-callback` | the way back from X. No login, only the one-time code from connect |
 | POST | `/api/poster/community` | `{on}`: switch community posting (owner) |
 | POST | `/api/poster/{extra,settings}` | allow one round or weekly plan now, save settings |
 

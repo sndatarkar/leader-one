@@ -91,6 +91,14 @@ test('Semrush columns are matched by name, and only matched cells are sent', asy
   assert.deepEqual(prRows([['9', 'asha.example', '3', '1.2.3.4', 'IN', 'x', '2026-12-01']], prGuess(domains)), [{ domain: 'asha.example', country: 'IN', last_seen: '2026-12-01' }]);
   assert.deepEqual(prRows([['https://asha.example', 'Abroad']], { ...prGuess(['Website', 'Why not']), status: 'Not a fit' }), [{ source_url: 'https://asha.example', note: 'Abroad', status: 'Not a fit' }], 'one decision for a whole sheet');
 });
+test('a card says why a post is not going to X, and offers the first reply once it is out', async () => {
+  const page = await (await fetch(base + '/', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ poster -+\n([\s\S]*?)\nconst poList=/)[1];
+  const { PO, poCard } = new Function('isOwner', 'esc', 'cap', 'copyable', 'link', 'location', src + ';return {PO,poCard}')(() => true, String, String, String, String, { hash: '#poster' });
+  const post = { id: 1, voice: 'founder', kind: 'tip', status: 'approved', text: 'a', version: 'v1', confirm: [], warnings: [], length: 1, firstReply: 'https://a.in/b' }, account = (connected) => ({ founder: { connected }, brand: { connected: false } });
+  assert.doesNotMatch(poCard(post), /data-po="hold"/); PO.x = { on: false, accounts: account(true) }; assert.match(poCard(post), /data-po="hold"/); assert.match(poCard({ ...post, status: 'draft' }), /data-po="hold"/); assert.doesNotMatch(poCard({ ...post, voice: 'brand' }), /data-po="hold"/);
+  assert.match(poCard({ ...post, held: true }), /data-po="release"/); assert.match(poCard({ ...post, xError: 'It has a link.' }), /It has a link\./); assert.match(poCard({ ...post, postingAt: 5 }), /Look on X/); assert.doesNotMatch(poCard({ ...post, postingAt: 5 }), /data-po="hold"/);
+  const out = { ...post, status: 'posted', postedAt: Date.now() - 1000 }; assert.match(poCard(out), /First reply/); assert.doesNotMatch(poCard({ ...out, postedAt: Date.now() - 3 * 86400000 }), /First reply/); assert.doesNotMatch(poCard({ ...out, firstReply: null }), /First reply/);
+});
 test('a post that changed loses its ticks', async () => {
   const page = await (await fetch(base + '/', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ poster -+\n([\s\S]*?)\nconst poList=/)[1];
   const { PO, poCard } = new Function('isOwner', 'esc', 'cap', 'copyable', 'link', 'location', src + ';return {PO,poCard}')(() => true, String, String, String, String, { hash: '#poster' });

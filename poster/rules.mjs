@@ -8,6 +8,8 @@ const LINK = /https?:\/\/\S*[^\s.,;:!?)'"\]]|(?<![\w@.-])(?:[a-z0-9-]+\.)+(?:com
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
 const letters = new Intl.Segmenter('en', { granularity: 'grapheme' });
 const light = (c) => c <= 4351 || (c >= 8192 && c <= 8205) || (c >= 8208 && c <= 8223) || (c >= 8242 && c <= 8247);
+// broader than LINK on purpose: X links any word.ending and charges for it, and a false alarm costs only one post by hand
+export const hasLink = (text) => /:\/\/|[\p{L}\p{M}\d-]\.[\p{L}\p{M}]{2,}/u.test(String(text ?? ''));
 export function xLength(text) {
   let n = 0;
   const rest = String(text ?? '').normalize('NFC').replace(LINK, () => { n += 23; return ''; });

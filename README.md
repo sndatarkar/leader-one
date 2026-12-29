@@ -298,7 +298,7 @@ Replies show under **Replies** within 5 minutes. Say what they meant, write your
 
 ## 📣 Write posts for X with Poster
 
-Poster plans a day of X posts for two accounts, the founder's and the brand's. The Claude app writes the drafts. A person approves every post, then posts it by hand or lets Claude [post it](#let-claude-post-approved-posts). Nothing goes on X without approval. The founder's posts can also go to the [Meeticulous community](#post-to-the-meeticulous-community), where only posts with facts to check wait for approval.
+Poster plans a day of X posts for two accounts, the founder's and the brand's. The Claude app writes the drafts. A person approves every post, then posts it by hand or lets Leader-One [post it](#let-leader-one-post-approved-posts). Nothing goes on X without approval. The founder's posts can also go to the [Meeticulous community](#post-to-the-meeticulous-community), where only posts with facts to check wait for approval.
 
 1. Connect the Claude app as in [Let Claude write the emails](#let-claude-write-the-emails). For the founder's posts, also add the `shubham-ceo-on-twitter` skill to Claude. Without it, Claude writes only the brand's posts.
 2. In **Poster > Settings**, check the accounts, times, brand rules, product facts and search questions.
@@ -306,7 +306,7 @@ Poster plans a day of X posts for two accounts, the founder's and the brand's. T
 4. In a new Claude chat, ask: *Run a Poster round in Leader-One.* For the week's plan, ask: *Run the Poster weekly plan in Leader-One.*
 5. Tick the facts Claude asks you to check, then **Approve**, **Edit** or **Skip**.
 6. Click **Open in X**, check that X shows the right account, and post. Then click **Mark as posted**.
-7. Two days later, type the results under **Posted**. Claude learns from them, from your edits and from what you skipped.
+7. Two days later, type the results under **Posted**. If Leader-One posts for you, it does this step and step 6. Claude learns from them, from your edits and from what you skipped.
 
 Each round reads the product's changelog, merged changes, RBI press releases and business news (Business Standard and MediaNama), and gives Claude three questions to search the web for. A round saves at most 3 drafts, and may save none. Rounds run from 9 AM to 10 PM, India time, at least 90 minutes apart. **Allow a round now** lets one run outside that. A news draft leaves the screen if it is not posted within three days.
 
@@ -314,17 +314,32 @@ Each round reads the product's changelog, merged changes, RBI press releases and
 
 **To run rounds without asking,** create two scheduled tasks in the Claude app for the app's folder: one every 2 hours from 9 AM to 9 PM that runs a Poster round, and one on Sunday at 10 AM that runs the weekly plan. They run only while the PC is awake and the Claude app is open.
 
-#### Let Claude post approved posts
+#### Let Leader-One post approved posts
 
-**Approve** then means "post this when its time comes". Create a scheduled task in the Claude app that calls `posts_to_publish` every half hour. A post goes out when three things are true at once: it is approved and its time has come, the Claude app is open, and Chrome is open with the Claude extension in the profile signed in to both X accounts. If one is missing, the post waits for the next run. Name that Chrome profile in the task.
+**Approve** then means "post this when its time comes". Leader-One posts through X's official API, so neither the Claude app nor Chrome needs to be open, only Leader-One. It starts switched off.
 
-- Each run posts at most one new post for each account, and keeps to the daily limit.
-- Claude records a post before it clicks anything, so a run that stops halfway never posts twice. You then see a note on the post: look on X, and click **Mark as posted** or **Back to draft**.
-- A post you put on X yourself is recognised and marked as posted. One already scheduled on X is left alone.
-- To stop, pause the task.
+X charges about $0.015 for each post, from credit you buy first. There is no monthly plan.
+
+1. If Claude used to post for you through Chrome, delete that scheduled task and restart the Claude app.
+2. At [console.x.com](https://console.x.com), make an app. In its sign-in (OAuth 2.0) settings, choose **Web App, Automated App or Bot**, and give it permission to read and write.
+3. As the callback address, enter exactly what **Poster > Settings** shows under **Posting on X**. It is normally `http://127.0.0.1:5178/x-callback`.
+4. In Leader-One's `.env`, put the app's OAuth 2.0 Client ID after `X_CLIENT_ID=` and its Client Secret after `X_CLIENT_SECRET=`.
+5. In X's console, buy credit and set a monthly spending limit. Leave automatic top-up off if you want a hard stop.
+6. In **Poster > Settings**, click **Connect** for each account. Check first which account X shows.
+7. If a post is already scheduled on X by hand, click **Already scheduled on X** on it, so it can't go out twice.
+8. In **Poster > Settings**, under **Posting on X**, click **Turn on**.
+
+- Each approved post takes the first free time of the day. If that time has already passed, the post goes out within a minute or so.
+- Times that passed before you switched it on are not made up for. After that, a late post goes out when it can, at most one for each account every 30 minutes, and not after 22:30.
+- **A post with a link is not sent**, because X charges $0.20 for it. Put the link in the first reply.
+- X doesn't let an app add the first reply. The post under **Posted** shows it for two days, ready to copy.
+- If X refuses a post, the reason shows on it. Move it back to draft to change it.
+- If X's answer gets lost, the post is never sent again. Leader-One looks for it on the profile for three hours. If a note is still there after that, look on X, and click **Mark as posted** or **Back to draft**.
+- Views, likes, replies and saves come in by themselves two days after posting. Numbers you typed stay.
+- To stop, click **Turn off**.
 
 > [!WARNING]
-> X's rules restrict automating its website without its API. This can put both accounts at risk.
+> X may ban accounts that are driven through a browser by software. Don't post with Claude in Chrome.
 
 #### Post to the Meeticulous community
 
@@ -351,7 +366,7 @@ The two accounts sound different. The founder's posts tease the reader about a h
 
 The app refuses a draft from Claude that is too long for X, claims "0% commission" without saying it is for appointments on Pro, repeats a sentence from an earlier post, starts a line with a small letter, or is a founder's post that speaks of the brand without its account name.
 
-A GTM Engineer can add notes, edit drafts, post, and type results. Only the owner approves, skips, moves posts, changes settings and switches the community on.
+A GTM Engineer can add notes, edit drafts, post, and type results. Only the owner approves, skips, moves posts, changes settings, connects X and switches posting on.
 
 Claude never gets anything about your leads here. Don't type private things about clients in the box, because Claude reads it to write public posts.
 
