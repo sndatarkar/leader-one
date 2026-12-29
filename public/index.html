@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Leader-One</title>
+<title>{{name}}</title>
 <link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/vendor/xlsx-0.20.3.min.js"></script>
 <style>
@@ -212,7 +212,7 @@
 <div id="loadbar"></div>
 
 <aside id="rail" aria-label="Tools">
-  <div class="mark" title="Leader-One" aria-hidden="true">◆</div>
+  <div class="mark" title="{{name}}" aria-hidden="true">◆</div>
   <button class="tool" data-tool="leader" aria-controls="rail2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5"/></svg><span>Leader</span></button>
   <button class="tool" data-tool="mailer" aria-controls="rail2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v13H3zM3 7l9 7 9-7"/></svg><span>Mailer</span><span class="badge nums" id="toolReplies"></span></button>
   <button class="tool" data-tool="poster" aria-controls="rail2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 16l5-5 4 4 2-2 5 5M15.5 8.5h.01"/></svg><span>Poster</span></button>
@@ -374,7 +374,7 @@
       <div id="psXAcc" style="margin-top:14px"></div>
       <div class="row" style="margin-top:14px;align-items:center"><button type="button" id="psX"></button><span id="psXSaid" role="status"></span></div></div></div>
     <div class="panel"><h3 class="panel-h">Hands-off mode</h3><div class="panel-b">
-      <p>Claude checks each post against its source, and Leader-One posts the ones that pass. Posts about your prices, money, privacy, mistakes or numbers wait for you. So do posts that show someone in a bad light, give tax, legal or health advice, or were edited by a person.</p>
+      <p>Claude checks each post against its source, and {{name}} posts the ones that pass. Posts about your prices, money, privacy, mistakes or numbers wait for you. So do posts that show someone in a bad light, give tax, legal or health advice, or were edited by a person.</p>
       <div class="row" style="margin-top:14px;align-items:center"><button type="button" id="psAuto">Turn on</button><span id="psAutoSaid" class="dim" role="status"></span></div>
       <p class="dim" style="margin-top:10px">X asks accounts like this to turn on its Automated label, in the account's settings on X.</p>
       <form class="row" id="psMoney" style="margin-top:18px"><div><label for="psBudget">Budget for X, in dollars</label><input id="psBudget" type="number" min="1" max="1000" step="any" required></div><div><label for="psUntil">Make it last until</label><input id="psUntil" type="date" required></div><div><label for="psRate">One dollar in rupees</label><input id="psRate" type="number" min="10" max="1000" step="any" required></div><button>Save</button><span id="psMoneySaid" role="status"></span></form>
@@ -606,7 +606,7 @@ const poClock=t=>new Date(t).toLocaleTimeString('en-IN',{hour:'numeric',minute:'
 const poAt=t=>`${poDay(poIST(t).slice(0,10))}, ${poClock(t)}`;
 const poMark=s=>PO_STATE[s]?`<span class="po-state s-${s}"><i aria-hidden="true">${PO_STATE[s][0]}</i> ${PO_STATE[s][1]}</span>`:'';
 const poView=()=>(location.hash||'').slice(1);
-async function poPost(path,body){ try{ return await api('/api/poster'+path,{method:'POST',body:JSON.stringify(body||{})}); }catch{ return {error:"Leader-One isn't answering. Check that it is running."}; } }
+async function poPost(path,body){ try{ return await api('/api/poster'+path,{method:'POST',body:JSON.stringify(body||{})}); }catch{ return {error:"{{name}} isn't answering. Check that it is running."}; } }
 
 const poTicks=p=>{ let t=PO.ticks[p.id]; if(t?.version!==p.version){ t=PO.ticks[p.id]=new Set(); t.version=p.version; } return t; }; // changed words need checking again
 const poProven=(p,i)=>p.check?.facts?.[i]?.holds===true; // Claude found it true, so nobody has to tick it
@@ -635,14 +635,14 @@ function poCard(p){
     h+=p.warnings.map(w=>`<p class="po-warn">${esc(w.message)}</p>`).join('')+`<p class="dim nums">${p.length} of 280</p>`;
   }
   const outReply=p.postedAt&&Date.now()-p.postedAt<2*86400000&&(p.firstReply||p.source?.url); if(outReply) h+=`<p class="po-side">First reply, to add on X: ${copyable(outReply)}</p>`;
-  if(!p.postedAt&&p.held) h+='<p class="dim">Scheduled on X by hand, so Leader-One won\'t post it. Mark it as posted once it\'s out.</p>';
+  if(!p.postedAt&&p.held) h+='<p class="dim">Scheduled on X by hand, so {{name}} won\'t post it. Mark it as posted once it\'s out.</p>';
   if(ready&&p.xError) h+=`<p class="po-warn">This didn't go to X: ${esc(p.xError)} To change it, move it back to draft.</p>`;
-  if(ready&&p.postingAt) h+=`<p class="po-warn">Leader-One sent this to X at ${poTime(p.postingAt)} and is waiting to hear that it's out. Look on X. If it's there, mark it as posted. If not, move it back to draft.</p>`;
+  if(ready&&p.postingAt) h+=`<p class="po-warn">{{name}} sent this to X at ${poTime(p.postingAt)} and is waiting to hear that it's out. Look on X. If it's there, mark it as posted. If not, move it back to draft.</p>`;
   const c=p.community||{};
   if(c.at) h+=`<p class="dim">In the community since ${poTime(c.at)}. ${link(c.url,'Open it')}.${draft||ready?' Edit, skip or delete it there too: changes here stay here.':''}</p>`;
   else if(c.error) h+=`<p class="po-warn">The community refused this: ${esc(c.error)}${draft?' Edit it to try again.':''}</p>`;
   else if(c.byItself&&PO.community?.on) h+='<p class="dim">Nothing to check, so this goes to the community without approval. Skip it to stop that.</p>';
-  const holdBtn=!own||p.postingAt?'':p.held?b('release','Let Leader-One post it'):PO.x?.accounts[p.voice].connected?b('hold','Already scheduled on X'):'';
+  const holdBtn=!own||p.postingAt?'':p.held?b('release','Let {{name}} post it'):PO.x?.accounts[p.voice].connected?b('hold','Already scheduled on X'):'';
   if(retime&&p.held&&!p.at&&!o) h+=`<p class="po-warn">When is it set to go out on X?</p>${timeForm()}`;
   if(p.cost!=null) h+=`<p class="dim nums">${poCost(p)}</p>`;
   if(PO.err[id]) h+=`<p class="po-err" role="alert">${esc(PO.err[id])}</p>`;
@@ -672,7 +672,7 @@ const poCost=p=>p.cost==null?'':p.cost?`X cost ${poRs(p.cost)}`:'X cost nothing'
 const poReady=j=>j.attention.filter(p=>p.state==='needs'&&p.status==='draft'&&!p.check?.wrong&&!p.check?.sensitive&&p.confirm.every((_,i)=>poProven(p,i)));
 
 async function loadPoster(){
-  const v=poView(), n=++PO.seq; let j; try{ j=await api('/api/poster/'+(v==='poster-posted'?'posted':`calendar?from=${poMonday()}&days=7`)); }catch{ toast("Leader-One isn't answering"); if(PO.lastView===v) paintPoster(); return; }
+  const v=poView(), n=++PO.seq; let j; try{ j=await api('/api/poster/'+(v==='poster-posted'?'posted':`calendar?from=${poMonday()}&days=7`)); }catch{ toast("{{name}} isn't answering"); if(PO.lastView===v) paintPoster(); return; }
   if(n!==PO.seq||v!==poView()||j.error) return; PO.last=j; PO.lastView=v; paintPoster();
 }
 function paintCalendar(j){
@@ -694,7 +694,7 @@ function paintCalendar(j){
 }
 function poSpent({costs:c,money:m}){
   const row=(name,x)=>`<tr><td>${name}</td>${['today','month','all'].map(k=>`<td class="nums">${x[k]==null?'':poRs(x[k])}</td>`).join('')}</tr>`, both=Object.fromEntries(['today','month'].map(k=>[k,c.founder[k]+c.brand[k]]));
-  return `<div class="panel" style="margin-bottom:20px"><h3 class="panel-h">What X cost</h3><div class="tbl-wrap"><table><thead><tr><th>Account</th><th>Today</th><th>This month</th><th>So far</th></tr></thead><tbody>${row('Founder',c.founder)}${row('Brand',c.brand)}${c.earlier?row('Before costs were kept by account',{all:c.earlier}):''}${row('<b>Both</b>',{...both,all:m.used})}</tbody></table></div><p class="dim panel-b">Counted by Leader-One at X's list prices, at ₹${esc(m.rate)} to a dollar. X's console shows the real balance.</p></div>`;
+  return `<div class="panel" style="margin-bottom:20px"><h3 class="panel-h">What X cost</h3><div class="tbl-wrap"><table><thead><tr><th>Account</th><th>Today</th><th>This month</th><th>So far</th></tr></thead><tbody>${row('Founder',c.founder)}${row('Brand',c.brand)}${c.earlier?row('Before costs were kept by account',{all:c.earlier}):''}${row('<b>Both</b>',{...both,all:m.used})}</tbody></table></div><p class="dim panel-b">Counted by {{name}} at X's list prices, at ₹${esc(m.rate)} to a dollar. X's console shows the real balance.</p></div>`;
 }
 function paintPoster(){
   const v=poView(), j=PO.last; if(j.accounts) PO.accounts=j.accounts; if(j.community) PO.community=j.community; if(j.x) PO.x=j.x; if(j.money) PO.rate=j.money.rate;
@@ -747,7 +747,7 @@ $('main').addEventListener('click',async e=>{
   const [path,body]={ save:['save',o], no:['skip',{reason:e.target.dataset.why}], approve:['approve',{confirmed:[...poTicks(p)],seen:p.version}], back:['back'], hold:['hold',{on:true}], release:['hold',{on:false}], done:['posted',{url:o?.url}], results:['results',o], time:['time',{at:Date.parse(when+'+05:30')}] }[act];
   e.target.disabled=true; const r=await poPost(`/posts/${id}/${path}`,body);
   if(r.error) PO.err[id]=r.error; else { delete PO.open[id]; if(act==='hold') PO.open[id]={mode:'time',when:at}; // ask when X will send it
-    toast(r.warning||{save:'Saved',no:p.status==='approved'?'Stopped':'Skipped',approve:'Approved',back:'Back in drafts',hold:'Leader-One will leave it',release:'Leader-One will post it',done:'Marked as posted',results:'Saved',time:'Time saved'}[act]); }
+    toast(r.warning||{save:'Saved',no:p.status==='approved'?'Stopped':'Skipped',approve:'Approved',back:'Back in drafts',hold:'{{name}} will leave it',release:'{{name}} will post it',done:'Marked as posted',results:'Saved',time:'Time saved'}[act]); }
   await loadPoster(); if(!r.error){ if(act==='hold') $(field)?.focus(); return; }
   const p2=PO.byId.get(id), o2=PO.open[id];
   if(!p2){ delete PO.open[id]; poGone(r.error,o2?.mode==='edit'?o2.text:''); } // skipped, posted or expired meanwhile: keep what was typed
@@ -761,18 +761,18 @@ $('main').addEventListener('change',e=>{
 });
 $('#poBox').onsubmit=async e=>{ e.preventDefault(); const r=await poPost('/ideas',{text:$('#poNote').value}); if(r.error) return toast(r.error); $('#poNote').value=''; toast('Added'); loadPoster(); };
 $('#poNotes').onclick=async e=>{ const id=e.target.dataset.unnote; if(!id) return; const r=await poPost(`/ideas/${id}/remove`); toast(r.error||'Removed'); loadPoster(); };
-$('#v-poster').addEventListener('click',async e=>{ const kind=e.target.dataset.extra; if(!kind) return; const r=await poPost('/extra',{kind}); $('#poExtra').innerHTML=r.error?esc(r.error):`Allowed once. Now open Claude and send: ${copyable(kind==='week'?'Run the Poster weekly plan in Leader-One':'Run a Poster round in Leader-One')}`; });
+$('#v-poster').addEventListener('click',async e=>{ const kind=e.target.dataset.extra; if(!kind) return; const r=await poPost('/extra',{kind}); $('#poExtra').innerHTML=r.error?esc(r.error):`Allowed once. Now open Claude and send: ${copyable(kind==='week'?'Run the Poster weekly plan in {{name}}':'Run a Poster round in {{name}}')}`; });
 
 const poTimes=a=>a.map(t=>`${t.time} ${t.lane}`).join('\n'), poUntimes=s=>s.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{ const [time,lane]=l.toLowerCase().split(/\s+/); return {time,lane}; });
 async function loadPoSettings(){
-  let s; try{ s=await api('/api/poster/settings'); }catch{ return toast("Leader-One isn't answering"); } if(s.error) return; $('#psSaid').textContent=''; paintCommunity(s.community); paintX(s.x); paintAuto(s);
+  let s; try{ s=await api('/api/poster/settings'); }catch{ return toast("{{name}} isn't answering"); } if(s.error) return; $('#psSaid').textContent=''; paintCommunity(s.community); paintX(s.x); paintAuto(s);
   Object.entries({Fa:s.accounts.founder,Ba:s.accounts.brand,Fl:s.limits.founder,Bl:s.limits.brand,Ft:poTimes(s.times.founder),Bt:poTimes(s.times.brand),Rules:s.brandRules,Facts:s.facts,Search:s.searches.join('\n'),Dates:s.dates}).forEach(([k,v])=>{ $('#ps'+k).value=v; });
 }
 function paintAuto(s){ const on=!!s.auto?.on, b=$('#psAuto'), m=s.money;
   b.dataset.on=on?'1':''; b.className=on?'ghost':''; b.textContent=on?'Turn off':'Turn on'; $('#psAutoSaid').className='dim'; $('#psAutoSaid').textContent=on?'On.':'Off. You approve every post.';
   if(m){ $('#psBudget').value=m.budget; $('#psUntil').value=m.until; PO.rate=m.rate; $('#psRate').value=m.rate; $('#psUsed').textContent=`${poRs(m.used)} ($${m.used.toFixed(2)}) used so far.`; } }
 async function setAuto(body,said){ const r=await poPost('/auto',body); if(r.error){ $(said).className='po-err'; $(said).textContent=r.error; return; }
-  try{ paintAuto(await api('/api/poster/settings')); }catch{ toast("Leader-One isn't answering"); } $('#psMoneySaid').className='dim'; $('#psMoneySaid').textContent=body.budget===undefined?'':'Saved.'; }
+  try{ paintAuto(await api('/api/poster/settings')); }catch{ toast("{{name}} isn't answering"); } $('#psMoneySaid').className='dim'; $('#psMoneySaid').textContent=body.budget===undefined?'':'Saved.'; }
 $('#psAuto').onclick=()=>setAuto({on:!$('#psAuto').dataset.on},'#psAutoSaid');
 $('#psMoney').onsubmit=e=>{ e.preventDefault(); setAuto({budget:Number($('#psBudget').value),until:$('#psUntil').value,rate:Number($('#psRate').value)},'#psMoneySaid'); };
 function paintCommunity(c,error){ $('#psCom').dataset.on=c.on?'1':''; $('#psCom').className=c.on?'ghost':''; $('#psCom').textContent=c.on?'Turn off':'Turn on';
@@ -784,7 +784,7 @@ function paintX(x,error){ PO.x=x;
   if(acc!==PO.xAcc) $('#psXAcc').innerHTML=PO.xAcc=acc; // only when it changed, or a click that also brings the window forward is lost
   const go=$('#psX'); go.className=x.on?'ghost':''; go.textContent=x.on?'Turn off':'Turn on'; go.disabled=!x.on&&!Object.values(x.accounts).some(a=>a.connected);
   const bad=error||(x.on&&x.problem); $('#psXSaid').className=bad?'po-err':'dim'; $('#psXSaid').textContent=bad||(x.on?'On.':'Off.'); }
-async function loadX(error){ try{ const s=await api('/api/poster/settings'); if(!s.error) paintX(s.x,error); }catch{ toast("Leader-One isn't answering"); } }
+async function loadX(error){ try{ const s=await api('/api/poster/settings'); if(!s.error) paintX(s.x,error); }catch{ toast("{{name}} isn't answering"); } }
 $('#psX').onclick=async()=>{ const r=await poPost('/x',{on:!PO.x.on}); loadX(r.error); };
 $('#psXAcc').onclick=async e=>{ const {x:act,voice}=e.target.dataset; if(!act) return;
   const tab=act==='connect'?window.open('','_blank'):null, r=await poPost('/x/'+act,{voice}); // opened now, or the browser blocks it
@@ -1258,7 +1258,7 @@ function prRows(grid,col){ return grid.map(r=>{ const o={}, put=(k,i)=>{ if(i>=0
 const prShow=(sel,on)=>$(sel).classList.toggle('hidden',!on);
 const PR_WHY={notBooking:"The link doesn't go to someone's own Calendly page",already:'Already imported',dnc:'On the do-not-contact list',platform:'Social network or shared platform',repeated:'Same website again in this file',invalid:'No usable website address'};
 const PR={book:null,head:[],grid:[],col:{},file:'',turn:0}; // turn: an answer about earlier columns is ignored
-async function prPost(path,body){ try{ return await api('/api/prospects'+path,{method:'POST',body:JSON.stringify(body)}); }catch{ return {error:"Leader-One isn't answering. Check that it is running."}; } }
+async function prPost(path,body){ try{ return await api('/api/prospects'+path,{method:'POST',body:JSON.stringify(body)}); }catch{ return {error:"{{name}} isn't answering. Check that it is running."}; } }
 const prErr=t=>{ $('#prErr').textContent=t||''; };
 function prClose(){ PR.turn++; PR.grid=[]; PR.book=null; $('#prFile').value=''; prShow('#prStep',false); }
 async function prOpen(f){
@@ -1307,7 +1307,7 @@ const PP_G={A:'Takes payment by hand',B:'Established expert',C:'Happy with Calen
 const PP_K={calendly:'Uses Calendly',price:'Prices in rupees',india:'In India',payment:'How clients pay',people:'One person or a team'};
 const PP={id:0,typed:0,mail:null,d:null,rows:[],total:0,turn:0,timer:0,found:null}; // found: published emails waiting for a person to confirm one
 const ppDay=t=>new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Kolkata'});
-const ppGet=async path=>{ try{ return await api('/api/prospects'+path); }catch{ return {error:"Leader-One isn't answering. Check that it is running."}; } };
+const ppGet=async path=>{ try{ return await api('/api/prospects'+path); }catch{ return {error:"{{name}} isn't answering. Check that it is running."}; } };
 const ppOpts=(all,o,now)=>`<option value="">${all}</option>`+o.map(([v,l])=>`<option value="${esc(v)}" ${String(v)===String(now)?'selected':''}>${esc(l)}</option>`).join('');
 const ppQuery=()=>{ const q=new URLSearchParams(); for(const [k,s] of [['q','#ppQ'],['decision','#ppDecision'],['group','#ppGroup'],['city','#ppCity'],['reviewer','#ppReviewer'],['check','#ppCheck']]) if($(s).value) q.set(k,$(s).value.trim()); return q; };
 const ppRow=r=>`<button class="em-row${r.id===PP.id?' on':''}" data-id="${r.id}" aria-current="${r.id===PP.id}"><strong>${esc(r.website)}</strong><span class="dim">${esc([PP_D[r.decision],r.group&&'Group '+r.group,r.city].filter(Boolean).join(', '))}</span><span class="dim">${r.check_status==='done'?(r.signs===3?'Looks like a fit':`${r.signs} of 3 signs found`):r.check_status==='waiting'&&['no','blocked'].includes(r.decision)?'Not checked':PP_C[r.check_status]}</span></button>`;
@@ -1388,7 +1388,7 @@ async function ppSide(){
       if(s.due_at) h+=`<p style="margin-top:12px">Email ${s.number} is ${s.due_at>Date.now()?`due on ${ppDay(s.due_at)}. You can write it now.`:'due.'}</p>`;
       if(!c) h+='<p style="margin-top:12px">Find their email again to write the next one.</p>';
       else if(!open||open.status==='draft') h+=`<label for="ppT">Template for email ${s.number}</label><div class="row" style="flex-wrap:nowrap"><select id="ppT"></select><button class="${open?'ghost':''}" id="ppDraft" style="flex:none">${open?'Start again':'Write draft'}</button></div>`;
-      if(!open) h+=`<p class="dim" style="margin-top:10px">Or let Claude write it for this person. In the Claude app, ask: ${copyable('Write the prospect emails in Leader-One.')}</p>`;
+      if(!open) h+=`<p class="dim" style="margin-top:10px">Or let Claude write it for this person. In the Claude app, ask: ${copyable('Write the prospect emails in {{name}}.')}</p>`;
       const cl=open?.claude; if(cl) h+=`<div class="em-note"><h3>Written by Claude</h3><p><b style="font-weight:600">Pitch:</b> ${esc(d.pitch.options.find(o=>o[0]===cl.pitch)?.[1])}</p><p><b style="font-weight:600">What it noticed:</b> ${esc(cl.insight)}</p>${cl.quotes.map(q=>`<blockquote>${esc(q)}</blockquote>`).join('')}<p>${esc(cl.why)}</p>${open.status==='draft'&&cl.versions.length?`<details><summary>Two other versions</summary>${cl.versions.map((v,i)=>`<p class="em-alt"><b style="font-weight:600">${esc(v.subject)}</b>\n\n${esc(v.body)}</p><button type="button" class="ghost small" data-version="${i}">Use this one</button>`).join('')}</details>`:''}</div>`;
       if(open?.status==='draft') h+=`<form id="ppMail"><label for="ppSubj">Subject</label><input id="ppSubj" maxlength="300" value="${esc(open.subject)}"><label for="ppBody">Message</label><textarea id="ppBody" maxlength="10000">${esc(open.body)}</textarea><div class="act"><button>Approve</button></div></form>`;
       const g=open?.going, busy=['queued','sending','unsure'].includes(g?.state);

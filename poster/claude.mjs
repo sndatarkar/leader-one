@@ -6,6 +6,7 @@ import { auto, settings } from './db.mjs';
 import { addDraft, KINDS, LANES, lessons, openTimes, REASONS, saveCheck, toCheck, VOICES } from './posts.mjs';
 import { brandTag, hasLink, istDay, smallLetter } from './rules.mjs';
 import { gather, offered } from './sources.mjs';
+import { NAME } from '../base/name.mjs';
 
 const MIN = 60_000, DAY = 86_400_000, OPEN = 9 * 60, CLOSE = 22 * 60, GAP = 90 * MIN, WAITING = 15, DRAFTS = 3, CHECKS = 10, WEEKLY = { founder: 21, brand: 14 };
 const LIFE = { round: 60 * MIN, week: 180 * MIN }; // how long a round stays open for saving
@@ -162,7 +163,7 @@ export function makePosterTools({ O, get = fetch, now = Date.now }) {
       if (hasLink(d.text)) return { error: 'The post has a link, or words joined by a dot that X turns into one. Take it out.' };
       const tag = d.voice === 'founder' && brandTag(d.text, settings(O).accounts.brand); if (tag) return { error: tag };
       const out = addDraft(O, d, { roundId: r.id, now: now() });
-      return out.error ? out : { saved: true, id: out.id, note: auto(O).on ? 'It is on the calendar in Leader-One. Another session checks it before it goes on X.' : 'It is under Poster in Leader-One. A person must approve it before it goes on X.' };
+      return out.error ? out : { saved: true, id: out.id, note: auto(O).on ? `It is on the calendar in ${NAME}. Another session checks it before it goes on X.` : `It is under Poster in ${NAME}. A person must approve it before it goes on X.` };
     },
     // never a post from a round that is still open, so the session that wrote it can't pass it
     posts_to_check() {

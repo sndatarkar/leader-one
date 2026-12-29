@@ -21,6 +21,8 @@ claude-connector.mjs    what the Claude app talks to (same: the Claude app uses 
 base/
   name.mjs              the software's name, the only place it is written
   tools.mjs             finds the tool folders, checks and loads them
+  old-tools.mjs         the tools from before Socket, until each moves to tools/
+  access.mjs            who may open a tool
   changes.mjs           numbered database changes
   customers.mjs  dnc.mjs  history.mjs  next.mjs  brands.mjs  undo.mjs
   auth.mjs  backup.mjs  secrets.mjs  email/
@@ -55,19 +57,20 @@ export default {
       note(user) {},                    // optional: one line at the top of its list, such as '12 of 30 calls today'
       routes: [{ method: 'POST', path: '/calls/:id/result', who: 'team', run({ user, params, query, body }) { /* ... */ } }],
       jobs: [{ name: 'tidy', every: 60_000, run() {} }],
-      claude: [{ name: 'calls_to_prepare', description: '...', inputSchema: {}, run(args) {} }],
+      claude: [{ name: 'calls_to_prepare', description: '...', inputSchema: { type: 'object', properties: {} }, run(args) {} }],
     };
   },
 };
 ```
 
 - Anything not listed is refused. A route with no `who`, two tools with one `id`, or two Claude actions with one name stop the tests.
-- `who` is `'team'` or `'owner'`. The base also checks the tool's `access`, for pages, routes and Claude.
+- `who` is `'team'` or `'owner'`. The base also checks the tool's `access`, for pages, routes and Claude. Claude works for the owner, so it reaches a
+  "named" tool only when an active owner is one of its people **(my call)**.
 - The base puts a route at `/api/<id><path>`. `run` returns plain data. `{ error: 'plain words' }` becomes a 400. A crash becomes a 500 with a plain message, and the
   details go to the log, not to the screen.
 - `run` for a change returns `{ ok: true, said: 'Email approved', undo, next }`. `undo` comes from the base; `next` is a job in another tool, if one was made.
-- A tool that fails to load is shown in Settings as "couldn't start". The others run.
-- A tool that is off loads nothing but its name. Its changes still run, so its data stays readable.
+- A tool that fails to load, or whose change breaks, is shown in Settings as "couldn't start". The others run.
+- A tool that is off isn't started: only its description is read. Its changes still run, so its data stays readable.
 - `history(customerId)` may be added for an old tool whose past work isn't in the shared history yet. New tools never need it.
 
 **A job** is what Today and the tool's list show:
@@ -134,7 +137,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 | `history` | when, brand, tool, customer, user, what, text, said, language, test, undone_at | Lines can't be rewritten. Only undoing or erasing a person changes them |
 | `next_actions` | tool, type, customer, brand, line, note, fill_json, due_at, when, user, made and done times | One open step of a type for each customer, brand and tool. None for a blocked customer |
 | `brands` | name and profile | |
-| `tool_access` | person, tool | |
+| `tool_access` | person, tool | Copied from `users.prospects` for Prospector, until step 16 |
 | `dnc` | today's do-not-contact table, unchanged | Today's guards stay |
 | `changes_done` | tool, number, name, when | Each number once |
 | `job_runs` | tool, job, last run, worked or not, why not | |

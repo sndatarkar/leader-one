@@ -1,8 +1,10 @@
 <div align="center">
 
-# ◆ Leader-One
+# ◆ Socket
 
 **Find local businesses on Google Maps, see which ones need your help, and build a contact list.**
+
+It was called Leader-One before. Requests and scheduled tasks for Claude that still use that name keep working.
 
 Runs on your own PC · No API key needed · Your leads stay on your computer
 
@@ -12,7 +14,7 @@ Runs on your own PC · No API key needed · Your leads stay on your computer
 
 [Install](#-install-once) · [Start](#-start-the-app) · [First list](#-make-your-first-lead-list) · [Problems?](#-something-not-working) · [Technical reference](docs/REFERENCE.md)
 
-![Leader-One dashboard](docs/images/dashboard.png)
+![Socket dashboard](docs/images/dashboard.png)
 
 <sub>Screenshots use made-up businesses.</sub>
 
@@ -95,7 +97,7 @@ This is a large download, but you only do it once.
 node server.mjs
 ```
 
-3. When you see `Leader-One → http://localhost:5178`, open **<http://localhost:5178>** in your browser.
+3. When you see `Socket → http://localhost:5178`, open **<http://localhost:5178>** in your browser.
 
 > [!IMPORTANT]
 > Keep the terminal window open while you use the app. To stop the app, click that window and press `Ctrl` + `C`.
@@ -116,16 +118,16 @@ Do this once if someone else will use this PC. Open PowerShell in the app's fold
 powershell -ExecutionPolicy Bypass -File windows\setup.ps1
 ```
 
-It makes the app's folder private to your Windows account and starts Leader-One whenever you sign in. At the end it lists anything you still need to fix. You can run it again at any time.
+It makes the app's folder private to your Windows account and starts Socket whenever you sign in. At the end it lists anything you still need to fix. You can run it again at any time.
 
 ---
 
 ## 👥 Add a GTM Engineer
 
 1. In Windows, open **Settings → Accounts → Other users** and add an account for them. Keep it a **Standard user**, not an administrator.
-2. In Leader-One, open **People** and add them with the role **GTM Engineer**.
+2. In Socket, open **People** and add them with the role **GTM Engineer**.
 3. Stay signed in to Windows. When they need the PC, choose **Start → your picture → Switch user**. Signing out or shutting down stops the app.
-4. In their account, open <http://localhost:5178> and sign in with their Leader-One username.
+4. In their account, open <http://localhost:5178> and sign in with their Socket username.
 5. Check that they **can't** open the app's folder. If they can, run the script above again.
 
 | | Owner | GTM Engineer |
@@ -273,13 +275,13 @@ The Claude desktop app can read a business's website and write a personal draft.
    ```
 
 2. Quit the Claude app fully and open it again.
-3. In a new chat, ask: *Write emails for the next 5 dental clinics in Leader-One.*
+3. In a new chat, ask: *Write emails for the next 5 dental clinics in Socket.*
 
 Claude first picks one thing worth mentioning and scores it out of 12. If nothing scores 7 or more, or the website won't open, it writes about a common problem in that line of business instead, without pretending it studied them. The email moves from what it noticed, to a likely problem, to what that costs, to one question, in 50 to 80 words.
 
 For each business Claude writes three versions in different styles, picks the one an owner would most likely answer, and saves all three. They appear under **Emails > Drafts**, with the lines from the website they are based on. Click **Use this one** to switch versions.
 
-Every email has the same pattern: a short opening, three pointers the business can use without you, and a line that offers a call with a link to your booking page. Claude writes the opening and the pointers, and Leader-One adds the last line. When Claude could read the website, each pointer rests on words from it, shown beside the draft. Otherwise the pointers are general advice for that type of business. Emails 2 and 3 bring three new pointers each, and email 4 is a short goodbye.
+Every email has the same pattern: a short opening, three pointers the business can use without you, and a line that offers a call with a link to your booking page. Claude writes the opening and the pointers, and Socket adds the last line. When Claude could read the website, each pointer rests on words from it, shown beside the draft. Otherwise the pointers are general advice for that type of business. Emails 2 and 3 bring three new pointers each, and email 4 is a short goodbye.
 
 In **Mailer > Settings** you can list what you offer, paste messages you wrote so Claude can copy your style, and add work you have really done. Claude also learns from the changes you make before approving, and from drafts you skip as "Nothing useful to say".
 
@@ -300,7 +302,7 @@ Claude gets the business's name, type, area, rating and website text, plus those
 
 ### Follow-ups
 
-A business that doesn't answer can get up to three more emails, 3, 7 and 7 working days after the one before. They show under **Emails > Follow-ups**. Write one yourself, or ask Claude: *Write the follow-ups that are due in Leader-One.* You approve each one, and it waits for its day. Any reply, opt-out, bounce or skip ends them. In test mode you can try them at once.
+A business that doesn't answer can get up to three more emails, 3, 7 and 7 working days after the one before. They show under **Emails > Follow-ups**. Write one yourself, or ask Claude: *Write the follow-ups that are due in Socket.* You approve each one, and it waits for its day. Any reply, opt-out, bounce or skip ends them. In test mode you can try them at once.
 
 ### Answer replies
 
@@ -312,15 +314,15 @@ Replies show under **Replies** within 5 minutes. Say what they meant, write your
 
 ## 📣 Write posts for X with Poster
 
-Poster fills a calendar of X posts for two accounts, the founder's and the brand's. The Claude app writes the drafts, and each gets a day and a time. A person approves every post, then posts it by hand or lets Leader-One [post it](#let-leader-one-post-approved-posts). In [hands-off mode](#let-posts-go-out-by-themselves), only the sensitive ones wait for a person. The founder's posts can also go to the [Meeticulous community](#post-to-the-meeticulous-community), where only posts with facts to check wait for approval.
+Poster fills a calendar of X posts for two accounts, the founder's and the brand's. The Claude app writes the drafts, and each gets a day and a time. A person approves every post, then posts it by hand or lets Socket [post it](#let-socket-post-approved-posts). In [hands-off mode](#let-posts-go-out-by-themselves), only the sensitive ones wait for a person. The founder's posts can also go to the [Meeticulous community](#post-to-the-meeticulous-community), where only posts with facts to check wait for approval.
 
 1. Connect the Claude app as in [Let Claude write the emails](#let-claude-write-the-emails). For the founder's posts, also add the `shubham-ceo-on-twitter` skill to Claude. Without it, Claude writes only the brand's posts.
 2. In **Poster > Settings**, check the accounts, times, brand rules, product facts and search questions.
 3. In **Poster > Calendar**, under **What happened today?**, type things that really happened. About ten a week gives Claude enough for the founder's plan.
-4. In a new Claude chat, ask: *Run a Poster round in Leader-One.* For the week's plan, ask: *Run the Poster weekly plan in Leader-One.*
+4. In a new Claude chat, ask: *Run a Poster round in Socket.* For the week's plan, ask: *Run the Poster weekly plan in Socket.*
 5. Tick the facts Claude asks you to check, then **Approve**, **Edit** or **Skip**.
 6. At its time, click the post, then **Open in X**. Check that X shows the right account, and post. Then click **Mark as posted**.
-7. Two days later, type the results under **Results**. If Leader-One posts for you, it does this step and step 6. Claude learns from them, from your edits and from what you skipped.
+7. Two days later, type the results under **Results**. If Socket posts for you, it does this step and step 6. Claude learns from them, from your edits and from what you skipped.
 
 Each round reads the product's changelog, merged changes, RBI press releases and business news (Business Standard and MediaNama), and gives Claude three questions to search the web for. A round saves at most 3 drafts, and may save none. Rounds run from 9 AM to 10 PM, India time, at least 90 minutes apart. **Allow a round now** lets one run outside that. A news draft is dropped if it is not posted within three days.
 
@@ -330,16 +332,16 @@ Each round reads the product's changelog, merged changes, RBI press releases and
 
 **To run rounds without asking,** create two scheduled tasks in the Claude app for the app's folder: one every 2 hours from 9 AM to 9 PM that runs a Poster round, and one on Sunday at 10 AM that runs the weekly plan. They run only while the PC is awake and the Claude app is open.
 
-#### Let Leader-One post approved posts
+#### Let Socket post approved posts
 
-**Approve** then means "post this when its time comes". Leader-One posts through X's official API, so neither the Claude app nor Chrome needs to be open, only Leader-One. It starts switched off.
+**Approve** then means "post this when its time comes". Socket posts through X's official API, so neither the Claude app nor Chrome needs to be open, only Socket. It starts switched off.
 
 X charges about $0.015 for each post, from credit you buy first. There is no monthly plan.
 
 1. If Claude used to post for you through Chrome, delete that scheduled task and restart the Claude app.
 2. At [console.x.com](https://console.x.com), make an app. In its sign-in (OAuth 2.0) settings, choose **Web App, Automated App or Bot**, and give it permission to read and write.
 3. As the callback address, enter exactly what **Poster > Settings** shows under **Posting on X**. It is normally `http://127.0.0.1:5178/x-callback`.
-4. In Leader-One's `.env`, put the app's OAuth 2.0 Client ID after `X_CLIENT_ID=` and its Client Secret after `X_CLIENT_SECRET=`.
+4. In Socket's `.env`, put the app's OAuth 2.0 Client ID after `X_CLIENT_ID=` and its Client Secret after `X_CLIENT_SECRET=`.
 5. In X's console, buy credit and set a monthly spending limit. Leave automatic top-up off if you want a hard stop.
 6. In **Poster > Settings**, click **Connect** for each account. Check first which account X shows.
 7. If a post is already scheduled on X by hand, click **Already scheduled on X** on it, so it can't go out twice.
@@ -347,12 +349,12 @@ X charges about $0.015 for each post, from credit you buy first. There is no mon
 
 - Each post goes out at the time the calendar shows. If the PC was off then, it goes out when it can that day, at most one for each account every 30 minutes, and not after 22:30. After midnight it moves to the next free time.
 - **A post with a link is not sent**, because X charges $0.20 for it. Name the source in words.
-- Leader-One doesn't add the first reply. The post under **Results** shows it for two days, ready to copy.
-- For a post you scheduled on X by hand, enter its time. The app's own posts make way for it. Leader-One finds it on the profile after it's out and marks it as posted.
-- **Settings** holds a budget, $22 until 31 March 2027 to start with. Leader-One adds up its own costs, posts less when the money gets short, and stops when it is used. X's console has the real balance.
+- Socket doesn't add the first reply. The post under **Results** shows it for two days, ready to copy.
+- For a post you scheduled on X by hand, enter its time. The app's own posts make way for it. Socket finds it on the profile after it's out and marks it as posted.
+- **Settings** holds a budget, $22 until 31 March 2027 to start with. Socket adds up its own costs, posts less when the money gets short, and stops when it is used. X's console has the real balance.
 - **Results** shows what X charged for each post in rupees, and totals for today, this month and each account. Change the dollar rate in **Settings**. A new rate changes the older amounts too.
 - If X refuses a post, the reason shows on it. Move it back to draft to change it.
-- If X's answer gets lost, the post is never sent again. Leader-One looks for it on the profile for three hours. If a note is still there after that, look on X, and click **Mark as posted** or **Back to draft**.
+- If X's answer gets lost, the post is never sent again. Socket looks for it on the profile for three hours. If a note is still there after that, look on X, and click **Mark as posted** or **Back to draft**.
 - Views, likes, replies and saves come in by themselves two days after posting. Numbers you typed stay.
 - To stop, click **Turn off**.
 
@@ -369,8 +371,8 @@ In hands-off mode, most posts go on X with nobody reading them first. It starts 
 
 To set it up:
 
-1. Set up [posting on X](#let-leader-one-post-approved-posts) first.
-2. In the Claude app, add a scheduled task for the app's folder, every 2 hours from 10 AM to 10 PM, that says: *Check the waiting Poster posts in Leader-One. Start with posts_to_check.* It must be its own task: the session that wrote a post can't check it.
+1. Set up [posting on X](#let-socket-post-approved-posts) first.
+2. In the Claude app, add a scheduled task for the app's folder, every 2 hours from 10 AM to 10 PM, that says: *Check the waiting Poster posts in Socket. Start with posts_to_check.* It must be its own task: the session that wrote a post can't check it.
 3. On X, turn on the **Automated** label for each account. X asks for it on accounts that post by themselves.
 4. In **Poster > Settings**, under **Hands-off mode**, click **Turn on**.
 
@@ -389,7 +391,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
 2. On Render, open the Meeticulous API and add the key under **Environment** as `POSTER_WEBHOOK_SECRET`.
-3. In Leader-One's `.env`, add the same key after `COMMUNITY_WEBHOOK_SECRET=`.
+3. In Socket's `.env`, add the same key after `COMMUNITY_WEBHOOK_SECRET=`.
 4. In **Poster > Settings**, under **Meeticulous community**, click **Turn on**.
 
 - **A post with facts to check waits until you approve it, and so does a sensitive one or one a person edited. The rest go without approval.** In hands-off mode, a post goes only after its check or your approval. Claude decides which facts need checking, so look through the calendar now and then, and **Skip** what you don't want.
@@ -425,7 +427,7 @@ Fill in who the emails come from in **Prospects > Settings** first. The template
 
 ### Let Claude write the prospect emails
 
-Connect the Claude app as in [Let Claude write the emails](#let-claude-write-the-emails). Then, in a new Claude chat, ask: *Write the prospect emails in Leader-One.*
+Connect the Claude app as in [Let Claude write the emails](#let-claude-write-the-emails). Then, in a new Claude chat, ask: *Write the prospect emails in Socket.*
 
 Nobody should get the same email, so each person has a **pitch**, chosen from what their website shows:
 
@@ -438,7 +440,7 @@ Nobody should get the same email, so each person has a **pitch**, chosen from wh
 
 You can choose another pitch for a person in **Review**. Claude then reads the website, picks one true thing only a visitor would know, and writes three short versions: that detail, one question about how they work, then what Meeticulous changes. The first email has 40 to 75 words. The best one becomes a draft, with the words it rests on beside it. It also writes emails 2 and 3 when they are due, and learns from what you change.
 
-Leader-One refuses an email that quotes something not on the website, repeats a sentence from someone else's email, states which Calendly plan they have as a fact, makes up something you did, suggests that Calendly can't take payments, or gives a price to someone whose pitch isn't about price. Claude gets the website's text, your notes and your writing samples from **Mailer > Settings**. It never gets the person's name from your records, their email address or phone number, and it can't approve or send.
+Socket refuses an email that quotes something not on the website, repeats a sentence from someone else's email, states which Calendly plan they have as a fact, makes up something you did, suggests that Calendly can't take payments, or gives a price to someone whose pitch isn't about price. Claude gets the website's text, your notes and your writing samples from **Mailer > Settings**. It never gets the person's name from your records, their email address or phone number, and it can't approve or send.
 
 ### Connect the Meeticulous mailbox
 

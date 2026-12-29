@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { openDb, pending } from '../base/changes.mjs';
+import { openDb, pending, runChanges } from '../base/changes.mjs';
 import { TOOLS } from '../base/old-tools.mjs';
 import { codeVersion, whatToRestart } from '../base/version.mjs';
 import { startApp } from './helpers/server.mjs';
@@ -16,7 +16,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url)), layout = (name) => f
 const dirs = [], temp = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'version-')); dirs.push(dir); return dir; };
 after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }); // last, when every program that had them open is gone
 const shape = (file) => { const db = openDb(file); try { return db.prepare('SELECT name, sql FROM sqlite_master ORDER BY name').all().map(r => ({ ...r })); } finally { db.close(); } };
-const START = /close the window of Leader-One and start it again/, CLAUDE = /quit the Claude app fully and open it again/;
+const START = /close the app's window and start it again/, CLAUDE = /quit the Claude app fully and open it again/;
 
 test('the version changes with the code the connection loads, and with nothing else', (t) => {
   const dir = temp(), write = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
@@ -51,13 +51,13 @@ test('the connection notices an update while it is open', async (t) => {
   say('another'); assert.equal((await use(2)).isError, true); say(codeVersion()); assert.ok(!(await use(3)).isError);
 });
 test('a database from before Mailer is too old for the connection, which says so and stops', async (t) => {
-  const file = path.join(temp(), 'leads.db'), db = openDb(file); db.exec(layout('2026-12-22-before-mailer')); db.close(); const c = connector(t, file); assert.equal(await c.gone, 1); assert.match(c.err(), /Start Leader-One once first/);
+  const file = path.join(temp(), 'leads.db'), db = openDb(file); db.exec(layout('2026-12-22-before-mailer')); db.close(); const c = connector(t, file); assert.equal(await c.gone, 1); assert.match(c.err(), /Start Socket once first/);
 });
 
 const backups = (app) => { const dir = path.join(app.dir, 'backups'); return fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => /before-upgrade/.test(f)) : []; };
 for (const name of ['2026-12-23-before-email-4', '2026-12-29-before-numbers']) test(`the real app brings ${name} up to date after a backup, and the connection then works`, async (t) => {
   const app = await startApp({ make: (db) => db.exec(layout(name)), seed: (db) => db.exec(`INSERT INTO gmaps_leads (key,name) VALUES ('k','Sample Old')`) }); t.after(() => app.stop());
-  assert.equal(backups(app).length, 1); const copy = openDb(path.join(app.dir, 'backups', backups(app)[0])); assert.equal(pending(copy, TOOLS).length, 4, 'the copy is from before'); assert.equal(copy.prepare('SELECT name FROM gmaps_leads').get().name, 'Sample Old'); copy.close();
+  assert.equal(backups(app).length, 1); const copy = openDb(path.join(app.dir, 'backups', backups(app)[0])); assert.equal(pending(copy, TOOLS).length, TOOLS.length, 'the copy is from before'); assert.equal(copy.prepare('SELECT name FROM gmaps_leads').get().name, 'Sample Old'); copy.close();
   app.open((db) => { assert.equal(pending(db, TOOLS).length, 0); assert.equal(JSON.parse(db.prepare(`SELECT value_json v FROM settings WHERE key='appVersion'`).get().v), codeVersion()); });
   const c = connector(t, app.file); let r; try { r = (await c.ask(1, 'tools/call', { name: 'businesses_to_write', arguments: {} })).result; } finally { await c.stop(); } assert.ok(!r.isError, r.content[0].text); // stopped before the app's folder is deleted
 });
@@ -69,6 +69,10 @@ test('when a change breaks, the app says so in plain words, stops, and the datab
 test('without room for the backup nothing is changed', (t) => {
   const dir = temp(), file = path.join(dir, 'leads.db'), db = openDb(file); db.exec(layout('2026-12-25-before-news')); db.close(); const before = shape(file); fs.writeFileSync(path.join(dir, 'backups'), 'a file where the folder should be');
   const r = start(file); assert.equal(r.status, 1); assert.match(r.stderr, /Couldn't save a backup/); assert.deepEqual(shape(file), before);
+});
+test('without room for the backup only the tool that needs it waits, and the app starts', async (t) => {
+  const app = await startApp({ make: (db) => runChanges(db, TOOLS), seed: (db) => fs.writeFileSync(path.join(path.dirname(db.location()), 'backups'), 'a file'), env: { TOOLS_DIR: path.join(ROOT, 'test', 'fixtures', 'tools') } }); t.after(() => app.stop());
+  assert.match(app.output(), /Adder couldn't start: Couldn't save a backup/); assert.equal((await app.req('/')).status, 200);
 });
 test('resetting a password never changes the structure either', (t) => {
   const file = path.join(temp(), 'leads.db'), db = openDb(file); db.exec(layout('2026-12-25-before-news')); db.close(); const before = shape(file);
