@@ -664,9 +664,9 @@ const poMonday=()=>{ const d=poIST(Date.now()).slice(0,10); return poAdd(d,7*PO.
 const PO_SHOW={posted:['posted'],coming:['going','checking','onx'],needs:['needs','problem','sent','missing'],dropped:['dropped']};
 const poWho=v=>`<span class="po-acct a-${esc(v)}">${esc(cap(v))}</span>`;
 const poTile=p=>`<button type="button" class="po-tile s-${p.state}" data-open="${p.id}"><span class="po-top"><b class="nums">${p.when?poClock(p.when):'No time'}</b>${poWho(p.voice)}</span>${poMark(p.state)}<span class="po-clip">${esc(p.text)}</span></button>`;
-const poWhy=p=>p.dropped||p.xError||(p.state==='needs'&&(p.check?.wrong||p.check?.sensitive))||'';
+const poWhy=p=>p.dropped||p.xError||(p.held&&!p.at?'Enter the time you set on X.':'')||(p.state==='needs'&&(p.check?.wrong||p.check?.sensitive))||'';
 const poRow=p=>`<div><button type="button" class="po-line s-${p.state}" data-open="${p.id}"><span class="nums">${p.when?poAt(p.when):'No time'}</span>${poWho(p.voice)}${poMark(p.state)}<span class="po-clip">${esc(p.text)}</span>${poWhy(p)?`<span class="po-why">${esc(cap(poWhy(p)))}</span>`:''}</button>${p.state==='posted'?`<p class="po-res dim nums">${p.url?link(p.url,'Open on X'):''}${['views','likes'].filter(k=>p[k]!=null).map(k=>`<span>${p[k].toLocaleString('en-IN')} ${k}</span>`).join('')}</p>`:''}</div>`;
-const poReady=j=>j.attention.filter(p=>p.state==='needs'&&p.status==='draft'&&p.confirm.every((_,i)=>poProven(p,i)));
+const poReady=j=>j.attention.filter(p=>p.state==='needs'&&p.status==='draft'&&!p.check?.wrong&&!p.check?.sensitive&&p.confirm.every((_,i)=>poProven(p,i)));
 
 async function loadPoster(){
   const v=poView(), n=++PO.seq; let j; try{ j=await api('/api/poster/'+(v==='poster-posted'?'posted':`calendar?from=${poMonday()}&days=7`)); }catch{ toast("Leader-One isn't answering"); if(PO.lastView===v) paintPoster(); return; }

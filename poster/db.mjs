@@ -27,13 +27,14 @@ CREATE TABLE IF NOT EXISTS poster_posts (
   community_at INTEGER, community_url TEXT, community_error TEXT, -- in the Meeticulous community, or why it was refused there
   held INTEGER NOT NULL DEFAULT 0, x_error TEXT, -- held: scheduled on X by hand. x_error: why it can't go to X
   at INTEGER,                 -- when it is meant to go out
-  checked_version TEXT, check_json TEXT); -- what the second check found, and the words it read
+  checked_version TEXT, check_json TEXT, -- what the second check found, and the words it read
+  owner_only TEXT, moved INTEGER NOT NULL DEFAULT 0); -- owner_only: why nothing but the owner may approve it. moved: a person chose the time
 CREATE INDEX IF NOT EXISTS idx_poster_posts_status ON poster_posts(status);
 `;
 
 export function initPoster(O) {
   createTables(O);
-  for (const [name, type] of [['posting_at', 'INTEGER'], ['community_at', 'INTEGER'], ['community_url', 'TEXT'], ['community_error', 'TEXT'], ['held', 'INTEGER NOT NULL DEFAULT 0'], ['x_error', 'TEXT'], ['at', 'INTEGER'], ['checked_version', 'TEXT'], ['check_json', 'TEXT']]) {
+  for (const [name, type] of [['posting_at', 'INTEGER'], ['community_at', 'INTEGER'], ['community_url', 'TEXT'], ['community_error', 'TEXT'], ['held', 'INTEGER NOT NULL DEFAULT 0'], ['x_error', 'TEXT'], ['at', 'INTEGER'], ['checked_version', 'TEXT'], ['check_json', 'TEXT'], ['owner_only', 'TEXT'], ['moved', 'INTEGER NOT NULL DEFAULT 0']]) {
     if (O.db.prepare(`SELECT 1 FROM pragma_table_info('poster_posts') WHERE name=?`).get(name)) continue;
     try { O.db.exec(`ALTER TABLE poster_posts ADD COLUMN ${name} ${type}`); } catch (e) { if (!/duplicate column/i.test(e.message)) throw e; } // the app and the connector can start together
   }

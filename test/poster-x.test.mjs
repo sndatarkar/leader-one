@@ -195,8 +195,8 @@ test('the first reply is offered on the posted card', async () => {
   const w = await world(), a = w.ready({ first_reply: 'https://a.in/b' }); await w.at('09:30'); assert.equal(posted(w.O, w.now()).posts.find(p => p.id === a).firstReply, 'https://a.in/b'); assert.equal(w.sends(), 1, 'and never sent by the app');
 });
 test('a database from before this gets the new columns', () => {
-  const { db, O } = makeWorld(); for (const c of ['held', 'x_error', 'at', 'checked_version', 'check_json']) db.exec(`ALTER TABLE poster_posts DROP COLUMN ${c}`); initPoster(O); initPoster(O);
-  assert.equal(db.prepare(`SELECT COUNT(*) n FROM pragma_table_info('poster_posts') WHERE name IN ('held','x_error','at','checked_version','check_json')`).get().n, 5);
+  const { db, O } = makeWorld(); for (const c of ['held', 'x_error', 'at', 'checked_version', 'check_json', 'owner_only', 'moved']) db.exec(`ALTER TABLE poster_posts DROP COLUMN ${c}`); initPoster(O); initPoster(O);
+  assert.equal(db.prepare(`SELECT COUNT(*) n FROM pragma_table_info('poster_posts') WHERE name IN ('held','x_error','at','checked_version','check_json','owner_only','moved')`).get().n, 7);
 });
 
 // ---------- posts scheduled on X by hand, and money ----------
@@ -210,4 +210,8 @@ test('spending adds up, and posting stops when the budget is used', async () => 
   const w = await world(); assert.equal(money(w.O).used, 0.02, 'two sign-ins'); const a = w.ready(); await w.at('09:30'); assert.equal(w.row(a).status, 'posted'); assert.equal(money(w.O).used, 0.035); const v = await world(); v.ready(); v.x.next = 'lost'; await v.at('09:30'); assert.equal(money(v.O).used, 0.035, 'X may have taken it');
   await w.at('10:00', 27); assert.equal(money(w.O).used, 0.04, 'its results were read'); w.x.next = { status: 403, body: { detail: 'No.' } }; w.ready(); await w.at('15:30', 27); assert.equal(money(w.O).used, 0.04, 'a refused post costs nothing');
   spend(w.O, 21.95); const b = w.ready(); for (const d of [28, 29]) await w.at('15:30', d); assert.equal(w.row(b).status, 'approved'); assert.match(w.app.view().problem, /budget/); assert.equal(saveMoney(w.O, { budget: 40 }, OWNER, w.now()).ok, true); assert.equal(w.app.view().problem, null); await w.at('15:31', 29); await w.at('18:30', 29); await w.at('21:30', 29); assert.equal(w.row(b).status, 'posted');
+});
+test('with the budget used up nothing more is read, and an unclear answer counts as paid', async () => {
+  const w = await world(), h = w.ready(), at = Date.parse('2026-12-25T09:40:00+05:30'); hold(w.O, h, true, OWNER); setTime(w.O, h, at, OWNER, w.now()); spend(w.O, 22); const used = money(w.O).used, n = w.x.calls.length; w.x.posts.push({ id: '9', text: 'Other', who: 'sndatarkar', created_at: '2026-12-25T04:10:00.000Z' }); await w.at('10:00'); assert.equal(money(w.O).used, used); assert.equal(w.x.calls.length, n);
+  const v = await world(); v.ready(); v.x.next = { status: 503, body: {} }; await v.at('09:30'); assert.equal(money(v.O).used, 0.035);
 });

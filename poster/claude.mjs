@@ -77,6 +77,7 @@ FACTS
 
 THE WHOLE POST
 - Read the post itself, not only its facts. Put in "wrong" anything false, misleading or out of date, a fact that has no line in "facts" and that you can't prove, a joke that falls flat or needs explaining, a broken sentence, or a post that makes no sense without a link. Leave it empty if there is nothing.
+- A "first_reply" is shown only in the Meeticulous community. Check it as you check the post.
 - When you are not sure, it is wrong. Dropping a good post costs nothing. A false one costs trust.
 
 SENSITIVE
@@ -168,7 +169,7 @@ export function makePosterTools({ O, get = fetch, now = Date.now }) {
       const t = now(), open = new Set(db.prepare('SELECT * FROM poster_rounds WHERE finished_at IS NULL').all().filter(r => t - r.started_at < LIFE[r.kind]).map(r => r.id)), list = toCheck(O, t).filter(p => !open.has(p.roundId)).slice(0, CHECKS), s = settings(O);
       if (!list.length) return { nothing_to_do: 'No post is waiting for a check. Stop here.' };
       return { rules: CHECK_RULES, today: istDay(t), product_facts: s.facts, accounts: s.accounts,
-        posts: list.map(p => ({ id: p.id, seen: p.version, account: s.accounts[p.voice], kind: p.kind, text: hide(p.text), facts: p.confirm.map((fact, i) => ({ number: i + 1, fact: hide(fact) })), source: p.source ?? undefined, from: ideas(p.id) })) };
+        posts: list.map(p => ({ id: p.id, seen: p.version, account: s.accounts[p.voice], kind: p.kind, text: hide(p.text), first_reply: p.firstReply ? hide(p.firstReply) : undefined, facts: p.confirm.map((fact, i) => ({ number: i + 1, fact: hide(fact) })), source: p.source ?? undefined, from: ideas(p.id) })) };
     },
     save_check({ id, ...d }) {
       const t = now(), p = one('SELECT r.* FROM poster_posts p JOIN poster_rounds r ON r.id=p.round_id WHERE p.id=?', Number(id) || 0);

@@ -28,7 +28,7 @@ export function nextPost(O, now) {
   const time = Math.max(...settings(O).times.founder.map(t => { const [h, m] = t.time.split(':'); return midnight + (h * 60 + Number(m)) * MIN; }).filter(t => t <= now));
   if (!(time >= since) || O.db.prepare(`SELECT 1 FROM poster_posts WHERE voice='founder' AND community_at>=?`).get(time)) return null;
   const rank = (r) => (r.status === 'approved' ? 0 : 2) + (r.for_day === today ? 0 : 1);
-  return rows(`status IN ('draft','approved') ORDER BY id`).filter(r => !(r.for_day > today) && (r.status === 'approved' || unattended(r, now))).sort((a, b) => rank(a) - rank(b))[0] ?? null;
+  return rows(`status IN ('draft','approved') ORDER BY id`).filter(r => !(r.for_day > today) && (r.status === 'approved' || unattended(O, r, now))).sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
 // X account names mean nothing in the community, and could name the wrong member there

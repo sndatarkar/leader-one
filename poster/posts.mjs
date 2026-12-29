@@ -22,18 +22,19 @@ const GONE = { error: "Can't find that post." };
 // what a person saw: the words and the first reply. It changes when either does
 const version = (r) => createHash('sha256').update(JSON.stringify([r.text, r.first_reply])).digest('hex').slice(0, 12);
 const source = (r) => ({ text: r.text, kind: r.kind, sourceUrl: r.source_url, sourceDate: r.source_date });
-// may go to the community with nobody approving it: the founder's, no facts to check, nothing wrong with it, and not old
-export const unattended = (r, now) => r.voice === 'founder' && r.status === 'draft' && r.confirm_json === '[]' && !problems(source(r), now).length && (r.for_day ? r.for_day >= istDay(now) : now - r.created_at < 2 * DAY);
+// may go to the community with nobody approving it: the founder's, no facts to check, not sensitive, nothing wrong with it, and not old. In hands-off mode the check approves instead
+export const unattended = (O, r, now) => !auto(O).on && r.voice === 'founder' && r.status === 'draft' && r.confirm_json === '[]' && !flagged(O, r) && !problems(source(r), now).length && (r.for_day ? r.for_day >= istDay(now) : now - r.created_at < 2 * DAY);
 // what a second look found, as long as the words are still the ones it read
 const checkOf = (r) => r.check_json && r.checked_version === version(r) ? JSON.parse(r.check_json) : null;
+const flagged = (O, r) => !!(sensitive(O, r) || checkOf(r)?.sensitive || checkOf(r)?.wrong);
 const sendingNow = (r, now) => now - (r.posting_at ?? -Infinity) < 2 * MIN;
 const stateOf = (O, r, now) => r.status === 'posted' ? 'posted' : r.status === 'skipped' || r.status === 'expired' ? 'dropped' : r.posting_at ? (sendingNow(r, now) ? 'going' : 'sent') : r.held ? (r.at && r.at < now - DAY ? 'missing' : 'onx')
-  : r.x_error ? 'problem' : r.status === 'approved' ? 'going' : auto(O).on && !checkOf(r) ? 'checking' : 'needs';
+  : r.x_error ? 'problem' : r.status === 'approved' ? 'going' : auto(O).on && !checkOf(r) && !r.owner_only ? 'checking' : 'needs';
 const show = (O, r, now) => r && { id: r.id, voice: r.voice, lane: r.lane, kind: r.kind, text: r.text, length: xLength(r.text), version: version(r), status: r.status, edited: !!r.edited, day: r.for_day,
   at: r.at, when: r.posted_at ?? r.at ?? (r.status === 'skipped' || r.status === 'expired' ? r.created_at : null), state: stateOf(O, r, now), dropped: r.status === 'skipped' ? r.skip_reason : r.status === 'expired' ? 'too late' : null, check: checkOf(r),
   source: r.source_url && { name: r.source_name, url: r.source_url, date: r.source_date }, confirm: JSON.parse(r.confirm_json), picture: r.picture, firstReply: r.first_reply, expiresAt: r.expires_at,
   warnings: r.status === 'draft' ? problems(source(r), now) : [], postedAt: r.posted_at, postingAt: r.posting_at, held: !!r.held, xError: r.x_error, url: r.post_url, views: r.views, likes: r.likes, replies: r.replies, saves: r.saves,
-  community: { at: r.community_at, url: r.community_url, error: r.community_error, byItself: !r.community_at && unattended(r, now) },
+  community: { at: r.community_at, url: r.community_url, error: r.community_error, byItself: !r.community_at && unattended(O, r, now) },
   due: r.status === 'posted' && !r.results_at && now - r.posted_at >= RESULTS_AFTER };
 const log = (O, user, action, id) => O.log({ userId: user?.id ?? null, action, detail: { post: Number(id) } });
 
@@ -58,11 +59,11 @@ export function plan(O, now) {
   expire(O, now);
   const today = istDay(now), own = !O.db.isTransaction;
   const missed = `at IS NOT NULL AND held=0 AND posting_at IS NULL AND ((status='draft' AND at<=${Number(now)}) OR (status='approved' AND x_error IS NULL AND at<${timeOn(today, '0:00')}))`;
-  const waiting = () => O.db.prepare(`SELECT * FROM poster_posts WHERE status IN ('draft','approved') AND at IS NULL AND held=0 AND posting_at IS NULL AND x_error IS NULL ORDER BY status='draft', id`).all().filter(r => r.status === 'approved' || !(auto(O).on && checkOf(r)));
+  const waiting = () => O.db.prepare(`SELECT * FROM poster_posts WHERE status IN ('draft','approved') AND at IS NULL AND held=0 AND posting_at IS NULL AND x_error IS NULL ORDER BY status='draft', id`).all().filter(r => r.status === 'approved' || !(auto(O).on && (checkOf(r) || r.owner_only)));
   if (!waiting().length && !O.db.prepare(`SELECT 1 FROM poster_posts WHERE ${missed}`).get()) return;
   if (own) O.db.exec('BEGIN IMMEDIATE'); // the app and Claude's connector may both be giving out times
   try {
-    O.db.exec(`UPDATE poster_posts SET at=NULL WHERE ${missed}`);
+    O.db.exec(`UPDATE poster_posts SET at=NULL, moved=0 WHERE ${missed}`);
     const list = taken(O, now), rank = (r, x) => x.lane === r.lane ? 0 : x.lane === 'any' ? 1 : 2;
     for (const r of waiting()) {
       const first = r.for_day > today ? Date.parse(r.for_day) : Date.parse(today), about = subjects(r);
@@ -90,19 +91,27 @@ export function setTime(O, id, at, user, now) {
     if (clash(list, p.voice, t)) return { error: 'Another post of this account is less than 30 minutes away.' };
     if (room(O, list, p.voice, istDay(t), now) <= 0) return { error: 'That day is full for this account.' };
   }
-  O.db.prepare('UPDATE poster_posts SET at=?, for_day=? WHERE id=?').run(t, istDay(t), p.id); log(O, user, 'post moved', id); return { ok: true };
+  O.db.prepare('UPDATE poster_posts SET at=?, for_day=?, moved=1 WHERE id=?').run(t, istDay(t), p.id);
+  if (p.held) { // the app's own posts make way: the ones too close to it, then the last ones of a day that is too full
+    const own = O.db.prepare(`SELECT id, at FROM poster_posts WHERE voice=? AND held=0 AND status IN ('draft','approved') AND posting_at IS NULL AND at IS NOT NULL ORDER BY at DESC`).all(p.voice).filter(x => istDay(x.at) === istDay(t)), away = (x) => O.db.prepare('UPDATE poster_posts SET at=NULL, moved=0 WHERE id=?').run(x.id);
+    const near = own.filter(x => Math.abs(x.at - t) < APART), over = -room(O, taken(O, now), p.voice, istDay(t), now) - near.length; near.forEach(away); if (over > 0) own.filter(x => !near.includes(x)).slice(0, over).forEach(away); plan(O, now);
+  }
+  log(O, user, 'post moved', id); return { ok: true };
 }
 
 // ---------- the second check ----------
-const OURS = /@?meeticulous|\b(?:[Ww]e|[Uu]s|[Oo]urs?|[Oo]urselves)\b/i, MONEY = /₹|\bRs\b|\bfree\b|\b\d+ ?(?:%|percent)|\b(?:pro|starter) plan\b/i, FAULT = /\b(?:broke\w*|bugs?|mistakes?|outage|down for|went down|sorry|apolog\w*|fixed)\b/i;
+const OURS = /@?meeticulous|\b(?:we|us|ours?|ourselves)\b/i, MINE = /\b(?:I|my)\b/, MONEY = /₹|\bRs\.?(?=\W|\d)|\b(?:rupees?|free|cost\w*|cheap\w*|discount\w*|earn\w*)\b|\b(?:pro|starter) plan\b/i;
+const FAULT = /\b(?:broke\w*|bugs?|mistakes?|outage|down for|went down|sorry|apolog\w*|fixed|crash\w*|errors?|wrong|lost|leak\w*|hack\w*|fail\w*)\b/i, NUMBER = /\d|\b(?:hundreds?|thousands?|lakhs?|crores?)\b/i;
 // why the owner must read this one himself, whatever Claude thinks of it
 export function sensitive(O, r) {
   const ideas = JSON.parse(r.ideas_json).map(i => O.db.prepare('SELECT * FROM poster_ideas WHERE id=?').get(i)).filter(i => i?.source === 'changelog' || i?.source === 'pr');
-  if (r.edited) return 'A person changed the words.'; // a GTM Engineer may edit, but only the owner approves
+  if (r.owner_only) return r.owner_only; // a GTM Engineer may edit, but only the owner approves
   if (r.kind === 'numbers') return 'It gives our own numbers.';
   if (ideas.some(careful)) return 'The change is about money, privacy or a mistake.';
-  if (r.kind !== 'product' && r.lane !== 'pr' && !OURS.test(r.text.replace(/\bUS\b/g, ''))) return null;
-  return CAREFUL.test(r.text) || MONEY.test(r.text) ? 'It speaks of Meeticulous together with money or privacy.' : FAULT.test(r.text) ? 'It speaks of a mistake or a fault of ours.' : null;
+  const ours = OURS.test(r.text.replace(/\bUS\b/g, '')), news = r.kind === 'product' || r.lane === 'pr';
+  if ((ours || news) && (CAREFUL.test(r.text) || MONEY.test(r.text))) return 'It speaks of Meeticulous together with money or privacy.';
+  if ((ours || news || (r.voice === 'founder' && MINE.test(r.text))) && FAULT.test(r.text)) return 'It speaks of a mistake or a fault of ours.';
+  return ours && NUMBER.test(r.text) ? 'It may give our own numbers.' : null;
 }
 export const toCheck = (O, now) => { plan(O, now); return O.db.prepare(`SELECT * FROM poster_posts WHERE status='draft' AND held=0 AND posting_at IS NULL ORDER BY at IS NULL, at, id`).all().filter(r => !checkOf(r)).map(r => ({ ...show(O, r, now), roundId: r.round_id })); };
 
@@ -117,10 +126,11 @@ export function saveCheck(O, id, d, now) {
   if (facts.some(f => f.holds && !f.proof)) return { error: 'A fact that holds needs the link of the page that proves it.' };
   if (facts.some(f => !f.holds && !f.note)) return { error: 'Say in a note why a fact does not hold.' };
   if (typeof d.sensitive !== 'string' || typeof d.wrong !== 'string') return { error: 'Fill in sensitive and wrong. Leave them empty when there is nothing.' };
-  const check = { at: now, facts, sensitive: sensitive(O, p) || line(d.sensitive, 300) || null, wrong: line(d.wrong, 300) || problems(source(p), now)[0]?.message || null };
-  const failed = check.wrong || facts.find(f => !f.holds)?.note, on = auto(O).on, to = !on || check.sensitive ? 'draft' : failed ? 'skipped' : 'approved';
-  if (!O.db.prepare(`UPDATE poster_posts SET checked_version=?, check_json=?, status=?, skip_reason=?, at=CASE WHEN ? THEN NULL ELSE at END WHERE id=? AND status='draft' AND held=0 AND text=? AND first_reply IS ? AND confirm_json=?`)
-    .run(d.seen, JSON.stringify(check), to, to === 'skipped' ? `The check: ${failed}` : null, Number(on && to === 'draft' || (to === 'approved' && p.at <= now)), p.id, p.text, p.first_reply, p.confirm_json).changes) return CHANGED;
+  const on = auto(O).on, bare = on && ['news', 'research'].includes(p.kind) && !confirm.length && 'It has no fact to check.';
+  const wrong = line(d.wrong, 300) || problems(source(p), now)[0]?.message || null, check = { at: now, facts, sensitive: sensitive(O, p) || line(d.sensitive, 300) || (!wrong && bare) || null, wrong };
+  const failed = check.wrong || facts.find(f => !f.holds)?.note, to = !on || check.sensitive ? 'draft' : failed ? 'skipped' : 'approved';
+  if (!O.db.prepare(`UPDATE poster_posts SET checked_version=?, check_json=?, status=?, skip_reason=?, at=CASE WHEN ? THEN NULL ELSE at END WHERE id=? AND status='draft' AND held=0 AND text=? AND first_reply IS ? AND confirm_json=? AND owner_only IS ?`)
+    .run(d.seen, JSON.stringify(check), to, to === 'skipped' ? `The check: ${failed}` : null, Number(on && to === 'draft' && !p.moved || (to === 'approved' && p.at <= now)), p.id, p.text, p.first_reply, p.confirm_json, p.owner_only).changes) return CHANGED;
   log(O, null, { draft: 'post checked by Claude', skipped: 'post dropped after its check', approved: 'post approved by its check' }[to], id); plan(O, now);
   return { ok: true, result: { draft: check.sensitive ? 'It waits for the owner.' : 'The owner sees what you found.', skipped: 'Dropped.', approved: 'It goes out at its time.' }[to] };
 }
@@ -180,7 +190,7 @@ export function editPost(O, id, { text, firstReply, seen }, user, now) {
   if (!p) return GONE; if (!t) return { error: 'Write something first.' }; if (t.length > 4000 || (reply || '').length > 1000) return { error: 'This is too long to save.' };
   if (p.status !== 'draft') return { error: p.status === 'approved' ? 'Move it back to draft first.' : 'This post is no longer a draft.' };
   if (seen !== undefined && seen !== version(p)) return CHANGED;
-  if (!O.db.prepare(`UPDATE poster_posts SET text=?, first_reply=?, edited=?, community_error=NULL, x_error=NULL WHERE id=? AND status='draft' AND text=? AND first_reply IS ?`).run(t, reply, Number(t !== p.original), p.id, p.text, p.first_reply).changes) return CHANGED;
+  if (!O.db.prepare(`UPDATE poster_posts SET text=?, first_reply=?, edited=?, owner_only=ifnull(?, owner_only), community_error=NULL, x_error=NULL WHERE id=? AND status='draft' AND text=? AND first_reply IS ?`).run(t, reply, Number(t !== p.original), t !== p.text || reply !== p.first_reply ? 'A person changed the words.' : null, p.id, p.text, p.first_reply).changes) return CHANGED;
   log(O, user, 'post edited', id); return { ok: true, warnings: problems(source(find(O, id)), now) };
 }
 
@@ -195,8 +205,8 @@ export function approve(O, id, { confirmed, seen } = {}, user, now) {
   if (!O.db.prepare(`UPDATE poster_posts SET status='approved', approved_by=?, at=CASE WHEN held=0 AND at<=? THEN NULL ELSE at END WHERE id=? AND status='draft' AND text=? AND first_reply IS ?`).run(user.id, now, p.id, p.text, p.first_reply).changes) return CHANGED;
   log(O, user, 'post approved', id); plan(O, now); return { ok: true };
 }
-export function approveMany(O, posts, user, now) { // [{ id, seen }]
-  const list = (Array.isArray(posts) ? posts : []).slice(0, 100), approved = list.filter(p => p?.seen && approve(O, p.id, { seen: p.seen }, user, now).ok).length;
+export function approveMany(O, posts, user, now) { // [{ id, seen }]. A post with a warning is read on its own
+  const list = (Array.isArray(posts) ? posts : []).slice(0, 100), approved = list.filter(p => p?.seen && !flagged(O, find(O, p.id) ?? { ideas_json: '[]', text: '' }) && approve(O, p.id, { seen: p.seen }, user, now).ok).length;
   return { approved, left: list.length - approved };
 }
 
@@ -211,7 +221,7 @@ export function skip(O, id, reason, user) { // also stops a post that was alread
   if (!O.db.prepare(`UPDATE poster_posts SET status='skipped', skip_reason=? WHERE id=? AND status IN ('draft','approved') AND posting_at IS NULL`).run(reason, Number(id) || 0).changes) return find(O, id) ? { error: 'Only a post that is still to go out can be stopped.' } : GONE;
   log(O, user, 'post skipped', id); return { ok: true };
 }
-export const backToDraft = (O, id, user, now) => sending(O, id, now) ? SENDING : move(O, id, 'approved', `status='draft', approved_by=NULL, posting_at=NULL, x_error=NULL`, [], user, 'post back to draft', 'Only an approved post can go back.');
+export const backToDraft = (O, id, user, now) => sending(O, id, now) ? SENDING : move(O, id, 'approved', `status='draft', approved_by=NULL, posting_at=NULL, x_error=NULL, owner_only='It was moved back to draft.'`, [], user, 'post back to draft', 'Only an approved post can go back.');
 
 const postedOn = (O, voice, now) => O.db.prepare(`SELECT * FROM poster_posts WHERE voice=? AND status='posted' AND posted_at>? ORDER BY posted_at`).all(voice, now - 2 * DAY).filter(p => istDay(p.posted_at) === istDay(now));
 
@@ -227,7 +237,7 @@ export function markPosted(O, id, { url }, user, now) {
 // someone scheduled it on X by hand, so the app must not post it too
 export function hold(O, id, on, user) {
   if (typeof on !== 'boolean') return { error: 'Choose yes or no.' };
-  if (!O.db.prepare(`UPDATE poster_posts SET held=?, at=NULL WHERE id=? AND held<>? AND status IN ('draft','approved') AND posting_at IS NULL`).run(Number(on), Number(id) || 0, Number(on)).changes) { const p = find(O, id); return !p ? GONE : ['draft', 'approved'].includes(p.status) && !p.posting_at ? { ok: true } : { error: 'This post was already sent to X.' }; }
+  if (!O.db.prepare(`UPDATE poster_posts SET held=?, at=NULL, moved=0 WHERE id=? AND held<>? AND status IN ('draft','approved') AND posting_at IS NULL`).run(Number(on), Number(id) || 0, Number(on)).changes) { const p = find(O, id); return !p ? GONE : ['draft', 'approved'].includes(p.status) && !p.posting_at ? { ok: true } : { error: 'This post was already sent to X.' }; }
   log(O, user, on ? 'post scheduled on X by hand' : 'post given back to the app', id); return { ok: true };
 }
 // the app saw it on the profile
@@ -274,7 +284,7 @@ export function calendar(O, now, { from, days } = {}) {
   const today = istDay(now), n = Number(days ?? 7); if ((from && !isDay(from)) || !Number.isInteger(n) || n < 1 || n > 42) return { error: 'Choose a day.' };
   const start = from || new Date(Date.parse(today) - ((new Date(today).getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10), all = Array.from({ length: n }, (_, i) => new Date(Date.parse(start) + i * DAY).toISOString().slice(0, 10)), a = timeOn(all[0], '0:00');
   const get = (where, ...args) => O.db.prepare(`SELECT * FROM poster_posts WHERE ${where}`).all(...args).map(r => show(O, r, now)), soonest = (x, y) => (x.when ?? Infinity) - (y.when ?? Infinity) || x.id - y.id;
-  const live = get(`status IN ('draft','approved')`).sort(soonest), needsHim = (p) => ['needs', 'problem', 'sent', 'missing'].includes(p.state), list = taken(O, now);
+  const live = get(`status IN ('draft','approved')`).sort(soonest), needsHim = (p) => ['needs', 'problem', 'sent', 'missing'].includes(p.state) || (p.held && !p.at), list = taken(O, now);
   // one that never got a time sits on the day it was written
   const posts = get(`ifnull(posted_at, ifnull(at, CASE WHEN status IN ('skipped','expired') THEN created_at END)) BETWEEN ? AND ?`, a, a + n * DAY - 1).sort(soonest);
   const { on, since } = auto(O), noon = timeOn(today, '12:00');

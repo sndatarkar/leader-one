@@ -2,10 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld } from './helpers/outreach.mjs';
+import { nextPost } from '../poster/community.mjs';
+import { finishPosting, startPosting } from '../poster/posts.mjs';
 import { limitFor, money, saveMoney, spend } from '../poster/budget.mjs';
 import { makePosterTools } from '../poster/claude.mjs';
 import { switchAuto } from '../poster/db.mjs';
-import { addDraft, approve, backToDraft, calendar, due, editPost, hold, lessons, markPosted, plan, saveCheck, sensitive, setTime, skip, toCheck } from '../poster/posts.mjs';
+import { addDraft, approve, approveMany, backToDraft, calendar, due, editPost, hold, lessons, markPosted, plan, saveCheck, sensitive, setTime, skip, toCheck, VOICES } from '../poster/posts.mjs';
 
 const OWNER = { id: 1 }, MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, on = (day, hhmm) => Date.parse(`2026-12-${day}T${hhmm}:00+05:30`);
 const NEWS = { lane: 'search', kind: 'news', source_name: 'Sample Times', source_url: 'https://a.in/b', source_date: '2026-12-24' };
@@ -45,7 +47,7 @@ test('a person can move a post, but not into the past, next to another one or on
   markPosted(w.O, w.ready(), {}, OWNER, w.now()); assert.match(move(w.db.prepare(`SELECT id FROM poster_posts WHERE status='posted'`).get().id, on(27, '10:00')).error, /no longer/);
 });
 test('a post scheduled on X by hand keeps its time, uses up a place and never expires here', () => {
-  const w = world({ limits: { founder: 1, brand: 1 } }), a = w.draft(NEWS); hold(w.O, a, true, OWNER); assert.equal(w.shown(a).at, null); assert.deepEqual(w.cal().unplaced.map(p => p.id), [a]); setTime(w.O, a, on(25, '18:31'), OWNER, w.now()); assert.equal(w.time(w.draft()), '26 09:30');
+  const w = world({ limits: { founder: 1, brand: 1 } }), a = w.draft(NEWS); hold(w.O, a, true, OWNER); assert.equal(w.shown(a).at, null); assert.deepEqual(w.cal().attention.map(p => p.id), [a], 'its time is asked for'); setTime(w.O, a, on(25, '18:31'), OWNER, w.now()); assert.equal(w.time(w.draft()), '26 09:30');
   assert.deepEqual(hold(w.O, a, true, OWNER), { ok: true }); assert.equal(w.time(a), '25 18:31', 'pressing it twice keeps the time'); w.clock.add(4 * DAY); assert.equal(w.shown(a).state, 'missing'); assert.equal(w.row(a).status, 'draft');
 });
 
@@ -95,7 +97,7 @@ test('a check that skips a fact, has no proof or read other words is refused', (
   hold(w.O, a, true, OWNER); assert.ok(w.check(a).error, 'already scheduled on X'); assert.ok(saveCheck(w.O, 999, {}, w.now()).error);
 });
 test('changed words need a new check, and a post put back to draft waits for the owner', () => {
-  const w = world({ auto: true }), a = w.draft(); w.check(a); backToDraft(w.O, a, OWNER, w.now()); assert.equal(w.shown(a).state, 'needs'); assert.ok(w.check(a).error, 'the same words are not checked twice'); editPost(w.O, a, { text: 'Other words' }, OWNER, w.now()); assert.equal(w.shown(a).state, 'checking'); assert.deepEqual(toCheck(w.O, w.now()).map(p => p.id), [a]); w.check(a); assert.equal(w.row(a).status, 'draft', 'only the owner approves words a person wrote'); assert.equal(w.shown(a).state, 'needs');
+  const w = world({ auto: true }), a = w.draft(); w.check(a); backToDraft(w.O, a, OWNER, w.now()); assert.equal(w.shown(a).state, 'needs'); assert.ok(w.check(a).error, 'the same words are not checked twice'); editPost(w.O, a, { text: 'Other words' }, OWNER, w.now()); assert.equal(w.shown(a).state, 'needs'); assert.deepEqual(toCheck(w.O, w.now()).map(p => p.id), [a]); w.check(a); assert.equal(w.row(a).status, 'draft', 'only the owner approves words a person wrote'); assert.equal(w.shown(a).state, 'needs');
 });
 test('news that became too old while it waited is dropped, not posted', () => { const w = world({ auto: true }), a = w.draft({ ...NEWS, source_date: '2026-12-18' }); w.clock.add(DAY); w.check(a); assert.equal(w.row(a).status, 'skipped'); });
 test('the owner is told when posts wait too long for the check', () => {
@@ -121,4 +123,38 @@ test('drafting stops when three days are full, and posts that are out of Claude\
 test('the budget is spread over the days left, and a smaller one means fewer posts', () => {
   const w = world({ limits: { founder: 5, brand: 5 } }), day = () => [limitFor(w.O, 'founder', w.now()), limitFor(w.O, 'brand', w.now())], until = (d) => saveMoney(w.O, { until: d }, OWNER, w.now()); assert.deepEqual(day(), [5, 5], '$22 over 97 days pays for 11 a day');
   saveMoney(w.O, { budget: 14 }, OWNER, w.now()); assert.deepEqual(day(), [4, 3]); until('2026-12-25'); assert.deepEqual(day(), [5, 5]); spend(w.O, 13.98); assert.deepEqual(day(), [1, 0]); spend(w.O, 0.02); assert.deepEqual(day(), [0, 0]); assert.equal(money(w.O).used, 14); assert.equal(w.time(w.draft()), null);
+});
+
+// ---------- what a review found ----------
+test('a post the owner moved back to draft never goes out by itself, checked before or not', () => {
+  const w = world({ auto: true }), a = w.ready(); w.go(25, '09:30'); const [p] = due(w.O, w.now()); assert.equal(p.id, a); startPosting(w.O, a, p.seen, w.now()); w.go(25, '09:40'); assert.equal(w.shown(a).state, 'sent'); assert.equal(backToDraft(w.O, a, OWNER, w.now()).ok, true);
+  assert.equal(w.shown(a).state, 'needs'); w.check(a); assert.equal(w.row(a).status, 'draft'); assert.equal(w.shown(a).state, 'needs'); editPost(w.O, a, { text: w.row(a).text, firstReply: 'More' }, OWNER, w.now()); w.check(a); assert.equal(w.row(a).status, 'draft'); assert.deepEqual(due(w.O, w.now() + DAY), []);
+  assert.equal(approve(w.O, a, {}, OWNER, w.now()).ok, true); assert.equal(w.shown(a).state, 'going');
+});
+test('a changed first reply waits for the owner too, and the check gets to read it', async () => {
+  const w = world({ auto: true }), a = w.draft({ first_reply: 'Read more' }), call = tools(w); assert.equal((await call('posts_to_check', {})).posts[0].first_reply, 'Read more'); editPost(w.O, a, { text: w.row(a).text, firstReply: 'Buy this' }, { id: 2 }, w.now()); w.check(a); assert.equal(w.row(a).status, 'draft'); assert.ok(w.shown(a).check.sensitive);
+});
+test('the community gets no sensitive, failed or unchecked post without the owner', () => {
+  const w = world(), on = () => { w.O.setSetting('poster_community', { on: true, since: 0 }); w.go(25, '09:31'); return nextPost(w.O, w.now())?.id ?? null; };
+  const fault = w.draft({ text: 'We broke the booking page' }); assert.equal(on(), null); const wrong = w.draft(); w.check(wrong, { wrong: 'False' }); const named = w.draft(); w.check(named, { sensitive: 'It names a person' }); assert.equal(on(), null);
+  const fine = w.draft(); assert.equal(on(), fine); switchAuto(w.O, true, OWNER, w.now()); assert.equal(on(), null, 'not checked yet'); w.check(fine); assert.equal(on(), fine); assert.equal(w.row(fault).status, 'draft');
+});
+test('Leader-One itself sees faults, money and numbers of ours', () => {
+  const w = world(), why = (text, o = {}) => sensitive(w.O, w.row(w.draft({ text, ...o })));
+  for (const t of ['Our booking page crashed for an hour yesterday', 'We lost some bookings last night. It was our error', 'We leaked the addresses of some hosts', 'We were hacked last night', 'I shipped a wrong date to every host last night', 'Meeticulous now costs 1,199 rupees a year', 'Rs199 a month on Meeticulous', 'A discount for hosts on Meeticulous this week', 'We crossed 500 hosts this month', '500 hosts now use @meeticulous every week', 'Hosts on Meeticulous earned four lakh last month']) assert.ok(why(t), t);
+  for (const t of ['You made a mistake: you said "anytime works"', 'India has 19.7 lakh salons', 'Your client is wrong about the price', 'We all know that one client']) assert.equal(why(t), null, t);
+});
+test('a time typed for a post on X moves the app\'s own posts out of its way', () => {
+  const w = world(), a = w.draft(), b = w.draft(), c = w.draft(), h = w.draft({ day: '2026-12-26' }); hold(w.O, h, true, OWNER); assert.deepEqual([a, b, c].map(w.time), ['25 09:30', '25 15:30', '25 21:30']);
+  assert.equal(setTime(w.O, h, on(25, '15:45'), OWNER, w.now()).ok, true); assert.equal(w.time(h), '25 15:45'); assert.deepEqual([a, b, c].map(w.time), ['25 09:30', '26 09:30', '25 21:30']);
+  const k = w.draft({ day: '2026-12-29' }); hold(w.O, k, true, OWNER); setTime(w.O, k, on(25, '12:30'), OWNER, w.now()); assert.deepEqual([a, c].map(w.time), ['25 09:30', '26 15:30'], 'the last one of a full day moves');
+});
+test('approving all leaves out what was flagged', () => {
+  const w = world(), wrong = w.draft(), named = w.draft(), ours = w.draft({ text: 'We fixed a bug' }), fine = w.draft(); w.check(wrong, { wrong: 'False' }); w.check(named, { sensitive: 'It names a person' }); assert.deepEqual(approveMany(w.O, [wrong, named, ours, fine].map(id => ({ id, seen: w.shown(id).version })), OWNER, w.now()), { approved: 1, left: 3 }); assert.equal(w.row(fine).status, 'approved');
+});
+test('news with no fact to check waits for the owner', () => { const w = world({ auto: true }), a = w.draft({ ...NEWS, text: 'UPI crossed 20 billion payments' }); w.check(a); assert.equal(w.row(a).status, 'draft'); assert.match(w.shown(a).check.sensitive, /no fact/); });
+test('a time the owner chose survives a check that finds the post sensitive', () => { const w = world({ auto: true }), a = w.draft(); setTime(w.O, a, on(26, '11:07'), OWNER, w.now()); w.check(a, { sensitive: 'It names a person' }); approve(w.O, a, {}, OWNER, w.now()); assert.equal(w.time(a), '26 11:07'); });
+test('posts sent today do not shrink the same day\'s limit', () => {
+  const w = world({ limits: { founder: 5, brand: 5 } }); saveMoney(w.O, { budget: 1, until: '2026-12-25' }, OWNER, w.now()); spend(w.O, 0.88); const day = () => VOICES.map(v => limitFor(w.O, v, w.now())); assert.deepEqual(day(), [3, 3]);
+  const a = w.ready(); w.go(25, '09:30'); startPosting(w.O, a, due(w.O, w.now())[0].seen, w.now()); spend(w.O, 0.015); assert.deepEqual(day(), [3, 3]); finishPosting(w.O, a, { url: 'https://x.com/sndatarkar/status/5' }, w.now()); assert.deepEqual(day(), [3, 3]); spend(w.O, 0.1); assert.deepEqual(day(), [0, 0]);
 });

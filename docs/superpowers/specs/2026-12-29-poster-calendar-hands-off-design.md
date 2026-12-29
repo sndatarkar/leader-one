@@ -47,7 +47,8 @@ Leader-One decides this itself from the words. Claude can add to it but can't ta
 - Privacy or personal data at Meeticulous.
 - Our own mistakes, faults and outages.
 - Our own business numbers.
-- A post a person edited, because a GTM Engineer may edit but only the owner approves.
+- A post a person edited, because a GTM Engineer may edit but only the owner approves, or one moved back to draft, which may already be on X.
+- News or research with no fact to check.
 - Any change whose release note is about one of these.
 - Added by Claude: a named person or company shown in a bad light, tax, legal or health advice, a client who could be recognised, or a joke that could hurt someone.
 

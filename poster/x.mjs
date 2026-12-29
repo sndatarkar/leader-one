@@ -1,7 +1,7 @@
 // poster/x.mjs — posts to X through its official API: signing in to each account, sending what was approved, and fetching results.
 // A post is claimed before it is sent. If X's answer is lost, it is never sent again: the app looks for it on the profile, then a person does.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { limitFor, money, PRICE, spend } from './budget.mjs';
+import { broke, limitFor, money, PRICE, spend } from './budget.mjs';
 import { settings } from './db.mjs';
 import { APART, due, finishPosting, found, refused, replan, saveResults, startPosting, VOICES } from './posts.mjs';
 import { hasLink } from './rules.mjs';
@@ -118,7 +118,7 @@ export function makeX({ O, secret, callback, send = fetch, now = Date.now, base 
     catch (e) { if (NOT_SENT.has(e.cause?.code)) { release(); later("X can't be reached."); } else spend(O, PRICE.post); return; } // any other failure: it may be on X
     const type = String(r.body.type ?? ''), why = String(r.body.detail || r.body.title || '').slice(0, 300);
     if (r.ok) { spend(O, PRICE.post); if (/^\d+$/.test(r.body.data?.id ?? '')) { finishPosting(O, p.id, { url: `https://x.com/${a.name}/status/${r.body.data.id}` }, now()); noes.delete(voice); update(voice, a, { problem: null }); well(); } return; }
-    if (r.status >= 500 || r.status === 408) return; // it may be on X
+    if (r.status >= 500 || r.status === 408) return void spend(O, PRICE.post); // it may be on X
     release();
     if (r.status === 401) return void update(voice, a, { lost: true });
     if (r.status === 402) return later(NO_CREDIT, LONG);
@@ -138,7 +138,7 @@ export function makeX({ O, secret, callback, send = fetch, now = Date.now, base 
   }
   // posts a person scheduled on X itself: once their time has passed, are they on the profile?
   async function seek(voice) {
-    const t = now(), a = account(voice); if (!a || t - (sought.get(voice) ?? 0) < HELD.every) return;
+    const t = now(), a = account(voice); if (!a || broke(O) || t - (sought.get(voice) ?? 0) < HELD.every) return;
     const rows = O.db.prepare(`SELECT id, text, created_at, at FROM poster_posts WHERE voice=? AND held=1 AND status IN ('draft','approved')`).all(voice); if (!rows.some(p => p.at && t - p.at >= HELD.from && t - p.at < HELD.until)) return;
     const token = await tokenFor(voice); if (!token) return; sought.set(voice, t);
     const r = await call('GET', `/2/users/${a.id}/tweets?max_results=10&exclude=replies,retweets&tweet.fields=created_at`, { token }); if (!r.ok) return; spend(O, PRICE.read * (r.body.data ?? []).length);
@@ -146,7 +146,7 @@ export function makeX({ O, secret, callback, send = fetch, now = Date.now, base 
   }
   // each post's numbers, once, two days after it went out. A post deleted from X is asked for until it is two weeks old, which costs nothing
   async function results() {
-    const t = now(); if (t - state().resultsAt < RESULTS.every) return;
+    const t = now(); if (broke(O) || t - state().resultsAt < RESULTS.every) return;
     const rows = O.db.prepare(`SELECT id, post_url FROM poster_posts WHERE status='posted' AND results_at IS NULL AND post_url LIKE '%/status/%' AND posted_at BETWEEN ? AND ? ORDER BY posted_at LIMIT 100`).all(t - RESULTS.until, t - RESULTS.from); if (!rows.length) return;
     const token = await tokenFor(VOICES.find(account)); if (!token) return;
     set({ resultsAt: t });
