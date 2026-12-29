@@ -67,11 +67,14 @@ const BRAND_RULES = `Speak as Meeticulous, "we".
 Short, plain and human, with dry wit. Mostly English. No forced Hinglish, buzzwords, hashtags or em dashes.
 The humour is aimed at the situation, never at hosts or guests.
 Never attack a competitor. Never claim results or customers without proof.`;
+// Starter's fee changed on 25 December 2026. Settings saved before that still hold the old line, so it is swapped when they are read
+export const OLD_FEES = 'Gateway charges and taxes are separate on appointments.';
+export const FEES = "On appointments, Starter's 9% covers the payment charge, GST, TDS and TCS, with a PAN on file. On Pro, the payment charge and any TDS and TCS come off the payout.";
 const FACTS = `Meeticulous is paid appointment booking for independent professionals in India.
 Starter is free and takes 9% of appointments.
 Pro is ₹1,199 a year or ₹199 a month and takes 0% of appointments.
 Products, courses and memberships are 12% on Starter and 6% on Pro.
-Gateway charges and taxes are separate on appointments.
+${FEES}
 Never write "0% commission" without "on appointments with Pro".
 Correct in December 2026. Check meeticulous.com/pricing before using a price.`;
 // three for each round of the day, in order: 9, 11, 13, 15, 17, 19, 21
