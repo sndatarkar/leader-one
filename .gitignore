@@ -28,6 +28,11 @@ backups/
 # keep the UI source (override *.html above); it's code, not scraped data
 !public/index.html
 
+# keep the design of Socket; drawings with invented customers
+!docs/design/socket/kit.html
+!docs/design/socket/prototype.html
+!docs/design/socket/screens.html
+
 watchdog.out
 watchdog.err
 watchdog.stop

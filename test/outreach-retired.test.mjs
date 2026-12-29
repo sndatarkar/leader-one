@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SKIP = new Set(['node_modules', '.git', 'backups', 'docs', 'test']);
+const SKIP = new Set(['node_modules', '.git', '.worktrees', 'backups', 'docs', 'test']); // .worktrees holds other copies of the app
 function* files(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (SKIP.has(e.name)) continue;
