@@ -2,6 +2,7 @@
 import { STEP, esc, btn, row, own, lockup, empty, wrong, field, fieldError, msg, day, when, toTime } from './parts.mjs';
 
 export const isDue = j => j.group === 'late' || j.group === 'approve' || j.group === 'today';
+const isFolded = j => j.group === 'folded';
 export const brandJobs = (jobs, brand, keep) => jobs.filter(j => !brand || !j.brandId || Number(j.brandId) === brand || j.id === keep);
 
 const LABEL = { late: 'Late', approve: 'Waiting for your approval', today: 'Today', later: 'Later' };
@@ -17,11 +18,14 @@ export function groupJobs(jobs) {
   return out.filter(g => g.jobs.length);
 }
 
-// After the job `id` is dealt with: the next one still due below it, else the first one due
-export function nextJob(before, after, id) {
-  const now = after.filter(j => isDue(j) && j.id !== id), at = before.findIndex(j => j.id === id);
-  const next = before.slice(at + 1).map(j => now.find(n => n.id === j.id)).find(Boolean);
-  return (next || now[0])?.id || '';
+// After the job `id` is dealt with: the next one still due below it, else the first one due. folded: then the same among the folded ones
+export function nextJob(before, after, id, folded = false) {
+  const below = before.slice(before.findIndex(j => j.id === id) + 1);
+  for (const ok of folded ? [isDue, isFolded] : [isDue]) {
+    const now = after.filter(j => ok(j) && j.id !== id), next = below.map(j => now.find(n => n.id === j.id)).find(Boolean) || now[0];
+    if (next) return next.id;
+  }
+  return '';
 }
 
 const india = ts => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(ts);
@@ -120,7 +124,7 @@ async function drawView(box, view, ctx, base) {
   }
 }
 
-// spec: views (a tool's own, see viewFor), base (the page's address), filter, head(header html), blank(all jobs) for an empty work side, after(jobs, blank, view) below the rows, pick (opens the first job even when nothing is due)
+// spec: views (a tool's own, see viewFor), base (the page's address), filter, head(now, today's answer), blank(all jobs) for an empty work side, after(jobs, blank, view) below the rows, pick (opens the first job even when nothing is due)
 export async function board(el, sub, ctx, spec) {
   const data = await ctx.api('today');
   if (!el.isConnected) return;
@@ -135,9 +139,10 @@ export async function board(el, sub, ctx, spec) {
   let id = sub, advanced = false;
   if (last.base === base && last.brand === ctx.brand && last.id && (!sub || sub === last.id)) {
     const was = last.jobs.find(j => j.id === last.id), is = jobs.find(j => j.id === last.id);
-    if (was && isDue(was) && !(is && isDue(is))) { advanced = true; id = small ? '' : nextJob(last.jobs, jobs, last.id); }
+    const now = j => j && (isDue(j) || isFolded(j)); // a call that folds while it is open stays open
+    if (now(was) && !now(is)) { advanced = true; id = small ? '' : nextJob(last.jobs, jobs, last.id, spec.pick || isFolded(was)); }
   }
-  const cur = asked ? undefined : jobs.find(j => j.id === id) || (small ? undefined : jobs.find(isDue) || (spec.pick ? jobs[0] : undefined));
+  const cur = asked ? undefined : jobs.find(j => j.id === id) || (small ? undefined : jobs.find(isDue) || (spec.pick ? jobs.find(isFolded) || jobs[0] : undefined));
   const view = viewFor(views, sub, ctx.owner, cur, small), rows = viewRows(views, ctx.owner);
   if (sub && !asked && sub !== (advanced ? id : cur?.id)) history.replaceState(null, '', address(base));
   if (advanced && id) history.replaceState(null, '', address(base, id));
@@ -145,7 +150,7 @@ export async function board(el, sub, ctx, spec) {
 
   const blank = cur || view ? '' : await spec.blank(jobs, now);
   if (!el.isConnected) return;
-  el.innerHTML = `<div class="day${view ? ' wide' : ''}${asked || (cur && (sub || advanced) && id) ? ' open' : ''}"><section class="list"${spec.style || ''}><header>${spec.head(now)}</header>${listHtml(jobs, cur, base, now)}${spec.after(jobs, blank, view)}${rows.length ? `<h2>Pages</h2>${rows.map(v => row({ href: address(base, v.id), title: v.name, line: v.line, current: view === v })).join('')}` : ''}</section>${cur
+  el.innerHTML = `<div class="day${view ? ' wide' : ''}${asked || (cur && (sub || advanced) && id) ? ' open' : ''}"><section class="list"${spec.style || ''}><header>${spec.head(now, data)}</header>${listHtml(jobs, cur, base, now)}${spec.after(jobs, blank, view)}${rows.length ? `<h2>Pages</h2>${rows.map(v => row({ href: address(base, v.id), title: v.name, line: v.line, current: view === v })).join('')}` : ''}</section>${cur
     ? `<section class="work" style="${own(cur.tool)}" aria-label="Selected job"></section>`
     : `<section class="work plain"${view ? ` aria-label="${esc(view.name)}"` : ''}></section>`}</div>`;
   el.addEventListener('toggle', e => { const g = e.target.dataset?.g; if (g) e.target.open ? opened.add(g) : opened.delete(g); }, true);

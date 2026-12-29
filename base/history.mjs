@@ -7,6 +7,10 @@ import { note, noteRow } from './undo.mjs';
 // Reporter counts these words, so a new one is added in ARCHITECTURE.md first
 export const WHAT = ['email_sent', 'reply', 'call', 'interested', 'sample_sent', 'quote_sent', 'quote_yes', 'quote_no', 'paid', 'client', 'lost', 'report_sent', 'post', 'online_reply', 'talk', 'signup', 'note', 'never'];
 const ALONE = ['post', 'online_reply', 'talk', 'signup'], BY_STATUS = ['interested', 'client', 'lost', 'never']; // no customer needed; and written by setStatus and dnc.block, so never twice
+// Every call has its line, so they can be counted. Nobody was reached in one that starts like this, so it isn't a talk
+const NOBODY = ['No answer', 'Wrong number'];
+export const reached = (h) => h.what === 'call' && !NOBODY.some(w => String(h.text ?? '').startsWith(w));
+export const REACHED = `(what='call' AND ${NOBODY.map(w => `COALESCE(text,'') NOT LIKE '${w}%'`).join(' AND ')})`;
 const clip = (s, max) => (s == null || s === '' ? null : String(s).slice(0, max));
 
 export function line(b, { customerId = null, brandId = null, tool, what, text, said, language, amountPaise = null, user = null, test = false, at = b.now() }) {

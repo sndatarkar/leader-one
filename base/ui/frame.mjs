@@ -136,7 +136,8 @@ async function draw(moved) {
   const app = $('#app'), nav = app.querySelector('nav');
   if (page === 'setup') nav?.remove(); else if (!nav) app.prepend(document.createElement('nav'));
   if (old) old.replaceWith(el); else app.append(el);
-  const keep = () => places.forEach(([s, y]) => { const box = el.querySelector(s); if (box && !(moved && s !== '.list')) box.scrollTop = y; });
+  const at = location.hash; // another one after the drawing: the job is done and the next one is open, from its top
+  const keep = () => places.forEach(([s, y]) => { const box = el.querySelector(s); if (box && (s === '.list' || !(moved || location.hash !== at))) box.scrollTop = y; });
   keep();
   menu();
   title(page[0].toUpperCase() + page.slice(1));
@@ -180,7 +181,7 @@ async function everyMinute() {
   if (!await counts()) return;
   const main = $('#app main'), page = main?.dataset.page;
   // a form that is open is someone in the middle of something
-  if (at !== here || (page !== 'today' && !TOOL_IDS.includes(page)) || typing() || $('dialog[open]') || main.querySelector('form, input, textarea, select')) return;
+  if (at !== here || (page !== 'today' && !TOOL_IDS.includes(page)) || typing() || $('dialog[open]') || [...main.querySelectorAll('form, input, textarea, select')].some(x => !x.closest('[data-kept]'))) return; // data-kept: what is typed there outlives a new drawing
   draw(false);
 }
 

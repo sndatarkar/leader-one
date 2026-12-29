@@ -144,6 +144,13 @@ export function makeTools({ O, found, now = Date.now, outside, taken = [], log =
     return sortJobs(jobs, now());
   }
 
+  // One line at the top of a tool's own list, such as "12 of 30 calls today"
+  function notes(user) {
+    const out = {};
+    for (const t of all) { const p = t.tool && mayOpen(db, user, t.tool) && parts(t); if (p?.note) try { const line = p.note(user); if (text(line)) out[t.id] = line; } catch (e) { log(`${t.name}, note:`, e); } finally { tidy(t); } }
+    return out;
+  }
+
   // Runs what is due, one run of each job at a time. The app calls it every second
   const lastRun = (...key) => db.prepare('SELECT last_at FROM job_runs WHERE tool=? AND job=?').get(...key)?.last_at;
   const wrote = (...row) => db.prepare('INSERT INTO job_runs (tool,job,last_at,ok,error) VALUES (?,?,?,?,?) ON CONFLICT DO UPDATE SET last_at=excluded.last_at, ok=excluded.ok, error=excluded.error').run(...row);
@@ -185,7 +192,7 @@ export function makeTools({ O, found, now = Date.now, outside, taken = [], log =
     O.log({ userId: user.id, action: on ? 'tool switched on' : 'tool switched off', detail: { tool: id } });
     parts(t); return { ok: true };
   }
-  own.parts = { routes: baseRoutes(base, { menu, able, today, switchTool, nameOf: (id) => all.find(t => t.id === id)?.name ?? id }) };
+  own.parts = { routes: baseRoutes(base, { menu, able, today, notes, switchTool, nameOf: (id) => all.find(t => t.id === id)?.name ?? id }) };
 
   return { base, answer, runJobs, claude, today, menu, screen, switchTool,
     list: () => all.map(t => ({ id: t.id, name: t.name, on: isOn(t.id), why: t.why || null })) };

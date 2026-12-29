@@ -30,6 +30,7 @@ export function add(b, { tool, type, ref = '', customerId = null, brandId = null
   if (c?.never) return { error: 'This customer is on the Never contact list.' };
   if (brand && ((type === 'call' && !brand.calls) || (type.startsWith('quote') && !brand.quotes))) return { error: `${brand.name} doesn't use ${type === 'call' ? 'calls' : 'quotes'}.` };
   if (type === 'call' && !brand) return { error: 'Choose a brand first.' };
+  if (type === 'call' && c.brands[brandId].status === 'lost') return { error: 'They said no. If they want to talk again, change their status first.' };
   // They didn't ask for a call and never spoke to us, so someone has to say why it is all right to call
   if (type === 'call' && !c.brands[brandId].talked && !String(fill?.why ?? '').trim()) return { error: 'You never talked to them. Say why you call.' };
   const x = { tool, type, ref, brandId, dueAt, when, line, note: words, fill: fill ?? {} };

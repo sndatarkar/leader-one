@@ -142,7 +142,9 @@ It makes the app's folder private to your Windows account and starts Socket when
 |---|---|---|
 | Search, work on leads, update statuses | ✅ | ✅ |
 | Add notes for posts, edit drafts, post, type results | ✅ | ✅ |
+| Call customers and save how it went | ✅ | ✅ |
 | Approve, move and stop posts, change Poster settings | ✅ | – |
+| Change Caller's settings: target, hours and words | ✅ | – |
 | Export, re-grade, backlinks, backups, people | ✅ | – |
 | Prospects | Only if given access | Only if given access |
 
@@ -425,6 +427,36 @@ Claude never gets anything about your leads here. Don't type private things abou
 
 ---
 
+## 📞 Call customers with Caller
+
+Caller tells you who to call next, what they last said, and what to say. You dial on your own phone. Socket doesn't place or record calls.
+
+1. In **Settings > Caller**, check the calls a day, the calling hours, and what you say in Marathi, Hindi and English. The words there now are only suggestions.
+2. Open **Caller**. Late and promised calls come first. To add someone, click **Call** at the top, choose the customer, and say why you call.
+3. Click the number and dial it. **Copy number** copies it.
+4. Click how the call went, or press its number on the keyboard:
+
+| Key | Result | What happens |
+|---|---|---|
+| 1 | Interested | You choose what comes next, such as a sample or a quote |
+| 2 | Send details | WhatsApp opens with a message. You read it and press send there. They come back on the list after 3 days |
+| 3 | Call back | You choose the day, and the time if they gave one |
+| 4 | Not now | They come back after 30 days |
+| 5 | Not interested | They are marked Lost. No tool offers a call to them, and Mailer writes nothing more by itself |
+| 6 | No answer | Try again another day. After 3 tries Caller stops asking |
+| 7 | Wrong number | That number isn't used again |
+| | Never contact | No tool contacts them again, for any brand |
+
+**Undo** stays for 10 seconds after each result.
+
+**When the day's target is reached, or outside your calling hours,** the other calls fold away. Calls promised for a time stay in sight.
+
+**Let Claude prepare the calls.** In a new Claude chat, ask: *Prepare today's calls in Socket.* Claude writes an opening and a WhatsApp message for each call. It never sees phone numbers or email addresses, and it can't call or send anything. Without Claude, you get your own standard words.
+
+**Done lately** shows your last calls, and how many were answered and interested.
+
+---
+
 ## 🎯 Find Calendly users with Prospects
 
 Prospects finds independent professionals in India who use Calendly and could use Meeticulous. It helps you prepare one personal email at a time. A person approves every email. You can copy it into your own mailbox, or [connect a mailbox](#connect-the-meeticulous-mailbox) and send it from the app.
@@ -492,7 +524,7 @@ Don't load these files in **Leader > Backlinks**. That screen collects emails an
 - [x] Social media posts, drafted by Claude and approved by a person
 - [x] Prospects: Calendly users in India, reviewed and written to one at a time ([design](docs/superpowers/specs/2026-12-26-prospects-design.md))
 - [x] A Meeticulous mailbox, so approved prospect emails can be sent from the app
-- [ ] A call list for businesses without an email address
+- [x] A call list for businesses without an email address
 
 **Working on the project?** Start with the [task overview](../../issues/3), which explains every task and who does it.
 

@@ -86,7 +86,7 @@ export default {
 **A job** is what Today and the tool's list show:
 
 ```js
-{ id: 'caller-12', type: 'call', customerId: 7, brandId: 1, title: 'Demo Hair Lounge', line: 'You promised to call',
+{ id: 'step-12', type: 'call', customerId: 7, brandId: 1, title: 'Demo Hair Lounge', line: 'You promised to call',
   dueAt: 1798453800000, when: 'at', approve: false,      // when: 'at', 'after', 'by' or 'day'
   order: 0, folded: '' }                                 // optional: lower comes first among equals. Words here fold it away under them
 ```
@@ -99,12 +99,15 @@ The base sorts them by group, then time, then `order`. A job is **late** once it
 // tools/caller/screen.mjs
 export default {
   work(el, job, ctx) {},          // draw one job
-  start: { name: 'Call', choose: 'customer', pick(customer, ctx) {} },   // the action at the top right. Without choose: run(ctx)
+  start: { name: 'Call', step: 'call' },                                  // the action at the top right: choose a customer, then the small window for that step.
+                                                                          // Or choose: 'customer' with pick(customer, ctx). Or only run(ctx)
   settings: { line: 'What is in it', show(el, ctx) {} },   // optional: its own part in Settings, for the owner
   views: [{ id: 'calendar', name: 'Calendar', line: '...', show(el, ctx) {} }],   // optional: a page of its own at #poster/calendar. hidden: opens by its address only. owner: true for the owner's
 };
 // ctx: api(path, body), act(path, body), parts, user, brand, go(address)
 // ctx.act sends a change, shows "said" with Undo, then opens the next job
+// The page is drawn again each minute, but not while a box or a form is on it. A screen that keeps what was typed outside the page
+// sets data-kept on its element, and is drawn again too
 ```
 
 ## What the base gives a tool
@@ -118,7 +121,7 @@ export default {
 | `base.customers.get(id, user)` | Name, kind, area, language, facts, contacts, status for each brand, `never`, and for each brand `talked` (they wrote or spoke to us) and `wrote` (we emailed them) |
 | `base.customers.add({ name, kind, area, phone, email, website, placeKey, language, brandId, tool, user })` | `{ id, existed }`. Same place, website, email or phone opens the old one. Several matches give `{ error, matches }` for a person to choose |
 | `base.customers.change(id, details, user)` | Checks and saves details |
-| `base.customers.setStatus(id, brandId, status, user)` | `new`, `contacted`, `replied`, `interested`, `client`. It only moves forward. `lost` can be set from any of them except `client`, and a new talk moves on from it. `client` copies the rating, reviews and website we already know, with their own dates, as the first numbers. It never waits for a search.<br>Leader's old column is written only for the brand of Mailer's old mailbox: `new` and `drafted` are `new`, `won` is `client`, the others have the same name.<br>Whoever acts on the open entry hears and changes only what the open entries say. A private entry that is further keeps its status |
+| `base.customers.setStatus(id, brandId, status, user)` | `new`, `contacted`, `replied`, `interested`, `client`. It only moves forward. `lost` can be set from any of them except `client`, and a new talk moves on from it. `lost` closes their open calls for that brand. `client` copies the rating, reviews and website we already know, with their own dates, as the first numbers. It never waits for a search.<br>Leader's old column is written only for the brand of Mailer's old mailbox: `new` and `drafted` are `new`, `won` is `client`, the others have the same name.<br>Whoever acts on the open entry hears and changes only what the open entries say. A private entry that is further keeps its status |
 | `base.customers.wrongContact(contactId, user)` | Marks a number or address as wrong. No tool offers it again. **A bounced email does this too,** and doesn't block the customer. A private address isn't written in `dnc`, because the whole team reads that. Prospector's own mark is set instead |
 | `base.customers.stopEmails(id, brandId, why, user)` | Mailer suggests and sends nothing more to them by itself, first emails included. What waits in `messages` is set to skipped in the same step, so an older version doesn't send it either. A person may still choose Write email |
 | `base.customers.find(text, user)` | Search, by name, area, phone, email or website |
@@ -126,10 +129,11 @@ export default {
 | `base.customers.fill()` | Adds businesses worked on in an old screen or an older version. The app calls it at every start and every minute. No tool needs it |
 | `base.dnc.has({ customerId, phone, email, website })` | True if they may not be contacted. A line that only says "Email bounced" stops that address, not the customer. Blocking someone whose address bounced changes that line's reason, so it counts as a real block |
 | `base.dnc.block(customerId, why, user)` | Marks the customer as blocked, blocks every number and address, and closes their open steps in every tool. Their website goes into `never_sites`, not into `dnc`, because the database never lets go of a website there. A private number or address goes there too, scrambled. Only Prospector blocks a website in `dnc` itself |
+| `refuseBlocked(db, table)` in `base/changes.mjs` | Used in a tool's database change. The table gets two triggers that refuse a line for a customer with `never_at` |
 | `base.dnc.allow(customerId, user)` | Owner only. Takes back `never_at`, their line in `never_sites` and their numbers and addresses in `dnc`, all or nothing. Refused, with the reason, if Prospector blocked the website or the details were deleted |
 | `base.history.add({ customerId, brandId, tool, what, text, said, language, amountPaise, user, test })` | One line of history. `said` is the customer's own words |
 | `base.history.of(customerId, user)` | Their lines, newest first, without those this person may not see |
-| `base.next.add({ tool, type, ref, customerId, brandId, dueAt, when, line, note, fill, user })` | A next step for a tool. **`call` is refused without a reason in `fill` when we never talked,** whichever tool asks. If the same one is open, nothing is doubled: the note is added, and the earlier day is kept. **A promised time is changed only by `move`** |
+| `base.next.add({ tool, type, ref, customerId, brandId, dueAt, when, line, note, fill, user })` | A next step for a tool. **`call` is refused without a reason in `fill` when we never talked,** whichever tool asks. It is also refused for a customer whose status for that brand is Lost. If the same one is open, nothing is doubled: the note is added, and the earlier day is kept. **A promised time is changed only by `move`** |
 | `base.next.done(id, how, user)`, `.move(id, dueAt, when, user)`, `.get(id, user)`, `.open({ tool, user })` | Close, move, read, list. A step that comes back is a new one, so each result belongs to exactly one step |
 | `base.outside` | What the app itself holds: the keys, X's callback address, and `finishX`, which Poster sets so `/x-callback` can hand it the sign-in |
 | `base.brands.own(id)`, `.setPosts(id, { facts, rules, posts }, user)` | What Poster needs of the brand, and saving it (owner) |
@@ -177,6 +181,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - **`talked` and `wrote`** also read the old tables (`messages`, `replies`, `outreach_sends` and Prospector's) through `customer_sources`, without tests and automatic answers. Otherwise everyone who answered before the week would count as a stranger.
 - **History starts the day a tool moves.** At every start the tool adds lines that are missing since that day, for example after an older version ran. From then on the tool writes its lines, and its `history(customerId)` gives only what is older. So nothing shows twice, and "Our week" says from which day it counts.
 - **What happened,** in `history.what`: `email_sent`, `reply`, `call`, `interested`, `sample_sent`, `quote_sent`, `quote_yes`, `quote_no`, `paid`, `client`, `lost`, `report_sent`, `post`, `online_reply`, `talk`, `signup`, `note`, `never`.
+  **A call is a talk only if someone answered.** The text of a `call` line that begins with "No answer" or "Wrong number" doesn't count as one (`reached` in `base/history.mjs`).
   Use these words and no others, because Reporter counts them. `quote_sent`, `quote_yes` and `paid` carry `amount_paise`. A new one is added here first. The list is checked in the code, not in the database.
 - **Details of a customer** also hold `state`, `gstin` and `billing_address`, for quotes.
 - **Facts** are `{ value, source, at }`. No value means "not checked". Never turn that into "none".

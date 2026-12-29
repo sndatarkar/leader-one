@@ -43,6 +43,9 @@ test('which job is next', () => {
   assert.equal(nextJob(list, without('c'), 'c'), 'a');
   assert.equal(nextJob(list, [j('b', 'later'), j('c', 'today')], 'b'), 'c');
   assert.equal(nextJob(list, [j('d', 'later')], 'a'), '');
+  const shut = [j('a', 'later'), j('b', 'folded'), j('c', 'folded')];
+  assert.equal(nextJob([j('a', 'folded'), ...shut.slice(1)], shut, 'a', true), 'b', 'folded calls go on with the next folded one');
+  assert.equal(nextJob(list, shut, 'a'), '');
 });
 
 test('a tool\'s own views', () => {

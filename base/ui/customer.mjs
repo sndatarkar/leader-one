@@ -15,7 +15,8 @@ export function safeUrl(url) {
   try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`); return ['http:', 'https:'].includes(u.protocol) && u.hostname.includes('.') ? u.href : null; } catch { return null; }
 }
 // History is newest first
-export const lastCall = (history = []) => history.find((h) => h.what === 'call' && !h.test) ?? null;
+// A call that reached nobody is in the history too, and isn't a talk. The same words as in base/history.mjs
+export const lastCall = (history = []) => history.find((h) => h.what === 'call' && !h.test && !/^(No answer|Wrong number)/.test(h.text ?? '')) ?? null;
 // The first stage after the last one done, or -1
 export function nextStage(wire = []) { const last = wire.reduce((a, s, i) => (s.done ? i : a), -1); return last + 1 < wire.length ? last + 1 : -1; }
 export const suggested = (can = [], wire = []) => (can.find((c) => c.tool === wire[nextStage(wire)]?.tool) ?? can[0])?.type ?? null;
@@ -69,6 +70,7 @@ export async function openStep(ctx, customerId, type) {
   const data = await ctx.api(`customers/${Number(customerId)}`), name = STEP[type] ?? type;
   if (data.error) return toast(data.error);
   if (data.customer.never) return toast('They are on the Never contact list.');
+  if (type === 'call' && !data.can.some((c) => c.type === type)) return toast(!data.customer.contacts.some((x) => !x.wrong && x.kind !== 'email') ? 'Add a phone number first.' : Object.values(data.customer.brands).some((x) => x.status === 'lost') ? 'They said no. If they want to talk again, change their status first.' : `${name} isn't possible for ${data.customer.name}.`);
   if (!data.can.some((c) => c.type === type)) return toast(`${name} isn't possible for ${data.customer.name}.`);
   stepDialog(ctx, data.customer, data.can, type);
 }

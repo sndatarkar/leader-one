@@ -177,3 +177,9 @@ changes.push({ n: 3, name: 'what Poster knows about its brand', up(db) {
   const { accounts = POSTS.accounts, searches = SEARCHES, brandRules = BRAND_RULES, facts = FACTS } = saved;
   db.prepare('UPDATE brands SET profile_json=? WHERE id=2').run(JSON.stringify({ ...JSON.parse(brand.p), facts: facts.replace(OLD_FEES, FEES), rules: brandRules, posts: { ...POSTS, accounts, searches } }));
 } });
+// From this version nobody who said no has an open call. The newest status of a customer and everyone joined to them counts, as in the app
+changes.push({ n: 4, name: 'no open calls to someone who said no', up(db) {
+  db.exec(`UPDATE next_actions SET done_at=CAST(unixepoch('subsec')*1000 AS INTEGER), done_how='lost' WHERE done_at IS NULL AND type='call' AND 'lost'=(
+    SELECT l.status FROM customers c JOIN customers x ON COALESCE(x.joined_to,x.id)=COALESCE(c.joined_to,c.id) AND (x.tool IS NOT 'prospector' OR c.tool IS 'prospector')
+    JOIN customer_brands l ON l.customer_id=x.id AND l.brand_id=next_actions.brand_id WHERE c.id=next_actions.customer_id ORDER BY l.changed_at DESC LIMIT 1)`);
+} });

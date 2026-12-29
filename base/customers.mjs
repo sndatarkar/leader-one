@@ -5,7 +5,7 @@ import { websiteOf } from '../prospects/website.mjs';
 import { closedTo, NAMED } from './access.mjs';
 import { all as brandsOf, RAJMUDRA } from './brands.mjs';
 import { addDnc, alike, has, scrambled } from './dnc.mjs';
-import { line } from './history.mjs';
+import { line, REACHED } from './history.mjs';
 import { merge, openLike } from './next.mjs';
 import { first } from './numbers.mjs';
 import { leaderRow, mirror, notesOf, oldFacts, oldTalk, prospectBounced, skipWaiting, writeOld } from './old-work.mjs';
@@ -39,7 +39,7 @@ export function get(b, id, user) {
   return { id: main.id, ids, name: main.name, kind: pick('kind'), area: pick('area'), address: pick('address'), city: pick('city'), state: pick('state'), website: pick('website'), language: pick('language'), gstin: pick('gstin'), billingAddress: pick('billing_address'), placeKey: pick('place_key'),
     tool: main.tool, addedAt: main.added_at, never: rows.some(r => r.never_at), notes: notesOf(b, ids), facts: Object.assign(oldFacts(b, ids), ...rows.map(r => JSON.parse(r.facts_json))), contacts: [...contacts.values()],
     brands: Object.fromEntries(brandsOf(b).map(({ id: brand }) => { const status = statusOf(b, ids, brand), old = oldTalk(b, ids, brand); return [brand, { status, emailsStopped: emailsStopped(b, ids, brand),
-      talked: old.talked || ['replied', 'interested', 'client'].includes(status) || said(b, ids, brand, `(what IN ('reply','interested','quote_yes','quote_no','paid','client') OR said IS NOT NULL)`), wrote: old.wrote || said(b, ids, brand, `what='email_sent'`) }]; })) };
+      talked: old.talked || ['replied', 'interested', 'client'].includes(status) || said(b, ids, brand, `(what IN ('reply','interested','quote_yes','quote_no','paid','client') OR said IS NOT NULL OR ${REACHED})`), wrote: old.wrote || said(b, ids, brand, `what='email_sent'`) }]; })) };
 }
 const said = (b, ids, brand, what) => !!ask(b, `SELECT 1 FROM history WHERE customer_id IN ${IN} AND brand_id=? AND test=0 AND undone_at IS NULL AND ${what} LIMIT 1`).get(json(ids), brand);
 
@@ -173,6 +173,8 @@ export function moveStatus(b, id, brandId, status, { user = null, tool = 'base',
       if (status !== from && !quiet && TOLD.includes(status)) line(b, { customerId: home, brandId, tool: mine ? c.tool : tool, what: status, user, at });
       if (status === 'client' && status !== from) first(b, home, mine ? [c.id] : idsOf(rows.filter(r => !isPrivate(r))));
     }
+    // Whoever said no isn't called again. If they come back, a person changes the status and adds a new call. Also when the status stays: joining two entries can bring an open call along
+    if (status === 'lost') ask(b, `UPDATE next_actions SET done_at=?, done_how='lost', done_by=? WHERE done_at IS NULL AND type='call' AND brand_id=? AND customer_id IN ${IN}`).run(b.now(), user?.id ?? null, brandId, json(own));
     if (brandId === RAJMUDRA && !mine) writeOld(b, all, status, at);
     return { ok: true, changed: status !== from, status };
   });

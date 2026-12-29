@@ -1,0 +1,38 @@
+// Caller's rules by themselves: calling days and hours, and what Claude may not write in three languages.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { callingDay, countWords, fillIn, inScript, LANGUAGES, LINK, madeUpNumber, openNow, pushy, RESULTS, sayWhen, STANDARD, startsAgain, weekStart } from '../tools/caller/rules.mjs';
+
+const at = (s) => Date.parse(s + '+05:30');
+
+test('the eight results, with keys 1 to 7 and none for Never contact', () => {
+  assert.deepEqual(RESULTS.map(r => [r.name, r.key]), [['Interested', '1'], ['Send details', '2'], ['Call back', '3'], ['Not now', '4'], ['Not interested', '5'], ['No answer', '6'], ['Wrong number', '7'], ['Never contact', undefined]]);
+  assert.deepEqual(RESULTS.filter(r => !r.stop).map(r => r.id), ['no_answer', 'wrong'], 'only these leave the emails alone');
+});
+test('calls are for 10 to 7, Monday to Saturday, in India time', () => {
+  for (const [t, open] of [['2026-12-31T09:59', false], ['2026-12-31T10:00', true], ['2026-12-31T18:59', true], ['2026-12-31T19:00', false], ['2027-01-03T12:00', false], ['2027-01-04T00:30', false]]) assert.equal(openNow(at(t)), open, t);
+  assert.equal(callingDay(at('2027-01-03T12:00')), at('2027-01-04T00:00'), 'Sunday becomes Monday'); assert.equal(callingDay(at('2027-01-02T23:59')), at('2027-01-02T00:00'));
+  assert.equal(callingDay(at('2026-12-31T12:00'), { days: [0] }), at('2027-01-03T00:00'));
+  for (const [t, words] of [['2026-12-31T09:00', 'at 10:00 am'], ['2026-12-31T19:30', 'tomorrow at 10:00 am'], ['2027-01-02T20:00', 'on Monday at 10:00 am'], ['2027-01-03T08:00', 'tomorrow at 10:00 am']]) assert.equal(startsAgain(at(t)), `Calls start again ${words}`, t);
+  assert.equal(weekStart(at('2027-01-03T12:00')), at('2026-12-28T00:00'), 'Sunday ends the week'); assert.equal(weekStart(at('2027-01-04T00:01')), at('2027-01-04T00:00'));
+  const now = at('2026-12-31T23:50'); assert.equal(sayWhen(at('2027-01-01T16:30'), 'at', now), 'tomorrow, 4:30 pm'); assert.equal(sayWhen(at('2027-01-30T00:00'), 'day', now), '30 January'); assert.equal(sayWhen(now, 'day', now), 'today');
+});
+test('a number that nobody told us is found, as digits and as a word', () => {
+  const bad = [['24 people', []], ['२४ लोक', ['23']], ['तीन दिवसांत', []], ['तीनशे ग्राहक', ['3']], ['दस मिनट', []], ['सौ लोग', []], ['लाखो', ['x']], ['fifty clients', []], ['50% more', ['50']], ['दुप्पट', []], ['आधा दाम', []], ['पाँच', ['6']], ['दोन्ही', []], ['4.5', ['4.3']]];
+  for (const t of ['हजारो ग्राहक', 'शेकडो', 'सैकड़ों', 'हज़ारों', 'hundreds', 'dozens', 'Thousands of clinics', 'fourteen', 'सोळा', 'चौदह', 'दीड', 'ढाई', 'a website in two minutes', 'दोन मिनिटांत वेबसाइट', 'दो मिनट में वेबसाइट']) bad.push([t, []]);
+  for (const [t, known] of bad) assert.ok(madeUpNumber(t, known), t);
+  const fine = [['24 people', ['Rated 4.3 by 24 people']], ['२४ लोक', ['by 24 people']], ['चोवीस जण', ['24 people']], ['तीन दिवस', ['3 days']], ['4.3 रेटिंग', ['Rated 4.3 by']], ['1,200 लोक', ['1200']], ['पुढच्या आठवड्यात', []], ['सहाय्य करू', []], ['एक गोष्ट', []], ['one thing', []], ['साठी', []], ['सहा जण', ['six people']], ['दस्तावेज़', []], ['someone', []], ['often', []], ['क्या दो मिनट बात कर सकते हैं?', []], ['दोन मिनिटं वेळ आहे का?', []], ['Do you have two minutes?', []]];
+  for (const [t, known] of fine) assert.equal(madeUpNumber(t, known), null, t);
+});
+test('hurry, gifts, promises and boasting are found in Marathi, Hindi and English', () => {
+  for (const t of ['मोफत वेबसाइट', 'फ्री मध्ये', 'मुफ़्त में', 'मुफ्त में', 'ऑफरची वेळ', 'शेवटची संधी आहे', 'गॅरंटी', 'गारंटी है', 'आज ही', 'जल्दी करें', 'सबसे अच्छा काम', 'नंबर वन', 'A free website', 'Act now', 'the best clinics', 'Hurry', 'नमस्कार!', "Don’t miss it", 'limited seats', 'ऑफर्स', 'सवलतीत वेबसाइट', 'स्वस्त', 'सबसे सस्ता', 'गारंटीड', 'खात्री देतो', 'cheapest', 'Discounts for you', 'guarantees', 'special price', 'No.1', 'वेबसाइट फ्री है', 'The website is free', 'the best time to buy']) assert.ok(pushy(t), t);
+  for (const t of ['आज बोलायला वेळ आहे का?', 'आजच्या कामाबद्दल', 'freedom', 'कृपया सांगा', 'क्या अभी बात कर सकते हैं?', 'It bestows', 'ऑफिस कुठे आहे?', 'We offered nothing', 'Are you free to talk?', 'Are you busy right now?', 'What is the best time to call?', 'क्या आप अभी फ्री हैं?', 'तुम्ही आत्ता फ्री आहात का?']) assert.equal(pushy(t), null, t);
+});
+test('each language is in its own letters', () => {
+  assert.ok(inScript('नमस्कार, Google वर बघितलं आणि विचार केला', 'mr')); assert.ok(!inScript('Namaskar, vel aahe ka', 'mr')); assert.ok(!inScript('नमस्ते', 'en')); assert.ok(inScript('Hello there', 'en')); assert.ok(!inScript('123', 'en'));
+  for (const t of ['see https://a.example', 'www.demo', 'demo.com', 'demo.in']) assert.match(t, LINK); assert.doesNotMatch('Hello. This is fine', LINK); const t0 = performance.now(); LINK.test('a-'.repeat(20_000)); assert.ok(performance.now() - t0 < 500, 'a long word is not slow');
+});
+test('the words we suggest pass the same checks, and names are filled in without touching anything else', () => {
+  for (const k of ['say', 'message']) for (const l of LANGUAGES) { const t = STANDARD[k][l], own = fillIn(t, { name: ' ', brand: ' ' }); assert.equal(pushy(own), null, t); assert.equal(madeUpNumber(own, []), null, t); assert.ok(inScript(own, l), t); assert.ok(countWords(t) < 40); assert.match(t, /\{name\}/); assert.match(t, /\{brand\}/); }
+  assert.equal(fillIn('{name} and {brand} and {other}', { name: '$& {brand}', brand: 'Demo' }), '$& {brand} and Demo and {other}'); assert.equal(fillIn(null, { name: 'a', brand: 'b' }), '');
+});
