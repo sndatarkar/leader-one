@@ -262,7 +262,7 @@ The app can send and read email through Google Workspace. It starts in **test mo
 
 1. Turn on 2-Step Verification for the mailbox, then create an [app password](https://myaccount.google.com/apppasswords).
 2. Copy `.env.example` to a file named `.env`, if you don't have one. Enter the mailbox after `SMTP_USER=` and the app password after `SMTP_PASS=`.
-3. In the app, open **Mailer > Settings**. Fill in the sender details and your signature, then click **Save**. In the signature, put one detail on each line: thanks, your name, your role, then phone, email or website.
+3. In the app, open **Settings > Mailer**. Fill in the sender details and your signature, then click **Save**. In the signature, put one detail on each line: thanks, your name, your role, then phone, email or website.
 4. Click **Check connection**, and fix anything marked "needs fixing".
 5. Click **Send me a test email**. It shows the design your emails use: logo on top, your signature, then the address and opt-out line.
 
@@ -270,7 +270,7 @@ To use your own logo and seal, replace `logo.png` and `seal.png` in `outreach/br
 
 ### Send to real businesses
 
-Only the owner can do this. In **Mailer > Settings**, click **Turn on real sending**. The app checks your mailbox, domain, details and replies first, and you confirm two points. Anything already approved goes back to **Drafts**, so nothing leaves by surprise. The daily limit starts at 20. **Switch back to test mode** works at any time.
+Only the owner can do this. In **Settings > Mailer**, click **Turn on real sending**. The app checks your mailbox, domain, details and replies first, and you confirm two points. Anything already approved becomes a draft again, so nothing leaves by surprise. The daily limit starts at 20. **Switch back to test mode** works at any time.
 
 Once connected, the app reads the inbox and spam folder every 5 minutes. It never marks, moves or deletes your mail, and keeps only replies from businesses you emailed. Anyone who answers "stop" goes on the do-not-contact list.
 
@@ -289,11 +289,11 @@ The Claude desktop app can read a business's website and write a personal draft.
 
 Claude first picks one thing worth mentioning and scores it out of 12. If nothing scores 7 or more, or the website won't open, it writes about a common problem in that line of business instead, without pretending it studied them. The email moves from what it noticed, to a likely problem, to what that costs, to one question, in 50 to 80 words.
 
-For each business Claude writes three versions in different styles, picks the one an owner would most likely answer, and saves all three. They appear under **Emails > Drafts**, with the lines from the website they are based on. Click **Use this one** to switch versions.
+For each business Claude writes three versions in different styles, picks the one an owner would most likely answer, and saves all three. They appear in **Today** and in **Mailer**. Open **Written by Claude, and why** to see the lines from the website they are based on. Click **Use this version** to switch.
 
 Every email has the same pattern: a short opening, three pointers the business can use without you, and a line that offers a call with a link to your booking page. Claude writes the opening and the pointers, and Socket adds the last line. When Claude could read the website, each pointer rests on words from it, shown beside the draft. Otherwise the pointers are general advice for that type of business. Emails 2 and 3 bring three new pointers each, and email 4 is a short goodbye.
 
-In **Mailer > Settings** you can list what you offer, paste messages you wrote so Claude can copy your style, and add work you have really done. Claude also learns from the changes you make before approving, and from drafts you skip as "Nothing useful to say".
+In **Settings > Mailer** you can list what you offer, paste messages you wrote so Claude can copy your style, and add work you have really done. Claude also learns from the changes you make before approving, and from drafts you skip as "Nothing useful to say".
 
 The app refuses a draft that uses marketing words, repeats a sentence from another email, or has the same style as the one before it.
 
@@ -301,24 +301,38 @@ Claude gets the business's name, type, area, rating and website text, plus those
 
 ### Write and approve emails
 
-1. Open **Emails** and choose a business under **To write**. The best leads come first. You can also click **Write email** on a lead.
+What needs you is in **Today**, and on Mailer's own page: replies first, then emails to approve, emails that did not go, and follow-ups.
+
+1. Click **Write email** at the top of Mailer and choose the customer. For a new business, open **Mailer > To write**. The best ones come first.
 2. The app fills in a starter using only what it knows. Replace anything in [square brackets]; an email with brackets left in it can't be approved.
 3. Read the preview, then click **Approve**. If you mention a number or link the app doesn't recognise, it asks you to check it first.
-4. Until it leaves, you can take it back from **Waiting to send**.
+4. Until it leaves, you can click **Take back** in **Mailer > Waiting to send**. That page also says why an email is still waiting, and has **Pause sending for everybody**.
 
-**Skip** hides a business. **Never contact** also blocks its email and phone.
+**Undo** stays for 10 seconds. An approved email waits those 10 seconds before it can leave.
 
----
+**Skip** closes an email. **Never contact** stops every tool from contacting that customer.
+
+**When an email did not go,** open it to see why. **Back to drafts** lets you change it and approve it again. **Close** ends it. If the app isn't sure that it left, look in your Gmail's Sent folder, then say whether it was sent.
+
+**"Our automatic check found"** is what the app saw on their website by itself. It can be wrong, so open the website before you mention it.
+
+Mailer sends from one mailbox. An email step for Meeticulous shows in **Today** as a plain reminder, because Mailer can't send from that mailbox yet. So does a step for somebody only Prospector knows: write to them from Prospector.
 
 ### Follow-ups
 
-A business that doesn't answer can get up to three more emails, 3, 7 and 7 working days after the one before. They show under **Emails > Follow-ups**. Write one yourself, or ask Claude: *Write the follow-ups that are due in Socket.* You approve each one, and it waits for its day. Any reply, opt-out, bounce or skip ends them. In test mode you can try them at once.
+A business that doesn't answer can get up to three more emails, 3, 7 and 7 working days after the one before. They show in **Today** and in **Mailer** on the day they are due. Write one yourself, or ask Claude: *Write the follow-ups that are due in Socket.* You approve each one, and it waits for its day. Any reply, opt-out, bounce or skip ends them. In test mode you can try them at once.
 
 ### Answer replies
 
-Replies show under **Replies** within 5 minutes. Say what they meant, write your answer and click **Send**. **Offer a call** adds a sentence that fits what you wrote, with a link to your booking page, which you set in **Mailer > Settings**. Anyone who asks to stop is blocked at once.
+Replies show in **Today** and in **Mailer** within 5 minutes.
 
-**What works** shows how many businesses replied, were interested or asked to stop.
+1. Write your answer and click **Send answer**. **Offer a call** adds a sentence that fits what you wrote, with a link to your booking page, which you set in **Settings > Mailer**.
+2. Under **What did they mean?**, say whether they are interested. Anyone who asks to stop is blocked at once.
+3. Under **What happens next?**, choose a call, a sample or a quote. It goes on the list of the tool that does it.
+
+**Answered** keeps the replies you dealt with, and **Sent** shows every email that left. **What works** shows how many businesses replied, were interested or asked to stop.
+
+**The old email screens** are still at `/old` for two weeks. Both show the same emails to businesses, but emails for the steps of customers you know are only in the new Mailer.
 
 ---
 
@@ -495,7 +509,7 @@ Nobody should get the same email, so each person has a **pitch**, chosen from wh
 
 You can choose another pitch for a person in **Review**. Claude then reads the website, picks one true thing only a visitor would know, and writes three short versions: that detail, one question about how they work, then what Meeticulous changes. The first email has 40 to 75 words. The best one becomes a draft, with the words it rests on beside it. It also writes emails 2 and 3 when they are due, and learns from what you change.
 
-Socket refuses an email that quotes something not on the website, repeats a sentence from someone else's email, states which Calendly plan they have as a fact, makes up something you did, suggests that Calendly can't take payments, or gives a price to someone whose pitch isn't about price. Claude gets the website's text, your notes and your writing samples from **Mailer > Settings**. It never gets the person's name from your records, their email address or phone number, and it can't approve or send.
+Socket refuses an email that quotes something not on the website, repeats a sentence from someone else's email, states which Calendly plan they have as a fact, makes up something you did, suggests that Calendly can't take payments, or gives a price to someone whose pitch isn't about price. Claude gets the website's text, your notes and your writing samples from **Settings > Mailer**. It never gets the person's name from your records, their email address or phone number, and it can't approve or send.
 
 ### Connect the Meeticulous mailbox
 

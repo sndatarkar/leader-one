@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { openDb, runChanges } from '../base/changes.mjs';
 import { makeBase } from '../base/base.mjs';
 import { BOUNCED } from '../base/dnc.mjs';
+import { allBack } from '../base/email/out.mjs';
 import { allTools } from '../base/tools.mjs';
 import { block, forget } from '../prospects/remove.mjs';
 import { initOutreach } from './db.mjs';
@@ -27,8 +28,7 @@ function makeSafe(O, day, now, tools) {
   const { db } = O, from = day ? `A backup from ${spoken(day)} was restored.` : 'An older copy was restored.', run = (sql, ...a) => Number(db.prepare(sql).run(...a).changes);
   db.exec('BEGIN IMMEDIATE');
   try {
-    run(`UPDATE replies SET handled_at=NULL WHERE message_id IN (SELECT in_reply_to FROM messages WHERE status='approved' AND kind='reply')`);
-    let drafts = run(`UPDATE messages SET status='draft', approved_by=NULL, approved_at=NULL, attempts=0, next_try_at=NULL, error=NULL WHERE status='approved'`);
+    let drafts = allBack(O, `${from} Read it again before it goes.`);
     // Prospects: a waiting email is still in its draft. An answer is written nowhere else, so its words stay
     run(`UPDATE prospect_replies SET handled_at=NULL WHERE id IN (SELECT reply_id FROM prospect_outbox WHERE state='queued')`);
     drafts += run(`UPDATE prospect_outbox SET state='failed', error=? WHERE state='queued' AND reply_id IS NOT NULL`, from);

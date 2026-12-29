@@ -120,17 +120,17 @@ export function oldTalk(b, ids, brandId) {
 export function oldHistory(b, ids) {
   const keys = json(refs(b, ids, 'leader')), people = json(refs(b, ids, 'prospector')), out = (rows, tool, brandId, what) => rows.map(r => ({ id: null, at: r.at, tool, brandId, what, text: r.text ?? null, said: r.said ?? null, language: null, amountPaise: null, by: null, test: false }));
   return [
-    ...out(all(b, `SELECT sent_at at, subject text FROM messages WHERE test=0 AND status='sent' AND sent_at IS NOT NULL AND lead_key IN ${IN}`, keys), 'mailer', RAJMUDRA, 'email_sent'),
+    ...out(all(b, `SELECT sent_at at, subject text FROM messages WHERE COALESCE(history_id,0)=0 AND test=0 AND status='sent' AND sent_at IS NOT NULL AND lead_key IN ${IN}`, keys), 'mailer', RAJMUDRA, 'email_sent'),
     ...out(all(b, `SELECT ts at, subject text FROM outreach_sends WHERE status='sent' AND ts IS NOT NULL AND key IN ${IN}`, keys), 'mailer', RAJMUDRA, 'email_sent'),
-    ...out(all(b, `SELECT received_at at, subject text, body said FROM replies WHERE ${REAL_REPLY} AND received_at IS NOT NULL AND lead_key IN ${IN}`, keys), 'mailer', RAJMUDRA, 'reply'),
+    ...out(all(b, `SELECT received_at at, subject text, body said FROM replies WHERE COALESCE(history_id,0)=0 AND ${REAL_REPLY} AND received_at IS NOT NULL AND lead_key IN ${IN}`, keys), 'mailer', RAJMUDRA, 'reply'),
     ...out(all(b, `SELECT COALESCE(sent_at,copied_at) at, subject text FROM prospect_emails WHERE COALESCE(sent_at,copied_at) IS NOT NULL AND prospect_id IN ${IN}`, people), 'prospector', MEETICULOUS, 'email_sent'),
     ...out(all(b, `SELECT received_at at, subject text, body said FROM prospect_replies WHERE ${REAL_REPLY} AND prospect_id IN ${IN}`, people), 'prospector', MEETICULOUS, 'reply'),
   ];
 }
 // The newest of those for everyone at once: { id, what, at }
-export const oldLast = (b) => all(b, `SELECT s.customer_id id, 'email_sent' what, MAX(m.sent_at) at FROM messages m JOIN customer_sources s ON s.tool='leader' AND s.ref=m.lead_key WHERE m.test=0 AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY 1
+export const oldLast = (b) => all(b, `SELECT s.customer_id id, 'email_sent' what, MAX(m.sent_at) at FROM messages m JOIN customer_sources s ON s.tool='leader' AND s.ref=m.lead_key WHERE COALESCE(m.history_id,0)=0 AND m.test=0 AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY 1
   UNION ALL SELECT s.customer_id, 'email_sent', MAX(o.ts) FROM outreach_sends o JOIN customer_sources s ON s.tool='leader' AND s.ref=o.key WHERE o.status='sent' AND o.ts IS NOT NULL GROUP BY 1
-  UNION ALL SELECT s.customer_id, 'reply', MAX(r.received_at) FROM replies r JOIN customer_sources s ON s.tool='leader' AND s.ref=r.lead_key WHERE r.test=0 AND COALESCE(r.label,'')<>'auto' GROUP BY 1
+  UNION ALL SELECT s.customer_id, 'reply', MAX(r.received_at) FROM replies r JOIN customer_sources s ON s.tool='leader' AND s.ref=r.lead_key WHERE COALESCE(r.history_id,0)=0 AND r.test=0 AND COALESCE(r.label,'')<>'auto' GROUP BY 1
   UNION ALL SELECT s.customer_id, 'email_sent', MAX(COALESCE(e.sent_at,e.copied_at)) FROM prospect_emails e JOIN customer_sources s ON s.tool='prospector' AND s.ref=CAST(e.prospect_id AS TEXT) WHERE COALESCE(e.sent_at,e.copied_at) IS NOT NULL GROUP BY 1
   UNION ALL SELECT s.customer_id, 'reply', MAX(r.received_at) FROM prospect_replies r JOIN customer_sources s ON s.tool='prospector' AND s.ref=CAST(r.prospect_id AS TEXT) WHERE r.test=0 AND COALESCE(r.label,'')<>'auto' GROUP BY 1`);
 export const notesOf = (b, ids) => all(b, `SELECT notes FROM gmaps_leads WHERE trim(COALESCE(notes,''))<>'' AND key IN ${IN}`, json(refs(b, ids, 'leader'))).map(r => r.notes).join('\n') || null;
@@ -143,6 +143,20 @@ export function oldFacts(b, ids) {
   return { ...(l.rating != null && { rating: fact(l.rating) }), ...(l.review_count != null && { reviews: fact(l.review_count) }), website: fact(l.website || 'none on Google') };
 }
 export const knownNumbers = oldFacts;
+
+// ---------- Leader's finds, for Mailer. key: the find's ----------
+const FIND = 'key,name,category,locality,address,phone,email,website,maps_url,rating,review_count,outreach_status,tw_gap_json';
+export const findOf = (O, key) => row(O, `SELECT ${FIND} FROM gmaps_leads WHERE key=?`, String(key ?? '')) ?? null;
+export const findsOf = (O, keys) => new Map(all(O, `SELECT ${FIND} FROM gmaps_leads WHERE key IN ${IN}`, json([...new Set(keys)])).map(l => [l.key, l]));
+// Those nobody wrote to, with an address, best first. One at a time, because the list is long and only the first ones are shown
+export function* newFinds(O, search = '') {
+  yield* O.db.prepare(`SELECT ${FIND} FROM gmaps_leads WHERE email<>'' AND COALESCE(outreach_status,'new') IN ('new','drafted')
+    AND (name LIKE ?1 ESCAPE '\\' OR locality LIKE ?1 ESCAPE '\\' OR category LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\')
+    AND lower(email) NOT IN (SELECT lower(email) FROM outreach_sends WHERE status='sent' AND email IS NOT NULL) ORDER BY tw_score DESC, review_count DESC, key`).iterate('%' + search.replace(/[\\%_]/g, '\\$&') + '%');
+}
+export const oldSend = (O, email) => !!row(O, `SELECT 1 FROM outreach_sends WHERE status='sent' AND lower(email)=lower(?)`, email); // the log from September
+export const findKeys = (b, customerId) => refs(b, side(b, customerId), 'leader'); // the finds of a customer: more than one once two were joined
+export const findKey = (b, customerId) => findKeys(b, customerId)[0] ?? null;
 
 // ---------- what the old tools have to follow ----------
 export const skipWaiting = (b, ids, why) => Number(ask(b, `UPDATE messages SET status='skipped', skip_reason=? WHERE kind IN ('first','followup1','followup2','followup3') AND status IN ('draft','manual','approved') AND lead_key IN ${IN}`).run(why.slice(0, 200), json(refs(b, ids, 'leader'))).changes);

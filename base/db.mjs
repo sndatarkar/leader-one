@@ -1,4 +1,6 @@
 // The base's own tables. They come after Mailer's, which still holds the people, the settings and the do-not-contact list.
+import { addColumns, refuseBlocked } from './changes.mjs';
+
 export const changes = [{ n: 1, name: 'who may open a tool, and when its jobs ran', up(db) {
   db.exec(`
     CREATE TABLE tool_access (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, tool TEXT NOT NULL, PRIMARY KEY (user_id, tool));
@@ -182,4 +184,28 @@ changes.push({ n: 4, name: 'no open calls to someone who said no', up(db) {
   db.exec(`UPDATE next_actions SET done_at=CAST(unixepoch('subsec')*1000 AS INTEGER), done_how='lost' WHERE done_at IS NULL AND type='call' AND 'lost'=(
     SELECT l.status FROM customers c JOIN customers x ON COALESCE(x.joined_to,x.id)=COALESCE(c.joined_to,c.id) AND (x.tool IS NOT 'prospector' OR c.tool IS 'prospector')
     JOIN customer_brands l ON l.customer_id=x.id AND l.brand_id=next_actions.brand_id WHERE c.id=next_actions.customer_id ORDER BY l.changed_at DESC LIMIT 1)`);
+} });
+// Email that every tool hands over. base/email/ sends it. What a person approved is what leaves: these words can't be changed any more
+const ACTIVE = `state IN ('waiting','sending','sent','unsure')`, GONE = `state IN ('sending','sent','unsure')`;
+const FIRST_ELSEWHERE = { emails_out: `SELECT 1 FROM messages WHERE to_email=NEW.to_email AND kind='first' AND test=0 AND status IN ('sending','sent','unsure')`, messages: `SELECT 1 FROM emails_out WHERE to_email=NEW.to_email AND first=1 AND test=0 AND ${GONE}` };
+changes.push({ n: 5, name: 'one email sender for every tool', up(db) {
+  db.exec(`CREATE TABLE emails_out (id INTEGER PRIMARY KEY AUTOINCREMENT, tool TEXT NOT NULL, ref TEXT NOT NULL, customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE, contact_id INTEGER, to_email TEXT COLLATE NOCASE, brand_id INTEGER,
+      subject TEXT NOT NULL, body TEXT NOT NULL, files_json TEXT NOT NULL DEFAULT '[]', in_reply_to TEXT, approved_by INTEGER, approved_at INTEGER, leave_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting',
+      message_id TEXT, sent_at INTEGER, error TEXT, attempts INTEGER NOT NULL DEFAULT 0, next_try_at INTEGER, bounced_at INTEGER, first INTEGER NOT NULL DEFAULT 0, test INTEGER NOT NULL DEFAULT 0,
+      CHECK (tool='reminder' OR (customer_id IS NOT NULL AND contact_id IS NOT NULL AND to_email IS NOT NULL AND brand_id IS NOT NULL AND approved_by IS NOT NULL AND approved_at IS NOT NULL)));
+    CREATE UNIQUE INDEX emails_out_once ON emails_out(tool, ref) WHERE test=0 AND ${ACTIVE};
+    CREATE UNIQUE INDEX emails_out_first ON emails_out(to_email) WHERE first=1 AND test=0 AND ${GONE};
+    CREATE INDEX emails_out_customer ON emails_out(customer_id); CREATE INDEX emails_out_state ON emails_out(state); CREATE INDEX emails_out_message ON emails_out(message_id);
+    CREATE TRIGGER emails_out_contact BEFORE INSERT ON emails_out WHEN NEW.tool<>'reminder' AND NOT EXISTS (SELECT 1 FROM customer_contacts x JOIN customers c ON c.id=x.customer_id JOIN customers d ON d.id=NEW.customer_id
+      WHERE x.id=NEW.contact_id AND x.kind='email' AND x.same=lower(NEW.to_email) AND COALESCE(c.joined_to,c.id)=COALESCE(d.joined_to,d.id)) BEGIN SELECT RAISE(ABORT, 'this address does not belong to the customer'); END;
+    CREATE TRIGGER emails_out_stays BEFORE UPDATE ON emails_out WHEN ${['tool', 'ref', 'customer_id', 'contact_id', 'to_email', 'brand_id', 'subject', 'body', 'files_json', 'in_reply_to', 'approved_by', 'approved_at'].map(c => `NEW.${c} IS NOT OLD.${c}`).join(' OR ')}
+      OR (OLD.state IN ('sent','back','failed') AND NEW.state<>OLD.state) BEGIN SELECT RAISE(ABORT, 'an approved email is not changed'); END;
+    CREATE TRIGGER emails_out_never BEFORE UPDATE OF state ON emails_out WHEN NEW.state='sending' AND OLD.state<>'sending' AND EXISTS (SELECT 1 FROM customers WHERE id=NEW.customer_id AND never_at IS NOT NULL)
+      BEGIN SELECT RAISE(ABORT, 'this customer is on the never contact list'); END;
+    CREATE TRIGGER emails_out_one_first BEFORE UPDATE ON emails_out WHEN NEW.first=1 AND NEW.test=0 AND NEW.state='sending' AND OLD.state<>'sending' AND EXISTS (${FIRST_ELSEWHERE.emails_out}) BEGIN SELECT RAISE(ABORT, 'address already emailed'); END;
+    -- UNIQUE: the sender of the version before this one puts an email aside only for that word
+    CREATE TRIGGER messages_one_first BEFORE UPDATE ON messages WHEN NEW.kind='first' AND NEW.test=0 AND NEW.status='sending' AND OLD.status<>'sending' AND EXISTS (${FIRST_ELSEWHERE.messages}) BEGIN SELECT RAISE(ABORT, 'UNIQUE: address already emailed'); END;`);
+  refuseBlocked(db, 'emails_out');
+  // history_id: the line in the shared history. 0: from before this day, and read where it is. Empty: not in there yet
+  for (const [t, where] of [['messages', `status='sent'`], ['replies', '1=1']]) { addColumns(db, t, [['history_id', 'INTEGER']]); db.exec(`UPDATE ${t} SET history_id=0 WHERE ${where}`); }
 } });

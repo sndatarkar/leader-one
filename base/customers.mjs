@@ -24,6 +24,12 @@ const rootOf = (c) => c.joined_to ?? c.id, isPrivate = (c) => NAMED.has(c.tool),
 export function group(b, id) { const c = one(b, id); return c ? ask(b, 'SELECT * FROM customers WHERE id=?1 OR joined_to=?1 ORDER BY id<>?1, id').all(rootOf(c)) : []; }
 // Only the entries on the same side: a private one with private ones, an open one with open ones. What one side knows never shows on the other
 export function side(b, id) { const mine = isPrivate(one(b, id)); return idsOf(group(b, id).filter(c => isPrivate(c) === mine)); }
+// Only a tool for named people may write to them
+export const secret = (b, id) => [one(b, id), group(b, id)[0]].some(c => c && isPrivate(c));
+// Addresses every tool may use: not the ones only a tool for named people knows
+export function openEmails(b, c) { return contactsOf(b, c.ids, [...NAMED]).filter((x, i, all) => x.kind === 'email' && all.findIndex(y => y.kind === 'email' && y.same === x.same) === i); }
+// The one with this contact id. Joined customers can have an address twice, and openEmails has it once
+export function openEmail(b, c, contactId) { const same = ask(b, `SELECT same FROM customer_contacts WHERE id=? AND kind='email'`).get(Number(contactId) || 0)?.same; return openEmails(b, c).find(x => x.same === same); }
 // The entries this person may see, or none
 export function visible(b, id, user) { const closed = closedTo(b.db, user), c = one(b, id); return !c || closed.includes(c.tool) ? [] : group(b, id).filter(x => !closed.includes(x.tool)); }
 const contactsOf = (b, ids, closed = []) => ask(b, `SELECT * FROM customer_contacts WHERE customer_id IN ${IN} AND tool NOT IN ${IN} ORDER BY wrong_at IS NOT NULL, id`).all(json(ids), json(closed));

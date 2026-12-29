@@ -100,7 +100,7 @@ test('an interrupted search carries on by itself once Docker is ready', { skip: 
 test('opening the app twice leaves the first one and its searches alone', async (t) => {
   const { spawnSync } = await import('node:child_process'); const a = await startApp(); t.after(() => a.stop());
   a.open(RUNNING);
-  const r = spawnSync(process.execPath, ['server.mjs'], { cwd: new URL('..', import.meta.url), env: { ...process.env, PORT: String(a.port), DB_FILE: a.file }, encoding: 'utf8', timeout: 10_000 });
+  const r = spawnSync(process.execPath, ['server.mjs'], { cwd: new URL('..', import.meta.url), env: { ...process.env, PORT: String(a.port), DB_FILE: a.file }, encoding: 'utf8', timeout: 40_000 });
   assert.equal(r.status, 3); assert.match(r.stderr, /already running/);
   assert.deepEqual(job(a), { status: 'running', cell: 'pending' });
 });

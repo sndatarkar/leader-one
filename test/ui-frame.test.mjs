@@ -20,6 +20,7 @@ test('old addresses', () => {
   assert.equal(oldAddress('#poster-week'), '#poster/calendar');
   assert.equal(oldAddress('#poster-posted'), '#poster/results');
   assert.equal(oldAddress('#poster-settings'), '#settings/poster');
+  for (const [was, to] of [['emails', '#mailer'], ['replies', '#mailer'], ['mail-settings', '#settings/mailer']]) assert.equal(oldAddress(was), to);
   assert.equal(oldAddress('#poster/calendar'), null);
   assert.equal(oldAddress('#poster'), null);
   assert.equal(oldAddress('#today'), null);

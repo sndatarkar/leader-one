@@ -84,6 +84,13 @@ test('the real senders send everything from a copied backup, and nothing from a 
   const copied = path.join(s.dir, 'copied.db'); fs.copyFileSync(backup, copied); const C = open(copied); try { assert.deepEqual(await send(C), ['Mailer', 'Prospects', 'X', 'community'], 'the control must send'); } finally { C.db.close(); }
   assert.equal(s.go({ backup }).error, undefined); const R = open(s.file); try { assert.deepEqual(await send(R), []); } finally { R.db.close(); }
 });
+test('an email of any tool that waited in the backup is read again before it goes, and counted once', (t) => {
+  const s = setup(t, (O) => {
+    const b = makeBase(O, () => NOW - DAY), user = { id: 1, role: 'owner', active: 1 }, { id } = b.customers.add({ name: 'Sample Shop', email: 'shop@sample.example', tool: 'caller', user, brandId: 1 }), contactId = b.customers.get(id, user).contacts[0].id;
+    for (const [tool, ref] of [['mailer', '1'], ['quoter', 'q1']]) assert.ok(b.email.queue({ tool, ref, customerId: id, contactId, brandId: 1, subject: 'Hi', body: 'Hello', approvedBy: user }).ok); O.db.prepare(`INSERT INTO mailer_drafts (id,action_id,customer_id,brand_id,contact_id,subject,body,state,email_id) VALUES (1,1,?,1,?,'Hi','Hello','approved',1)`).run(id, contactId);
+  }); assert.equal(s.go().drafts, 6 + 2);
+  look(s.file, (O) => { assert.deepEqual(O.db.prepare('SELECT state FROM emails_out').all().map(m => m.state), ['back', 'back']); assert.match(one(O, 'SELECT error e FROM emails_out').e, /28 December was restored/); assert.throws(() => O.db.exec(`UPDATE emails_out SET state='waiting'`), /not changed/); });
+});
 test('every sender is stopped, and says why', (t) => {
   const s = setup(t); s.go();
   look(s.file, (O) => {

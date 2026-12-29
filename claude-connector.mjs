@@ -9,8 +9,6 @@ import { OLD_ACTIONS } from './base/old-tools.mjs';
 import { findTools, makeTools, TOOLS_DIR } from './base/tools.mjs';
 import { codeVersion, whatToRestart } from './base/version.mjs';
 import { initOutreach } from './outreach/db.mjs';
-import { makeClaudeTools } from './outreach/claude.mjs';
-import { readSite } from './outreach/site.mjs';
 import { makeProspectTools } from './prospects/claude.mjs';
 import { makeReader } from './prospects/reader.mjs';
 import { NAME } from './base/name.mjs';
@@ -21,7 +19,7 @@ const VERSION = codeVersion(); // of the files as they are now, while they are b
 let O; // only opened: the app alone changes the database
 try { O = initOutreach(openDb(file)); } catch (e) { console.error(`Can't open ${file}. Start ${NAME} once first. (${e.message})`); process.exit(1); }
 const outside = process.env.POSTER_OFFLINE === '1' ? { get: async () => { throw new Error('offline'); } } : {}; // for tests. Never the keys: this connection sends nothing
-const sets = [makeClaudeTools({ O, readSite }), makeProspectTools({ O, reader: makeReader() })], toolSet = (name) => sets.find(s => s.list.some(t => t.name === name));
+const sets = [makeProspectTools({ O, reader: makeReader() })], toolSet = (name) => sets.find(s => s.list.some(t => t.name === name));
 
 process.on('unhandledRejection', (e) => console.error('Something went wrong in the background:', e)); // a slip in one tool doesn't end the connection for all
 const { claude } = makeTools({ O, found: await findTools(process.env.TOOLS_DIR || TOOLS_DIR), taken: OLD_ACTIONS, outside });

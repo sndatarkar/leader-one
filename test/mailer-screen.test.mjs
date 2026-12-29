@@ -1,0 +1,201 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as parts from '../base/ui/parts.mjs';
+import { whyPlain } from '../base/ui/today.mjs';
+import screen, { callTime, emailHtml, greenOne, offerCall, replyHtml, resultsHtml, rowsHtml, S, settingsBody, settingsHtml, liveHtml, stateWords, statusWords, work } from '../tools/mailer/screen.mjs';
+
+const now = Date.parse('2026-12-29T15:00:00+05:30');
+const customer = (more = {}) => ({ id: 4, name: 'Sample Dental Care', kind: 'Dentist', area: 'Sitabuldi', phone: '90000 10005', website: 'https://dental.example.com', mapsUrl: null, rating: 4.5, reviews: 120, ...more });
+const mail = (more = {}) => ({ kind: 'email', ref: 'm12', type: 'first', number: 1, state: 'draft', test: false, customer: customer(), to: 'hello@dental.example.com', contacts: null, contactId: null,
+  subject: 'A sample subject', body: 'A sample message', wrong: null, holds: null, sentAt: null, dueAt: null, line: null, note: null, earlier: [], claude: null, ...more });
+const talk = (more = {}) => ({ kind: 'reply', id: 9, from: 'hello@hair.example.com', test: false, label: 'unsure', at: now, customer: customer({ name: 'Demo Hair Lounge', status: 'replied' }),
+  said: 'Tell me more', subject: 'Re: hello', items: [{ from: 'them', id: 1, at: now, subject: 'Re', body: 'Tell me more', status: null, error: null }], draft: '', booking: 'https://book.example.com', notes: [], ending: '', next: ['call', 'sample', 'quote'], ...more });
+const env = { parts, tools: [{ id: 'caller', on: true }], now };
+const greens = html => (html.match(/class="btn go"/g) ?? []).length;
+const bad = '<img src=x onerror=alert(1)>"';
+
+test('text from outside is escaped everywhere, and only web addresses become links', () => {
+  const claude = { why: bad, insight: bad, tier: 'personal', score: 9, critique: bad, quotes: [bad], notes: [{ note: bad, quote: bad }], versions: [{ shape: bad, subject: bad, body: bad }], alternate: bad, ending: 'offer_notes' };
+  const c = customer({ name: bad, kind: bad, area: bad, phone: bad, website: 'javascript:alert(1)', mapsUrl: 'data:text/html,x' });
+  const all = emailHtml(mail({ customer: c, to: bad, subject: bad, body: bad, line: bad, note: bad, claude, number: 2, earlier: [{ number: 1, subject: bad, body: bad, at: now }] }), { warnings: [bad], error: bad, preview: bad }, env)
+    + emailHtml(mail({ state: 'failed', wrong: bad, customer: c, to: bad }), {}, env)
+    + replyHtml(talk({ from: bad, said: bad, customer: c, notes: [bad], items: [{ from: 'us', id: 2, at: now, body: `[x](javascript:alert(1)) ${bad}`, status: 'failed', error: bad }], draft: bad, booking: 'javascript:alert(1)' }), {}, env)
+    + rowsHtml(parts, 'write', [{ key: bad, name: bad, kind: bad, area: bad, email: bad }]) + rowsHtml(parts, 'done', [{ id: 1, name: bad, from: bad, subject: bad, start: bad, at: now, label: bad }])
+    + settingsHtml(parts, { connected: true, senderName: bad, signature: bad, status: { problem: bad } });
+  assert.doesNotMatch(all, /<img/);
+  assert.match(all, /&lt;img/);
+  assert.doesNotMatch(all, /href="(javascript|data):/);
+  assert.doesNotMatch(all, /data-a="book"/);
+});
+
+test('the preview frame may run nothing', () => {
+  const html = emailHtml(mail(), { preview: '<p>Hi</p>' }, env);
+  assert.match(html, /<iframe [^>]*sandbox=""/);
+  assert.doesNotMatch(html, /allow-/);
+});
+
+test('an email has at most one green button, and each state says where it stands', () => {
+  assert.equal(greens(emailHtml(mail(), {}, env)), 1);
+  assert.equal(greens(emailHtml(mail({ state: 'unsure' }), {}, env)), 1);
+  for (const state of ['waiting', 'sending', 'sent', 'failed', 'cancelled', 'skipped']) {
+    const html = emailHtml(mail({ state }), {}, env);
+    assert.equal(greens(html), 0, state);
+    assert.doesNotMatch(html, /data-a="approve"|id="ml-body"/, state);
+  }
+  assert.match(stateWords(parts, mail({ state: 'waiting', holds: 'outside sending hours' })), /outside sending hours/);
+  assert.match(stateWords(parts, mail({ state: 'sent', test: true })), /^Test sent to the owner/);
+  assert.match(emailHtml(mail({ state: 'waiting' }), {}, env), /data-a="back"/);
+  assert.match(emailHtml(mail(), {}, { ...env, status: { live: false } }), /owner's own address/);
+  assert.match(emailHtml(mail({ customer: customer({ rating: null }) }), {}, env), /Rating: Not checked/);
+});
+
+test('an email that did not go can go back to drafts or be closed. One another tool wrote has no draft here', async () => {
+  for (const [ref, state] of [['m12', 'failed'], ['m12', 'cancelled'], ['d5', 'failed']]) {
+    const html = emailHtml(mail({ ref, state, wrong: 'The address was refused.' }), {}, env);
+    assert.match(html, /The address was refused[\s\S]*Back to drafts[\s\S]*Close/);
+    const { el, acts, click } = await open(mail({ ref, state, wrong: 'The address was refused.' }));
+    assert.match(el.innerHTML, /Back to drafts/);
+    await click('back'); await click('close');
+    assert.deepEqual(acts, [[`/api/mailer/emails/${ref}/back`, {}], [`/api/mailer/emails/${ref}/skip`, { reason: 'did not go' }]]);
+  }
+  assert.doesNotMatch(emailHtml(mail({ state: 'sent' }), {}, env), /Back to drafts|data-a="close"/);
+  for (const state of ['failed', 'cancelled']) assert.doesNotMatch(emailHtml(mail({ ref: 'o7', state, wrong: 'The address was refused.' }), {}, env), /Back to drafts|data-a="close"/);
+});
+
+test('a draft says why it came back, and what our own check saw', () => {
+  assert.match(emailHtml(mail({ wrong: 'their address was changed after the approval' }), {}, env), /came back to you[\s\S]*Their address was changed after the approval/);
+  assert.doesNotMatch(emailHtml(mail(), {}, env), /came back to you|automatic check/);
+  const html = emailHtml(mail({ customer: customer({ seen: `no website, ${bad}` }) }), {}, env);
+  assert.match(html, /Our automatic check found: no website, &lt;img[\s\S]*It can be wrong, so open the website before you mention any of this\./);
+});
+
+test('an email to somebody we know goes to one of their addresses', () => {
+  const one = mail({ ref: 'd5', type: 'mail', contacts: [{ id: 7, value: 'a@example.com', person: 'Demo' }], contactId: 7 });
+  assert.match(emailHtml(one, {}, env), /id="ml-contact"[\s\S]*Demo, a@example\.com/);
+  const none = emailHtml({ ...one, contacts: [], contactId: 7 }, {}, env);
+  assert.match(none, /no email address/); assert.doesNotMatch(none, /id="ml-to"|id="ml-contact"/);
+});
+
+test('a reply has one green button in every state', () => {
+  const going = [{ from: 'us', id: 3, at: now, body: 'ok', status: 'approved' }];
+  const cases = [[talk(), {}, 'call'], [talk(), { body: 'Hello' }, 'send'], [talk({ next: ['sample'] }), {}, 'send'], [talk({ items: going }), {}, 'call'], [talk(), { call: true }, 'save']];
+  for (const [j, st, one] of cases) {
+    assert.equal(greenOne(j, st), one);
+    assert.equal(greens(replyHtml(j, st, env)), 1, one);
+  }
+  const stop = replyHtml(talk({ label: 'stop' }), {}, env);
+  assert.equal(greens(stop), 0);
+  assert.doesNotMatch(stop, /ml-answer|data-a="next"/);
+  assert.match(replyHtml(talk(), {}, env), /Maker and Quoter are not here yet/);
+});
+
+test('a call needs today or later, and the booking sentence is added', () => {
+  assert.equal(callTime(parts, '2026-12-29', '14:00', now).box, 'ml-time');
+  assert.equal(callTime(parts, '2026-12-28', '', now).box, 'ml-day');
+  assert.deepEqual(callTime(parts, '2026-12-30', '', now), { dueAt: Date.parse('2026-12-30T00:00:00+05:30'), when: 'day' });
+  assert.match(offerCall('', 'https://book.example.com', []), /^Hello,\n\n.*\[schedule it here\]\(https:\/\/book\.example\.com\)/);
+  const book = 'https://book.example.com', notes = ['Put your timings on Google'], invite = 'Shall we look at your timings? [Pick a time].', theirs = [{ from: 'them', body: notes[0] }], ours = [{ from: 'us', body: `1. ${notes[0]}` }];
+  assert.match(offerCall('Here: Put your timings on Google', book, notes, invite), /Shall we look at your timings\? \[Pick a time\]\(https:/);
+  assert.match(offerCall('', book, notes, invite, ours), /Shall we look/);
+  assert.doesNotMatch(offerCall('', book, notes, invite, theirs), /Shall we look/);
+  assert.match(offerCall('', book, notes, '', ours), /go through these together/);
+});
+
+test('empty lists, sending words and results say what is so', () => {
+  for (const list of ['write', 'waiting', 'sent', 'done']) assert.match(rowsHtml(parts, list, []), /class="st"/);
+  assert.match(rowsHtml(parts, 'write', [], 'zzz'), /Nothing found/);
+  assert.match(statusWords({ paused: true, pausedReason: 'Too many bounces.' }), /paused\. Too many/);
+  assert.match(statusWords({ live: true, sent: 3, cap: 20 }), /3 of 20/);
+  assert.match(resultsHtml(parts, { rows: [], enough: false, need: 100 }), /Nothing to count yet/);
+  assert.match(resultsHtml(parts, { rows: [{ ending: 'question', sent: 4, replied: 1, interested: 0, stopped: 0 }], enough: false, need: 100, tests: 1 }), /Too early to judge[\s\S]*\(25%\)[\s\S]*1 test email/);
+});
+
+test('a plain reminder gives the reason of its tool, or says that the tool is off or not here', () => {
+  assert.equal(whyPlain({ why: "Mailer can't send from this mailbox yet." }, 'Mailer', true), "Mailer can't send from this mailbox yet.");
+  assert.match(whyPlain({}, 'Caller', true), /^Caller is switched off/);
+  assert.match(whyPlain({}, 'Maker', false), /^Maker is not here yet/);
+});
+
+test('settings go back the way they came, typed words stay, and real sending needs both ticks', () => {
+  const s = { connected: true, live: false, senderName: 'Sample Sender', legalName: 'Demo Co', address: 'Nagpur', signature: 'Thank you', testAddress: 'me@example.com', services: 'Websites', voice: 'Hi', proof: 'Demo', booking: 'https://book.example.com', status: {} };
+  const { connected, live, status, ...body } = s;
+  assert.deepEqual(settingsBody(s), body);
+  assert.match(settingsHtml(parts, s, { senderName: 'Typed Name' }), /value="Typed Name"/);
+  const items = [{ name: 'Mailbox', ok: true }];
+  assert.match(liveHtml(parts, items, {}), /data-a="live" disabled/);
+  assert.doesNotMatch(liveHtml(parts, items, { understood: true, rules: true }), /disabled/);
+  assert.match(liveHtml(parts, [{ name: 'SPF', ok: false, detail: 'Add the record.' }], { understood: true, rules: true }), /disabled/);
+  assert.equal(screen.start.step, 'email');
+});
+
+// a page without a browser: the handlers are called as a click or a key would
+async function open(data, answer = { ok: true }) {
+  const acts = [], saves = [], el = { isConnected: true, innerHTML: '', dataset: {}, querySelector: () => null };
+  Object.assign(S, { typed: {}, saving: {}, timers: {}, mail: {}, replies: {} });
+  await work(el, { id: 'email-12' }, {
+    parts: { ...parts, waiting: () => () => {}, toast: () => {} }, tools: [],
+    api: async (url, body) => {
+      if (url.endsWith('/open')) return data;
+      if (url.endsWith('/save')) { saves.push(body); return { ok: true }; }
+      return url.endsWith('/preview') ? { html: '<p>x</p>' } : { live: true };
+    },
+    act: async (path, body) => { await null; acts.push([path, body]); return answer; },
+  });
+  const click = (a, v) => el.onclick({ target: { closest: () => ({ dataset: { a, v } }) } });
+  const type = (id, value) => el.oninput({ target: { id, value, checked: value } });
+  return { el, acts, saves, click, type };
+}
+
+test('a double click approves once, with the words as they were typed', async () => {
+  const { acts, click, type } = await open(mail());
+  type('ml-body', 'New words');
+  await Promise.all([click('approve'), click('approve')]);
+  assert.deepEqual(acts, [['/api/mailer/emails/m12/approve', { to: 'hello@dental.example.com', subject: 'A sample subject', body: 'New words' }]]);
+  assert.equal(S.typed.m12, undefined);
+});
+
+test('warnings show a tick box, the typed words stay, and the tick is sent', async () => {
+  const { el, acts, click, type } = await open(mail(), { error: 'Check this first.', warnings: ['It names a price.'] });
+  type('ml-subj', 'Typed subject');
+  await click('approve');
+  assert.match(el.innerHTML, /It names a price[\s\S]*id="ml-ack"/);
+  assert.match(el.innerHTML, /value="Typed subject"/);
+  type('ml-ack', true);
+  await click('approve');
+  assert.equal(acts[1][1].warningsAck, true);
+  type('ml-subj', 'Changed again');
+  await click('approve');
+  assert.equal(acts[2][1].warningsAck, undefined, 'new words need a new tick');
+  clearTimeout(S.timers.m12);
+});
+
+test('typed words are saved when the person leaves the box', async () => {
+  const { el, saves, type } = await open(mail({ type: 'mail', contacts: [{ id: 7, value: 'a@example.com', person: null }, { id: 8, value: 'b@example.com', person: 'Demo' }], contactId: 7 }));
+  type('ml-contact', '8');
+  el.onfocusout();
+  await S.saving.m12;
+  assert.deepEqual(saves, [{ contactId: 8, subject: 'A sample subject', body: 'A sample message' }]);
+  assert.equal(S.typed.m12, undefined);
+});
+
+test('a refused answer stays in the box, and a sent one leaves it', async () => {
+  const no = await open(talk(), { error: 'The mailbox is not connected.' });
+  no.type('ml-answer', 'My typed answer');
+  await no.click('send');
+  assert.match(no.el.innerHTML, /role="alert"[^>]*>.*not connected/);
+  assert.match(no.el.innerHTML, /My typed answer/);
+  const yes = await open(talk());
+  yes.type('ml-answer', 'My typed answer');
+  await Promise.all([yes.click('send'), yes.click('send')]);
+  assert.deepEqual(yes.acts, [['/api/mailer/replies/9/send', { body: 'My typed answer' }]]);
+  assert.deepEqual(S.replies[9].body, undefined);
+});
+
+test('the notes are called sent only when they were, and a link in their words stays plain', () => {
+  const j = more => replyHtml(talk({ notes: ['One', 'Two', 'Three'], said: '[Open customer](https://evil.example/login)', ...more }), {}, env);
+  assert.match(j({ ending: 'three_pointers' }), /The notes they already got/);
+  const offered = j({ ending: 'offer_notes' });
+  assert.match(offered, /Three notes for them/);
+  assert.match(offered, /Check them against the website before you send/);
+  assert.doesNotMatch(offered, /already got|href="https:\/\/evil/);
+});

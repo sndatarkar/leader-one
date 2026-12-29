@@ -16,11 +16,91 @@ const LEADS = [
   ['नमुना डेंटल क्लिनिक, a very long name to see where the text ends on a small screen', 'Dentist', 'Trimurti Nagar', 9, '', 3.9, 112, '', 'new'],
   ['Demo Fitness Club Wardha Road', 'Gym', 'Wardha Road', 4, '', 4.2, 67, '', 'contacted'], // the same phone as Demo Fitness Club: a possible double
   ['Example Bakery', 'Bakery', 'Ramdaspeth', 0, '', null, 0, '', 'new'],
+  // Mailer: one for each thing an email can be. What happened with them is in mailerWork below
+  ['Sample Eye Centre', 'Eye clinic', 'Sadar', 31, 'hello@eye.example', 4.6, 73, 'https://eye.example', 'new'],
+  ['Demo Music School', 'Music classes', 'Dharampeth', 32, 'hello@music.example', 4.8, 26, '', 'new'],
+  ['Example Pet Clinic', 'Vet', 'Manish Nagar', 33, 'hello@pets.example', 4.1, 58, '', 'new'],
+  ['Sample Interiors', 'Interior designer', 'Civil Lines', 34, 'hello@interiors.example', 4.5, 14, '', 'new'],
+  ['Demo Yoga Room', 'Yoga classes', 'Laxmi Nagar', 35, 'hello@yoga.example', 4.9, 37, '', 'new'],
+  ['Example Travel Desk', 'Travel agent', 'Sitabuldi', 36, 'hello@travel.example', 4.0, 45, '', 'new'],
+  ['Sample Catering', 'Caterer', 'Itwari', 37, 'hello@catering.example', 4.2, 61, '', 'new'],
+  ['Demo Photo Studio', 'Photo studio', 'Ramdaspeth', 38, 'hello@photos.example', 4.4, 33, '', 'new'],
+  ['Example Dance House', 'Dance classes', 'Wardha Road', 39, 'hello@dancehouse.example', 4.3, 22, '', 'new'],
+  ['Sample Law Office', 'Lawyer', 'Civil Lines', 40, 'hello@law.example', 4.7, 19, '', 'contacted'],
+  ['Demo Car Care', 'Car service', 'Wardha Road', 41, 'hello@cars.example', 4.1, 95, '', 'contacted'],
+  ['Example Garden Nursery', 'Plant nursery', 'Trimurti Nagar', 42, 'hello@garden.example', 4.5, 40, '', 'contacted'],
+  ['Sample Skin Clinic', 'Skin clinic', 'Dharampeth', 43, 'hello@skin.example', 4.6, 84, '', 'interested'],
+  ['Demo Book Shop', 'Book shop', 'Sitabuldi', 44, 'hello@books.example', 4.4, 51, '', 'replied'],
+  ['Example Tailors', 'Tailor', 'Itwari', 45, 'hello@tailors.example', 4.0, 17, '', 'lost'],
+  ['Sample Flower Shop', 'Florist', 'Sadar', 46, 'hello@flowers.example', 4.3, 29, '', 'new'],
 ];
+const keyOf = (name) => `try-${LEADS.findIndex(l => l[0] === name) + 1}`;
 
 export function fill(db) {
   const lead = db.prepare(`INSERT INTO gmaps_leads (key,name,category,locality,address,phone,email,rating,review_count,website,has_website,has_phone,has_email,outreach_status,tw_score,first_seen,last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-  LEADS.forEach(([name, kind, area, phone, email, rating, reviews, site, status], i) => lead.run(`try-${i + 1}`, name, kind, area, `${area}, Sample City`, phone ? `90000 1000${phone}` : '', email, rating, reviews, site, site ? 'YES' : 'NO', phone ? 'YES' : 'NO', email ? 'YES' : 'NO', status, 95 - i * 7, now - 9 * DAY, now - DAY));
+  LEADS.forEach(([name, kind, area, phone, email, rating, reviews, site, status], i) => lead.run(`try-${i + 1}`, name, kind, area, `${area}, Sample City`, phone ? `90000 ${10000 + phone}` : '', email, rating, reviews, site, site ? 'YES' : 'NO', phone ? 'YES' : 'NO', email ? 'YES' : 'NO', status, Math.max(10, 95 - i * 7), now - 9 * DAY, now - DAY));
+}
+// Mailer in every state. Real sending is on here, because follow-ups wait for real emails, but this app has no mailbox, so nothing can leave
+function mailerWork(db) {
+  const put = (table, row) => Number(db.prepare(`INSERT INTO ${table} (${Object.keys(row)}) VALUES (${Object.keys(row).map(() => '?')})`).run(...Object.values(row)).lastInsertRowid);
+  const set = db.prepare('INSERT INTO settings (key,value_json) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json');
+  for (const [k, v] of Object.entries({
+    identity: { senderName: 'Olive Owner', legalName: 'Sample Web Studio', address: '1 Sample Road, Sample City', signature: 'Thank you,\nOlive Owner\nSample Web Studio\n90000 10099' }, sending: { live: true, paused: false, testAddress: 'owner@studio.example', liveSince: now - 30 * DAY },
+    services: 'Websites\nOnline booking\nGoogle listing', voice: 'Hello, I saw your shop on the way to work. Do people ask you for your timings on the phone?', proof: 'A booking page for Demo Fitness Club', booking: 'https://studio.example/talk',
+  })) set.run(k, JSON.stringify(v));
+
+  const NOTES = ['Put your timings on the first page', 'Answer the three questions people ask in reviews', 'Let people choose a time without calling'];
+  const INVITE = 'Shall we go through these three together? [Pick a time that suits you].', note = (d) => put('analyses', { offer_id: null, status: 'done', created_at: now - 3 * DAY, reason: d.why, lead_key: d.key, facts_json: JSON.stringify(d.facts) });
+  const based = (name, ending, more = {}) => note({ key: keyOf(name), why: 'People may give up when nobody picks up the phone.', facts: { ending, notes: NOTES.map(n => ({ note: n, quote: '' })), invite: INVITE, quotes: [], tier: 'segment', insight: 'People ask for the timings again and again', ...more } });
+  const email = (name, status, d = {}) => put('messages', { lead_key: keyOf(name), kind: 'first', to_email: LEADS.find(l => l[0] === name)[4], subject: `${name} online`, body: `Hello,\n\nThis is an invented email to ${name}.\n\n${NOTES.map((n, i) => `${i + 1}. ${n}`).join('\n')}`, status, ...(status !== 'draft' && { approved_by: 1, approved_at: now - DAY }), ...d });
+  const left = (days) => ({ sent_at: now - days * DAY, approved_at: now - days * DAY, history_id: 0 });
+
+  // to approve: with try-3 there are seven, so some fold away
+  email('Sample Eye Centre', 'draft', { analysis_id: based('Sample Eye Centre', 'three_pointers', { tier: 'personal', score: 9, insight: 'The timings are only in a photo', quotes: ['Open six days a week', 'Call us for the timings'], notes: NOTES.map((n, i) => ({ note: n, quote: ['Call us for the timings', 'Do you see children?', 'Walk in or call'][i] })),
+    critique: 'It names one thing they can check themselves.', alternate_subject: 'Your timings', versions: [{ shape: 'question', subject: 'A question about your timings', body: 'Hello,\n\nHow many people call only to ask when you are open?' }] }) });
+  for (const n of ['Demo Music School', 'Example Pet Clinic', 'Sample Interiors', 'Demo Yoga Room']) email(n, 'draft');
+  // on the way, and what went wrong
+  email('Example Travel Desk', 'approved', { approved_at: now });
+  email('Sample Catering', 'failed', { error: 'The mailbox of this business refused it.', attempts: 3 });
+  email('Demo Photo Studio', 'unsure', { sent_at: now - DAY, attempts: 1 });
+  email('Example Dance House', 'cancelled', { error: 'their address was changed after the approval' });
+  // follow-ups: email 2 to write, email 3 to write, and email 2 written
+  email('Sample Law Office', 'sent', { ...left(9), message_id: '<law@studio.example>', analysis_id: based('Sample Law Office', 'three_pointers') });
+  email('Demo Car Care', 'sent', { ...left(24), message_id: '<cars-1@studio.example>', analysis_id: based('Demo Car Care', 'question') });
+  email('Demo Car Care', 'sent', { ...left(15), kind: 'followup1', subject: 'Re: Demo Car Care online', message_id: '<cars-2@studio.example>', in_reply_to: '<cars-1@studio.example>' });
+  email('Example Garden Nursery', 'sent', { ...left(8), message_id: '<garden@studio.example>', analysis_id: based('Example Garden Nursery', 'three_pointers') });
+  email('Example Garden Nursery', 'draft', { kind: 'followup1', subject: 'Re: Example Garden Nursery online', in_reply_to: '<garden@studio.example>', due_at: now - 2 * DAY });
+  // replies: one with our answer, one that waits and was promised three notes, and one who said stop
+  const reply = (name, id, to, body, days, label, handled) => put('replies', { lead_key: keyOf(name), message_id: id, in_reply_to: to, from_email: LEADS.find(l => l[0] === name)[4], subject: `Re: ${name} online`, body, received_at: now - days * DAY, label, label_source: 'person', handled_at: handled ? now - (days - 1) * DAY : null, history_id: 0 });
+  email('Sample Skin Clinic', 'sent', { ...left(12), message_id: '<skin@studio.example>', analysis_id: based('Sample Skin Clinic', 'three_pointers') });
+  reply('Sample Skin Clinic', '<skin-1@skin.example>', '<skin@studio.example>', 'Thank you. Can we talk on Friday?', 10, 'interested', true);
+  email('Sample Skin Clinic', 'sent', { ...left(9), kind: 'reply', subject: 'Re: Sample Skin Clinic online', body: 'Hello,\n\nFriday at 11 is fine. I will call you.', message_id: '<skin-2@studio.example>', in_reply_to: '<skin-1@skin.example>' });
+  email('Demo Book Shop', 'sent', { body: 'Hello,\n\nThis is an invented email to Demo Book Shop.\n\nI wrote down three things about your page. Shall I send them?', ...left(6), message_id: '<books@studio.example>', analysis_id: based('Demo Book Shop', 'offer_notes') });
+  reply('Demo Book Shop', '<books-1@books.example>', '<books@studio.example>', 'Yes, send me the three notes.', 2, 'unsure', false);
+  email('Example Tailors', 'sent', { ...left(14), message_id: '<tailors@studio.example>', analysis_id: based('Example Tailors', 'question') });
+  reply('Example Tailors', '<tailors-1@tailors.example>', '<tailors@studio.example>', 'Stop', 13, 'stop', true);
+  put('messages', { lead_key: keyOf('Sample Flower Shop'), kind: 'first', to_email: 'hello@flowers.example', subject: 'A test', body: 'This one went to the owner.', status: 'sent', test: 1, approved_by: 1, ...left(28) }); // and it can still be written to
+
+  // steps for people we know. state: what became of the email that was approved for it
+  const step = (customer, line, d = {}) => put('next_actions', { tool: 'mailer', type: 'email', customer_id: customer, brand_id: 1, line, due_at: now, '"when"': 'day', user_id: 1, made_at: now - DAY, ...d });
+  const someone = (name, kind, email) => { const id = put('customers', { name, kind, area: 'Sadar', tool: 'base', added_at: now - 5 * DAY }); return { id, contact: put('customer_contacts', { customer_id: id, kind: 'email', value: email, same: email, tool: 'base', added_at: now }), email }; };
+  const known = db.prepare(`SELECT customer_id id FROM customer_sources WHERE tool='leader' AND ref='try-5'`).get().id;
+  step(known, 'Send the sample they asked for', { note: 'They want the timings of both doctors on it' }); // written to before
+  step(someone('Example Tea House', 'Cafe', 'hello@tea.example').id, 'Asked for prices by email'); // somebody new
+  step(someone('Demo Online Tutor', 'Tutor', 'hello@onlinetutor.example').id, 'Asked how Meeticulous works', { brand_id: 2 }); // Mailer has no mailbox for this brand yet
+  for (const [name, email, state, d] of [
+    ['Sample Print Shop', 'hello@print.example', 'waiting', {}],
+    ['Demo Toy Shop', 'hello@toys.example', 'failed', { error: 'their address was changed after the approval' }],
+    ['Example Shoe Shop', 'hello@shoes.example', 'unsure', { sent_at: now - DAY, attempts: 1 }],
+    ['Sample Lamp Shop', 'hello@lamps.example', 'back', { error: 'Real sending was switched, so it needs a new yes.' }],
+    ['Demo Clock Shop', 'hello@clocks.example', 'sent', { sent_at: now - 2 * DAY, message_id: '<clocks@studio.example>' }],
+  ]) {
+    const c = someone(name, 'Shop', email), words = { subject: 'The prices you asked for', body: 'Hello,\n\nHere is what we talked about on the phone.' };
+    put('history', { at: now - 5 * DAY, tool: 'caller', brand_id: 1, customer_id: c.id, user_id: 1, what: 'call', text: 'Talked for 3 minutes' });
+    const action = step(c.id, 'Asked for prices', state === 'sent' ? { done_at: now - 2 * DAY, done_how: 'email sent' } : {}), draft = put('mailer_drafts', { action_id: action, customer_id: c.id, brand_id: 1, contact_id: c.contact, ...words, state: 'approved' });
+    const out = put('emails_out', { tool: 'mailer', ref: String(draft), customer_id: c.id, contact_id: c.contact, to_email: email, brand_id: 1, ...words, approved_by: 1, approved_at: now - 2 * DAY, leave_at: now - 2 * DAY, state, ...d });
+    db.prepare('UPDATE mailer_drafts SET email_id=? WHERE id=?').run(out, draft);
+  }
 }
 function fillRest(db) {
   const mail = db.prepare(`INSERT INTO messages (lead_key,kind,to_email,subject,body,status,approved_by,approved_at,sent_at,message_id) VALUES (?,?,?,?,?,?,?,?,?,?)`);
@@ -66,6 +146,7 @@ function fillRest(db) {
   const site = db.prepare(`INSERT INTO prospects (website,url,country,imported_by,imported_at,check_status,check_note) VALUES (?,?,'in',1,?,'by_hand','Website checks are off here.')`);
   for (const w of ['yoga-coach.example', 'career-coach.example']) site.run(w, `https://${w}/`, now);
   db.exec('UPDATE users SET prospects=1');
+  mailerWork(db);
 }
 
 const app = await startApp({ seed: fill, port: PORT, env: { PRACTICE: '1' } }).catch(e => { console.error(/already running/.test(e.message) ? `Port ${PORT} is taken. Is the practice app open already?` : e.message); process.exit(1); });

@@ -34,7 +34,9 @@ export function stands(b, ids, user) { for (const k of storeOf(b).tokens.values(
 function changed(b, rec) {
   const all = new Map(rec.before);
   for (const id of rec.customers) for (const [t, where] of Object.entries(TABLES)) if (where) for (const x of read(b, t, where, id)) if (!all.has(`${t} ${x.r}`)) all.set(`${t} ${x.r}`, { t, r: x.r, was: null });
-  return [...all.values()].map(c => ({ ...c, is: row(b, c.t, c.r) })).filter(c => !same(c.was, c.is));
+  // An email, or a business from Google, that hangs on this customer since now was there before. It is never deleted
+  const older = (c) => !c.was && (c.t === 'messages' || (c.t === 'gmaps_leads' && !c.is?.key.startsWith('customer:')));
+  return [...all.values()].map(c => ({ ...c, is: row(b, c.t, c.r) })).filter(c => !same(c.was, c.is) && !older(c));
 }
 
 // Runs fn, all or nothing, and gives what it returned with an undo token. putBack does the same for the tool's own rows

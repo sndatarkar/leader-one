@@ -60,6 +60,9 @@ const toolName = (ctx, id) => ctx.tools.find(t => t.id === id)?.name || cap(id);
 const customerButton = job => (job.customerId ? btn('Open customer', { href: '#customers/' + encodeURIComponent(job.customerId) }) : '');
 const said = job => (job.said ? `<h3>What they said</h3><div class="say"><p>${esc(job.said)}</p></div>` : '');
 
+// Why a step is only a reminder: in the tool's own words, or else because the tool is off or not built
+export const whyPlain = (job, tool, here) => job.why || `${tool} ${here ? 'is switched off' : 'is not here yet'}, so this is a plain reminder.`;
+
 function moveForm(job, now) {
   const min = tomorrow(now);
   return `<h3>Move to when?</h3><form novalidate class="f">${field({ id: 'wd', label: 'Day', type: 'date', value: min, more: `min="${min}"` })}${field({ id: 'wt', label: 'Time, if it matters', type: 'time' })}<div class="fl"><button class="btn go">Save</button>${btn('Go back', { a: 'back' })}</div></form>`;
@@ -76,8 +79,7 @@ async function drawWork(box, job, ctx, base, now) {
   }
 
   if (job.reminder) {
-    const off = ctx.tools.some(t => t.id === job.tool);
-    const why = job.href ? '' : `<p class="s">${esc(tool)} ${off ? 'is switched off' : 'is not here yet'}, so this is a plain reminder.</p>`;
+    const why = job.href ? '' : `<p class="s">${esc(whyPlain(job, tool, ctx.tools.some(t => t.id === job.tool)))}</p>`;
     const open = job.href ? btn('Open in ' + tool, { href: job.href, kind: 'go' }) : '';
     const body = moving => `${head}${job.note ? `<p>${esc(job.note)}</p>` : ''}${said(job)}${why}${moving ? moveForm(job, now) : `<div class="acts">${open}${btn('Done', { a: 'done', kind: open ? '' : 'go' })}${btn('Move to later', { a: 'later' })}${customerButton(job)}</div>`}`;
     const step = 'steps/' + encodeURIComponent(String(job.id).replace(/^step-/, ''));

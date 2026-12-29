@@ -1,0 +1,220 @@
+// One email or one reply as the screen shows it, and what a person can do with it. An email has a ref: m12 is one of
+// Mailer's own list, d5 one to somebody we know (for a step another tool or a person left), o7 one that left through the base.
+import { get as brandOf, RAJMUDRA } from '../../base/brands.mjs';
+import { bySource, openEmail, openEmails, secret } from '../../base/customers.mjs';
+import { alike } from '../../base/dnc.mjs';
+import { UNDO } from '../../base/email/out.mjs';
+import { findKey, findKeys, findOf, leaderRow, meetLead, ofLead } from '../../base/old-work.mjs';
+import { note } from '../../base/undo.mjs';
+import { neverContact, openDraft, readEmail, saveDraft, skipDraft } from './drafts.mjs';
+import { earlier, numberOf } from './followups.mjs';
+import { approve, canSend, settleUnsure, undoApprove } from './queue.mjs';
+import { labelReply, readThread, sendReply } from './replies.mjs';
+
+const GONE = { error: "Can't find that email." }, NO_REPLY = { error: "Can't find that reply." };
+const START = 'Hello,\n\n[Write your message here.]'; // it can't be approved like this
+export const STATE = { draft: 'draft', manual: 'draft', approved: 'waiting' }; // the other words are the same in the database and on the screen
+const one = (b, table, id) => b.db.prepare(`SELECT * FROM ${table} WHERE id=?`).get(Number(id) || 0);
+export const message = (b, id) => one(b, 'messages', id);
+const parts = (ref) => String(ref ?? '').match(/^([mdo])(\d{1,15})$/)?.slice(1) ?? [];
+const typeOf = (kind) => (kind === 'first' ? 'first' : kind === 'reply' ? 'reply' : 'followup');
+
+// ---------- undo ----------
+// Work a person can undo. rows: Mailer's own lines it changes, as [table, id]. They are put back as they were, unless
+// somebody or the sender changed them since. The base does the same for the customer
+const KEPT = { messages: ['status', 'approved_by', 'approved_at', 'warnings_ack', 'attempts', 'next_try_at', 'error', 'skip_reason', 'sent_at', 'message_id'], replies: ['label', 'label_source', 'handled_at'], mailer_drafts: ['state', 'email_id', 'contact_id', 'subject', 'body'] };
+export function undoable(b, user, said, rows, work, back = () => null) {
+  const read = () => rows.map(([t, id]) => one(b, t, id)); let after; const before = read();
+  const r = b.undo.around(user, () => { const x = work(); after = read(); return x; }, () => {
+    const now = read();
+    for (const [i, [t]] of rows.entries()) if (!now[i] || KEPT[t].some(c => now[i][c] !== after[i][c] && now[i][c] !== before[i][c])) return { error: 'Too late to undo. This was changed again since, or the email has already left.' };
+    const no = back(r); if (no?.error) return no; // after the check: it can change the same lines
+    for (const [i, [t, id]] of rows.entries()) b.db.prepare(`UPDATE ${t} SET ${KEPT[t].map(c => `${c}=?`)} WHERE id=?`).run(...KEPT[t].map(c => before[i][c]), id);
+  });
+  return r.error ? r : { ok: true, said, undo: r.undo };
+}
+
+// ---------- the customer ----------
+// What our own check saw on a website, in words
+const SEEN = { no_website: 'no website', dead_site: 'website not working', no_ssl: 'website not secure', not_mobile: 'not mobile-friendly', weak_seo: 'weak search basics', thin: 'very little website text', no_schema: 'no details for search engines',
+  ai_crawlers_blocked: 'AI search blocked', no_llms_txt: 'no guide file for AI', no_answer_content: 'no common questions answered', no_sitemap: 'no sitemap', no_social: 'no social media' };
+const seen = (l) => { try { return JSON.parse(l?.tw_gap_json || '[]').map(g => SEEN[g]).filter(Boolean).join(', '); } catch { return ''; } };
+export const ofKey = (b, key, user) => { const id = bySource(b, 'leader', String(key ?? '')); return id ? b.customers.get(id, user) : null; };
+// c: the customer, or null for a find nobody has worked on. l: the find
+function person(c, l) {
+  const fact = (k) => c?.facts?.[k]?.value ?? null, phone = c?.contacts.find(x => x.kind !== 'email' && !x.wrong)?.value;
+  return { id: c?.id ?? null, name: c?.name ?? l?.name ?? null, kind: c?.kind ?? (l?.category || null), area: c?.area ?? (l?.locality || null), phone: phone ?? (l?.phone || null), website: c?.website ?? (l?.website || null), mapsUrl: l?.maps_url || null, rating: fact('rating') ?? l?.rating ?? null, reviews: fact('reviews') ?? l?.review_count ?? null, seen: seen(l) };
+}
+const emailsOf = (b, c) => openEmails(b, c).filter(x => !x.wrong_at).map(({ id, value, person }) => ({ id, value, person }));
+const usable = (b, c, id) => { const x = openEmail(b, c, id); return x && !x.wrong_at ? x : null; };
+const inFinds = 'lead_key IN (SELECT value FROM json_each(?))', findsIn = (b, id) => JSON.stringify(findKeys(b, id));
+
+// ---------- reading ----------
+// wrong: why it did not go. "error" is only for a refusal
+function fromList(b, id, user) {
+  const r = readEmail(b, id); if (!r) return null; const m = r.email, c = ofKey(b, m.lead_key, user);
+  if (m.kind === 'whatsapp') return null;
+  return { kind: 'email', ref: `m${m.id}`, type: typeOf(m.kind), number: numberOf(m.kind), state: STATE[m.status] ?? m.status, test: !!m.test, customer: person(c, r.lead), to: m.to_email ?? '', contacts: null, contactId: null, subject: m.subject ?? '', body: m.body ?? '', wrong: m.error || null,
+    holds: m.status === 'approved' ? canSend(b, m).reason ?? null : null, sentAt: m.status === 'sent' ? m.sent_at : null, dueAt: m.due_at ?? null, line: null, note: null,
+    earlier: r.earlier.map(e => ({ number: numberOf(e.kind), subject: e.subject, body: e.body, at: e.sent_at })), claude: r.claude };
+}
+export const draftOf = (b, id) => one(b, 'mailer_drafts', id);
+// Where a draft is: as long as it hasn't really left, a person can still change it. A test went to the owner
+export function whereIs(b, d) {
+  if (d.state === 'skipped') return { state: 'skipped' };
+  const out = d.email_id ? b.email.read(d.email_id) : null;
+  return !out || out.state === 'back' || (out.state === 'sent' && out.test) ? { state: 'draft', error: out?.error ?? null } : { state: out.state, error: out.error ?? null, out };
+}
+const before = (b, c) => b.db.prepare(`SELECT kind, subject, body, sent_at FROM messages WHERE ${inFinds} AND status='sent' AND test=0 AND kind<>'whatsapp' ORDER BY sent_at`).all(findsIn(b, c.id)).map((e, i) => ({ number: i + 1, subject: e.subject, body: e.body, at: e.sent_at }));
+function fromOut(b, o, c, more = {}) {
+  return { kind: 'email', ref: `o${o.id}`, type: 'mail', number: 1, state: o.state === 'back' ? 'cancelled' : o.state, test: !!o.test, customer: person(c, findOf(b, findKey(b, c.id))), to: o.to_email, contacts: null, contactId: null, subject: o.subject, body: o.body, wrong: o.error ?? null,
+    holds: o.state === 'waiting' ? b.email.may(o, b.now()).reason ?? null : null, sentAt: o.state === 'sent' ? o.sent_at : null, dueAt: null, line: null, note: null, earlier: [], claude: null, ...more };
+}
+function fromDraft(b, d, user) {
+  const c = b.customers.get(d.customer_id, user); if (!c) return null;
+  const step = b.next.get(d.action_id, user), at = whereIs(b, d), own = { ref: `d${d.id}`, line: step?.line ?? null, note: step?.note ?? null, earlier: before(b, c) };
+  if (at.out) return fromOut(b, at.out, c, own);
+  const contacts = emailsOf(b, c), to = usable(b, c, d.contact_id);
+  return { ...own, kind: 'email', type: 'mail', number: 1, state: at.state, test: false, customer: person(c, findOf(b, findKey(b, c.id))), to: to?.value ?? '', contacts, contactId: to?.id ?? null, subject: d.subject, body: d.body, wrong: at.error ?? null, holds: null, sentAt: null, dueAt: null, claude: null };
+}
+export function read(b, ref, user) {
+  const [list, id] = parts(ref); let r = null;
+  if (list === 'm') r = fromList(b, id, user);
+  if (list === 'd') { const d = draftOf(b, id); r = d && fromDraft(b, d, user); }
+  if (list === 'o') { // one that didn't go opens as its draft, which a person can change and approve again
+    const o = b.email.read(id), c = o?.customer_id && b.customers.get(o.customer_id, user), d = ['back', 'failed'].includes(o?.state) && b.db.prepare('SELECT * FROM mailer_drafts WHERE email_id=?').get(o.id); r = !c ? null : d ? fromDraft(b, d, user) : fromOut(b, o, c);
+  }
+  return r ?? GONE;
+}
+
+export function readReply(b, id, user) {
+  const t = readThread(b, id); if (!t) return NO_REPLY; const r = t.reply, c = ofKey(b, r.lead_key, user), brand = brandOf(b, RAJMUDRA);
+  // what we wrote to them from a step is part of the talk
+  const more = (c && !r.test ? b.email.rows(['sent', 'unsure'], 1000) : []).filter(o => c.ids.includes(o.customer_id) && o.brand_id === RAJMUDRA && !o.test).map(o => ({ from: 'us', id: `o${o.id}`, at: o.sent_at ?? o.approved_at, subject: o.subject, body: o.body, status: o.state }));
+  return { kind: 'reply', id: r.id, from: r.from_email, test: !!r.test, label: r.label, at: r.received_at, customer: { ...person(c, t.lead), status: c?.brands[RAJMUDRA]?.status ?? null }, said: r.body ?? '', subject: r.subject ?? '', handled: !!r.handled_at,
+    items: [...t.items, ...more].sort((x, y) => x.at - y.at).map(({ from, id, at, subject, body, status = null, error = null }) => ({ from, id, at, subject, body, status, error })), draft: t.draft, booking: t.booking, notes: t.notes, ending: t.ending, invite: t.invite,
+    next: r.test || r.label === 'stop' || c?.never ? [] : [brand.calls && 'call', 'sample', brand.quotes && 'quote'].filter(Boolean) };
+}
+
+// ---------- a step: somebody we know is to get an email ----------
+export const brandOfStep = (s) => s.brandId ?? RAJMUDRA;
+const sendsFor = (b, s) => brandOf(b, brandOfStep(s))?.mailbox === 'mailer';
+// Why Mailer can't write the email of a step, or null. It is a plain reminder then
+export const notOurs = (b, s) => (!sendsFor(b, s) ? `Mailer can't send from the mailbox of ${brandOf(b, brandOfStep(s))?.name ?? 'this brand'} yet` : secret(b, s.customerId) ? 'Only Prospector may write to this customer' : null);
+// The email that belongs to a step, or null: { ref, state, error }
+export function mailOf(b, s) {
+  const d = b.db.prepare('SELECT * FROM mailer_drafts WHERE action_id=?').get(s.id); if (d) return { ref: `d${d.id}`, ...whereIs(b, d) };
+  // a first email is for somebody we never talked to. After a talk, an old one is not what was promised
+  const c = b.customers.get(s.customerId, null), known = c?.brands[brandOfStep(s)]; if (!sendsFor(b, s) || !known || known.talked) return null;
+  const m = b.db.prepare(`SELECT id, status, sent_at, test, error FROM messages WHERE ${inFinds} AND kind='first' ORDER BY id DESC`).get(findsIn(b, c.id));
+  if (!m || ['skipped', 'cancelled'].includes(m.status) || (m.status === 'sent' && (m.test || m.sent_at < s.madeAt))) return null;
+  return { ref: `m${m.id}`, state: STATE[m.status] ?? m.status, error: m.error };
+}
+// Opens the email of a step. Somebody nobody wrote to or talked to gets a first email, like every other new business
+export function openStep(b, id, user) {
+  const s = b.next.get(id, user); if (!s || s.tool !== 'mailer' || s.doneAt) return { error: 'This was already done.' }; const no = notOurs(b, s); if (no) return { error: `${no}.` };
+  const had = mailOf(b, s); if (had) return { ...read(b, had.ref, user), line: s.line, note: s.note };
+  const c = b.customers.get(s.customerId, user); if (!c) return { error: "Can't find that customer." }; if (c.never) return { error: 'This customer is on the Never contact list.' };
+  const to = emailsOf(b, c), { subject, body } = s.fill, known = c.brands[brandOfStep(s)]; if (!to.length) return { error: 'This customer has no email address. Add one on their page first.' };
+  if (!known.wrote && !known.talked && known.status === 'new') {
+    const r = b.together(() => {
+      leaderRow(b, c.id); const x = openDraft(b, findKey(b, c.id), user, { to: to[0].value }); if (x.error || !(typeof body === 'string' && body)) return x;
+      const m = message(b, x.id); if (m.status === 'manual') saveDraft(b, m.id, { to: m.to_email, subject: typeof subject === 'string' && subject ? subject.slice(0, 300) : m.subject, body: body.slice(0, 10_000) }, user); return x; // not over words that somebody wrote
+    }); if (r.error) return r;
+    return { ...read(b, `m${r.id}`, user), line: s.line, note: s.note };
+  }
+  const d = b.db.prepare('INSERT INTO mailer_drafts (action_id,customer_id,brand_id,contact_id,subject,body) VALUES (?,?,?,?,?,?)').run(s.id, c.id, brandOfStep(s), to[0].id, typeof subject === 'string' ? subject.slice(0, 300) : '', typeof body === 'string' && body ? body.slice(0, 10_000) : START);
+  return read(b, `d${d.lastInsertRowid}`, user);
+}
+// Once its email really left, a step is done
+export function closeSteps(b) {
+  for (const s of b.next.open({ tool: 'mailer', user: null })) if (s.type === 'email') { const m = mailOf(b, s); if (m?.state === 'sent') b.next.done(s.id, 'email sent', null); }
+}
+const stepOf = (b, ref, user) => b.next.open({ tool: 'mailer', user }).find(s => s.type === 'email' && mailOf(b, s)?.ref === ref);
+
+// ---------- what a person does ----------
+const line = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+export function save(b, ref, x, user) {
+  if ([x.to, x.subject, x.body].some(v => v != null && typeof v !== 'string')) return { error: 'Write the email as text.' };
+  const [list, id] = parts(ref); if (list === 'm') { const m = message(b, id); return m ? saveDraft(b, id, { to: x.to ?? m.to_email, subject: x.subject ?? m.subject, body: x.body ?? m.body }, user) : GONE; }
+  const d = list === 'd' && draftOf(b, id), c = d && b.customers.get(d.customer_id, user); if (!c) return GONE; if (whereIs(b, d).state !== 'draft') return { error: 'This email is no longer a draft.' };
+  const subject = line(x.subject ?? d.subject), body = String(x.body ?? d.body).replace(/\r\n?/g, '\n'), contact = usable(b, c, x.contactId ?? d.contact_id)?.id;
+  if (subject.length > 300 || body.length > 10_000) return { error: 'This is too long.' }; if (!contact) return { error: 'Choose an email address first.' };
+  b.db.prepare('UPDATE mailer_drafts SET subject=?, body=?, contact_id=? WHERE id=?').run(subject, body, contact, d.id); return { ok: true };
+}
+const LEAVES = 'Approved. It leaves soon';
+export function yes(b, ref, x, user) {
+  const kept = save(b, ref, x, user); if (kept.error) return kept; const [list, id] = parts(ref);
+  if (list === 'm') meetLead(b, message(b, id).lead_key); // before, so Undo knows how the customer was
+  if (list === 'm') return undoable(b, user, LEAVES, [['messages', id]], () => approve(b, id, user, { warningsAck: x.warningsAck === true, wait: UNDO }));
+  const d = draftOf(b, id); let sent;
+  return undoable(b, user, LEAVES, [['mailer_drafts', d.id]], () => {
+    sent = b.email.queue({ tool: 'mailer', ref: String(d.id), customerId: d.customer_id, contactId: d.contact_id, brandId: d.brand_id, subject: d.subject, body: d.body, approvedBy: user }); if (sent.error) return sent;
+    b.db.prepare(`UPDATE mailer_drafts SET state='approved', email_id=? WHERE id=?`).run(sent.id, d.id); return { ok: true };
+  }, () => b.email.takeBack(sent.id));
+}
+// Back to a draft: an approved one before it leaves, or one that didn't go
+export function back(b, ref, user) {
+  const [list, id] = parts(ref), m = list === 'm' && message(b, id), OK = { ok: true, said: 'Back in your drafts' };
+  if (m) {
+    if (m.status === 'approved') { const r = undoApprove(b, id, user); return r.error ? r : OK; }
+    if (!['failed', 'cancelled'].includes(m.status)) return { error: 'Too late to undo. This email has already left the queue.' };
+    if (m.kind !== 'reply' && b.db.prepare(`SELECT 1 FROM messages WHERE lead_key=? AND kind=? AND id>? AND status NOT IN ('failed','cancelled')`).get(m.lead_key, m.kind, m.id)) return { error: 'There is a newer email to them already.' };
+    b.together(() => {
+      b.db.prepare(`UPDATE messages SET status='draft', approved_by=NULL, approved_at=NULL, sent_at=NULL, message_id=NULL, attempts=0, next_try_at=NULL, error=NULL WHERE id=?`).run(m.id);
+      if (m.kind === 'reply') b.db.prepare('UPDATE replies SET handled_at=NULL WHERE message_id=?').run(m.in_reply_to);
+      b.log({ userId: user.id, action: 'back to drafts', leadKey: m.lead_key, detail: { message: m.id } });
+    }); return OK;
+  }
+  const d = list === 'd' ? draftOf(b, id) : list === 'o' ? b.db.prepare('SELECT * FROM mailer_drafts WHERE email_id=?').get(Number(id)) : null, o = list === 'o' ? b.email.read(id) : d && whereIs(b, d).out;
+  if (!o || !b.customers.get(o.customer_id, user)) return GONE;
+  if (o.state === 'waiting') { const r = b.email.takeBack(o.id); return r.error ? r : OK; }
+  if (o.state !== 'failed' || !d) return { error: 'Too late to undo. This email has already left the queue.' };
+  b.db.prepare(`UPDATE mailer_drafts SET state='draft', email_id=NULL WHERE id=?`).run(d.id); return OK;
+}
+export function skip(b, ref, reason, user) {
+  const why = line(reason).slice(0, 200) || 'other', [list, id] = parts(ref), m = list === 'm' && message(b, id), step = stepOf(b, ref, user), end = () => (step ? b.next.done(step.id, `skipped: ${why}`, user) : { ok: true });
+  if (m) return undoable(b, user, 'Skipped', [['messages', m.id]], () => {
+    if (['failed', 'cancelled'].includes(m.status)) b.db.prepare(`UPDATE messages SET status='skipped', skip_reason=? WHERE id=?`).run(why, m.id); else { const r = skipDraft(b, m.id, why, user); if (r.error) return r; }
+    return end();
+  });
+  const d = list === 'd' ? draftOf(b, id) : list === 'o' ? b.db.prepare('SELECT * FROM mailer_drafts WHERE email_id=?').get(Number(id)) : null; if (!d || !b.customers.get(d.customer_id, user)) return GONE;
+  if (!['draft', 'failed'].includes(whereIs(b, d).state)) return { error: 'This email is no longer a draft.' };
+  return undoable(b, user, 'Skipped', [['mailer_drafts', d.id]], () => { b.db.prepare(`UPDATE mailer_drafts SET state='skipped' WHERE id=?`).run(d.id); const s = b.next.get(d.action_id, user); return s && !s.doneAt ? b.next.done(s.id, `skipped: ${why}`, user) : { ok: true }; });
+}
+const NEVER = 'Never contact saved for every tool';
+export function never(b, ref, user) {
+  const [list, id] = parts(ref), m = list === 'm' && message(b, id), d = list === 'd' && draftOf(b, id);
+  if (d) return b.customers.get(d.customer_id, user) ? undoable(b, user, NEVER, [['mailer_drafts', d.id]], () => b.dnc.block(d.customer_id, 'Never contact', user)) : GONE;
+  if (!m) return GONE; const c = bySource(b, 'leader', m.lead_key);
+  return undoable(b, user, NEVER, [['messages', m.id]], () => { if (c) note(b, alike(b, [c])); const r = neverContact(b, m.id, user, b.now()); return r.error || !c ? r : b.dnc.block(c, 'Never contact', user); });
+}
+export function settle(b, ref, wasSent, user) {
+  if (typeof wasSent !== 'boolean') return { error: 'Say whether it was sent.' }; const [list, id] = parts(ref), o = list === 'o' ? b.email.read(id) : list === 'd' && draftOf(b, id) && whereIs(b, draftOf(b, id)).out;
+  if (list !== 'm' && !(o && b.customers.get(o.customer_id, user))) return GONE;
+  const r = list === 'm' ? settleUnsure(b, id, user, wasSent) : b.email.settle(o.id, wasSent, user); if (r.error) return r;
+  closeSteps(b); return { ok: true, said: wasSent ? 'Saved as sent' : 'Back in your drafts' };
+}
+
+// ---------- replies ----------
+const theirs = (b, r) => b.db.prepare('SELECT id FROM replies WHERE lead_key IS ? AND test=?').all(r.lead_key, r.test).map(x => ['replies', x.id]);
+export function answer(b, id, body, user) {
+  const r = one(b, 'replies', id); if (!r) return NO_REPLY; let sent;
+  return undoable(b, user, 'Your answer leaves soon', theirs(b, r), () => { const x = sendReply(b, r.id, body, user, b.now(), UNDO); sent = x.id; return x; }, () => undoApprove(b, sent, user));
+}
+const SAID = { interested: 'Interested saved', later: 'Saved for later', no: 'Not interested saved', stop: 'Nobody will contact them again', done: 'Moved to Answered' };
+export function label(b, id, word, user) {
+  const r = one(b, 'replies', id); if (!r) return NO_REPLY; if (!Object.hasOwn(SAID, word)) return { error: 'No such label.' };
+  const c = r.test ? null : ofLead(b, r.lead_key); // before, so Undo knows how the customer was
+  return undoable(b, user, SAID[word], [['replies', r.id]], () => { if (c && word === 'stop') note(b, alike(b, [c])); return labelReply(b, r.id, word, user, b.now()); });
+}
+const DONE = { call: 'On the call list', sample: 'Sample asked for', quote: 'Quote asked for' };
+export function next(b, id, { type, dueAt, when, note: words }, user) {
+  const r = one(b, 'replies', id), now = b.now(); if (!r) return NO_REPLY; if (!readReply(b, id, user).next.includes(type)) return { error: "This can't follow from this reply." };
+  if (type === 'call' && (!Number.isFinite(dueAt) || !['at', 'day'].includes(when) || dueAt < now - 86_400_000 || dueAt > now + 366 * 86_400_000)) return { error: 'Choose a day and a time.' };
+  const c = ofLead(b, r.lead_key);
+  return undoable(b, user, DONE[type], [['replies', r.id]], () => {
+    const x = b.next.add({ type, customerId: c, brandId: RAJMUDRA, dueAt: type === 'call' ? dueAt : now, when: type === 'call' ? when : 'day', line: 'Answered your email', note: line(words).slice(0, 1000) || null, fill: { why: 'They answered our email' }, user }); if (x.error) return x;
+    b.db.prepare('UPDATE replies SET handled_at=COALESCE(handled_at,?) WHERE id=?').run(now, r.id); return { ok: true };
+  });
+}

@@ -1,0 +1,596 @@
+// Mailer's screens: one email or one reply on the work side, its pages, and its part of Settings.
+// What a person typed or opened lives in S, not in the page, so drawing again never loses it.
+
+export const S = { typed: {}, saving: {}, timers: {}, mail: {}, replies: {}, open: {}, q: { write: '', sent: '' }, settings: {}, api: null };
+const busy = new Set(); // one change for one email or reply at a time, also through a redraw
+const API = '/api/mailer/';
+const IST = 19_800_000, DAY = 86_400_000;
+const MAKES = { call: 'caller', email: 'mailer', sample: 'maker', quote: 'quoter' };
+const LABELS = [['interested', 'Interested'], ['later', 'Later'], ['no', 'Not interested'], ['stop', 'Asked to stop'], ['done', 'Done without an answer']];
+const SKIPS = [['not a fit', 'Not a good fit for us'], ['wrong service', 'Wrong service for them'], ['bad draft', 'Nothing useful to say'], ['other', 'Another reason']];
+const KIND = { three_pointers: 'Gives three pointers and offers a call', offer_notes: 'Offers the three notes', question: 'Only asks a question', other: 'Written another way' };
+const RECORDS = { smtp: 'Sending mail', imap: 'Reading mail', spf: 'SPF record', dkim: 'DKIM record', dmarc: 'DMARC record' };
+
+const cap = s => String(s ?? '').charAt(0).toUpperCase() + String(s ?? '').slice(1);
+const web = u => /^https?:\/\//i.test(u ?? '');
+const out = (P, url, words) => (web(url) ? `<a class="lnk" href="${P.esc(url)}" target="_blank" rel="noopener noreferrer">${P.esc(words)}</a>` : P.esc(url));
+const lang = t => (/[\u0900-\u097f]/.test(t ?? '') ? ' lang="mr"' : '');
+const at = (P, t) => `${P.day(t)}, ${P.time(t)}`;
+const place = c => [c.kind, c.area].filter(Boolean).join(' in ');
+const stars = c => (c.rating ? `${c.rating} ★${c.reviews == null ? '' : ` from ${Number(c.reviews).toLocaleString('en-IN')} reviews`}` : '');
+const refUrl = (ref, what) => `${API}emails/${encodeURIComponent(ref)}${what ? '/' + what : ''}`;
+const red = (P, text) => (text ? `<p class="err" role="alert" tabindex="-1">${P.icon('Warning')}${P.esc(text)}</p>` : '');
+
+// ---------- one email (pure) ----------
+const choosing = m => m.type === 'mail' && !!m.contacts;
+export const fields = m => ({ ...(choosing(m) ? { contactId: m.contactId ?? m.contacts[0]?.id ?? null } : { to: m.to ?? '' }), subject: m.subject ?? '', body: m.body ?? '', ...S.typed[m.ref] });
+
+const ahead = (P, m) => (m.dueAt > Date.now() ? `, it goes on ${P.day(m.dueAt)}` : '');
+export function stateWords(P, m) {
+  if (m.state === 'waiting') return m.holds ? `Waiting: ${m.holds}${ahead(P, m)}.` : 'Leaves as soon as it can, within a minute or two.';
+  if (m.state === 'sending') return 'Sending now.';
+  if (m.state === 'sent') return `${m.test ? 'Test sent to the owner' : 'Sent'}${m.sentAt ? ` ${at(P, m.sentAt)}` : ''}.`;
+  if (m.state === 'failed') return `Not sent. ${cap(m.wrong ?? '')}`.trim();
+  if (m.state === 'cancelled') return `Cancelled. ${cap(m.wrong ?? '')}`.trim();
+  if (m.state === 'skipped') return 'Skipped.';
+  return '';
+}
+
+function claudeHtml(P, c, edit, open) {
+  const { esc, btn } = P, segment = c.tier === 'segment';
+  const list = items => `<ol class="know">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`;
+  let h = '';
+  if (c.insight) h += `<p><b>${segment ? 'Common problem in their business:' : 'What it noticed:'}</b> ${esc(c.insight)}${c.tier === 'personal' && c.score != null ? ` <span class="s">(${esc(c.score)} of 12)</span>` : ''}</p>`;
+  if (c.why) h += `<p>${c.insight ? '<b>Its guess:</b> ' : ''}${esc(c.why)}</p>`;
+  h += c.quotes?.length ? `<p>It read this on their website:</p>${list(c.quotes)}<p class="s">Open the website and check it is still true before you approve.</p>`
+    : `<p class="s">${segment ? 'It is not based on their website, so it could suit any business of this type.' : 'There was no website to read, so it used only the Google Maps listing.'}</p>`;
+  if (c.critique) h += `<p><b>Why this version:</b> ${esc(c.critique)}</p>`;
+  if (c.notes?.length) {
+    if (c.ending === 'three_pointers') {
+      const read = c.notes.filter(n => n.quote);
+      h += `<h3>What each pointer is based on</h3>${read.length ? `<p class="s">Words from their website. Check they are still there before you approve.</p>${list(read.map(n => n.quote))}` : '<p class="s">General advice for this type of business. Nothing was read on their website.</p>'}`;
+    } else {
+      h += `<h3>Three notes for them</h3><p class="s">${c.ending === 'offer_notes' ? 'This email offers these. If they say yes, check them against the website and send them as your reply.' : 'This email does not offer these. You can still send them in a reply.'}</p>${list(c.notes.map(n => n.note))}${btn('Copy the notes', { a: 'copy' })}`;
+    }
+  }
+  if (edit && c.alternate) h += `<p><b>Other subject:</b> ${esc(c.alternate)}</p>${btn('Use this subject', { a: 'alt' })}`;
+  if (edit) h += (c.versions ?? []).map((v, i) => `<details data-d="v${i}"${open.has('v' + i) ? ' open' : ''}><summary>Another version: ${esc(v.subject)}</summary><div class="say"><p${lang(v.body)}>${esc(v.body)}</p></div>${btn('Use this version', { a: 'version', v: i })}</details>`).join('');
+  return `<details data-d="claude"${open.has('claude') ? ' open' : ''}><summary>Written by Claude, and why</summary><div class="po">${h}</div></details>`;
+}
+
+export function emailHtml(m, st, env) {
+  const P = env.parts, { esc, btn, field } = P, c = m.customer ?? {}, f = fields(m), edit = m.state === 'draft', H = env.inView ? 'h3' : 'h2';
+  const open = st.open ?? new Set(), name = c.name || m.to || 'Deleted customer';
+  let h = env.inView ? `<div class="fl">${btn('Back to the list', { a: 'list' })}</div>` : P.lockup('mailer', 36);
+  h += `<${H} tabindex="-1">${edit ? 'Email to' : 'Email for'} ${esc(name)}</${H}>`;
+  h += `<p>${place(c) ? `${esc(place(c))}. ` : ''}${c.id != null ? `<a class="lnk" href="#customers/${encodeURIComponent(c.id)}">Open customer</a>` : ''}</p>`;
+  h += `<p class="s">Rating: ${esc(stars(c) || 'Not checked')}. Website: ${c.website ? out(P, c.website, 'Open website') : 'none saved'}.${c.mapsUrl ? ` ${out(P, c.mapsUrl, 'Open Google Maps')}` : ''}${c.phone ? ` Phone: ${esc(c.phone)}` : ''}</p>`;
+  if (c.seen) h += `<p class="s">Our automatic check found: ${esc(c.seen)}. It can be wrong, so open the website before you mention any of this.</p>`;
+  h += [m.line, m.note].filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('');
+  if ((m.type === 'first' || m.type === 'followup') && m.number > 1) {
+    h += `<h3>Email ${Number(m.number)} of 4</h3><p>${m.dueAt ? `Due ${esc(P.day(m.dueAt))}. ` : ''}They have not answered. Give them something new, and leave out that they did not reply.</p>`;
+  }
+  h += (m.earlier ?? []).map((e, i) => `<details data-d="e${i}"${open.has('e' + i) ? ' open' : ''}><summary>Email ${Number(e.number ?? i + 1)}, sent ${esc(P.day(e.at))}: ${esc(e.subject)}</summary><div class="say"><p${lang(e.body)}>${esc(e.body)}</p></div></details>`).join('');
+  if (m.claude) h += claudeHtml(P, m.claude, edit, open);
+  if (edit) {
+    if (m.wrong) h += P.msg('warn', 'This email came back to you', cap(m.wrong).replace(/\.?$/, '.'));
+    const to = choosing(m) ? !m.contacts.length ? P.msg('warn', 'This customer has no email address', 'Add one on their page first.') : field({ id: 'ml-contact', label: 'To', value: f.contactId, options: m.contacts.map(x => [x.id, [x.person, x.value].filter(Boolean).join(', ')]) })
+      : field({ id: 'ml-to', label: 'To', value: f.to, more: 'maxlength="200"' });
+    h += `<form novalidate class="po">${to}${field({ id: 'ml-subj', label: 'Subject', value: f.subject, more: 'maxlength="300"' })}${field({ id: 'ml-body', label: 'Message', type: 'textarea', value: f.body, more: `maxlength="10000" rows="14"${lang(f.body)}` })}</form>`;
+    h += `<p class="s" id="ml-saved" role="status">${esc(st.unsaved ? `Not saved. ${st.unsaved}` : 'Changes are saved as you type.')}</p>`;
+  } else {
+    if (m.state === 'unsure') h += P.msg('warn', 'Was it sent?', 'Look in the Sent folder in Gmail. Is this email there?');
+    else h += P.msg(m.state === 'failed' || m.state === 'cancelled' ? 'late' : m.state === 'sent' ? 'ok' : 'info', stateWords(P, m), '');
+    h += `<p class="s">To: ${esc(m.to)}</p><p><b>${esc(m.subject)}</b></p>`;
+  }
+  h += `<h3>How it will look</h3>${st.preview ? `<iframe class="paper" id="ml-frame" title="Preview of the email" sandbox="" width="100%" height="380" srcdoc="${esc(st.preview)}"></iframe>`
+    : `<iframe class="paper" id="ml-frame" title="Preview of the email" sandbox="" width="100%" height="380"></iframe>`}<p class="s" id="ml-nopreview" hidden>The preview did not load. ${btn('Try again', { a: 'preview' })}</p>`;
+  h += red(P, st.error);
+  if (edit) {
+    h += `<div id="ml-warn">${st.warnings ? `${st.warnings.map(w => P.msg('warn', w, '')).join('')}<label class="ck"><input type="checkbox" id="ml-ack"${st.ack ? ' checked' : ''}><span>I checked this and it is right</span></label>` : ''}</div>`;
+    if (env.status && !env.status.live) h += '<p class="s">Test mode: approved emails go to the owner\'s own address, not to them.</p>';
+    h += `<div class="acts">${btn('Approve', { a: 'approve', kind: 'go' })}${btn('Skip', { a: 'skip' })}${btn('Never contact', { a: 'never' })}</div>`;
+  } else if (m.state === 'waiting') h += `<div class="acts">${btn('Take back', { a: 'back' })}</div>`;
+  else if ((m.state === 'failed' || m.state === 'cancelled') && m.ref[0] !== 'o') h += // o: another tool wrote it, so there is no draft here
+    `<div class="acts">${btn('Back to drafts', { a: 'back' })}${btn('Close', { a: 'close' })}</div>`;
+  else if (m.state === 'unsure') h += `<div class="acts">${btn('Yes, it was sent', { a: 'settle', v: 'yes', kind: 'go' })}${btn('No, back to drafts', { a: 'settle', v: 'no' })}</div>`;
+  return h;
+}
+
+// ---------- one reply (pure) ----------
+export const going = j => j.items.filter(i => i.from === 'us' && (i.status === 'approved' || i.status === 'sending')).pop();
+// only for our own words: a link in theirs could say one thing and open another
+const linked = (P, t) => P.esc(t).replace(/\[([^\][\n]{1,80})\]\((https:\/\/[^\s<>()]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+
+export function callTime(P, date, time, now) {
+  if (!date || date < new Date(now + IST).toISOString().slice(0, 10)) return { box: 'ml-day', error: 'Choose today or a later day.' };
+  const dueAt = P.toTime(date, time || '00:00');
+  if (time && !(dueAt > now)) return { box: 'ml-time', error: 'Choose a time later than now.' };
+  return { dueAt, when: time ? 'at' : 'day' };
+}
+
+// invite: the line Claude wrote for this business. It speaks about the notes, so it fits only once they have them
+export function offerCall(text, booking, notes, invite = '', items = []) {
+  const shared = notes?.length && [text, ...items.filter(i => i.from === 'us').map(i => i.body ?? '')].some(t => t.includes(notes[0].slice(0, 40)));
+  const say = shared ? invite || 'If you would like to go through these together, [schedule it here].' : 'If it is easier to talk this through, [schedule it here] at a time that suits you.';
+  return `${text.trimEnd() || 'Hello,'}\n\n${say.replace(/\[([^\]]+)\]/, (_, w) => `[${w}](${booking})`)}`;
+}
+export const notesText = notes => 'Hello,\n\nHere are the three notes.\n\n' + notes.map((x, i) => `${i + 1}. ${x}`).join('\n\n');
+
+function notHere(P, next, tools) {
+  const names = next.filter(t => MAKES[t] && !tools.some(x => x.id === MAKES[t] && x.on)).map(t => cap(MAKES[t]));
+  if (!names.length) return '';
+  const all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} are` : `${names[0]} is`;
+  return `<p class="s">${P.esc(all)} not here yet, so this is saved as a reminder in Today.</p>`;
+}
+
+// Which button is green: Send answer once something is written, else Call. Never both
+export function greenOne(j, st) {
+  if (st.call) return 'save';
+  const form = j.label !== 'stop' && !going(j), call = j.label !== 'stop' && j.next.includes('call');
+  if (form && (!call || String(st.body ?? j.draft ?? '').trim())) return 'send';
+  return call ? 'call' : '';
+}
+
+export function replyHtml(j, st, env) {
+  const P = env.parts, { esc, btn, field } = P, c = j.customer ?? {}, H = env.inView ? 'h3' : 'h2', stopped = j.label === 'stop', onWay = going(j);
+  const open = st.open ?? new Set(), green = greenOne(j, st), body = st.body ?? j.draft ?? '';
+  let h = env.inView ? `<div class="fl">${btn('Back to the list', { a: 'list' })}</div>` : P.lockup('mailer', 36);
+  h += `<${H} tabindex="-1">Reply from ${esc(c.name || j.from)}</${H}>`;
+  h += `<p>${place(c) ? `${esc(place(c))}. ` : ''}${c.id != null ? `<a class="lnk" href="#customers/${encodeURIComponent(c.id)}">Open customer</a>` : ''}</p>`;
+  h += `<p class="s">${esc(j.from)}, ${esc(at(P, j.at))}.${c.website ? ` ${out(P, c.website, 'Open website')}` : ''}${c.mapsUrl ? ` ${out(P, c.mapsUrl, 'Open Google Maps')}` : ''}${c.phone ? ` Phone: ${esc(c.phone)}` : ''}</p>`;
+  if (j.test) h += P.msg('info', 'This is a test.', 'Your answer comes to the owner, and nothing changes for the business.');
+  h += `<h3>What they said</h3><div class="say"><p${lang(j.said)}>${esc(j.said)}</p></div>`;
+  const note = i => (i.from !== 'us' ? '' : i.status === 'approved' || i.status === 'sending' ? ', leaving in a minute or two' : i.status === 'failed' || i.status === 'cancelled' ? `, not sent: ${i.error || 'cancelled'}` : i.status === 'unsure' ? ', check Gmail to see if it was sent' : '');
+  const item = i => `<div class="f"><p class="s">${esc(i.from === 'us' ? 'You' : c.name || j.from)}, ${esc(at(P, i.at))}${esc(note(i))}</p><div class="say"><p${lang(i.body)}>${i.from === 'us' ? linked(P, i.body) : esc(i.body)}</p></div></div>`;
+  const older = j.items.length > 3 ? j.items.slice(0, -2) : [];
+  h += `<h3>The whole talk</h3>${older.length ? `<details data-d="older"${open.has('older') ? ' open' : ''}><summary>Earlier messages (${older.length})</summary>${older.map(item).join('')}</details>` : ''}${j.items.slice(older.length).map(item).join('')}`;
+  if (j.notes?.length) h += `<details data-d="notes"${open.has('notes') ? ' open' : ''}><summary>${j.ending === 'three_pointers' ? 'The notes they already got' : 'Three notes for them'}</summary><ol class="know">${j.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ol></details>`;
+  h += red(P, st.error);
+  if (stopped) h += P.msg('late', 'They asked us to stop', 'Nobody can email them from here.');
+  else if (onWay) h += `<p>Your answer is on its way.</p>${onWay.status === 'approved' ? `<div class="acts">${btn('Take back', { a: 'back' })}</div>` : ''}`;
+  else {
+    h += `<form novalidate class="po" data-f="answer">${field({ id: 'ml-answer', label: 'Your answer', type: 'textarea', value: body, help: 'Your signature is added at the end.', more: `maxlength="10000" rows="8" placeholder="Hello,"${lang(body)}` })}<div class="fl">${btn('Send answer', { a: 'send', kind: green === 'send' ? 'go' : '' })}${web(j.booking) ? btn('Offer a call', { a: 'book' }) : ''}${j.notes?.length && j.ending !== 'three_pointers' ? btn('Put in the three notes', { a: 'notes' }) : ''}</div></form>`;
+    if (j.notes?.length && j.ending === 'offer_notes') h += '<p class="s">Your email offered them three notes. Check them against the website before you send.</p>';
+  }
+  h += `<h3>What did they mean?</h3><div class="fl" role="group" aria-label="What did they mean">${LABELS.map(([v, t]) => btn(t, { a: 'label', v, more: v === 'done' ? '' : `aria-pressed="${j.label === v}"` })).join('')}</div>`;
+  if (!stopped && j.next.length) {
+    h += `<h3>What happens next?</h3><div class="fl">${j.next.map(t => btn(P.STEP[t] ?? t, { a: 'next', v: t, kind: t === 'call' && green === 'call' ? 'go' : '' })).join('')}</div>${notHere(P, j.next, env.tools)}`;
+    if (st.call) {
+      const today = new Date(env.now + IST).toISOString().slice(0, 10), first = new Date(env.now + IST + DAY).toISOString().slice(0, 10);
+      h += `<h3>When do they want a call?</h3><form novalidate class="f" data-f="call"><div class="fr">${field({ id: 'ml-day', label: 'Day', type: 'date', value: st.date ?? first, more: `min="${today}"` })}${field({ id: 'ml-time', label: 'Time (you can leave it empty)', type: 'time', value: st.time })}</div><div class="fl">${btn('Save', { kind: 'go' })}${btn('Go back', { a: 'nocall' })}</div></form>`;
+    }
+  }
+  return h;
+}
+
+// ---------- the pages (pure) ----------
+export function statusWords(s) {
+  if (s.paused) return `Sending is paused. ${s.pausedReason ?? ''}`.trim();
+  return s.live ? `Real sending is on: ${Number(s.sent)} of ${Number(s.cap)} sent today.` : 'Test mode: emails go to the owner only.';
+}
+
+const NONE = {
+  write: ['No business to write to', 'Try another search, or find more businesses.'],
+  waiting: ['Nothing is waiting to send', 'Approved emails wait here until they leave.'],
+  sent: ['Nothing sent yet', 'Emails that left are listed here.'],
+  done: ['No answered replies yet', 'Replies you have dealt with are listed here.'],
+};
+
+export function rowsHtml(P, list, rows, q = '') {
+  if (!rows.length) return q ? P.empty('done', 'Nothing found', 'Try another name or area.') : P.empty('hello', ...NONE[list]);
+  return rows.map(r => {
+    if (list === 'write') return P.row({ a: 'open', v: r.key, title: r.name, line: [place(r), stars(r), r.email].filter(Boolean).join(', ') });
+    if (list === 'waiting') {
+      const words = r.state === 'sending' ? 'Sending now' : r.state === 'unsure' ? 'Check Gmail to see if it was sent' : r.holds ? `Waiting: ${r.holds}${ahead(P, r)}` : 'Leaves within a minute or two';
+      return P.row({ a: 'open', v: r.ref, title: r.name || r.to, line: `${words}. ${r.subject}` });
+    }
+    if (list === 'sent') return P.row({ a: 'open', v: r.ref, title: r.name || r.to, line: `${r.test ? 'Test, sent to the owner. ' : ''}${r.subject}`, time: r.sentAt ? P.day(r.sentAt) : '' });
+    const label = LABELS.find(([v]) => v === r.label)?.[1] ?? (r.label === 'auto' ? 'Automatic reply' : '');
+    return P.row({ a: 'open', v: r.id, title: r.name || r.from, line: [r.test && 'Test', label, r.start || r.subject].filter(Boolean).join('. '), time: P.day(r.at) });
+  }).join('');
+}
+
+export function resultsHtml(P, j) {
+  const rows = j.rows.filter(r => r.sent || r.ending === 'three_pointers');
+  if (!rows.some(r => r.sent)) return P.empty('hello', 'Nothing to count yet', 'Send some emails to businesses first.');
+  const of = (n, r) => `${Number(n)}${r.sent ? ` <span class="s">(${Math.round(100 * n / r.sent)}%)</span>` : ''}`;
+  return `<p>${j.enough ? 'You have sent enough emails to judge the results.' : `Too early to judge. Send ${Number(j.need)} emails to businesses before you decide.`}</p><div class="scroll"><table class="dt"><thead><tr><th scope="col">How the email ends</th><th scope="col">Sent</th><th scope="col">Replied</th><th scope="col">Interested</th><th scope="col">Asked to stop</th></tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${P.esc(KIND[r.ending] ?? r.ending)}</th><td class="n">${Number(r.sent)}</td><td class="n">${of(r.replied, r)}</td><td class="n">${of(r.interested, r)}</td><td class="n">${of(r.stopped, r)}</td></tr>`).join('')}</tbody></table></div><p class="s">Each business counts once. Automatic replies are left out${j.tests ? `, and so ${j.tests === 1 ? 'is your 1 test email' : `are your ${Number(j.tests)} test emails`}` : ''}. Mark replies as Interested so they count.</p>`;
+}
+
+// ---------- settings (pure) ----------
+const BOXES = [['senderName', 'Sender name', 'maxlength="80"'], ['legalName', 'Business name', 'maxlength="120"'], ['address', 'Postal address', 'maxlength="300"'],
+  ['signature', 'Signature, one detail on each line', 'maxlength="400" rows="5"', 'textarea'], ['services', 'What you offer, one on each line', 'maxlength="2000" rows="6"', 'textarea'],
+  ['voice', 'Messages you wrote, so Claude can copy your style', 'maxlength="8000" rows="6"', 'textarea', 'Paste 3 to 5 messages. Take out names and phone numbers first.'],
+  ['proof', 'Work you have really done, one on each line', 'maxlength="4000" rows="5"', 'textarea', 'Claude may mention it, so write only what is true.'],
+  ['booking', 'Your booking page, where people pick a time to talk', 'maxlength="300" spellcheck="false"'], ['testAddress', 'Send test emails to', '', 'email']];
+
+export const settingsBody = v => Object.fromEntries(BOXES.map(([k]) => [k, String(v[k] ?? '')]));
+
+export function checksHtml(P, checks) {
+  return Object.entries(checks).map(([k, c]) => P.msg(c.ok ? 'ok' : 'late', `${RECORDS[k] ?? k}: ${c.ok ? 'OK' : 'needs fixing'}`, c.ok ? '' : c.detail ?? '')).join('');
+}
+export function liveHtml(P, items, ticks = {}) {
+  const ready = items.every(i => i.ok) && ticks.understood && ticks.rules;
+  const box = (id, words) => `<label class="ck"><input type="checkbox" id="ml-${id}"${ticks[id] ? ' checked' : ''}><span>${words}</span></label>`;
+  return `<h3 tabindex="-1">Send to real businesses?</h3>${items.map(i => P.msg(i.ok ? 'ok' : 'late', `${i.name}: ${i.ok ? 'OK' : 'needs fixing'}`, i.ok ? '' : i.detail ?? '')).join('')}<p>Once this is on:</p><ul class="know"><li>Every email you approve goes to the business, not to you.</li><li>At most 20 a day at first, Monday to Saturday, 10 AM to 6 PM.</li><li>Anything already approved goes back to your drafts, so nothing leaves by surprise.</li><li>You can switch back to test mode at any time.</li></ul>${box('understood', 'I understand that emails I approve will go to real businesses')}${box('rules', 'I have checked the rules on emailing businesses in India')}<div class="fl">${P.btn('Turn on real sending', { a: 'live', more: ready ? '' : 'disabled' })}${P.btn('Keep test mode', { a: 'keep' })}</div>`;
+}
+
+export function settingsHtml(P, s, typed = {}) {
+  const v = { ...s, ...typed }, status = s.status ?? {};
+  const mail = !s.connected ? P.msg('warn', 'No mailbox yet', 'Add it and its app password to the .env file.')
+    : status.problem ? P.msg('late', 'The mailbox has a problem', status.problem)
+      : P.msg('ok', 'The mailbox is connected', status.checked ? `Replies last checked ${at(P, status.checked)}.` : 'Replies have not been checked yet.');
+  return `<h3>${s.live ? 'Real sending is on' : 'Test mode is on'}</h3><p>${s.live ? 'Emails you approve go to businesses.' : 'Every email comes to you, never to a business.'}</p><div class="fl">${s.live ? P.btn('Switch back to test mode', { a: 'testmode' }) : P.btn('Turn on real sending', { a: 'livecheck' })}</div><div id="ml-live" class="po"></div>`
+    + `<h3>Mailbox</h3>${mail}<p class="s">The password is not asked here. It stands in the .env file.</p><div class="fl">${P.btn('Check connection', { a: 'check' })}${P.btn('Send me a test email', { a: 'testmail' })}</div><div id="ml-checks" class="po" role="status"></div>`
+    + `<h3>Your details</h3><form novalidate>${BOXES.map(([id, label, more, type, help]) => P.field({ id, label, value: v[id], type: type || 'text', help, more })).join('')}<p class="err" data-wrong role="alert" hidden></p>${P.btn('Save', { kind: 'go', more: 'id="ml-save"' })}</form>`;
+}
+
+// ---------- drawing and doing ----------
+// The typed words of one email, saved in the order they were typed
+export function save(m, api) {
+  clearTimeout(S.timers[m.ref]);
+  const t = S.typed[m.ref];
+  if (!t) return S.saving[m.ref] ?? Promise.resolve();
+  const snap = JSON.stringify(t), body = { ...t };
+  return (S.saving[m.ref] = (S.saving[m.ref] ?? Promise.resolve()).then(async () => {
+    const r = await api(refUrl(m.ref, 'save'), body);
+    (S.mail[m.ref] ??= {}).unsaved = r.error || '';
+    if (!r.error) {
+      Object.assign(m, body);
+      if (JSON.stringify(S.typed[m.ref]) === snap) delete S.typed[m.ref];
+    }
+    return r;
+  }));
+}
+if (typeof window !== 'undefined') window.addEventListener('beforeunload', e => {
+  const left = Object.keys(S.typed);
+  if (Object.values(S.replies).some(r => r.body?.trim()) || Object.keys(S.settings).length) e.preventDefault(); // these are only here until they are sent or saved
+  if (!left.length || !S.api) return;
+  for (const ref of left) S.api(refUrl(ref, 'save'), S.typed[ref]);
+  e.preventDefault();
+});
+
+// A folded part that was opened stays open when the page is drawn again
+function keepOpen(el, st) {
+  st.open ??= new Set();
+  el.addEventListener?.('toggle', e => { const d = e.target.dataset?.d; if (d) e.target.open ? st.open.add(d) : st.open.delete(d); }, true);
+}
+const clear = el => { el.onclick = el.oninput = el.onchange = el.onsubmit = el.onfocusout = null; };
+
+function retry(el, P, error, again) {
+  el.innerHTML = P.wrong(error);
+  el.onclick = e => { if (e.target.closest('[data-a="again"]')) again(); };
+}
+
+function email(el, m, ctx, o) {
+  const P = ctx.parts, ref = m.ref, st = (S.mail[ref] ??= {});
+  S.api = ctx.api;
+  let asked = 0, timer;
+  const focus = sel => el.querySelector(sel)?.focus();
+  const draw = () => { el.innerHTML = emailHtml(m, st, { parts: P, status: o.status, inView: o.inView }); };
+  const preview = async () => {
+    const n = ++asked, r = await ctx.api(refUrl(ref, 'preview'), { body: fields(m).body });
+    if (n !== asked || !el.isConnected) return; // a newer one was asked for
+    const lost = el.querySelector('#ml-nopreview'), frame = el.querySelector('#ml-frame');
+    if (lost) lost.hidden = !r.error;
+    if (r.error) return;
+    st.preview = r.html;
+    if (frame) frame.srcdoc = r.html;
+  };
+  const keep = async () => {
+    const r = await save(m, ctx.api), line = el.isConnected && el.querySelector('#ml-saved');
+    if (line && r) line.textContent = r.error ? `Not saved. ${r.error}` : 'Saved';
+  };
+  const typed = (key, value) => {
+    S.typed[ref] = { ...fields(m), [key]: value };
+    st.warnings = undefined; st.ack = false; st.error = '';
+    const warn = el.querySelector('#ml-warn');
+    if (warn) warn.innerHTML = '';
+    clearTimeout(S.timers[ref]); clearTimeout(timer);
+    S.timers[ref] = setTimeout(keep, 1000);
+    if (key === 'body') timer = setTimeout(preview, 600);
+  };
+
+  // a change that leaves this email: out of the view first, back into it when refused
+  async function change(what, body) {
+    if (busy.has(ref)) return {};
+    busy.add(ref);
+    let r;
+    try {
+      clearTimeout(S.timers[ref]);
+      if (what === 'approve') await S.saving[ref];
+      else if (m.state === 'draft') await save(m, ctx.api); // so Undo brings back the words as typed
+      o.leave?.();
+      r = await ctx.act(refUrl(ref, what), body);
+    } finally { busy.delete(ref); }
+    if (r.error) {
+      o.stay?.();
+      st.error = r.warnings ? '' : r.error;
+      st.warnings = r.warnings; st.ack = false;
+      if (el.isConnected) { draw(); focus(r.warnings ? '#ml-ack' : '.err[tabindex]'); }
+    } else {
+      st.error = ''; st.warnings = undefined;
+      if (what === 'approve') delete S.typed[ref];
+    }
+    return r;
+  }
+  const use = words => {
+    Object.entries(words).forEach(([k, v]) => typed(k, v));
+    draw(); focus('#ml-subj'); P.toast('Version changed'); preview();
+  };
+
+  clear(el);
+  keepOpen(el, st);
+  el.oninput = el.onchange = e => {
+    const { id, value, checked } = e.target;
+    if (id === 'ml-ack') { st.ack = checked; return; }
+    const key = { 'ml-to': 'to', 'ml-contact': 'contactId', 'ml-subj': 'subject', 'ml-body': 'body' }[id];
+    if (!key) return;
+    const v = key === 'contactId' ? Number(value) : value;
+    if (fields(m)[key] !== v) typed(key, v);
+  };
+  el.onfocusout = () => { if (S.typed[ref]) keep(); };
+  el.onsubmit = e => e.preventDefault(); // Enter in a box must not send
+  el.onclick = async e => {
+    const t = e.target.closest('[data-a]');
+    if (!t) return;
+    const { a, v } = t.dataset;
+    if (a === 'list') { await keep(); return o.back(); }
+    if (a === 'preview') return preview();
+    if (a === 'alt') return use({ subject: m.claude.alternate });
+    if (a === 'version') { const { subject, body } = m.claude.versions[v]; return use({ subject, body }); }
+    if (a === 'copy') {
+      try { await navigator.clipboard.writeText(m.claude.notes.map((n, i) => `${i + 1}. ${n.note}`).join('\n\n')); P.toast('Notes copied'); }
+      catch { P.toast('Not copied. Select the notes and copy them.'); }
+      return;
+    }
+    if (a === 'approve') return change('approve', { ...fields(m), ...(st.warnings && st.ack && { warningsAck: true }) });
+    if (a === 'back') return change('back', {});
+    if (a === 'close') return change('skip', { reason: 'did not go' });
+    if (a === 'settle') return change('settle', { sent: v === 'yes' });
+    if (a === 'skip') return P.ask({
+      title: 'Why skip this one?', yes: 'Skip',
+      body: SKIPS.map(([val, words], i) => `<label class="ck"><input type="radio" name="why" value="${val}"${i ? '' : ' checked'}><span>${words}</span></label>`).join(''),
+      onYes: async form => (await change('skip', { reason: form.querySelector('[name="why"]:checked').value })).error,
+    });
+    if (a === 'never') return P.ask({
+      title: `Never contact ${m.customer?.name || m.to}?`, body: '<p>No tool will call, email or remind them, for any brand.</p>', yes: 'Never contact', kind: 'bad',
+      onYes: async () => (await change('never', {})).error,
+    });
+  };
+  draw();
+  if (S.typed[ref] && m.state === 'draft') S.timers[ref] = setTimeout(keep, 1000);
+  return preview();
+}
+
+function reply(el, j, ctx, o) {
+  const P = ctx.parts, id = j.id, key = 'r' + id, url = `${API}replies/${encodeURIComponent(id)}/`;
+  let st = (S.replies[id] ??= {});
+  const focus = sel => el.querySelector(sel)?.focus();
+  const env = () => ({ parts: P, tools: ctx.tools, now: Date.now(), inView: o.inView });
+  const draw = () => { el.innerHTML = replyHtml(j, st, env()); };
+  const text = () => st.body ?? j.draft ?? '';
+  const put = body => { st.body = body; draw(); focus('#ml-answer'); };
+
+  async function change(path, body, sent) {
+    if (busy.has(key)) return {};
+    busy.add(key);
+    const kept = st;
+    if (sent) S.replies[id] = { open: st.open }; // the words have left the box; a refusal puts them back
+    let r;
+    try { r = await ctx.act(path, body); } finally { busy.delete(key); }
+    if (r.error) {
+      st = S.replies[id] = kept;
+      st.error = r.error;
+      if (el.isConnected) { draw(); focus('.err[tabindex]'); }
+    } else { kept.error = ''; kept.call = false; }
+    return r;
+  }
+  const label = v => change(url + 'label', { label: v });
+
+  clear(el);
+  keepOpen(el, st);
+  el.oninput = e => {
+    const { id: box, value } = e.target;
+    if (box === 'ml-day') st.date = value;
+    if (box === 'ml-time') st.time = value;
+    if (box !== 'ml-answer') return;
+    st.body = value;
+    const green = greenOne(j, st); // the colour moves without drawing again, so the cursor stays
+    el.querySelector('[data-a="send"]')?.classList.toggle('go', green === 'send');
+    el.querySelector('[data-a="next"][data-v="call"]')?.classList.toggle('go', green === 'call');
+  };
+  el.onsubmit = e => {
+    e.preventDefault();
+    if (e.target.dataset.f !== 'call') return;
+    const date = el.querySelector('#ml-day').value, time = el.querySelector('#ml-time').value, t = callTime(P, date, time, Date.now());
+    ['ml-day', 'ml-time'].forEach(box => P.fieldError(el, box, t.box === box ? t.error : ''));
+    if (!t.error) return change(url + 'next', { type: 'call', dueAt: t.dueAt, when: t.when });
+  };
+  el.onclick = async e => {
+    const t = e.target.closest('[data-a]');
+    if (!t) return;
+    const { a, v } = t.dataset;
+    if (a === 'list') return o.back();
+    if (a === 'send') {
+      if (!text().trim()) return P.fieldError(el, 'ml-answer', 'Write your answer first.');
+      return change(url + 'send', { body: text() }, true);
+    }
+    if (a === 'back') return change(refUrl(/^\d+$/.test(going(j).id) ? 'm' + going(j).id : going(j).id, 'back'), {});
+    if (a === 'book') {
+      if (text().includes(j.booking)) return P.toast('The call is already in your answer.');
+      put(offerCall(text(), j.booking, j.notes, j.invite, j.items));
+      return P.toast('Added. In the email, only the words in [ ] show, as a link.');
+    }
+    if (a === 'notes') {
+      if (!text().trim()) return put(notesText(j.notes));
+      return P.ask({ title: 'Replace what you wrote with the three notes?', yes: 'Replace', onYes: () => put(notesText(j.notes)) });
+    }
+    if (a === 'label') {
+      if (v !== 'stop') return label(v);
+      return P.ask({
+        title: `Never email ${j.customer?.name || j.from} again?`, body: '<p>This also blocks their phone number.</p>', yes: 'Asked to stop', kind: 'bad',
+        onYes: async () => (await label('stop')).error,
+      });
+    }
+    if (a === 'next') {
+      if (v !== 'call') return change(url + 'next', { type: v });
+      st.call = true; draw(); return focus('#ml-day');
+    }
+    if (a === 'nocall') { st.call = false; draw(); return focus('[data-a="next"][data-v="call"]'); }
+  };
+  draw();
+}
+
+const show = (el, data, ctx, o) => (data.kind === 'reply' ? reply(el, data, ctx, o) : email(el, data, ctx, o));
+
+export async function work(el, job, ctx) {
+  el.dataset.kept = ''; // the words live in S, so the list may be drawn again each minute
+  const P = ctx.parts, stop = P.waiting(el);
+  const [data, status] = await Promise.all([ctx.api(`${API}jobs/${encodeURIComponent(job.id)}/open`, {}), ctx.api(API + 'status')]);
+  stop();
+  if (!el.isConnected) return;
+  if (data.error) return retry(el, P, data.error, () => work(el, job, ctx));
+  return show(el, data, ctx, { status: status.error ? null : status });
+}
+
+// ---------- the pages ----------
+const PLACEHOLDER = { write: 'Name, area or type', sent: 'Name or address' };
+
+async function listPage(name, el, ctx) {
+  el.dataset.kept = '';
+  const P = ctx.parts, again = () => listPage(name, el, ctx);
+  clear(el);
+  const chosen = S.open[name];
+  const open = async (v, focusBack) => {
+    const stop = P.waiting(el);
+    const data = name === 'write' && !chosen ? await ctx.api(API + 'write', { key: v })
+      : name === 'done' ? await ctx.api(`${API}jobs/reply-${encodeURIComponent(v)}/open`, {}) : await ctx.api(refUrl(v));
+    const status = data.kind === 'email' ? await ctx.api(API + 'status') : {};
+    stop();
+    if (!el.isConnected) return;
+    if (data.error) { S.open[name] = null; P.toast(data.error); return again(); }
+    const at2 = (S.open[name] = name === 'done' ? data.id : data.ref);
+    show(el, data, ctx, {
+      inView: true, status: status.error ? null : status,
+      leave: () => { S.open[name] = null; }, stay: () => { S.open[name] = at2; },
+      back: async () => { S.open[name] = null; await again(); ([...el.querySelectorAll('[data-a="open"]')].find(b => b.dataset.v === String(focusBack ?? at2)) ?? el.querySelector('#ml-q'))?.focus(); },
+    });
+    if (focusBack !== undefined) el.querySelector('h3')?.focus();
+  };
+  if (chosen) return open(chosen);
+
+  const searching = name === 'write' || name === 'sent';
+  const bar = name === 'waiting' ? '<div id="ml-status"></div>' : searching ? P.field({ id: 'ml-q', label: 'Search', type: 'search', value: S.q[name], more: `placeholder="${PLACEHOLDER[name]}"` }) : '';
+  el.innerHTML = `${bar}<div id="ml-rows"></div>`;
+  const box = () => el.querySelector('#ml-rows') ?? el;
+  let asked = 0, timer, status;
+  const load = async () => {
+    const n = ++asked, q = searching ? S.q[name].trim() : '', stop = P.waiting(box());
+    const j = await ctx.api(`${API}lists/${name}${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+    stop();
+    if (n !== asked || !el.isConnected) return;
+    if (j.error) { box().innerHTML = P.wrong(j.error); return; }
+    box().innerHTML = rowsHtml(P, name, j.rows, q);
+    const line = name === 'waiting' && el.querySelector('#ml-status');
+    status = j.status;
+    if (line && status) {
+      const button = !status.paused ? P.btn('Pause sending for everybody', { a: 'pause', more: 'id="ml-pause"' }) : ctx.owner ? P.btn('Resume sending', { a: 'resume', more: 'id="ml-pause"' }) : '<span class="s">Only the owner can resume sending.</span>';
+      line.innerHTML = `<p role="status">${P.esc(statusWords(status))}</p>${status.problem ? P.msg('late', 'The mailbox has a problem', status.problem) : ''}<div class="acts">${button}</div>`;
+    }
+  };
+  el.oninput = e => {
+    if (e.target.id !== 'ml-q') return;
+    S.q[name] = e.target.value;
+    clearTimeout(timer);
+    timer = setTimeout(load, 250);
+  };
+  el.onclick = e => {
+    const t = e.target.closest('[data-a]');
+    if (!t) return;
+    const { a, v } = t.dataset;
+    if (a === 'again') return load();
+    if (a === 'open') return open(v, v);
+    if (a === 'pause' || a === 'resume') return ctx.act(API + a, {});
+  };
+  await load();
+}
+
+async function works(el, ctx) {
+  const P = ctx.parts, stop = P.waiting(el), j = await ctx.api(API + 'results');
+  stop();
+  if (!el.isConnected) return;
+  if (j.error) return retry(el, P, j.error, () => works(el, ctx));
+  el.innerHTML = `<div class="po">${resultsHtml(P, j)}</div>`;
+}
+
+// ---------- settings ----------
+async function settings(el, ctx) {
+  const P = ctx.parts, stop = P.waiting(el), s = await ctx.api(API + 'settings');
+  stop();
+  if (!el.isConnected) return;
+  clear(el);
+  if (s.error) return retry(el, P, s.error, () => settings(el, ctx));
+  el.innerHTML = settingsHtml(P, s, S.settings);
+  let items = [];
+  const ticks = {};
+  const paint = sel => {
+    el.querySelector('#ml-live').innerHTML = items.length ? liveHtml(P, items, ticks) : '';
+    el.querySelector(sel)?.focus();
+  };
+  el.oninput = e => {
+    const { id, value, checked } = e.target;
+    if (id === 'ml-understood' || id === 'ml-rules') { ticks[id.slice(3)] = checked; return paint('#' + id); }
+    if (BOXES.some(([k]) => k === id)) S.settings[id] = value;
+  };
+  el.onsubmit = async e => {
+    e.preventDefault();
+    const form = e.target, wrong = form.querySelector('[data-wrong]');
+    wrong.hidden = true;
+    const typed = S.settings, body = settingsBody({ ...s, ...typed });
+    S.settings = {};
+    const r = await ctx.act(API + 'settings', body);
+    if (!r.error) return;
+    S.settings = typed;
+    wrong.textContent = r.error;
+    wrong.hidden = false;
+  };
+  el.onclick = async e => {
+    const t = e.target.closest('[data-a]');
+    if (!t || t.disabled) return;
+    const { a } = t.dataset;
+    if (a === 'testmode') return P.ask({
+      title: 'Switch back to test mode?', body: '<p>Emails you approve come to you again, not to businesses. Emails that are waiting to leave go back to your drafts.</p>', yes: 'Switch to test mode',
+      onYes: async () => (await ctx.act(API + 'test-mode', {})).error,
+    });
+    if (a === 'testmail') return ctx.act(API + 'test-email', {});
+    if (a === 'check') {
+      const box = el.querySelector('#ml-checks');
+      box.innerHTML = '<p>Checking your mailbox and domain.</p>';
+      const r = await ctx.api(API + 'check', {});
+      box.innerHTML = r.error ? P.msg('late', 'That did not work', r.error) : checksHtml(P, r.checks);
+    }
+    if (a === 'livecheck') {
+      el.querySelector('#ml-live').innerHTML = '<p role="status">Checking your mailbox and domain.</p>';
+      const r = await ctx.api(API + 'live/check', {});
+      if (r.error) { el.querySelector('#ml-live').innerHTML = P.msg('late', 'That did not work', r.error); return; }
+      items = r.items; ticks.understood = ticks.rules = false; paint('#ml-live h3');
+    }
+    if (a === 'keep') { items = []; paint(); el.querySelector('[data-a="livecheck"]')?.focus(); }
+    if (a === 'live') {
+      const r = await ctx.act(API + 'live', { understood: true, rules: true });
+      if (r.error && r.items) { items = r.items; paint('#ml-live h3'); }
+    }
+  };
+}
+
+const page = (id, name, line) => ({ id, name, line, show: (el, ctx) => listPage(id, el, ctx) });
+
+export default {
+  start: { name: 'Write email', choose: 'customer', step: 'email' },
+  views: [page('write', 'To write', 'Businesses with no email yet'), page('waiting', 'Waiting to send', 'Approved, not gone yet'), page('sent', 'Sent', 'What has left'),
+    page('done', 'Answered', 'Replies you dealt with'), { id: 'works', name: 'What works', line: 'Which emails get replies', show: works }],
+  work,
+  settings: { line: 'Sender, signature, test or real sending', show: settings },
+};

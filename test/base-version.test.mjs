@@ -54,10 +54,10 @@ test('opened before the app has made its changes, the connection tells Claude wh
   const file = path.join(temp(), 'leads.db'), db = openDb(file); db.exec(layout('2026-12-25-before-news')); db.prepare(`INSERT INTO users (name,username,pass_hash,role) VALUES ('Demo Owner','demo-owner','x','owner')`).run(); db.close();
   const c = connector(t, file); assert.equal((await c.ask(1, 'tools/list')).result.tools.length, OLD_ACTIONS.length); assert.doesNotMatch(c.out(), /list_changed/);
   makeDb(file).close(); for (let i = 0; i < 200 && !/list_changed/.test(c.out()); i++) await new Promise(r => setTimeout(r, 50));
-  assert.match(c.out(), /"method":"notifications\/tools\/list_changed"/); assert.equal((await c.ask(2, 'tools/list')).result.tools.length, OLD_ACTIONS.length + 7);
+  assert.match(c.out(), /"method":"notifications\/tools\/list_changed"/); assert.equal((await c.ask(2, 'tools/list')).result.tools.length, OLD_ACTIONS.length + 12);
 });
 test('the connection notices an update while it is open', async (t) => {
-  const file = path.join(temp(), 'leads.db'), db = makeDb(file), say = (v) => db.prepare(`INSERT INTO settings VALUES ('appVersion',?) ON CONFLICT DO UPDATE SET value_json=excluded.value_json`).run(JSON.stringify(v)); t.after(() => db.close()); say(codeVersion());
+  const file = path.join(temp(), 'leads.db'), db = makeDb(file), say = (v) => db.prepare(`INSERT INTO settings VALUES ('appVersion',?) ON CONFLICT DO UPDATE SET value_json=excluded.value_json`).run(JSON.stringify(v)); t.after(() => db.close()); say(codeVersion()); db.exec(`INSERT INTO users (name,username,pass_hash,role) VALUES ('Demo Owner','demo-owner','x','owner')`);
   const c = connector(t, file), use = async (id) => (await c.ask(id, 'tools/call', { name: 'businesses_to_write', arguments: {} })).result; assert.ok(!(await use(1)).isError);
   say('another'); assert.equal((await use(2)).isError, true); say(codeVersion()); assert.ok(!(await use(3)).isError);
 });
@@ -67,8 +67,8 @@ test('a database from before Mailer is too old for the connection, which says so
 
 const backups = (app) => { const dir = path.join(app.dir, 'backups'); return fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => /before-upgrade/.test(f)) : []; };
 for (const name of ['2026-12-23-before-email-4', '2026-12-29-before-numbers']) test(`the real app brings ${name} up to date after a backup, and the connection then works`, async (t) => {
-  const app = await startApp({ make: (db) => db.exec(layout(name)), seed: (db) => db.exec(`INSERT INTO gmaps_leads (key,name) VALUES ('k','Sample Old')`) }); t.after(() => app.stop());
-  assert.equal(backups(app).length, 1); const copy = openDb(path.join(app.dir, 'backups', backups(app)[0])); assert.equal(pending(copy, TOOLS).length, TOOLS.flatMap(t => t.changes).length, 'the copy is from before'); assert.equal(copy.prepare('SELECT name FROM gmaps_leads').get().name, 'Sample Old'); copy.close();
+  const app = await startApp({ make: (db) => db.exec(layout(name)), seed: (db) => db.exec(`INSERT INTO gmaps_leads (key,name) VALUES ('k','Sample Old'); INSERT INTO users (name,username,pass_hash,role) VALUES ('Demo Owner','demo-owner','x','owner')`) }); t.after(() => app.stop());
+  assert.equal(backups(app).length, 1); const copy = openDb(path.join(app.dir, 'backups', backups(app)[0])); assert.equal(pending(copy, TOOLS).length, new Set(TOOLS.flatMap(t => t.changes.map(c => `${t.id} ${c.n}`))).size, 'the copy is from before'); assert.equal(copy.prepare('SELECT name FROM gmaps_leads').get().name, 'Sample Old'); copy.close();
   app.open((db) => { assert.equal(pending(db, TOOLS).length, 0); assert.equal(JSON.parse(db.prepare(`SELECT value_json v FROM settings WHERE key='appVersion'`).get().v), codeVersion()); });
   const c = connector(t, app.file); let r; try { r = (await c.ask(1, 'tools/call', { name: 'businesses_to_write', arguments: {} })).result; } finally { await c.stop(); } assert.ok(!r.isError, r.content[0].text); // stopped before the app's folder is deleted
 });

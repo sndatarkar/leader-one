@@ -8,7 +8,7 @@ import { addDnc, isDnc } from '../base/dnc.mjs';
 
 const OWNER = { id: 1, role: 'owner' };
 const LEAD = { name: 'Smile Dental', locality: 'Sadar', rating: 4.6, review_count: 38, website: 'https://instagram.com/smile', phone: '98765 43210' };
-const WHO = { legalName: 'Sample Media' };
+const WHO = { legalName: 'Sample Media', city: 'Nagpur' };
 const world = () => { const w = makeWorld(); w.O.setSetting('identity', { senderName: 'Asha', legalName: 'Sample Media', address: '1 Sample Road' }); return w; };
 const msg = (w, id) => w.db.prepare('SELECT * FROM messages WHERE id=?').get(id);
 
