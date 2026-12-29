@@ -1,10 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { DatabaseSync } from 'node:sqlite';
-import { makeWorld, seedLead } from './helpers/outreach.mjs';
-import { initGmaps } from '../gmaps/db.mjs';
-import { initOutreach } from '../outreach/db.mjs';
-import { needsUpgradeBackup } from '../outreach/backup.mjs';
+import { makeDb, makeWorld, seedLead, upgrade } from './helpers/outreach.mjs';
 import { followupsDue, openFollowup } from '../outreach/followups.mjs';
 import { listEmails, readEmail, saveDraft, skipDraft } from '../outreach/drafts.mjs';
 import { approve, canSend } from '../outreach/queue.mjs';
@@ -50,12 +46,12 @@ test('in test mode a follow-up can be tried at once, and test and real never mix
   const w = world({ live: false }), { key } = w.first(); assert.deepEqual(w.due(), [[key, 2]]); const { id } = w.write(key); approve(w.O, id, OWNER, { now: w.clock.t }); assert.equal(canSend(w.O, w.msg(id), { now: w.clock.t }).ok, true);
   w.O.setSetting('sending', { live: true, liveSince: MON, testAddress: 'owner@me.in' }); w.clock.add(9 * DAY); assert.deepEqual(w.due(), []);
 });
-test('a database from before email 4 is upgraded with everything kept, after a backup', () => {
-  const db = new DatabaseSync(':memory:'); initGmaps(db); initOutreach(db); db.exec(`INSERT INTO messages (id,lead_key,kind,to_email,subject,status,bounced_at) VALUES (7,'k','followup2','a@b.in','Hi','sent',5)`);
+test('a database from before email 4 is upgraded with everything kept', () => {
+  const db = makeDb(); db.exec(`INSERT INTO messages (id,lead_key,kind,to_email,subject,status,bounced_at) VALUES (7,'k','followup2','a@b.in','Hi','sent',5)`);
   const old = db.prepare(`SELECT sql FROM sqlite_master WHERE name='messages'`).get().sql.replace("'followup3',", ''); db.exec(`CREATE TABLE keep AS SELECT * FROM messages; DROP TABLE messages; ${old}; INSERT INTO messages SELECT * FROM keep; DROP TABLE keep`);
-  assert.throws(() => db.exec(`INSERT INTO messages (lead_key,kind,status) VALUES ('k','followup3','draft')`)); assert.equal(needsUpgradeBackup(db), true);
-  initOutreach(db); assert.equal(needsUpgradeBackup(db), false); assert.deepEqual({ ...db.prepare('SELECT id,kind,to_email,bounced_at FROM messages').get() }, { id: 7, kind: 'followup2', to_email: 'a@b.in', bounced_at: 5 });
-  db.exec(`INSERT INTO messages (lead_key,kind,status) VALUES ('k','followup3','draft')`); assert.ok(db.prepare(`SELECT 1 FROM sqlite_master WHERE name='one_first_per_address'`).get()); initOutreach(db); assert.equal(db.prepare('SELECT COUNT(*) n FROM messages').get().n, 2);
+  assert.throws(() => db.exec(`INSERT INTO messages (lead_key,kind,status) VALUES ('k','followup3','draft')`));
+  upgrade(db); assert.deepEqual({ ...db.prepare('SELECT id,kind,to_email,bounced_at FROM messages').get() }, { id: 7, kind: 'followup2', to_email: 'a@b.in', bounced_at: 5 });
+  db.exec(`INSERT INTO messages (lead_key,kind,status) VALUES ('k','followup3','draft')`); assert.ok(db.prepare(`SELECT 1 FROM sqlite_master WHERE name='one_first_per_address'`).get()); upgrade(db); assert.equal(db.prepare('SELECT COUNT(*) n FROM messages').get().n, 2);
 });
 
 const SPOTS = [{ note: 'Put the parking line next to your address, because people look for both together.', quote: 'Parking is behind the clinic' }, { note: 'Add the year you opened to your Google listing, where people compare clinics.', quote: 'Open since 1998' }, { note: 'Name the lane in your directions, so that nobody drives past the turning.', quote: 'off the lane' }];

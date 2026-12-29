@@ -2,7 +2,7 @@
 // (outreach_status/notes/contacted_at) the ONLINE app owns are never clobbered.
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { DatabaseSync } from 'node:sqlite';
+import { makeDb } from './helpers/outreach.mjs';
 import { initGmaps } from '../gmaps/db.mjs';
 
 const COLS = ['key','job_id','name','maps_url','place_id','cid','address','locality','lat','lng','phone','website',
@@ -15,7 +15,7 @@ const COLS = ['key','job_id','name','maps_url','place_id','cid','address','local
 const row = (over = {}) => { const o = {}; for (const c of COLS) o[c] = null; o.key = 'k1'; o.branch_count = 1; o.found_count = 1; return { ...o, ...over }; };
 
 test('sync preserves online CRM fields but updates scrape data', () => {
-  const db = new DatabaseSync(':memory:');
+  const db = makeDb();
   const G = initGmaps(db);
 
   // 1. home's first sync: fresh lead, no CRM state yet

@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { makeWorld, seedLead } from './helpers/outreach.mjs';
-import { initOutreach } from '../outreach/db.mjs';
+import { makeWorld, seedLead, upgrade } from './helpers/outreach.mjs';
 import { addDnc, isDnc, removeDnc } from '../outreach/dnc.mjs';
 import { checkMailDomain, defaultResolver } from '../outreach/domains.mjs';
 import { approve, undoApprove, canSend, pause, resume, recordBounce, settleUnsure } from '../outreach/queue.mjs';
@@ -172,7 +171,7 @@ test('a dead domain cancels the email; an unanswered check retries later', async
   w.resolver.resolveMx = async () => { asked++; throw code('ENOTFOUND'); }; w.resolver.resolve4 = w.resolver.resolve6 = async () => { throw code('ENOTFOUND'); }; await w.go(); assert.equal(asked, 0); w.clock.add(30 * MIN); w.fresh(); await w.go(); assert.equal(w.msg(id).status, 'cancelled');
 });
 test('databases made by the last version gain the new column', () => {
-  const w = makeWorld(); w.db.exec('ALTER TABLE messages DROP COLUMN bounced_at'); initOutreach(w.db); assert.ok(w.db.prepare('PRAGMA table_info(messages)').all().some(c => c.name === 'bounced_at'));
+  const w = makeWorld(); w.db.exec('ALTER TABLE messages DROP COLUMN bounced_at'); upgrade(w.db); assert.ok(w.db.prepare('PRAGMA table_info(messages)').all().some(c => c.name === 'bounced_at'));
 });
 test('a refused test address never blocks the business it was about', async () => {
   const w = world({ live: false }); const { id, key } = w.ready(); w.mailer.errors.push(fail('rejected')); await w.go(); assert.equal(w.msg(id).status, 'failed'); assert.equal(w.msg(id).bounced_at, null); assert.equal(isDnc(w.O, { email: w.lead(key).email }), false);

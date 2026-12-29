@@ -1,8 +1,8 @@
 // Templates, drafts and the limits on them. Every website and person here is invented.
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { makeWorld } from './helpers/outreach.mjs';
-import { change, initProspects } from '../prospects/db.mjs';
+import { makeWorld, upgrade } from './helpers/outreach.mjs';
+import { change } from '../prospects/db.mjs';
 import { importRows } from '../prospects/import.mjs';
 import { decide, detail, forget } from '../prospects/review.mjs';
 import { addDnc, isDnc } from '../outreach/dnc.mjs';
@@ -11,7 +11,7 @@ import { htmlToText } from '../outreach/text.mjs';
 
 const U = { id: 1, role: 'owner' }, DAY = 86400_000, DETAILS = { first_name: 'Asha', service: 'career coaching', price: '₹1,500', payment_step: 'they send a screenshot' };
 function world() { // Wednesday 23 December 2026, 11:30 in India
-  const w = makeWorld(); initProspects(w.O); change(w.O, { senderName: 'Olive', signature: 'Thanks,\nOlive Sample\nMeeticulous' }); w.db.exec('DELETE FROM prospect_templates'); let n = 0;
+  const w = makeWorld(); change(w.O, { senderName: 'Olive', signature: 'Thanks,\nOlive Sample\nMeeticulous' }); w.db.exec('DELETE FROM prospect_templates'); let n = 0;
   const t = [1, 2, 3].map(number => createTemplate(w.O, { name: 'T' + number, number, subject: 'Your {{service}}', body: `Hello {{first_name}},\n\nNumber ${number}. You charge {{price}}, then {{payment_step}}.` }, U).id);
   const person = (group = 'A', details = {}) => { const site = `p${++n}.example`; importRows(w.O, [{ domain: site }], U); const id = w.db.prepare('SELECT id FROM prospects WHERE website=?').get(site).id; decide(w.O, id, { decision: 'fits', group }, U, w.clock.t);
     const d = { ...DETAILS, ...details }; w.db.prepare('INSERT INTO prospect_contacts (prospect_id,email,source_url,found_at,confirmed_by,first_name,service,price,payment_step) VALUES (?,?,?,?,1,?,?,?,?)').run(id, `me@${site}`, `https://${site}/`, w.clock.t, d.first_name, d.service, d.price, d.payment_step); return id; };
@@ -27,7 +27,7 @@ test('templates accept only known fields, and can be changed and deleted', () =>
   const w = world(); assert.match(createTemplate(w.O, { name: 'x', number: 1, subject: 'Hi {{phone}}', body: 'b' }, U).error, /phone/); for (const bad of [{ name: '' }, { number: 4 }, { subject: ' ' }, { body: '' }, { body: '{{ first_name' }]) assert.ok(createTemplate(w.O, { name: 'x', number: 1, subject: 's', body: 'b', ...bad }, U).error, JSON.stringify(bad));
   assert.ok(saveTemplate(w.O, w.t[0], { name: 'New', number: 2, subject: 's {{ price }}', body: 'b' }, U).ok); assert.equal(templates(w.O).find(x => x.id === w.t[0]).name, 'New'); assert.ok(deleteTemplate(w.O, w.t[0], U).ok); assert.equal(templates(w.O).length, 2); assert.ok(deleteTemplate(w.O, 999, U).error);
 });
-test('starter templates come with the app once, and stay deleted', () => { const w = makeWorld(); initProspects(w.O); const n = templates(w.O).length; assert.equal(n, 5); for (const t of templates(w.O)) deleteTemplate(w.O, t.id, U); initProspects(w.O); assert.equal(templates(w.O).length, 0); });
+test('starter templates come with the app once, and stay deleted', () => { const w = makeWorld(); const n = templates(w.O).length; assert.equal(n, 5); for (const t of templates(w.O)) deleteTemplate(w.O, t.id, U); upgrade(w.db); assert.equal(templates(w.O).length, 0); });
 test('an email goes from draft to approved to copied to sent, in that order', () => {
   const w = world(), { id: m } = w.draft(w.person()); assert.ok(w.copy(m).error); assert.ok(w.sent(m).error); assert.ok(saveEmail(w.O, m, { subject: 'Hi', body: 'Hello Asha, [add one thing]' }, U).ok); assert.match(w.ok(m).error, /\[add one thing\]/); saveEmail(w.O, m, { subject: 'Hi', body: 'Hello Asha' }, U); w.ok(m); assert.deepEqual(backToDraft(w.O, m, U), { ok: true });
   assert.deepEqual(w.ok(m), { ok: true }); assert.ok(saveEmail(w.O, m, { subject: 'x', body: 'y' }, U).error, 'an approved email is not changed by accident'); assert.match(w.sent(m).error, /Copy/); assert.ok(w.copy(m).text); assert.deepEqual(w.sent(m), { ok: true }); assert.equal(w.mail(m).sent_by, 1); assert.ok(w.copy(m).error); assert.ok(backToDraft(w.O, m, U).error);

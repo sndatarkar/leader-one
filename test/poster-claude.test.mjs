@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { makeWorld, seedLead } from './helpers/outreach.mjs';
+import { makeWorld, seedLead, upgrade } from './helpers/outreach.mjs';
 import { allowExtra, lastRound, makePosterTools } from '../poster/claude.mjs';
-import { initPoster, settings } from '../poster/db.mjs';
+import { settings } from '../poster/db.mjs';
 import { addNote } from '../poster/sources.mjs';
 import { approve, due, editPost, finishPosting, markPosted, saveResults, startPosting, calendar } from '../poster/posts.mjs';
 
@@ -96,6 +96,6 @@ test('Claude has no way to post, and only approved posts are due, once', async (
   const row = w.db.prepare('SELECT status, post_url FROM poster_posts WHERE id=?').get(a); assert.deepEqual({ ...row }, { status: 'posted', post_url: 'https://x.com/sndatarkar/status/1' });
 });
 test('a leads.db from before autopost gets the new column', () => {
-  const { O, db } = world(); db.exec('ALTER TABLE poster_posts DROP COLUMN posting_at'); initPoster(O); initPoster(O);
+  const { O, db } = world(); db.exec('ALTER TABLE poster_posts DROP COLUMN posting_at'); upgrade(O.db); upgrade(O.db);
   assert.ok(db.prepare(`SELECT 1 FROM pragma_table_info('poster_posts') WHERE name='posting_at'`).get());
 });

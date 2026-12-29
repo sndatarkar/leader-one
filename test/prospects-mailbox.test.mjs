@@ -1,8 +1,8 @@
 // The Meeticulous mailbox: sending approved prospect emails and reading replies. No test here connects to anything.
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { makeWorld } from './helpers/outreach.mjs';
-import { change, initProspects } from '../prospects/db.mjs';
+import { makeWorld, upgrade } from './helpers/outreach.mjs';
+import { change } from '../prospects/db.mjs';
 import { importRows } from '../prospects/import.mjs';
 import { decide, detail, forget } from '../prospects/review.mjs';
 import { approveEmail, backToDraft, copyEmail, createTemplate, draftEmail, emailList, markSent, newToday } from '../prospects/emails.mjs';
@@ -15,7 +15,7 @@ import { pollInbox } from '../outreach/inbox.mjs';
 const U = { id: 1, role: 'owner' }, G = { id: 2, role: 'gtm_engineer' }, DAY = 86400_000, MIN = 60_000, ME = 'shubham@meeticulous.example', TESTER = 'tester@home.example';
 const fail = (kind, message = 'x') => Object.assign(new Error(message), { kind });
 function world({ live = false } = {}) { // Wednesday 23 December 2026, 11:30 in India
-  const w = makeWorld(); initProspects(w.O); change(w.O, { senderName: 'Olive', testAddress: TESTER }); const t = [1, 2, 3].map(number => createTemplate(w.O, { name: 'T', number, subject: 'Subject ' + number, body: 'Hello {{first_name}}' }, U).id), left = []; let n = 0, next = null, inSent = false;
+  const w = makeWorld(); change(w.O, { senderName: 'Olive', testAddress: TESTER }); const t = [1, 2, 3].map(number => createTemplate(w.O, { name: 'T', number, subject: 'Subject ' + number, body: 'Hello {{first_name}}' }, U).id), left = []; let n = 0, next = null, inSent = false;
   const mailer = { ready: true, address: ME, domain: 'meeticulous.example', async send(m) { if (next) { const e = next; next = null; throw e; } left.push(m); }, async findSent() { if (inSent instanceof Error) throw inSent; return inSent; } };
   const sender = makeSender({ O: w.O, mailer, resolver: { resolveMx: async () => [{ exchange: 'mx.example' }] }, now: w.clock.now, random: () => 0 }), fresh = () => w.O.setSetting('prospectInbox', { lastOkAt: w.clock.t }); fresh();
   if (live) w.O.setSetting('prospectSending', { live: true });
@@ -119,7 +119,7 @@ test('no answer leaves for someone blocked meanwhile, or to a real person in tes
 test('the inbox of this mailbox has its own place, apart from Mailer', async () => {
   const w = world(), before = w.O.getSetting('inbox'); const r = await pollInbox({ O: w.O, mailer: { address: ME, fetchNew: async () => ({ messages: [{ from: 'a@b.example', ids: [], text: 'x' }], state: { user: ME }, more: false }) }, now: w.clock.now, key: 'prospectInbox', take: processReply }); assert.equal(r.ok, true); assert.deepEqual(w.O.getSetting('prospectInbox').state, { user: ME }); assert.deepEqual(w.O.getSetting('inbox'), before);
 });
-test('a database from before the mailbox is upgraded', () => { const w = makeWorld(); initProspects(w.O); w.db.exec('DROP TABLE prospect_outbox; DROP TABLE prospect_replies; ALTER TABLE prospects DROP COLUMN bounced_at'); initProspects(w.O); assert.equal(w.db.prepare('SELECT COUNT(*) n FROM prospect_outbox').get().n, 0); w.db.prepare('SELECT bounced_at FROM prospects').all(); });
+test('a database from before the mailbox is upgraded', () => { const w = makeWorld(); w.db.exec('DROP TABLE prospect_outbox; DROP TABLE prospect_replies; ALTER TABLE prospects DROP COLUMN bounced_at'); upgrade(w.db); assert.equal(w.db.prepare('SELECT COUNT(*) n FROM prospect_outbox').get().n, 0); w.db.prepare('SELECT bounced_at FROM prospects').all(); });
 
 // ---------- found by a review ----------
 test('a click made in one mode never sends in the other', () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { makeWorld } from './helpers/outreach.mjs';
-import { initPoster, settings } from '../poster/db.mjs';
+import { makeWorld, upgrade } from './helpers/outreach.mjs';
+import { settings } from '../poster/db.mjs';
 import { brandTag, istDay, problems, sentences, smallLetter, xLength } from '../poster/rules.mjs';
 
 const NOW = Date.parse('2026-12-25T06:30:00Z'); // 12:00 in India
@@ -37,7 +37,7 @@ test('sentences are compared by their words, and days follow India', () => {
   assert.equal(istDay(Date.parse('2026-12-25T18:29:59Z')), '2026-12-25'); assert.equal(istDay(Date.parse('2026-12-25T18:30:00Z')), '2026-12-26');
 });
 test('set-up can run twice and a changed setting survives', () => {
-  const { O } = makeWorld(); O.setSetting('poster', { dates: '1 Jan' }); initPoster(O); initPoster(O);
+  const { O } = makeWorld(); O.setSetting('poster', { dates: '1 Jan' }); upgrade(O.db); upgrade(O.db);
   const s = settings(O); assert.equal(s.dates, '1 Jan'); assert.equal(s.searches.length, 21); assert.equal(new Set(s.searches).size, 21);
   assert.deepEqual(s.accounts, { founder: '@sndatarkar', brand: '@meeticulous' }); assert.deepEqual(s.limits, { founder: 3, brand: 3 });
   assert.deepEqual(s.times.founder.map(t => `${t.time} ${t.lane}`), ['9:30 planned', '12:30 search', '15:30 planned', '18:30 search', '21:30 any']);
@@ -50,7 +50,7 @@ test('a database from before business news keeps its ideas and can take news', (
   db.exec('DROP TABLE poster_ideas'); db.exec(now.replace(",'news'", '')); // the table as it was
   const add = (source, ref) => db.prepare(`INSERT INTO poster_ideas (id,source,ref,title,body,link,happened_at,state,note,added_by,created_at) VALUES (?,?,?,'t','b','l',1,'used',1,2,3)`).run(ref.length, source, ref);
   add('rbi', 'seven77'); assert.throws(() => add('news', 'x')); const before = db.prepare('SELECT * FROM poster_ideas').all();
-  initPoster(O); initPoster(O); assert.deepEqual(db.prepare('SELECT * FROM poster_ideas').all(), before);
+  upgrade(O.db); upgrade(O.db); assert.deepEqual(db.prepare('SELECT * FROM poster_ideas').all(), before);
   add('news', 'x'); assert.throws(() => add('other', 'xy')); assert.throws(() => db.prepare(`INSERT INTO poster_ideas (source,ref,title,state,created_at) VALUES ('rbi','seven77','t','new',1)`).run(), /UNIQUE/);
 });
 test('small letters at the start are found, and only there', () => {

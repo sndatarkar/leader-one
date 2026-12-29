@@ -239,7 +239,7 @@ git pull
 npm install --omit=dev
 ```
 
-- **After any update,** also quit the Claude app fully and open it again, if you connected it. Until then Claude works with the old rules.
+- **After any update,** close the app's window and start it again. Then quit the Claude app fully and open it again, if you connected it. Until both are done, Claude reads and saves nothing, and tells you which one to restart.
 - **To update from a ZIP:** stop the app, extract the new version to a new folder, and copy every file starting with `leads.db` into it. Copy your `.env` file and `backups` folder too, if you have them. Then run `npm install --omit=dev` in the new folder.
 
 ---

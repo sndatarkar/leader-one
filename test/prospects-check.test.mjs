@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import http from 'node:http';
 import { makeWorld } from './helpers/outreach.mjs';
-import { initProspects } from '../prospects/db.mjs';
 import { importRows } from '../prospects/import.mjs';
 import { addDnc } from '../outreach/dnc.mjs';
 import { isPrivate } from '../outreach/site.mjs';
@@ -13,7 +12,7 @@ import { checksState, makeChecker, recheck, setChecks } from '../prospects/check
 const DAY = 86400_000;
 // a pretend internet: { 'https://host/path': 'html' | { status, headers, body } | Error }
 function world(web = {}, { online = async () => true } = {}) {
-  const w = makeWorld(); initProspects(w.O); const asked = [];
+  const w = makeWorld(); const asked = [];
   const get = async (url) => { asked.push({ url, at: w.clock.t }); const r = web[url] ?? (url.endsWith('/robots.txt') ? { status: 404 } : { status: 404 }); if (r instanceof Error) throw r; const { status = 200, headers = {}, body = '' } = typeof r === 'string' ? { body: r } : r; return { status, headers: { 'content-type': 'text/html', ...headers }, body: Buffer.from(body) }; };
   const sleep = async (ms) => { w.clock.add(ms); };
   const reader = makeReader({ get, sleep, now: w.clock.now }), checker = makeChecker({ O: w.O, reader, online, now: w.clock.now, lanes: 1 });

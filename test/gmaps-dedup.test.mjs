@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { DatabaseSync } from 'node:sqlite';
+import { makeDb } from './helpers/outreach.mjs';
 import { initGmaps } from '../gmaps/db.mjs';
 import { ingestLead, nameRatio } from '../gmaps/dedup.mjs';
 
-function q() { return initGmaps(new DatabaseSync(':memory:')); }
+function q() { return initGmaps(makeDb()); }
 function lead(over = {}) {
   const base = {
     key: '', job_id: 1, name: '', maps_url: '', place_id: '', cid: '', address: '', locality: 'Dharampeth',

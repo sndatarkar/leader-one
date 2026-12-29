@@ -1,8 +1,31 @@
 // gmaps/db.mjs — schema + prepared statements for the Google Maps lead source.
-// Additive: creates its own tables in the SAME leads.db; the backlink `sources`
-// table is never touched. initGmaps(db) is injectable so tests pass a :memory: db.
+// Its tables are made by its numbered changes, which only the app runs. initGmaps(db) only opens them.
+import { addColumns } from '../base/changes.mjs';
 
-export function initGmaps(db) {
+export const changes = [{ n: 1, name: 'tables up to December 2026', up: tablesOf2026 }];
+
+// Has shipped: never edit it, add change 2. It also brings every older database up to date, so it looks before it adds.
+function tablesOf2026(db) {
+  // the backlinks list, from before Google Maps
+  db.exec(`CREATE TABLE IF NOT EXISTS sources (
+  key        TEXT PRIMARY KEY,   -- domain (website) or full url (social)
+  source_url TEXT,               -- representative source page
+  domain     TEXT,
+  type       TEXT,
+  links_to   TEXT,
+  anchor     TEXT,
+  ascore     INTEGER,
+  name       TEXT,
+  company    TEXT,
+  title      TEXT,
+  emails     TEXT,
+  phones     TEXT,
+  socials    TEXT,
+  status     TEXT,               -- pending | ok | no_contact | error | skipped_social
+  note       TEXT,
+  ts         INTEGER
+);`);
+
   db.exec(`CREATE TABLE IF NOT EXISTS jobs (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     source       TEXT,                 -- 'google_maps'
@@ -79,9 +102,8 @@ export function initGmaps(db) {
   );`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_gmaps_job ON gmaps_leads(job_id);`);
 
-  // STEP 3 grading columns — additive migration for DBs created before grading
-  // existed. ALTER throws if the column is already there, so each is guarded.
-  for (const [col, type] of [
+  // columns added after the table first shipped
+  addColumns(db, 'gmaps_leads', [
     ['grade', 'TEXT'], ['fit_score', 'INTEGER DEFAULT 0'], ['priority', 'TEXT'],
     ['marketing_eligible', 'TEXT'], ['opportunity', 'TEXT'],
     ['grade_confidence', 'INTEGER DEFAULT 0'], ['grade_json', "TEXT DEFAULT '{}'"],
@@ -94,9 +116,7 @@ export function initGmaps(db) {
     ['tw_gap_json', "TEXT DEFAULT '[]'"], ['tw_pitch', 'TEXT'],
     // website segment: own | free_site | none ; platform = service or real host ; group = social|free_builder|directory
     ['web_kind', 'TEXT'], ['web_platform', 'TEXT'], ['web_group', 'TEXT'],
-  ]) {
-    try { db.exec(`ALTER TABLE gmaps_leads ADD COLUMN ${col} ${type}`); } catch { /* column exists */ }
-  }
+  ]);
 
   // auto-schedule table
   db.exec(`CREATE TABLE IF NOT EXISTS schedules (
@@ -122,7 +142,9 @@ export function initGmaps(db) {
     ts      INTEGER
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_outreach_ts ON outreach_sends(ts)`);
+}
 
+export function initGmaps(db) {
   // schema-driven sync upsert: columns come from the live table, so adding a
   // gmaps_leads column never breaks home→cloud sync again. Online owns CRM fields.
   const LEAD_COLS = db.prepare(`PRAGMA table_info(gmaps_leads)`).all().map(r => r.name);

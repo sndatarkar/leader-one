@@ -2,7 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld } from './helpers/outreach.mjs';
-import { initProspects } from '../prospects/db.mjs';
 import { importRows } from '../prospects/import.mjs';
 import { decide, detail, forget, list } from '../prospects/review.mjs';
 import { expire, makeFinder, saveDetails } from '../prospects/contacts.mjs';
@@ -14,7 +13,7 @@ import { change } from '../prospects/db.mjs';
 const ASHA = { id: 1, role: 'owner' }, GITA = { id: 2, role: 'gtm_engineer' }, DAY = 86400_000;
 const HOME = '<body><p>Old address home@asha.example</p><a href="/contact">Contact</a><a href="/about">About</a><footer>hello@asha.example, call 98765 43210</footer></body>';
 function world(web = { 'https://asha.example/': HOME, 'https://asha.example/contact': '<p>Write to Asha@Asha.example</p><a href="mailto:book@asha.example?subject=x">Mail</a>', 'https://asha.example/about': '<p>About me</p>' }) {
-  const w = makeWorld(); initProspects(w.O); w.db.exec(`INSERT INTO users (id,username,name,pass_hash,role,prospects) VALUES (1,'asha','Olive','x','owner',1),(2,'gita','Gita','x','gtm_engineer',1)`);
+  const w = makeWorld(); w.db.exec(`INSERT INTO users (id,username,name,pass_hash,role,prospects) VALUES (1,'asha','Olive','x','owner',1),(2,'gita','Gita','x','gtm_engineer',1)`);
   const opened = [], reader = { async open(url) { opened.push(url); const r = web[url]; if (r instanceof Error) throw r; if (r === undefined) throw new Stop('down', 'The page did not open (404).'); return { url, html: r }; } };
   const finder = makeFinder({ O: w.O, reader, now: w.clock.now }), id = (s) => w.db.prepare('SELECT id FROM prospects WHERE website=?').get(s)?.id;
   importRows(w.O, ['asha.example', 'ravi.example', 'uma.example'].map(domain => ({ domain })), ASHA, { now: w.clock.t });

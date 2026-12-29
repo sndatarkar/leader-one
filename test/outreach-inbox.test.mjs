@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { makeWorld, seedLead } from './helpers/outreach.mjs';
-import { initOutreach } from '../outreach/db.mjs';
+import { makeWorld, seedLead, upgrade } from './helpers/outreach.mjs';
 import { isDnc } from '../outreach/dnc.mjs';
 import { approve, canSend } from '../outreach/queue.mjs';
 import { readMail } from '../outreach/mailer.mjs';
@@ -95,4 +94,4 @@ test('the place is not saved past a message that could not be stored', async () 
   const w = world(); w.db.exec('DROP TABLE replies'); const r = await pollInbox({ O: w.O, mailer: { address: 'n@r.in', fetchNew: async () => ({ messages: [w.mail({ text: 'STOP' })], state: { at: 9 }, more: false }) }, now: w.clock.now });
   assert.equal(r.ok, false); assert.equal(w.O.getSetting('inbox').state, undefined); assert.equal(isDnc(w.O, { email: w.lead().email }), false); assert.equal(w.db.isTransaction, false);
 });
-test('databases made by the last version gain the test column', () => { const w = makeWorld(); w.db.exec('ALTER TABLE replies DROP COLUMN test'); initOutreach(w.db); assert.ok(w.db.prepare('PRAGMA table_info(replies)').all().some(c => c.name === 'test')); });
+test('databases made by the last version gain the test column', () => { const w = makeWorld(); w.db.exec('ALTER TABLE replies DROP COLUMN test'); upgrade(w.db); assert.ok(w.db.prepare('PRAGMA table_info(replies)').all().some(c => c.name === 'test')); });
