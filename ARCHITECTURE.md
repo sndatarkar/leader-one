@@ -58,7 +58,7 @@ export default {
   takes: ['call'],                      // kinds of next step other tools may hand to it
   offer(customer, brand) {},            // optional: false hides the step. { ask, choices } asks a question first. The answer goes into fill
   changes: [{ n: 1, name: 'calls', up(db) { /* create its tables */ } }],
-  restored(db) {},                      // optional: 'npm run restore' calls it. Makes everything approved or waiting in its own tables a draft again
+  restored(db, { from, getSetting, setSetting }) {},   // optional: 'npm run restore' calls it. Makes everything approved or waiting in its own tables a draft again, turns its senders off, and returns how many went back
   start(base) {                         // called once, after the changes. Returns the working parts
     return {
       today(user) { return [/* jobs */]; },
@@ -100,8 +100,8 @@ The base sorts them by group, then time, then `order`. A job is **late** once it
 export default {
   work(el, job, ctx) {},          // draw one job
   start: { name: 'Call', choose: 'customer', pick(customer, ctx) {} },   // the action at the top right. Without choose: run(ctx)
-  settings(el, ctx) {},           // optional: its line in Settings
-  views: [],                      // optional: another view of the list, such as Poster's calendar
+  settings: { line: 'What is in it', show(el, ctx) {} },   // optional: its own part in Settings, for the owner
+  views: [{ id: 'calendar', name: 'Calendar', line: '...', show(el, ctx) {} }],   // optional: a page of its own at #poster/calendar. hidden: opens by its address only. owner: true for the owner's
 };
 // ctx: api(path, body), act(path, body), parts, user, brand, go(address)
 // ctx.act sends a change, shows "said" with Undo, then opens the next job
@@ -131,6 +131,8 @@ export default {
 | `base.history.of(customerId, user)` | Their lines, newest first, without those this person may not see |
 | `base.next.add({ tool, type, ref, customerId, brandId, dueAt, when, line, note, fill, user })` | A next step for a tool. **`call` is refused without a reason in `fill` when we never talked,** whichever tool asks. If the same one is open, nothing is doubled: the note is added, and the earlier day is kept. **A promised time is changed only by `move`** |
 | `base.next.done(id, how, user)`, `.move(id, dueAt, when, user)`, `.get(id, user)`, `.open({ tool, user })` | Close, move, read, list. A step that comes back is a new one, so each result belongs to exactly one step |
+| `base.outside` | What the app itself holds: the keys, X's callback address, and `finishX`, which Poster sets so `/x-callback` can hand it the sign-in |
+| `base.brands.own(id)`, `.setPosts(id, { facts, rules, posts }, user)` | What Poster needs of the brand, and saving it (owner) |
 | `base.brands.get(id)` | Name, colours, languages, voice, sender, prices, connections |
 | `base.busy(kind, fn)` | One lock for heavy work. Up to two Leader searches share it, as today. A check or a picture needs it alone, and its screen says "Waits for the search" |
 | `base.email.queue({ tool, ref, customerId, contactId, brandId, subject, body, files, inReplyTo, approvedBy })` | Sends through the brand's mailbox. The one place that sends email. The same `tool` and `ref` is never sent twice |
@@ -165,7 +167,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 | `customer_sources` | customer, tool, ref: Leader's key or Prospector's id | One customer for each tool and ref. So the fill, the old column, `history()` and deleting always find the right one, also after a joining or a new phone number |
 | `customer_apart` | two customers the owner said are different | They are not offered as the same again |
 | `emails_out` | Email from Maker, Quoter, Reporter and Reminder, and Write email. Its columns are in the [old tools' design](docs/superpowers/specs/2026-12-29-old-tools-design.md#one-email-sender-baseemail) | The same `tool` and `ref` once among real emails that wait, leave, left or are not sure. None without an approval, except to the owner. None for a blocked customer |
-| `brands` | name and profile: colours, logo, city, languages, voice, facts, rules, sender, mailbox, `calls` (off for Meeticulous), `quotes` (off for Meeticulous), and `prices`: `[{ id, name, pricePaise, taxRate, sac, on }]` | |
+| `brands` | name and profile: colours, logo, city, languages, voice, facts, rules, sender, mailbox, `posts` (Poster's accounts, search questions and addresses), `calls` (off for Meeticulous), `quotes` (off for Meeticulous), and `prices`: `[{ id, name, pricePaise, taxRate, sac, on }]` | |
 | `tool_access` | person, tool, on | No line means the tool's own `access`. Copied from `users.prospects` for Prospector, until the old screens go |
 | `dnc` | today's do-not-contact table, unchanged | Today's guards stay |
 | `changes_done` | tool, number, name, when | Each number once |
@@ -237,6 +239,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - Every day, checked, the last 7 kept, with an optional second folder. File names and folders stay as they are.
 - **An old copy doesn't know what was sent since.** Its approved emails and posts would go out a second time, and its pause switch is old too. So a restore is done only with
   `npm run restore`, while the app is stopped: it turns everything approved or waiting back into a draft, asks every tool's `restored(db)`, marks blocked customers again, and pauses every sender, before anything runs. The owner checks the Sent folder and X, then turns sending on.
+- **Going back a version of the app** needs no restore, but a setting that moved keeps two copies. Since step 6 Poster's accounts, rules, facts and search questions are in the brand: after going back or forward, look at Settings, Poster.
 - **Pictures and PDFs are in `data/`, beside the database file,** so the practice app never sees real ones. Git ignores them and the backup leaves them out. Each file's name is a random id made with it, never the row's id, and the row keeps the name and a fingerprint.
   The sender refuses a file that doesn't match. So after a restore, nobody gets another customer's file. A missing one is made again from the saved words and numbers, or asked from Papertrail again with the same `ref`. What a customer got is in the mailbox's Sent folder.
 - Keys stay in `.env`, not in the database. X's sign-in changes every two hours, so it is in the database, locked with a key from `.env`.

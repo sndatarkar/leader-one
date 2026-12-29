@@ -1,12 +1,13 @@
-// poster/claude.mjs — what the Claude app may do in Poster: start a round, save drafts, finish the round, and check drafts from other rounds.
+// claude.mjs — what the Claude app may do in Poster: start a round, save drafts, finish the round, and check drafts from other rounds.
 // It never sees a lead and can't post. What a check leads to is decided in posts.mjs: with hands-off mode on, a post that holds goes out unless it is sensitive.
-import { hidePeople } from '../outreach/site.mjs';
+import { hidePeople } from '../../base/text.mjs';
+import { together } from '../../base/together.mjs';
 import { community } from './community.mjs';
 import { auto, settings } from './db.mjs';
 import { addDraft, KINDS, LANES, lessons, openTimes, REASONS, saveCheck, toCheck, VOICES } from './posts.mjs';
 import { brandTag, hasLink, istDay, smallLetter } from './rules.mjs';
-import { gather, offered } from './sources.mjs';
-import { NAME } from '../base/name.mjs';
+import { fromListener, gather, offered } from './sources.mjs';
+import { NAME } from '../../base/name.mjs';
 
 const MIN = 60_000, DAY = 86_400_000, OPEN = 9 * 60, CLOSE = 22 * 60, GAP = 90 * MIN, WAITING = 15, DRAFTS = 3, CHECKS = 10, WEEKLY = { founder: 21, brand: 14 };
 const LIFE = { round: 60 * MIN, week: 180 * MIN }; // how long a round stays open for saving
@@ -15,7 +16,7 @@ const minuteOfDay = (now) => { const [h, m] = new Date(now + 330 * MIN).toISOStr
 // the box is full of true numbers and dates, so only what looks like a phone number goes: +…, an Indian mobile, or a landline with its 0
 const hide = (s) => hidePeople(s, (n) => n.startsWith('+') || /(?<!\d)(?:91[\s-]*|0)?[6-9](?:[\s().-]*\d){9}(?!\d)/.test(n) || /(?<!\d)0\d{2,4}[\s-]*\d{6,8}(?!\d)/.test(n));
 
-const RULES = (week, open, alone) => `You draft posts for X. ${alone ? 'Another Claude session checks each post against its source. Most posts then go on X with nobody reading them first, so write only what you would put your own name to.' : 'A person approves each one before it goes on X.'} In a round you only write drafts.
+export const RULES = (week, open, alone, { name, founder, skill, site }) => `You draft posts for X. ${alone ? 'Another Claude session checks each post against its source. Most posts then go on X with nobody reading them first, so write only what you would put your own name to.' : 'A person approves each one before it goes on X.'} In a round you only write drafts.
 
 HOW TO WORK
 - Use only poster_round, save_post and finish_round, plus web search, reading web pages and the skill named below. No other tools.
@@ -32,10 +33,10 @@ ${week ? `- This is the plan for the next 7 days. Save at most ${WEEKLY.founder}
 - News needs its link and published date. Research can be any age if it is still true at its source today: give the link and its date, or "undated".`}
 
 TWO VOICES. Never the same wording, and never the same subject on one day.
-- Founder: Shubham, "I". Load the skill shubham-ceo-on-twitter and write in that voice. The number of drafts here replaces the number in the skill. If the skill can't be loaded, write no founder posts and say so in the reason.
-- When a founder's post speaks of Meeticulous, by name or as "we", "us" or "our", use the brand's account name from "accounts" in place of the name, once, where it reads naturally. Never as the first word, because X treats that as a reply.
-- A founder's joke lands on "you", not on "I". Tease the reader, not Shubham, about a habit people who sell their time share, such as being shy about their price. This replaces the skill's line that he is the one who looks silly. Never tease anyone for being poor or for our own mistakes: a post about what we broke stays honest.
-- Brand: Meeticulous, "we". Follow "brand_rules".
+- Founder: ${founder}, "I". Load the skill ${skill} and write in that voice. The number of drafts here replaces the number in the skill. If the skill can't be loaded, write no founder posts and say so in the reason.
+- When a founder's post speaks of ${name}, by name or as "we", "us" or "our", use the brand's account name from "accounts" in place of the name, once, where it reads naturally. Never as the first word, because X treats that as a reply.
+- A founder's joke lands on "you", not on "I". Tease the reader, not ${founder}, about a habit people who sell their time share, such as being shy about their price. This replaces the skill's line that he is the one who looks silly. Never tease anyone for being poor or for our own mistakes: a post about what we broke stays honest.
+- Brand: ${name}, "we". Follow "brand_rules".
 - When a feature ships, the brand announces it. The founder may tell the story behind it on a later day.
 
 IDEAS
@@ -47,11 +48,11 @@ IDEAS
 - Regular features to try: "India asks Google" once a week, from the box. "What we broke this week" once a week, from fixes. "The monthly receipt" on the 1st, only with numbers from the box.
 
 TRUTH
-- Never invent or round a number, client, quote or result. Follow "product_facts", and check meeticulous.com/pricing before you use a price.
+- Never invent or round a number, client, quote or result. Follow "product_facts", and check ${site}/pricing before you use a price.
 - Put anything you can't prove in confirm, one fact on each line, so ${alone ? 'the check can prove it' : 'a person can check it'}.${alone ? `
 - Also give a confirm line to every outside fact, figure, date, rule, price or named person, even when you read the source. A fact the check can't prove means the post is dropped. A joke, a question or an everyday observation needs none.` : ''}
 - Changes about money, privacy or a mistake that affected users always need a confirm line.${open && !alone ? `
-- A founder's post with no confirm line is published in the Meeticulous community without anyone reading it first. So for the founder, give a confirm line to every outside fact, figure, rule, price or named person, even when you read the source. A joke, a question or an everyday observation needs none.` : ''}
+- A founder's post with no confirm line is published in the ${name} community without anyone reading it first. So for the founder, give a confirm line to every outside fact, figure, rule, price or named person, even when you read the source. A joke, a question or an everyday observation needs none.` : ''}
 - Skip politics, religion, caste, tragedy, crime and private people.
 
 WRITING
@@ -62,7 +63,7 @@ WRITING
 
 FINISH with finish_round. Give the reason if you saved nothing, and the ids of ideas that will never suit us.`;
 
-const CHECK_RULES = `You are the last reader before these posts go public under a real person's name. You did not write them. Try to prove each one wrong.
+export const CHECK_RULES = ({ name, site }) => `You are the last reader before these posts go public under a real person's name. You did not write them. Try to prove each one wrong.
 
 HOW TO WORK
 - Use only posts_to_check and save_check, plus web search and reading web pages. Never edit or write a post.
@@ -74,22 +75,22 @@ FACTS
 - For each line in "facts", open the source yourself, then look for a second page that agrees or disagrees. Prefer the official one: the ministry, RBI, NPCI, the company itself.
 - holds is true only if a page you opened says it, with the same number, date and place, and it is still true today. Give that page's link as proof. A search result you didn't open is no proof.
 - If you can't open a page that proves it, holds is false. Say why in the note.
-- For what Meeticulous does or charges, use "product_facts" and the pages of meeticulous.com, such as its changelog and pricing page.
+- For what ${name} does or charges, use "product_facts" and the pages of ${site}, such as its changelog and pricing page.
 
 THE WHOLE POST
 - Read the post itself, not only its facts. Put in "wrong" anything false, misleading or out of date, a fact that has no line in "facts" and that you can't prove, a joke that falls flat or needs explaining, a broken sentence, or a post that makes no sense without a link. Leave it empty if there is nothing.
-- A "first_reply" is shown only in the Meeticulous community. Check it as you check the post.
+- A "first_reply" is shown only in the ${name} community. Check it as you check the post.
 - When you are not sure, it is wrong. Dropping a good post costs nothing. A false one costs trust.
 
 SENSITIVE
-- Say in "sensitive" why the owner must read it himself, or leave it empty. Use it when the post shows a named person or company in a bad light, gives tax, legal or health advice, could let someone recognise a client, touches politics, religion, caste, tragedy or crime, could hurt a group of people, or speaks of the prices, money, privacy, mistakes or numbers of Meeticulous.`;
+- Say in "sensitive" why the owner must read it himself, or leave it empty. Use it when the post shows a named person or company in a bad light, gives tax, legal or health advice, could let someone recognise a client, touches politics, religion, caste, tragedy or crime, could hurt a group of people, or speaks of the prices, money, privacy, mistakes or numbers of ${name}.`;
 
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false }), text = (description) => ({ type: 'string', description });
 const ROUND = { type: 'integer', description: 'The round number from poster_round.' };
-const TOOLS = [
-  { name: 'poster_round', title: 'Start a Poster round', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }, description: 'Starts a round of drafting X posts for Meeticulous in Poster. Returns ideas, search questions, both voices\' rules and what was learned. If it says nothing_to_do, stop.',
+export const TOOLS = ({ name }) => [
+  { name: 'poster_round', title: 'Start a Poster round', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }, description: `Starts a round of drafting X posts for ${name} in Poster. Returns ideas, search questions, both voices' rules and what was learned. If it says nothing_to_do, stop.`,
     inputSchema: obj({ kind: { type: 'string', enum: ['round', 'week'], description: '"round" for one of the rounds of the day, "week" for the weekly plan.' } }, ['kind']) },
-  { name: 'save_post', title: 'Save a post draft', annotations: { readOnlyHint: false, destructiveHint: false }, description: 'Saves one X post as a draft. It goes on X only after a person approves it or, in hands-off mode, after another session has checked it. A post in the founder voice with nothing to confirm may go to the Meeticulous community by itself. If it is refused, fix what it says and try once more.',
+  { name: 'save_post', title: 'Save a post draft', annotations: { readOnlyHint: false, destructiveHint: false }, description: `Saves one X post as a draft. It goes on X only after a person approves it or, in hands-off mode, after another session has checked it. A post in the founder voice with nothing to confirm may go to the ${name} community by itself. If it is refused, fix what it says and try once more.`,
     inputSchema: obj({ round: ROUND, voice: { type: 'string', enum: VOICES }, lane: { type: 'string', enum: LANES, description: 'planned: from the box or a lesson. search: from web search, RBI or business news. pr: a released product change.' }, kind: { type: 'string', enum: KINDS }, text: text('The post, at most 280 characters.'),
       idea_ids: { type: 'array', items: { type: 'integer' }, description: 'Every idea it uses.' }, source_name: text('Who published the source.'), source_url: text('Link to the page you read.'), source_date: text('When it was published, like 2026-12-31, or "undated".'),
       confirm: { type: 'array', items: { type: 'string' }, maxItems: 6, description: 'Facts to check before it goes out, one on each line.' }, picture: text('What picture to take or make, if one would help.'), first_reply: text('The first reply, for a link.'), day: text('For a planned post: the day, like 2026-12-31.') }, ['round', 'voice', 'lane', 'kind', 'text']) },
@@ -109,7 +110,7 @@ export function lastRound(O) {
   return r ? { kind: r.kind, startedAt: r.started_at, finishedAt: r.finished_at, reason: r.reason, saved: r.saved, failed: JSON.parse(r.failed_json || '[]') } : null;
 }
 
-export function makePosterTools({ O, get = fetch, now = Date.now }) {
+export function makePosterTools({ O, get = fetch, now }) {
   const { db } = O, one = (sql, ...a) => db.prepare(sql).get(...a);
 
   function whyNot(kind, t) {
@@ -123,13 +124,12 @@ export function makePosterTools({ O, get = fetch, now = Date.now }) {
   }
   // checked and written in one step, because several missed rounds can wake up together
   function start(kind, t) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const no = whyNot(kind, t); if (no) { db.exec('ROLLBACK'); return { no }; }
+    return together(O, () => {
+      const no = whyNot(kind, t); if (no) return { no };
       const id = Number(db.prepare('INSERT INTO poster_rounds (kind,started_at) VALUES (?,?)').run(kind, t).lastInsertRowid);
       O.setSetting('poster_extra', { ...O.getSetting('poster_extra', {}), [kind]: false });
-      db.exec('COMMIT'); return { id };
-    } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+      return { id };
+    });
   }
   const openRound = (id) => { const r = one('SELECT * FROM poster_rounds WHERE id=?', Number(id) || 0); return r && !r.finished_at && now() - r.started_at < LIFE[r.kind] ? r : null; };
   const ideas = (post) => db.prepare('SELECT i.title, i.body, i.link FROM poster_posts p, json_each(p.ideas_json) j JOIN poster_ideas i ON i.id=j.value WHERE p.id=?').all(post).map(i => ({ text: hide([i.title, i.body].filter(Boolean).join('\n')), link: i.link ?? undefined }));
@@ -144,8 +144,8 @@ export function makePosterTools({ O, get = fetch, now = Date.now }) {
       const s = settings(O), week = kind === 'week', m = minuteOfDay(t), k = Math.min(6, Math.max(0, Math.floor((m - OPEN) / 120)));
       const onDay = db.prepare(`SELECT COUNT(*) n FROM poster_posts WHERE voice=? AND for_day=? AND lane='planned' AND status IN ('draft','approved')`);
       return {
-        round: id, rules: RULES(week, community(O).on, auto(O).on), today: istDay(t), accounts: s.accounts,
-        ideas: offered(O, t).map(i => ({ id: i.id, from: i.source, text: hide(i.title), detail: i.body ? hide(i.body) : undefined, link: i.link ?? undefined, date: istDay(i.happened_at), used_by: i.used_by?.split(',') })),
+        round: id, rules: RULES(week, community(O).on, auto(O).on, s.brand), today: istDay(t), accounts: s.accounts,
+        ideas: offered(O, t).map(i => ({ id: i.id, from: fromListener(i) ? 'listener' : i.source, text: hide(i.title), about: fromListener(i) ? 'A problem people ask about online. It is a subject to write on, not a fact.' : undefined, detail: i.body ? hide(i.body) : undefined, link: i.link ?? undefined, date: istDay(i.happened_at), used_by: i.used_by?.split(',') })),
         search_for: week ? [] : s.searches.slice(3 * k, 3 * k + 3),
         ...(week ? { days: Array.from({ length: 7 }, (_, i) => istDay(t + (i + 1) * DAY)).map(day => ({ day, already: Object.fromEntries(VOICES.map(v => [v, onDay.get(v, day).n])) })) }
           : { open_times: openTimes(O, t) }),
@@ -161,7 +161,7 @@ export function makePosterTools({ O, get = fetch, now = Date.now }) {
       if (saved >= max) return { error: `This ${week ? `plan already has ${max} posts for the ${d.voice}` : `round already has ${max} drafts`}. Finish it.` };
       const small = smallLetter(d.text) ?? smallLetter(d.first_reply); if (small) return { error: `Use normal capitals. "${small}" needs a capital letter. Check names too.` };
       if (hasLink(d.text)) return { error: 'The post has a link, or words joined by a dot that X turns into one. Take it out.' };
-      const tag = d.voice === 'founder' && brandTag(d.text, settings(O).accounts.brand); if (tag) return { error: tag };
+      const tag = d.voice === 'founder' && brandTag(d.text, settings(O).accounts.brand, settings(O).brand.name); if (tag) return { error: tag };
       const out = addDraft(O, d, { roundId: r.id, now: now() });
       return out.error ? out : { saved: true, id: out.id, note: auto(O).on ? `It is on the calendar in ${NAME}. Another session checks it before it goes on X.` : `It is under Poster in ${NAME}. A person must approve it before it goes on X.` };
     },
@@ -169,7 +169,7 @@ export function makePosterTools({ O, get = fetch, now = Date.now }) {
     posts_to_check() {
       const t = now(), open = new Set(db.prepare('SELECT * FROM poster_rounds WHERE finished_at IS NULL').all().filter(r => t - r.started_at < LIFE[r.kind]).map(r => r.id)), list = toCheck(O, t).filter(p => !open.has(p.roundId)).slice(0, CHECKS), s = settings(O);
       if (!list.length) return { nothing_to_do: 'No post is waiting for a check. Stop here.' };
-      return { rules: CHECK_RULES, today: istDay(t), product_facts: s.facts, accounts: s.accounts,
+      return { rules: CHECK_RULES(s.brand), today: istDay(t), product_facts: s.facts, accounts: s.accounts,
         posts: list.map(p => ({ id: p.id, seen: p.version, account: s.accounts[p.voice], kind: p.kind, text: hide(p.text), first_reply: p.firstReply ? hide(p.firstReply) : undefined, facts: p.confirm.map((fact, i) => ({ number: i + 1, fact: hide(fact) })), source: p.source ?? undefined, from: ideas(p.id) })) };
     },
     save_check({ id, ...d }) {
@@ -184,5 +184,5 @@ export function makePosterTools({ O, get = fetch, now = Date.now }) {
       return { finished: true };
     },
   };
-  return { list: TOOLS, async call(name, args) { return run[name](args || {}); } };
+  return { list: TOOLS(settings(O).brand), async call(name, args) { return run[name](args || {}); } };
 }

@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld } from './helpers/outreach.mjs';
 import { fakeX } from './helpers/fake-x.mjs';
-import { costs, money, saveMoney, spend } from '../poster/budget.mjs';
-import { addDraft, approve, calendar, markPosted, posted } from '../poster/posts.mjs';
-import { makeX } from '../poster/x.mjs';
+import { costs, money, saveMoney, spend } from '../tools/poster/budget.mjs';
+import { addDraft, approve, calendar, markPosted, posted } from '../tools/poster/posts.mjs';
+import { makeX } from '../tools/poster/x.mjs';
 
 const OWNER = { id: 1 }, ist = (s) => Date.parse(`${s}:00+05:30`);
 let n = 0;

@@ -9,7 +9,7 @@ import { startApp } from './helpers/server.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const inside = (dir, kind) => fs.existsSync(path.join(ROOT, dir)) ? fs.readdirSync(path.join(ROOT, dir), { recursive: true }).filter(f => kind.test(f)).map(f => path.join(dir, f)) : [];
-const files = [...fs.readdirSync(ROOT).filter(f => /\.(mjs|ps1)$/.test(f)), ...['base', 'tools', 'gmaps', 'outreach', 'poster', 'prospects'].flatMap(d => inside(d, /\.mjs$/)), ...inside('windows', /\.(cmd|ps1)$/), ...inside(path.join('base', 'ui'), /\.(html|css)$/), path.join('public', 'index.html')];
+const files = [...fs.readdirSync(ROOT).filter(f => /\.(mjs|ps1)$/.test(f)), ...['base', 'tools', 'gmaps', 'outreach', 'prospects'].flatMap(d => inside(d, /\.mjs$/)), ...inside('windows', /\.(cmd|ps1)$/), ...inside(path.join('base', 'ui'), /\.(html|css)$/), path.join('public', 'index.html')];
 // things outside the code depend on these. CLAUDE.md lists them
 const KEEP = [/'Leader-One backups'/g, /'Leader-One\.lnk'/g, /compatible; Leader-One/g, /was called Leader-One/g];
 

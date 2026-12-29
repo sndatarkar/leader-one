@@ -1,4 +1,4 @@
-// poster/rules.mjs — what a post may say, and the starting rules, facts and search questions.
+// rules.mjs — what a post may say, and the starting times and limits. The brand's own rules, facts and search questions are kept with the brand.
 const DAY = 86_400_000, IST = 5.5 * 3_600_000;
 export const istDay = (ms) => new Date(ms + IST).toISOString().slice(0, 10);
 
@@ -49,10 +49,11 @@ export function smallLetter(text) {
 }
 
 // a founder's post that speaks of the brand, by name or as "we", must carry the brand's account name. "US" is the country
-export function brandTag(text, account) {
-  const t = String(text ?? ''), has = new RegExp(`${account}(?!\\w)`, 'i').test(t);
+export const plainly = (s) => String(s ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // a name inside a pattern
+export function brandTag(text, account, name = account.slice(1)) {
+  const t = String(text ?? ''), names = [...new Set([name, account.slice(1)].map(plainly))].join('|'), has = new RegExp(`${account}(?!\\w)`, 'i').test(t);
   if (new RegExp(`^\\s*${account}(?!\\w)`, 'i').test(t)) return `Don't start with ${account}. X would treat the post as a reply and show it to fewer people.`;
-  if (/(?<![@\w./])meeticulous(?!\w|\.com)/i.test(t)) return `Write ${account} instead of the brand's name.`;
+  if (new RegExp(`(?<![@\\w./])(?:${names})(?!\\w|\\.com)`, 'i').test(t)) return `Write ${account} instead of the brand's name.`;
   if (!has && /\b(?:[Ww]e|[Uu]s|[Oo]urs?|[Oo]urselves)\b/.test(t)) return `"We" or "our" means the brand here, so name ${account} once. If it means anyone else, say it another way.`;
   return null;
 }
@@ -63,46 +64,8 @@ export const sentences = (text) => String(text ?? '').normalize('NFC').toLowerCa
 
 // ---------- starting settings (the owner can change all of these) ----------
 const at = (s) => s.split(', ').map(x => { const [time, lane] = x.split(' '); return { time, lane }; });
-const BRAND_RULES = `Speak as Meeticulous, "we".
-Short, plain and human, with dry wit. Mostly English. No forced Hinglish, buzzwords, hashtags or em dashes.
-The humour is aimed at the situation, never at hosts or guests.
-Never attack a competitor. Never claim results or customers without proof.`;
-// Starter's fee changed on 25 December 2026. Settings saved before that still hold the old line, so it is swapped when they are read
-export const OLD_FEES = 'Gateway charges and taxes are separate on appointments.';
-export const FEES = "On appointments, Starter's 9% covers the payment charge, GST, TDS and TCS, with a PAN on file. On Pro, the payment charge and any TDS and TCS come off the payout.";
-const FACTS = `Meeticulous is paid appointment booking for independent professionals in India.
-Starter is free and takes 9% of appointments.
-Pro is ₹1,199 a year or ₹199 a month and takes 0% of appointments.
-Products, courses and memberships are 12% on Starter and 6% on Pro.
-${FEES}
-Never write "0% commission" without "on appointments with Pro".
-Correct in December 2026. Check meeticulous.com/pricing before using a price.`;
-// three for each round of the day, in order: 9, 11, 13, 15, 17, 19, 21
-const SEARCHES = `New UPI rules or charges
-Freelancer tax or GST changes
-WhatsApp Business new features
-RBI rules on failed payments and refunds
-Doctors and clinic appointment no-shows
-Google Calendar or Meet changes
-Fake payment screenshot scams
-Private tutors and coaching fees
-Zomato, Swiggy, Blinkit or Zepto odd data
-Late payments to small businesses
-Freelancer and side income surveys
-Office meetings and working hours surveys
-Bank SMS, holiday or fee changes
-Astrologers and online consultations
-IRCTC booking changes
-GST Council decisions for services
-Creators, courses and paid memberships
-Calendly, Cal.com or booking software news
-Indian spending and payment habits data
-Salon, fitness and photography business news
-Nagpur startups and small business`.split('\n');
-
 export const DEFAULTS = {
-  accounts: { founder: '@sndatarkar', brand: '@meeticulous' },
   times: { founder: at('9:30 planned, 12:30 search, 15:30 planned, 18:30 search, 21:30 any'), brand: at('10:30 pr, 13:30 search, 16:30 planned, 19:30 search, 20:30 any') },
   limits: { founder: 3, brand: 3 },
-  brandRules: BRAND_RULES, facts: FACTS, searches: SEARCHES, dates: '',
+  dates: '',
 };

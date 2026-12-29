@@ -1,5 +1,5 @@
 // Today: the list on the left, the job's work on the right. A tool's page is the same board with only its own jobs
-import { STEP, esc, btn, row, own, lockup, empty, wrong, field, fieldError, day, when, toTime } from './parts.mjs';
+import { STEP, esc, btn, row, own, lockup, empty, wrong, field, fieldError, msg, day, when, toTime } from './parts.mjs';
 
 export const isDue = j => j.group === 'late' || j.group === 'approve' || j.group === 'today';
 export const brandJobs = (jobs, brand, keep) => jobs.filter(j => !brand || !j.brandId || Number(j.brandId) === brand || j.id === keep);
@@ -33,6 +33,11 @@ const lineOf = j => j.line || STEP[j.type] || '';
 const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const address = (base, id) => `#${base}${id ? '/' + encodeURIComponent(id) : ''}`;
 const narrow = () => matchMedia('(max-width: 820px)').matches;
+
+// A tool's own views, under its jobs. Hidden ones open by their address only
+export const viewRows = (views, owner) => views.filter(v => !v.hidden && (owner || !v.owner));
+// The view in the work side: the one the address names, else on a wide window the first one when no job is open
+export const viewFor = (views, sub, owner, job, small) => views.find(v => v.id === sub) || (job || small ? undefined : viewRows(views, owner)[0]);
 
 let last = { base: '', id: '', brand: 0, jobs: [] };
 const opened = new Set(); // folded groups the person opened
@@ -101,7 +106,21 @@ async function drawWork(box, job, ctx, base, now) {
   }
 }
 
-// spec: base (the page's address), filter, head(header html), blank(all jobs) for an empty work side, after(jobs) below the rows, pick (opens the first job even when nothing is due)
+async function drawView(box, view, ctx, base) {
+  const back = `<a class="btn bk" href="#${esc(base)}">Back to the list</a>`;
+  if (view.owner && !ctx.owner) { box.innerHTML = back + msg('warn', 'This page is not here.', ''); return; }
+  box.innerHTML = `${back}<h2 tabindex="-1">${esc(view.name)}</h2>`;
+  const inner = document.createElement('div');
+  box.append(inner);
+  try {
+    await view.show(inner, ctx);
+  } catch (e) {
+    console.error(e);
+    inner.innerHTML = `<p role="alert">${esc(view.name)} did not open. Try again, or look in Settings.</p><div class="acts">${btn('Open Settings', { href: '#settings' })}</div>`;
+  }
+}
+
+// spec: views (a tool's own, see viewFor), base (the page's address), filter, head(header html), blank(all jobs) for an empty work side, after(jobs, blank, view) below the rows, pick (opens the first job even when nothing is due)
 export async function board(el, sub, ctx, spec) {
   const data = await ctx.api('today');
   if (!el.isConnected) return;
@@ -112,25 +131,27 @@ export async function board(el, sub, ctx, spec) {
   }
   const { base, now = data.now } = spec, small = narrow();
   const jobs = brandJobs(data.jobs, ctx.brand, sub).filter(spec.filter || (() => true));
+  const views = spec.views || [], asked = views.some(v => v.id === sub);
   let id = sub, advanced = false;
   if (last.base === base && last.brand === ctx.brand && last.id && (!sub || sub === last.id)) {
     const was = last.jobs.find(j => j.id === last.id), is = jobs.find(j => j.id === last.id);
     if (was && isDue(was) && !(is && isDue(is))) { advanced = true; id = small ? '' : nextJob(last.jobs, jobs, last.id); }
   }
-  const cur = jobs.find(j => j.id === id) || (small ? undefined : jobs.find(isDue) || (spec.pick ? jobs[0] : undefined));
-  if (sub && sub !== (advanced ? id : cur?.id)) history.replaceState(null, '', address(base));
+  const cur = asked ? undefined : jobs.find(j => j.id === id) || (small ? undefined : jobs.find(isDue) || (spec.pick ? jobs[0] : undefined));
+  const view = viewFor(views, sub, ctx.owner, cur, small), rows = viewRows(views, ctx.owner);
+  if (sub && !asked && sub !== (advanced ? id : cur?.id)) history.replaceState(null, '', address(base));
   if (advanced && id) history.replaceState(null, '', address(base, id));
   last = { base, id: cur?.id || '', brand: ctx.brand, jobs };
 
-  const blank = cur ? '' : await spec.blank(jobs, now);
+  const blank = cur || view ? '' : await spec.blank(jobs, now);
   if (!el.isConnected) return;
-  el.innerHTML = `<div class="day${cur && (sub || advanced) && id ? ' open' : ''}"><section class="list"${spec.style || ''}><header>${spec.head(now)}</header>${listHtml(jobs, cur, base, now)}${spec.after(jobs, blank)}</section>${cur
+  el.innerHTML = `<div class="day${view ? ' wide' : ''}${asked || (cur && (sub || advanced) && id) ? ' open' : ''}"><section class="list"${spec.style || ''}><header>${spec.head(now)}</header>${listHtml(jobs, cur, base, now)}${spec.after(jobs, blank, view)}${rows.length ? `<h2>Pages</h2>${rows.map(v => row({ href: address(base, v.id), title: v.name, line: v.line, current: view === v })).join('')}` : ''}</section>${cur
     ? `<section class="work" style="${own(cur.tool)}" aria-label="Selected job"></section>`
-    : '<section class="work plain"></section>'}</div>`;
+    : `<section class="work plain"${view ? ` aria-label="${esc(view.name)}"` : ''}></section>`}</div>`;
   el.addEventListener('toggle', e => { const g = e.target.dataset?.g; if (g) e.target.open ? opened.add(g) : opened.delete(g); }, true);
-  if (!cur) return;
+  if (!cur && !view) return;
   const box = el.querySelector('.work');
-  await drawWork(box, cur, ctx, base, now);
+  await (cur ? drawWork(box, cur, ctx, base, now) : drawView(box, view, ctx, base));
   if (advanced && el.isConnected) (small ? el.querySelector('h1') : box.querySelector('h2'))?.focus({ preventScroll: true });
 }
 

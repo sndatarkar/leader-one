@@ -1,17 +1,25 @@
-// The brands. The sender, voice, facts and rules still live in the settings of the older tools, and are read from there
-// until those tools move. So nothing has to be changed in two places.
-import { settings as poster } from '../poster/db.mjs';
+// The brands. Some of it still lives in the settings of the older tools, and is read from there until those tools move.
+// So nothing has to be changed in two places. What a tool that moved needs to know about a brand is kept here.
 import { settings as prospector } from '../prospects/db.mjs';
 
 export const RAJMUDRA = 1, MEETICULOUS = 2; // the brands of Mailer's and Prospector's old mailboxes
 
 function live(b, id) {
   if (id === RAJMUDRA) { const { senderName = '', legalName = '', address = '', signature = '' } = b.getSetting('identity', {}); return { sender: { name: senderName, business: legalName, address, signature }, services: b.getSetting('services', ''), voice: b.getSetting('voice', ''), facts: b.getSetting('proof', ''), booking: b.getSetting('booking', ''), rules: '' }; }
-  if (id === MEETICULOUS) { const p = prospector(b), post = poster(b); return { sender: { name: p.senderName, business: p.business, address: p.address, signature: p.signature }, voice: '', facts: post.facts, rules: post.brandRules }; }
+  if (id === MEETICULOUS) { const p = prospector(b); return { sender: { name: p.senderName, business: p.business, address: p.address, signature: p.signature }, voice: '' }; }
   return {};
 }
 const read = (b, r) => ({ id: r.id, name: r.name, ...JSON.parse(r.profile_json), ...live(b, r.id) });
 export function get(b, id) { const r = b.db.prepare('SELECT * FROM brands WHERE id=?').get(Number(id) || 0); return r ? read(b, r) : null; }
+// Only what is kept here, for a tool that asks often
+export function own(b, id) { const r = b.db.prepare('SELECT * FROM brands WHERE id=?').get(id); return r && { id: r.id, name: r.name, ...JSON.parse(r.profile_json) }; }
+// Poster's part: the facts, the rules, and what it needs for its posts
+export function setPosts(b, id, { facts, rules, posts }, user) {
+  if (user?.role !== 'owner') return { error: 'Only the owner can change this.' };
+  const r = b.db.prepare('SELECT profile_json p FROM brands WHERE id=?').get(id), old = r && JSON.parse(r.p); if (!r) return { error: "Can't find that brand." };
+  b.db.prepare('UPDATE brands SET profile_json=? WHERE id=?').run(JSON.stringify({ ...old, facts, rules, posts: { ...old.posts, ...posts } }), id);
+  b.log({ userId: user.id, action: 'brand changed', detail: { brand: id } }); return { ok: true, said: 'Saved' };
+}
 const LANGUAGES = ['en', 'hi', 'mr'];
 // The name, the city and the languages. The rest is changed in the older tools until they move
 export function change(b, id, { name, city, languages } = {}, user) {

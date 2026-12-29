@@ -32,15 +32,15 @@ Each list below is what the tool can do today, read from the code on 29 December
 
 **Keeps**
 
-- [ ] Calendar: week and list, back, this week, forward. Filters: account (both, founder, brand) and which posts (all, posted, coming, needs you, dropped)
-- [ ] Summary: posted, coming, needs you, money used, X on or off, hands-off on or off, and the warning when X has a problem
-- [ ] A post: approve, "Approve once checked" for facts, edit with first reply, change time, skip with a reason, stop, back to draft, copy, open in X, "Already scheduled on X", mark as posted with its link, enter results
-- [ ] Approve all that are ready (owner)
-- [ ] Idea box: add and remove. Last round, "Allow a round now", "Allow a weekly plan now" (owner)
-- [ ] Results: views, likes, replies, saves, and what each post cost in rupees
-- [ ] Settings (owner): X on or off, connect and disconnect each account, hands-off mode with money limit, end date and rupee rate, the community on or off, account names, posts a day, times, brand rules, product facts, search questions, dates
-- [ ] A team member can see the calendar, add ideas, edit words, mark as posted and enter results. Everything else is the owner's
-- [ ] Actions `poster_round`, `save_post`, `posts_to_check`, `save_check`, `finish_round`, and the scheduled tasks that call them
+- [x] Calendar: week and list, back, this week, forward. Filters: account (both, founder, brand) and which posts (all, posted, coming, needs you, dropped)
+- [x] Summary: posted, coming, needs you, money used, X on or off, hands-off on or off, and the warning when X has a problem
+- [x] A post: approve, "Approve once checked" for facts, edit with first reply, change time, skip with a reason, stop, back to draft, copy, open in X, "Already scheduled on X", mark as posted with its link, enter results
+- [x] Approve all that are ready (owner)
+- [x] Idea box: add and remove. Last round, "Allow a round now", "Allow a weekly plan now" (owner)
+- [x] Results: views, likes, replies, saves, and what each post cost in rupees
+- [x] Settings (owner): X on or off, connect and disconnect each account, hands-off mode with money limit, end date and rupee rate, the community on or off, account names, posts a day, times, brand rules, product facts, search questions, dates
+- [x] A team member can see the calendar, add ideas, edit words, mark as posted and enter results. Everything else is the owner's
+- [x] Actions `poster_round`, `save_post`, `posts_to_check`, `save_check`, `finish_round`, and the scheduled tasks that call them
 
 **Behind it:** the X sender and the community sender run every minute, each with its own switch. Both take turns with the base's job runner.
 `/x-callback` stays in `server.mjs`. Posts that run out are closed when the calendar or a sender looks, so keep that call.

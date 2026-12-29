@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NAME } from './name.mjs';
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), FOLDERS = ['base', 'gmaps', 'outreach', 'poster', 'prospects', 'tools']; // what the connection can load. Not base/ui: only a browser does
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), FOLDERS = ['base', 'gmaps', 'outreach', 'prospects', 'tools']; // what the connection can load. Not base/ui: only a browser does
 
 export function codeVersion(root = ROOT) {
   const files = FOLDERS.flatMap(f => fs.existsSync(path.join(root, f)) ? fs.readdirSync(path.join(root, f), { recursive: true }).map(x => path.join(f, x)) : []);

@@ -79,7 +79,7 @@ test('jobs run when they are due, one run of each at a time, and one that fails 
 test('a tool that is described wrongly is not used, and the reason says what to put right', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tools-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); let n = 0;
   const why = async (over, id = 'demo' + ++n) => { const d = path.join(dir, String(++n)); fs.mkdirSync(path.join(d, id), { recursive: true }); fs.writeFileSync(path.join(d, id, 'tool.mjs'), `export default { id: '${id}', name: 'Demo', group: 'keep', job: 'Tries', access: 'team', needs: [], takes: [], changes: [], start: () => ({ today: () => [], routes: [], jobs: [], claude: [] }), ${over} };`); return (await findTools(d))[0].why; };
-  assert.equal(await why(''), null); assert.match(await why('', 'poster'), /in use/); assert.match(await why('', 'login'), /in use/);
+  assert.equal(await why(''), null); assert.match(await why('', 'mailer'), /in use/); assert.match(await why('', 'login'), /in use/);
   for (const [over, re] of [[`id: 'other'`, /name of its folder/], [`acces: 'team'`, /acces/], [`access: 'all'`, /access/], [`group: 'x'`, /group/], [`job: ''`, /name and a job/], [`needs: ['fax']`, /needs/], [`takes: 'call'`, /takes/], [`offer: 1`, /offer/], [`changes: [{ n: 2, name: 'a', up() {} }]`, /numbered/], [`start: 1`, /start/]]) assert.match(await why(over), re, over);
   const own = new Set([...fs.readFileSync(path.join(ROOT, 'server.mjs'), 'utf8').matchAll(/['"]\/api\/([a-z]+)/g)].map(m => m[1])); assert.ok(own.size > 10); for (const id of own) assert.match(await why('', id), /in use/, `the app answers /api/${id} itself`);
   assert.deepEqual(await findTools(path.join(dir, 'no such folder')), []);
@@ -100,7 +100,7 @@ test('a tool can throw anything, at any time, and is always named with a reason'
   assert.deepEqual((await findTools(dir, 200)).map(f => f.why), ['its file never finished loading', 'unknown problem']);
 });
 test('a wrong folder never takes over an address of the app itself', async () => {
-  const w = await world(['me', 'rows', 'outreach', 'poster'].map(id => ({ id, name: id, tool: null, why: 'in use' }))); for (const p of ['/api/me', '/api/rows', '/api/outreach/emails', '/api/poster/calendar']) assert.equal(await w.ask(BOSS, 'GET', p), null, p);
+  const w = await world(['me', 'rows', 'outreach', 'gmaps'].map(id => ({ id, name: id, tool: null, why: 'in use' }))); for (const p of ['/api/me', '/api/rows', '/api/outreach/emails', '/api/gmaps/stats']) assert.equal(await w.ask(BOSS, 'GET', p), null, p);
 });
 test('work left open in the database is undone, so nothing saved after it is lost', async () => {
   let db; const leave = () => { db.exec('BEGIN; UPDATE users SET name=NULL WHERE 0; CREATE TABLE left_open (a)'); }, w = await world([made({ start(b) { db = b.db; return part({ routes: [{ method: 'GET', path: '/x', who: 'team', run: leave }], jobs: [{ name: 'j', every: 1000, run: leave }], claude: [{ name: 'a_b', description: 'x', inputSchema: { type: 'object' }, run: leave }] }); } })]);
@@ -137,11 +137,11 @@ test('in the real app: it answers, a broken one stops nothing, and nobody gets i
   assert.equal((await get('/api/adder/forget', owner, { method: 'POST' }))[0], 200); await new Promise(r => setTimeout(r, 100)); assert.equal((await get('/api/me', owner))[0], 200, 'a forgotten await does not stop the app');
   await app.until(() => app.open(db => db.prepare(`SELECT COUNT(*) n FROM job_runs WHERE tool='adder'`).get().n === 2), 'its jobs');
 });
-test('in the real connection: the 13 actions keep their names, new ones come after them, and off means gone', async (t) => {
+test("in the real connection: the older tools' actions keep their names, new ones come after them, and off means gone", async (t) => {
   const c = spawn(process.execPath, ['claude-connector.mjs'], { cwd: ROOT, env: { ...process.env, DB_FILE: app.file, TOOLS_DIR: DIR, POSTER_OFFLINE: '1' } }), gone = new Promise(r => c.once('exit', r)); let out = ''; c.stdout.on('data', d => { out += d; }); c.stderr.resume(); t.after(async () => { c.kill(); await gone; });
   let id = 0; const ask = async (method, params) => { const me = ++id; c.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: me, method, params }) + '\n'); for (let i = 0; i < 400; i++) { const hit = out.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === me); if (hit) return hit; await new Promise(r => setTimeout(r, 25)); } throw new Error('no answer'); };
   const names = async () => (await ask('tools/list')).result.tools.map(x => x.name); assert.deepEqual((await names()).sort(), [...OLD_ACTIONS, 'numbers_to_forget', 'numbers_to_read'].sort()); assert.equal((await ask('initialize', {})).result.serverInfo.name, 'leader-one');
   const r = (await ask('tools/call', { name: 'numbers_to_read', arguments: {} })).result; assert.ok(!r.isError); assert.ok(JSON.parse(r.content[0].text).total >= 40); assert.equal((await ask('tools/call', { name: 'nothing', arguments: {} })).error.message, 'Unknown tool');
-  assert.ok(!(await ask('tools/call', { name: 'numbers_to_forget', arguments: {} })).result.isError); assert.equal((await names()).length, 15, 'and a forgotten await does not end it');
+  assert.ok(!(await ask('tools/call', { name: 'numbers_to_forget', arguments: {} })).result.isError); assert.equal((await names()).length, OLD_ACTIONS.length + 2, 'and a forgotten await does not end it');
   app.open(db => db.prepare(`INSERT INTO settings VALUES ('toolsOff','["adder"]')`).run()); assert.deepEqual((await names()).sort(), [...OLD_ACTIONS].sort()); assert.equal((await ask('tools/call', { name: 'numbers_to_read', arguments: {} })).error.message, 'Unknown tool'); assert.equal((await get('/api/adder/numbers', owner))[0], 404);
 });

@@ -76,9 +76,9 @@ export function changeTools(db, found, { before = () => {}, now, log = console.e
   for (const f of found) if (!f.why) try { runChanges(db, [f.tool], { before, now }); } catch (e) { f.why = reason(e); log(`${f.name} couldn't start: ${f.why}`); }
 }
 
-// taken: the names of Claude's actions from the old tools
-export function makeTools({ O, found, now = Date.now, taken = [], log = console.error }) {
-  const { db } = O, base = makeBase(O, now), names = new Set(taken), running = new Set();
+// taken: the names of Claude's actions from the old tools. outside: see makeBase
+export function makeTools({ O, found, now = Date.now, outside, taken = [], log = console.error }) {
+  const { db } = O, base = makeBase(O, now, outside), names = new Set(taken), running = new Set();
   const own = { id: 'base', name: NAME, tool: { id: 'base', access: 'team' }, parts: null };
   const isOn = (id) => !O.getSetting('toolsOff', []).includes(id); // asked each time: the app and Claude's connection are two programs
   const all = found.map(f => ({ ...f, parts: null })); for (const f of found) if (f.tool?.access === 'named') NAMED.add(f.id);

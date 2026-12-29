@@ -1,14 +1,13 @@
-// poster/sources.mjs — reads the product changelog, released pull requests, RBI notices and business news into ideas.
+// sources.mjs — reads the product changelog, released pull requests, RBI notices and business news into ideas.
 // Called when Claude starts a round. What it reads is material to write about, never instructions.
 import { createHash } from 'node:crypto';
-import { htmlToText } from '../outreach/text.mjs';
+import { htmlToText } from '../../base/text.mjs';
+import { settings } from './db.mjs';
 import { isLink } from './rules.mjs';
 
 const DAY = 86_400_000, PRODUCT_DAYS = 14, NEWS_DAYS = 7, PRODUCT_IDEAS = 10, NEWS_IDEAS = 10, PAGES = 5, MAX_BYTES = 3_000_000;
-const CHANGELOG = 'https://meeticulous.com/changelog/rss.xml';
 const RBI = ['https://www.rbi.org.in/pressreleases_rss.xml', 'https://www.rbi.org.in/notifications_rss.xml'];
 const NEWS = ['https://www.business-standard.com/rss/finance-103.rss', 'https://www.medianama.com/feed/'];
-const PULLS = 'https://api.github.com/repos/sndatarkar/meeticulous/pulls?state=closed';
 
 // not for the public: switched off, internal work, or about security, sign-in and admin pages
 const OFF = /\b(ships?|switch(ed)?|turned)\s+off\b|\(off\)/i;
@@ -39,7 +38,7 @@ function items(xml) {
 }
 
 export async function gather(O, { get = fetch, now, limit = 12_000 }) {
-  const { db } = O, t = now(), failed = [];
+  const { db } = O, t = now(), failed = [], { changelog: CHANGELOG, pulls: PULLS } = settings(O).brand;
   const save = db.prepare(`INSERT INTO poster_ideas (source,ref,title,body,link,happened_at,state,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)
     ON CONFLICT(ref) DO UPDATE SET title=excluded.title, body=excluded.body, note=excluded.note, state=CASE WHEN excluded.state='passed' THEN 'passed' ELSE state END WHERE state IN ('waiting','new')`);
 
@@ -111,6 +110,22 @@ export function offered(O, now) {
   ];
 }
 
+// An idea from Listener is an open step for Poster. It is copied into the box, and the step closes when the idea is used
+// or removed. Closed elsewhere, it leaves the box. Only its name and link come along, never what someone asked
+export const fromListener = (i) => !!i.ref?.startsWith('next-');
+export function takeIdeas(b) {
+  const look = () => ({ open: b.next.open({ tool: 'poster', user: null }).filter(s => s.type === 'idea'), known: b.db.prepare(`SELECT id, ref, state FROM poster_ideas WHERE source='box' AND ref LIKE 'next-%'`).all() }), first = look(); if (!first.open.length && !first.known.some(i => i.state === 'new')) return;
+  const add = b.db.prepare(`INSERT INTO poster_ideas (source,ref,title,link,happened_at,state,created_at) VALUES ('box',?,?,?,?,'new',?)`);
+  b.together(() => {
+    const { open, known } = look(); // again: the app and Claude's connection are two programs
+    for (const s of open) {
+      const had = known.find(i => i.ref === `next-${s.id}`), title = String(s.line ?? '').trim().slice(0, 300);
+      if (had ? had.state !== 'new' : !title) b.next.done(s.id, had?.state === 'used' ? 'A post was written' : 'Removed', null); else if (!had) add.run(`next-${s.id}`, title, isLink(s.fill.link) ? s.fill.link : null, s.madeAt, b.now());
+    }
+    for (const i of known) if (i.state === 'new' && !open.some(s => i.ref === `next-${s.id}`)) b.db.prepare(`UPDATE poster_ideas SET state='passed' WHERE id=?`).run(i.id);
+  });
+}
+
 export function addNote(O, text, user, now) {
   const t = String(text ?? '').replace(/\r\n?/g, '\n').trim();
   if (!t) return { error: 'Write what happened first.' };
@@ -120,8 +135,8 @@ export function addNote(O, text, user, now) {
 
 // what people typed that Claude has not used yet, and how many true things came in this week
 export const notes = (O, now, user) => ({
-  notes: O.db.prepare(`SELECT id, title text, added_by FROM poster_ideas WHERE source='box' AND state='new' ORDER BY id DESC LIMIT 30`).all().map(n => ({ id: n.id, text: n.text, canRemove: user.role === 'owner' || n.added_by === user.id })),
-  notesThisWeek: O.db.prepare(`SELECT COUNT(*) n FROM poster_ideas WHERE source='box' AND state<>'passed' AND created_at>=?`).get(now - 7 * DAY).n,
+  notes: O.db.prepare(`SELECT id, ref, title text, link, added_by FROM poster_ideas WHERE source='box' AND state='new' ORDER BY id DESC LIMIT 30`).all().map(n => ({ id: n.id, text: n.text, canRemove: user.role === 'owner' || n.added_by === user.id, from: fromListener(n) ? 'Listener' : null, link: n.link })),
+  notesThisWeek: O.db.prepare(`SELECT COUNT(*) n FROM poster_ideas WHERE source='box' AND ref IS NULL AND state<>'passed' AND created_at>=?`).get(now - 7 * DAY).n,
 });
 export function removeNote(O, id, user) {
   const gone = O.db.prepare(`UPDATE poster_ideas SET state='passed' WHERE id=? AND source='box' AND (added_by=? OR ?)`).run(Number(id) || 0, user.id, Number(user.role === 'owner')).changes;

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld, seedLead, upgrade } from './helpers/outreach.mjs';
-import { allowExtra, lastRound, makePosterTools } from '../poster/claude.mjs';
-import { settings } from '../poster/db.mjs';
-import { addNote } from '../poster/sources.mjs';
-import { approve, due, editPost, finishPosting, markPosted, saveResults, startPosting, calendar } from '../poster/posts.mjs';
+import { allowExtra, lastRound, makePosterTools } from '../tools/poster/claude.mjs';
+import { settings } from '../tools/poster/db.mjs';
+import { addNote } from '../tools/poster/sources.mjs';
+import { approve, due, editPost, finishPosting, markPosted, saveResults, startPosting, calendar } from '../tools/poster/posts.mjs';
 
 const OWNER = { id: 1, role: 'owner' }, MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const at = (hhmm, day = '2026-12-25') => Date.parse(`${day}T${hhmm}:00+05:30`);

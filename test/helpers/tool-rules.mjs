@@ -30,11 +30,11 @@ export async function checkRules(dir) {
   for (const f of found) for (const file of fs.readdirSync(path.join(dir, f.id), { recursive: true }).filter(x => /\.[cm]?js$/.test(x))) {
     if (!file.endsWith('.mjs')) { bad.push(`${f.id}/${file}: name it .mjs, so these checks read it`); continue; }
     const own = path.resolve(dir, f.id), full = path.join(own, file), code = noComments(fs.readFileSync(full, 'utf8')), say = (what) => bad.push(`${f.id}/${file.replaceAll('\\', '/')}: ${what}`), rules = path.basename(file) === 'rules.mjs', screen = file === 'screen.mjs';
-    for (const m of code.matchAll(/\b(?:from|import)\s*\(?\s*(['"`])([^'"`]+)\1/g)) {
+    for (const m of code.matchAll(/\b(?:import\s*\(\s*|import\s*|(?:import|export)\b[^;'"`]*?\bfrom\s*)(['"`])([^'"`]+)\1/g)) {
       const to = m[2].startsWith('.') ? path.resolve(path.dirname(full), m[2]) : null, inside = (d) => to?.startsWith(d + path.sep);
       if (to ? !inside(own) && !inside(BASE) : rules || !m[2].startsWith('node:')) say(`it may not load ${m[2]}`);
     }
-    if (!screen && /\bDate\.now\b|\bDate\(\s*\)|\bnew Date\b(?!\s*\()|=\s*Date\b/.test(code)) say('it has a clock of its own. Use base.now()');
+    if (!screen && /\bDate\.now\b|\bDate\(\s*\)|\bnew Date\b(?!\s*\()|=\s*Date\b(?!\.(?:parse|UTC)\()/.test(code)) say('it has a clock of its own. Use base.now()');
     if (!screen && /\bset(Interval|Timeout|Immediate)\s*\(/.test(code)) say('it runs work by itself. List it under jobs');
     if (rules && /\bfetch\s*\(|\.prepare\s*\(|\.exec\s*\(\s*['"`][A-Z]/.test(code)) say('rules are plain functions: no database and no internet');
     if (!screen && /\bconsole\.(log|info|debug)\b|\bprocess\.(stdout|exit)\b/.test(code)) say("it may stop or break Claude's connection. Use console.error, and never process.exit");

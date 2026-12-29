@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert';
 import { startApp } from './helpers/server.mjs';
 import { initOutreach } from '../outreach/db.mjs';
-import { addDraft } from '../poster/posts.mjs';
+import { addDraft } from '../tools/poster/posts.mjs';
 
 let app, owner, eng;
 before(async () => { app = await startApp(); owner = await app.owner(); eng = await app.engineer(owner); });
@@ -22,16 +22,18 @@ test('nothing opens before signing in, and other websites are refused', async ()
     if (m === 'POST') assert.equal((await app.req('/api/poster' + p, { as: owner, method: m, body: {}, headers: { Origin: 'https://evil.example' } })).status, 403, p);
   }
 });
+// what the new screen adds to each answer: its message, and the way back
+const plain = ([code, { said, undo, ...rest }]) => { assert.ok(said && undo); return [code, rest]; };
 test('a GTM Engineer can add, edit, post and enter results, but not approve or open settings', async () => {
   for (const [m, p] of OWNER_ONLY) assert.equal((await ask(eng, m, p, m === 'POST' ? {} : undefined))[0], 403, p);
   for (const p of ['/calendar', '/posted']) assert.equal((await ask(eng, 'GET', p))[0], 200, p);
   const [code, { id: note }] = await ask(eng, 'POST', '/ideas', { text: 'A client said hello' }); assert.equal(code, 200); const seen = (await ask(owner, 'GET', '/calendar'))[1]; assert.deepEqual([seen.notes[0].text, seen.notes[0].id, seen.notesThisWeek], ['A client said hello', note, 1]);
-  const id = draft(); assert.deepEqual(await ask(eng, 'POST', `/posts/${id}/save`, { text: 'better words' }), [200, { ok: true, warnings: [] }]); assert.equal((await ask(owner, 'POST', `/posts/${id}/approve`, { seen: 'old' }))[0], 400); const { version } = await shown(owner, id); assert.equal((await ask(owner, 'POST', `/posts/${id}/approve`, { seen: version }))[0], 200); assert.equal((await shown(eng, id)).state, 'going');
+  const id = draft(); assert.deepEqual(plain(await ask(eng, 'POST', `/posts/${id}/save`, { text: 'better words' })), [200, { ok: true, warnings: [] }]); assert.equal((await ask(owner, 'POST', `/posts/${id}/approve`, { seen: 'old' }))[0], 400); const { version } = await shown(owner, id); assert.equal((await ask(owner, 'POST', `/posts/${id}/approve`, { seen: version }))[0], 200); assert.equal((await shown(eng, id)).state, 'going');
   assert.equal((await ask(eng, 'POST', `/posts/${id}/posted`, { url: 'https://x.com/a/status/1' }))[0], 200); assert.equal((await ask(eng, 'POST', `/posts/${id}/results`, { views: '120' }))[0], 200); assert.equal((await ask(eng, 'GET', '/posted'))[1].posts[0].views, 120);
 });
 test('the owner approves, moves, skips and approves several', async () => {
   const a = draft(), b = draft({ confirm: ['True?'] }), c = draft();
-  assert.equal((await ask(owner, 'POST', `/posts/${b}/approve`, {}))[0], 400); assert.deepEqual((await ask(owner, 'POST', '/approve-many', { posts: (await ask(owner, 'GET', '/calendar'))[1].attention.filter(p => [a, b].includes(p.id)).map(p => ({ id: p.id, seen: p.version })) }))[1], { approved: 1, left: 1 }); assert.equal((await ask(owner, 'POST', `/posts/${b}/approve`, { confirmed: [0] }))[0], 200);
+  assert.equal((await ask(owner, 'POST', `/posts/${b}/approve`, {}))[0], 400); assert.deepEqual(plain(await ask(owner, 'POST', '/approve-many', { posts: (await ask(owner, 'GET', '/calendar'))[1].attention.filter(p => [a, b].includes(p.id)).map(p => ({ id: p.id, seen: p.version })) }))[1], { approved: 1, left: 1 }); assert.equal((await ask(owner, 'POST', `/posts/${b}/approve`, { confirmed: [0] }))[0], 200);
   assert.equal((await ask(owner, 'POST', `/posts/${a}/back`, {}))[0], 200); const later = Math.ceil(Date.now() / 60_000) * 60_000 + 20 * 86_400_000; assert.equal((await ask(owner, 'POST', `/posts/${a}/time`, { at: later }))[0], 200); assert.equal((await shown(owner, a)).at, later); for (const at of [1, 'x', null, undefined]) assert.equal((await ask(owner, 'POST', `/posts/${a}/time`, { at }))[0], 400); assert.equal((await ask(owner, 'GET', '/calendar?from=x'))[0], 400);
   assert.equal((await ask(owner, 'POST', `/posts/${c}/skip`, { reason: 'not us' }))[0], 200); assert.equal((await ask(owner, 'POST', `/posts/${c}/skip`, { reason: 'x' }))[0], 400); assert.equal((await ask(owner, 'POST', '/posts/999/approve', {}))[0], 400);
   assert.equal((await ask(owner, 'POST', '/extra', { kind: 'round' }))[0], 200); assert.equal((await ask(owner, 'POST', '/extra', { kind: 'x' }))[0], 400); assert.equal((await app.req('/api/poster/nope', { as: owner, method: 'POST', body: {} })).status, 404);

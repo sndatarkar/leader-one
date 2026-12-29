@@ -5,13 +5,16 @@ import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { makeBase } from '../base/base.mjs';
 import { addColumns, openDb, pending, runChanges } from '../base/changes.mjs';
-import { TOOLS } from '../base/old-tools.mjs';
+import { allTools } from '../base/tools.mjs';
 import { initOutreach } from '../outreach/db.mjs';
 
+const { all: TOOLS } = await allTools();
 const DIR = new URL('./fixtures/databases/', import.meta.url), VERSIONS = fs.readdirSync(DIR).sort(), LATEST = '2026-12-29-before-numbers.sql';
 const old = (name) => { const db = openDb(':memory:'); db.exec(fs.readFileSync(new URL(name, DIR), 'utf8')); return db; };
 const has = (db, table) => !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name=?`).get(table);
 
+// what the tools added to their own tables after the changes had numbers
+const since = (db) => { for (const t of TOOLS) if (t.id !== 'base') for (const c of t.changes.slice(1)) c.up(db); return db; };
 // what the numbered changes of the base add: its own tables, and triggers that watch older ones
 const ALL = TOOLS.flatMap(t => t.changes).length, names = (db) => db.prepare('SELECT name FROM sqlite_master').all().map(r => r.name);
 const OURS = (() => { const db = openDb(':memory:'); runChanges(db, TOOLS.filter(t => t.id !== 'base')); const before = new Set(names(db)); runChanges(db, TOOLS); return new Set(names(db).filter(n => !before.has(n))); })();
@@ -50,7 +53,7 @@ test('there is a layout of each older version, back to the one before Mailer', (
 for (const name of [null, ...VERSIONS]) test(`${name || 'an empty database'} ends up like the last version without numbers, and loses nothing`, () => {
   const db = name ? old(name) : openDb(':memory:'), before = name ? fill(db) : {};
   assert.equal(pending(db, TOOLS).length, ALL); assert.equal(runChanges(db, TOOLS, { now: () => 5 }).length, ALL); assert.equal(pending(db, TOOLS).length, 0);
-  assert.deepEqual(layout(db), layout(old(LATEST)));
+  assert.deepEqual(layout(db), layout(since(old(LATEST))));
   for (const [t, row] of Object.entries(before)) { const now = db.prepare(`SELECT * FROM ${t} ORDER BY rowid LIMIT 1`).get(); assert.deepEqual(Object.fromEntries(Object.keys(row).map(k => [k, now[k]])), { ...row }, t); }
   assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok'); assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   db.exec(`INSERT INTO messages (lead_key,kind,status) VALUES ('k','followup3','draft'); INSERT INTO poster_ideas (source,title,state,created_at) VALUES ('news','Sample','new',1)`); // what the oldest ones refused

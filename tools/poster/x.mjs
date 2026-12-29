@@ -1,4 +1,4 @@
-// poster/x.mjs — posts to X through its official API: signing in to each account, sending what was approved, and fetching results.
+// x.mjs — posts to X through its official API: signing in to each account, sending what was approved, and fetching results.
 // A post is claimed before it is sent. If X's answer is lost, it is never sent again: the app looks for it on the profile, then a person does.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { broke, limitFor, money, PRICE, spend } from './budget.mjs';
@@ -21,7 +21,7 @@ const lockKey = (secret) => createHash('sha256').update(`poster-x:${secret}`).di
 function seal(o, secret) { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', lockKey(secret), iv), data = Buffer.concat([c.update(JSON.stringify(o)), c.final()]); return Buffer.concat([iv, c.getAuthTag(), data]).toString('base64'); }
 function unseal(s, secret) { try { const b = Buffer.from(s, 'base64'), d = createDecipheriv('aes-256-gcm', lockKey(secret), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()])); } catch { return null; } }
 
-export function makeX({ O, secret, callback, send = fetch, now = Date.now, base = 'https://api.x.com' }) {
+export function makeX({ O, secret, callback, send = fetch, now, base = 'https://api.x.com' }) {
   let busy = false, wait = 0; const pending = new Map(), looked = new Map(), sought = new Map(), pause = new Map(), noes = new Map(); // pause: one account waits. noes: refusals in a row
   const state = () => ({ on: false, since: 0, problem: null, resultsAt: 0, accounts: {}, ...O.getSetting('poster_x', {}) });
   const set = (change) => O.setSetting('poster_x', { ...state(), ...change });

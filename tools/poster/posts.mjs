@@ -1,19 +1,21 @@
-// poster/posts.mjs — a post's life: drafted by Claude, given a time, checked, approved by a person or (in hands-off mode) by its check, posted, then its results.
+// posts.mjs — a post's life: drafted by Claude, given a time, checked, approved by a person or (in hands-off mode) by its check, posted, then its results.
 import { createHash } from 'node:crypto';
 import { costOf, limitFor } from './budget.mjs';
-import { auto, settings } from './db.mjs';
+import { together } from '../../base/together.mjs';
+import { auto, names, settings } from './db.mjs';
 import { BLOCKING, isDay, isLink, istDay, problems, sentences, xLength } from './rules.mjs';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, NEWS_LIFE = 3 * DAY, RESULTS_AFTER = 2 * DAY, ENOUGH = 5;
 export const APART = 30 * MIN; // between two posts of one account
 const LEAD = 2 * HOUR, AHEAD = 30; // a draft needs time to be checked; days to look ahead for a free time
 export const VOICES = ['founder', 'brand'], LANES = ['planned', 'search', 'pr'], KINDS = ['story', 'joke', 'question', 'tip', 'numbers', 'product', 'news', 'research'];
+const UNDO = 10_000; // an approval can be taken back this long, so until then nothing leaves
 export const REASONS = ['not true', 'not funny', 'not us', 'too late'];
 // a change about these always needs a person to check the facts, and so does a mistake that affected users
 const CAREFUL = /\b(pay\w*|paid|money|refund\w*|fees?|charg\w*|invoic\w*|pric\w*|gst|tax\w*|commission|privacy|personal)\b/i, MISTAKE = /^fix\b|^Fixed in /;
 const careful = (i) => CAREFUL.test(`${i.title}\n${i.body}`) || MISTAKE.test(i.title) || MISTAKE.test(i.body || '');
 
-const REGULAR = new Set(['india asks google', 'what we broke this week', 'what we broke at meeticulous this week', 'the monthly receipt']); // these names may come back every week
+const regular = (O) => new Set(['india asks google', 'what we broke this week', ...sentences(`What we broke at ${settings(O).brand.name} this week`), 'the monthly receipt']); // these names may come back every week
 
 const line = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const lines = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim();
@@ -30,7 +32,7 @@ const flagged = (O, r) => !!(sensitive(O, r) || checkOf(r)?.sensitive || checkOf
 const sendingNow = (r, now) => now - (r.posting_at ?? -Infinity) < 2 * MIN;
 const stateOf = (O, r, now) => r.status === 'posted' ? 'posted' : r.status === 'skipped' || r.status === 'expired' ? 'dropped' : r.posting_at ? (sendingNow(r, now) ? 'going' : 'sent') : r.held ? (r.at && r.at < now - DAY ? 'missing' : 'onx')
   : r.x_error ? 'problem' : r.status === 'approved' ? 'going' : auto(O).on && !checkOf(r) && !r.owner_only ? 'checking' : 'needs';
-const show = (O, r, now) => r && { id: r.id, voice: r.voice, lane: r.lane, kind: r.kind, text: r.text, length: xLength(r.text), version: version(r), status: r.status, edited: !!r.edited, day: r.for_day,
+const show = (O, r, now) => r && { id: r.id, voice: r.voice, lane: r.lane, kind: r.kind, text: r.text, length: xLength(r.text), version: version(r), status: r.status, edited: !!r.edited, alone: flagged(O, r), day: r.for_day, // alone: "Approve all" leaves it
   at: r.at, when: r.posted_at ?? r.at ?? (r.status === 'skipped' || r.status === 'expired' ? r.created_at : null), state: stateOf(O, r, now), dropped: r.status === 'skipped' ? r.skip_reason : r.status === 'expired' ? 'too late' : null, check: checkOf(r),
   source: r.source_url && { name: r.source_name, url: r.source_url, date: r.source_date }, confirm: JSON.parse(r.confirm_json), picture: r.picture, firstReply: r.first_reply, expiresAt: r.expires_at,
   warnings: r.status === 'draft' ? problems(source(r), now) : [], postedAt: r.posted_at, postingAt: r.posting_at, held: !!r.held, xError: r.x_error, url: r.post_url, views: r.views, likes: r.likes, replies: r.replies, saves: r.saves,
@@ -63,12 +65,11 @@ export function openTimes(O, now, days = 3) { // for Claude: what the next days 
 // Gives every post that can go out a time. In hands-off mode a draft that waits for the owner holds none, so ignoring it leaves no gap
 export function plan(O, now) {
   expire(O, now);
-  const today = istDay(now), own = !O.db.isTransaction;
+  const today = istDay(now);
   const missed = `at IS NOT NULL AND held=0 AND posting_at IS NULL AND ((status='draft' AND at<=${Number(now)}) OR (status='approved' AND x_error IS NULL AND at<${timeOn(today, '0:00')}))`;
   const waiting = () => O.db.prepare(`SELECT * FROM poster_posts WHERE status IN ('draft','approved') AND at IS NULL AND held=0 AND posting_at IS NULL AND x_error IS NULL ORDER BY status='draft', id`).all().filter(r => r.status === 'approved' || !(auto(O).on && (checkOf(r) || r.owner_only)));
   if (!waiting().length && !O.db.prepare(`SELECT 1 FROM poster_posts WHERE ${missed}`).get()) return;
-  if (own) O.db.exec('BEGIN IMMEDIATE'); // the app and Claude's connector may both be giving out times
-  try {
+  together(O, () => { // the app and Claude's connector may both be giving out times
     O.db.exec(`UPDATE poster_posts SET at=NULL, moved=0 WHERE ${missed}`);
     const list = taken(O, now), rank = (r, x) => x.lane === r.lane ? 0 : x.lane === 'any' ? 1 : 2;
     for (const r of waiting()) {
@@ -80,8 +81,7 @@ export function plan(O, now) {
         O.db.prepare('UPDATE poster_posts SET at=? WHERE id=?').run(x.t, r.id); list.push({ id: r.id, voice: r.voice, t: x.t, day, subjects: about }); break;
       }
     }
-    if (own) O.db.exec('COMMIT');
-  } catch (e) { if (own && O.db.isTransaction) O.db.exec('ROLLBACK'); throw e; }
+  });
 }
 // times that passed while posting was off are not made up for
 export function replan(O, now) { O.db.prepare(`UPDATE poster_posts SET at=NULL WHERE status='approved' AND held=0 AND posting_at IS NULL AND at<=?`).run(now); plan(O, now); }
@@ -91,7 +91,7 @@ export function setTime(O, id, at, user, now) {
   if (!['draft', 'approved'].includes(p.status) || p.posting_at) return { error: 'This post can no longer move.' };
   if (at === null || !Number.isInteger(t) || Math.abs(t - now) > 60 * DAY) return { error: 'Choose a day and a time.' };
   if (!p.held) { // a post scheduled on X by hand: X keeps its time, this only writes it down
-    if (t <= now) return { error: 'Choose a time that is still to come.' };
+    if (t < now + UNDO) return { error: 'Choose a time that is still to come.' }; // not before its Undo is over
     if (p.expires_at && t >= p.expires_at) return { error: 'This news is too old by then.' };
     const list = taken(O, now).filter(x => x.id !== p.id);
     if (clash(list, p.voice, t)) return { error: 'Another post of this account is less than 30 minutes away.' };
@@ -106,7 +106,7 @@ export function setTime(O, id, at, user, now) {
 }
 
 // ---------- the second check ----------
-const OURS = /@?meeticulous|\b(?:we|us|ours?|ourselves)\b/i, MINE = /\b(?:I|my)\b/, MONEY = /₹|\bRs\.?(?=\W|\d)|\b(?:rupees?|free|cost\w*|cheap\w*|discount\w*|earn\w*)\b|\b(?:pro|starter) plan\b/i;
+const MINE = /\b(?:I|my)\b/, MONEY = /₹|\bRs\.?(?=\W|\d)|\b(?:rupees?|free|cost\w*|cheap\w*|discount\w*|earn\w*)\b|\b(?:pro|starter) plan\b/i;
 const FAULT = /\b(?:broke\w*|bugs?|mistakes?|outage|down for|went down|sorry|apolog\w*|fixed|crash\w*|errors?|wrong|lost|leak\w*|hack\w*|fail\w*)\b/i, NUMBER = /\d|\b(?:hundreds?|thousands?|lakhs?|crores?)\b/i;
 // why the owner must read this one himself, whatever Claude thinks of it
 export function sensitive(O, r) {
@@ -114,8 +114,8 @@ export function sensitive(O, r) {
   if (r.owner_only) return r.owner_only; // a GTM Engineer may edit, but only the owner approves
   if (r.kind === 'numbers') return 'It gives our own numbers.';
   if (ideas.some(careful)) return 'The change is about money, privacy or a mistake.';
-  const ours = OURS.test(r.text.replace(/\bUS\b/g, '')), news = r.kind === 'product' || r.lane === 'pr';
-  if ((ours || news) && (CAREFUL.test(r.text) || MONEY.test(r.text))) return 'It speaks of Meeticulous together with money or privacy.';
+  const ours = new RegExp(`${names(O)}|\\b(?:we|us|ours?|ourselves)\\b`, 'i').test(r.text.replace(/\bUS\b/g, '')), news = r.kind === 'product' || r.lane === 'pr';
+  if ((ours || news) && (CAREFUL.test(r.text) || MONEY.test(r.text))) return `It speaks of ${settings(O).brand.name} together with money or privacy.`;
   if ((ours || news || (r.voice === 'founder' && MINE.test(r.text))) && FAULT.test(r.text)) return 'It speaks of a mistake or a fault of ours.';
   return ours && NUMBER.test(r.text) ? 'It may give our own numbers.' : null;
 }
@@ -142,7 +142,8 @@ export function saveCheck(O, id, d, now) {
 }
 
 // ---------- Claude's side ----------
-export function addDraft(O, d, { roundId = null, now }) {
+// user: the owner wrote it. Then only the owner approves it, also in hands-off mode, and the community doesn't get it by itself
+export function addDraft(O, d, { roundId = null, now, user = null }) {
   const text = lines(d.text), reply = lines(d.first_reply), sourceUrl = line(d.source_url, 500), sourceDate = line(d.source_date, 20), day = line(d.day, 10);
   if (!VOICES.includes(d.voice)) return { error: `voice must be one of: ${VOICES.join(', ')}.` };
   if (!LANES.includes(d.lane)) return { error: `lane must be one of: ${LANES.join(', ')}.` };
@@ -166,16 +167,21 @@ export function addDraft(O, d, { roundId = null, now }) {
   if (!confirm.length && touchy) return { error: 'This is about money, privacy or a mistake. Add a Confirm line with the fact a person must check.' };
   if (!confirm.length && old) return { error: 'The source is undated or over a year old. Add a Confirm line with the fact a person must check.' };
   const said = new Set(O.db.prepare('SELECT text, original FROM poster_posts').all().flatMap(p => [...sentences(p.text), ...sentences(p.original)])); // ponytail: reads every post, fine for years at ten a day
-  const again = sentences(text).find(s => s.split(' ').length >= 4 && !REGULAR.has(s) && said.has(s)); if (again) return { error: `Another post already says: "${again}". Say it differently.` };
+  const again = sentences(text).find(s => s.split(' ').length >= 4 && !regular(O).has(s) && said.has(s)); if (again) return { error: `Another post already says: "${again}". Say it differently.` };
 
-  O.db.exec('BEGIN IMMEDIATE');
-  try {
-    const id = Number(O.db.prepare(`INSERT INTO poster_posts (voice,lane,kind,text,original,source_name,source_url,source_date,confirm_json,picture,first_reply,ideas_json,status,for_day,round_id,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?)`)
-      .run(d.voice, d.lane, d.kind, text, text, line(d.source_name, 120) || null, isLink(sourceUrl) ? sourceUrl : null, sourceDate || null, JSON.stringify(confirm), line(d.picture, 500) || null, reply || null, JSON.stringify(ids), day || null, roundId, now, d.kind === 'news' ? now + NEWS_LIFE : null).lastInsertRowid);
+  return together(O, () => {
+    const id = Number(O.db.prepare(`INSERT INTO poster_posts (voice,lane,kind,text,original,source_name,source_url,source_date,confirm_json,picture,first_reply,ideas_json,status,for_day,round_id,created_at,expires_at,owner_only) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?)`)
+      .run(d.voice, d.lane, d.kind, text, text, line(d.source_name, 120) || null, isLink(sourceUrl) ? sourceUrl : null, sourceDate || null, JSON.stringify(confirm), line(d.picture, 500) || null, reply || null, JSON.stringify(ids), day || null, roundId, now, d.kind === 'news' ? now + NEWS_LIFE : null, user ? 'A person wrote it.' : null).lastInsertRowid);
     for (const i of ids) O.db.prepare(`UPDATE poster_ideas SET state='used' WHERE id=?`).run(i);
-    O.db.exec('COMMIT'); log(O, null, 'post drafted by Claude', id);
+    log(O, user, user ? 'post written' : 'post drafted by Claude', id);
     return { id };
-  } catch (e) { O.db.exec('ROLLBACK'); throw e; }
+  });
+}
+// a post the owner writes. The other kinds need a source or a released change, which only a round has
+const OWN_KINDS = ['story', 'joke', 'question', 'tip', 'numbers'];
+export function writePost(O, { voice, kind, text, firstReply }, user, now) {
+  if (!OWN_KINDS.includes(kind)) return { error: 'Choose a story, a joke, a question, a tip or numbers.' };
+  const r = addDraft(O, { voice, lane: 'planned', kind, text, first_reply: firstReply }, { now, user }); return r.error ? r : { ...r, warnings: [] };
 }
 
 // what worked, what a person changed and what they threw away
@@ -208,7 +214,7 @@ export function approve(O, id, { confirmed, seen } = {}, user, now) {
   if (p.status !== 'draft') return { error: 'Only a draft can be approved.' };
   const stop = problems(source(p), now).find(x => BLOCKING.has(x.code)); if (stop) return { error: stop.message };
   const ticks = new Set(Array.isArray(confirmed) ? confirmed : []), proven = checkOf(p)?.facts ?? []; if (!JSON.parse(p.confirm_json).every((_, i) => ticks.has(i) || proven[i]?.holds)) return { error: 'Tick each fact once you have checked it.' };
-  if (!O.db.prepare(`UPDATE poster_posts SET status='approved', approved_by=?, at=CASE WHEN held=0 AND at<=? THEN NULL ELSE at END WHERE id=? AND status='draft' AND text=? AND first_reply IS ?`).run(user.id, now, p.id, p.text, p.first_reply).changes) return CHANGED;
+  if (!O.db.prepare(`UPDATE poster_posts SET status='approved', approved_by=?, approved_at=?, at=CASE WHEN held=0 AND at<=? THEN NULL ELSE at END WHERE id=? AND status='draft' AND text=? AND first_reply IS ?`).run(user.id, now, now, p.id, p.text, p.first_reply).changes) return CHANGED;
   log(O, user, 'post approved', id); plan(O, now); return { ok: true };
 }
 export function approveMany(O, posts, user, now) { // [{ id, seen }]. A post with a warning is read on its own
@@ -227,7 +233,7 @@ export function skip(O, id, reason, user) { // also stops a post that was alread
   if (!O.db.prepare(`UPDATE poster_posts SET status='skipped', skip_reason=? WHERE id=? AND status IN ('draft','approved') AND posting_at IS NULL`).run(reason, Number(id) || 0).changes) return find(O, id) ? { error: 'Only a post that is still to go out can be stopped.' } : GONE;
   log(O, user, 'post skipped', id); return { ok: true };
 }
-export const backToDraft = (O, id, user, now) => sending(O, id, now) ? SENDING : move(O, id, 'approved', `status='draft', approved_by=NULL, posting_at=NULL, x_error=NULL, owner_only='It was moved back to draft.'`, [], user, 'post back to draft', 'Only an approved post can go back.');
+export const backToDraft = (O, id, user, now) => sending(O, id, now) ? SENDING : move(O, id, 'approved', `status='draft', approved_by=NULL, approved_at=NULL, posting_at=NULL, x_error=NULL, owner_only='It was moved back to draft.'`, [], user, 'post back to draft', 'Only an approved post can go back.');
 
 const postedOn = (O, voice, now) => O.db.prepare(`SELECT * FROM poster_posts WHERE voice=? AND status='posted' AND posted_at>? ORDER BY posted_at`).all(voice, now - 2 * DAY).filter(p => istDay(p.posted_at) === istDay(now));
 
@@ -252,7 +258,7 @@ export const found = (O, id, url, at) => { if (O.db.prepare(`UPDATE poster_posts
 // ---------- posting by the app: only what a person approved, once its time has come ----------
 export function due(O, now) {
   plan(O, now); const { accounts } = settings(O);
-  return VOICES.flatMap(v => postedOn(O, v, now).length >= limitFor(O, v, now) ? [] : O.db.prepare(`SELECT * FROM poster_posts WHERE voice=? AND status='approved' AND held=0 AND posting_at IS NULL AND x_error IS NULL AND at<=? ORDER BY at, id`).all(v, now)
+  return VOICES.flatMap(v => postedOn(O, v, now).length >= limitFor(O, v, now) ? [] : O.db.prepare(`SELECT * FROM poster_posts WHERE voice=? AND status='approved' AND held=0 AND posting_at IS NULL AND x_error IS NULL AND at<=? AND ifnull(approved_at,0)<=? ORDER BY at, id`).all(v, now, now - UNDO)
     .map(p => ({ id: p.id, account: accounts[v], at: p.at, text: p.text, seen: version(p) })));
 }
 
@@ -282,6 +288,31 @@ export function saveResults(O, id, body, user, now) {
   if (got.some(Number.isNaN) || got.every(v => v === null)) return { error: 'Type whole numbers, such as 1200.' };
   O.db.prepare('UPDATE poster_posts SET views=?, likes=?, replies=?, saves=?, results_at=? WHERE id=?').run(...got, now, p.id);
   log(O, user, 'post results saved', id); return { ok: true };
+}
+
+// ---------- history and undo ----------
+// Each post that is out gets one line in the history, so Reporter can count it. b: the base
+export const writeHistory = (b, brandId) => together(b, () => {
+  for (const p of b.db.prepare(`SELECT id, text, posted_at, posted_by FROM poster_posts WHERE status='posted' AND history_id IS NULL ORDER BY posted_at, id`).all())
+    b.db.prepare('UPDATE poster_posts SET history_id=? WHERE id=?').run(b.history.add({ what: 'post', tool: 'poster', brandId, at: p.posted_at, text: p.text, user: p.posted_by ? { id: p.posted_by } : null }).id, p.id);
+});
+// Does it with an Undo. A change can also move the times of other posts, so all that are still to go out are compared
+export function undoable(b, user, act) {
+  const TABLES = { poster_posts: `status IN ('draft','approved')`, poster_ideas: `source='box' AND state='new'` }, key = (t, id) => `${t} ${id}`, all = (t, where, ...a) => b.db.prepare(`SELECT * FROM ${t} WHERE ${where}`).all(...a), one = (t, id) => all(t, 'id=?', id)[0] ?? null, same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const was = new Map(); let rows; const note = (t, r) => was.has(key(t, r.id)) || was.set(key(t, r.id), { t, id: r.id, was: r });
+  return b.undo.around(user, () => {
+    for (const [t, where] of Object.entries(TABLES)) for (const r of all(t, where)) note(t, r);
+    const newest = Object.fromEntries(Object.keys(TABLES).map(t => [t, all(t, `id=(SELECT MAX(id) FROM ${t})`)[0]?.id ?? 0]));
+    const r = act((t, id) => { const x = one(t, id); if (x) note(t, x); }); if (r.error) return r;
+    for (const t of Object.keys(TABLES)) for (const x of all(t, 'id>?', newest[t])) was.set(key(t, x.id), { t, id: x.id, was: null });
+    rows = [...was.values()].map(c => ({ ...c, is: one(c.t, c.id) })).filter(c => !same(c.was, c.is)); return r;
+  }, () => {
+    if (rows.some(c => !same(one(c.t, c.id), c.is))) return { error: "This can't be undone, because it was changed again since." };
+    for (const { t, id, was: old, is } of rows) {
+      if (!old) { b.db.prepare(`DELETE FROM ${t} WHERE id=?`).run(id); continue; }
+      const cols = Object.keys(old).filter(k => old[k] !== is[k]); b.db.prepare(`UPDATE ${t} SET ${cols.map(k => `${k}=?`)} WHERE id=?`).run(...cols.map(k => old[k]), id);
+    }
+  });
 }
 
 // ---------- the screens ----------

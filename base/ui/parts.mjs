@@ -103,7 +103,7 @@ export function toast(text, { undo, open, openText = 'Open' } = {}) {
   if (!text) return;
   for (const [name, run] of [['open', open], ['undo', undo]]) {
     const b = live.querySelector(`[data-t="${name}"]`);
-    if (b) b.onclick = async () => { toast(''); await run(); if (document.activeElement === document.body) document.querySelector('#app h1')?.focus({ preventScroll: true }); };
+    if (b) b.onclick = async () => { toast(''); await run(); if (document.activeElement === document.body) [...document.querySelectorAll('#app h1, #app .work h2')].find(h => h.offsetParent)?.focus({ preventScroll: true }); };
   }
   timer = setTimeout(() => toast(''), 10000);
 }

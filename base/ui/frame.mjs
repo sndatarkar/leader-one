@@ -5,12 +5,14 @@ import { brandJobs, isDue } from './today.mjs';
 const { esc, icon, btn, mod, socket, toast, wrong } = parts;
 const TOOL_IDS = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder'];
 const PAGES = ['today', 'customers', 'settings', 'setup'];
-const OLD = ['leads', 'scrape', 'backlinks', 'emails', 'replies', 'mail-settings', 'poster-week', 'poster-posted', 'poster-settings', 'prospects', 'prospects-emails', 'prospects-import', 'prospects-settings'];
+const OLD = ['leads', 'scrape', 'backlinks', 'emails', 'replies', 'mail-settings', 'prospects', 'prospects-emails', 'prospects-import', 'prospects-settings'];
+
+// Old addresses whose page has moved into this frame
+const MOVED = { dashboard: '#today', people: '#settings/people', 'poster-week': '#poster/calendar', 'poster-posted': '#poster/results', 'poster-settings': '#settings/poster' };
 
 export function oldAddress(hash) {
   const a = String(hash || '').replace(/^#/, '');
-  if (a === 'dashboard') return '#today';
-  if (a === 'people') return '#settings/people';
+  if (Object.hasOwn(MOVED, a)) return MOVED[a];
   return OLD.includes(a) ? '/old#' + a : null;
 }
 
@@ -118,7 +120,7 @@ async function counts() {
 async function toolPage(el, id, sub) {
   const t = ctx.tools.find(x => x.id === id);
   if (t?.on && t.old) { location.replace(t.href); return; }
-  (await import('./tool.mjs')).show(el, sub, ctx, id);
+  await (await import('./tool.mjs')).show(el, sub, ctx, id);
 }
 
 // Every drawing gets a new <main>. An answer that comes after the person has moved on lands in one that is gone

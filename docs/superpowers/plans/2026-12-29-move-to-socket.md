@@ -122,7 +122,7 @@ Each design has the abilities, tables, routes, tests and "Finished when". Here i
 
 | Step | Tool | Work in the base that day |
 |---|---|---|
-| 6 | **Poster** | `base/text.mjs` with `hidePeople` and the checks for pushy words, `base/site.mjs` (reads a website as text), `base/policy.mjs` (calling and sending days, hours, mobile numbers). Caller needs the last one the same day, so **these go first, before noon** |
+| 6 | **Poster** | `base/text.mjs` with `hidePeople` (there were no checks for pushy words to move: Caller makes them), `base/site.mjs` (reads a website as text), `base/policy.mjs` (calling and sending days, hours, mobile numbers). Caller needs the last one the same day, so **these go first, before noon** |
 | 7 | **Caller** | None. If it needs something, the base is wrong: fix it there |
 | 8 | **Mailer** | `base/email/` and `emails_out`, `toOwner`, one mailbox for each brand, one reader. How a business is described to Claude |
 | 9 | **Maker** | `base/browser.mjs`: pictures and PDF. **The one exception to "only the first session works in the base":** nobody else touches this file |
@@ -133,7 +133,7 @@ Each design has the abilities, tables, routes, tests and "Finished when". Here i
 | 14 | **Reminder** | `base.health()` |
 | 15 | **Listener** | None. The idea step has been in the base since Wednesday. **For step 17:** the key of a link to X is `x:<the post's number>`, whichever name is in the link, so a post added by hand is never offered again |
 
-- [ ] 6 Poster  - [ ] 7 Caller  - [ ] 8 Mailer  - [ ] 9 Maker  - [ ] 10 Leader  - [ ] 11 Prospector  - [ ] 12 Quoter  - [ ] 13 Reporter  - [ ] 14 Reminder  - [ ] 15 Listener
+- [x] 6 Poster  - [ ] 7 Caller  - [ ] 8 Mailer  - [ ] 9 Maker  - [ ] 10 Leader  - [ ] 11 Prospector  - [ ] 12 Quoter  - [ ] 13 Reporter  - [ ] 14 Reminder  - [ ] 15 Listener
 
 ### Step 16. The whole thing once, Monday afternoon
 

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld } from './helpers/outreach.mjs';
-import { addNote, offered } from '../poster/sources.mjs';
-import { addDraft, approve, approveMany, backToDraft, editPost, lessons, markPosted, calendar, posted, saveResults, skip } from '../poster/posts.mjs';
+import { addNote, offered } from '../tools/poster/sources.mjs';
+import { addDraft, approve, approveMany, backToDraft, editPost, lessons, markPosted, calendar, posted, saveResults, skip } from '../tools/poster/posts.mjs';
 
 const OWNER = { id: 1, name: 'Olive', role: 'owner' }, GITA = { id: 2, name: 'Gita', role: 'gtm_engineer' }, HOUR = 3_600_000, DAY = 24 * HOUR;
 let n = 0;

@@ -1,0 +1,44 @@
+// Poster: plans and writes posts for X. What the parts of a tool are: ARCHITECTURE.md, "A tool describes itself".
+import { makePosterTools } from './claude.mjs';
+import { makeCommunity } from './community.mjs';
+import { changes } from './db.mjs';
+import { waiting } from './posts.mjs';
+import { keepUp, posterRoutes } from './routes.mjs';
+import { makeX } from './x.mjs';
+
+const MINUTE = 60_000, many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+
+export default {
+  id: 'poster', name: 'Poster', group: 'find', job: 'Plans and writes posts', access: 'team', needs: ['x'], takes: ['idea'], changes, restored,
+  start(base) {
+    const { now, outside } = base;
+    // one of each, because a sign-in with X that has begun is remembered in here
+    const x = makeX({ O: base, secret: outside.secrets, callback: outside.callback, base: outside.xApi, now }), sender = makeCommunity({ O: base, secret: () => outside.secrets().communityKey, now });
+    outside.finishX = x.finishConnect; // X sends the browser back to an address of the app itself
+    const claude = makePosterTools({ O: base, get: outside.get, now }), keepingUp = (run) => async () => { try { await run(); } finally { keepUp(base); } };
+    return {
+      // Only the owner approves posts, so only the owner has them in Today. One line for all, so fifty drafts never bury a promise
+      today(user) {
+        if (user.role !== 'owner') return [];
+        const { check, wrong } = waiting(base, now()), job = { type: 'post', customerId: null, brandId: null, dueAt: now(), when: 'day' };
+        return [...(check ? [{ ...job, id: 'poster-posts', title: many(check, 'post to read', 'posts to read'), line: 'They go out only if you approve', approve: true }] : []),
+          ...(wrong ? [{ ...job, id: 'poster-problems', title: many(wrong, 'post needs a look', 'posts need a look'), line: "It didn't go out as planned" }] : [])];
+      },
+      routes: posterRoutes(base, { x, sender }),
+      // Neither does anything until the owner switches it on
+      jobs: [{ name: 'x', every: MINUTE, run: keepingUp(x.run) }, { name: 'community', every: MINUTE, run: sender.run }],
+      claude: claude.list.map(t => ({ ...t, run: async (args) => { keepUp(base); const r = await claude.call(t.name, args); keepUp(base); return r; } })),
+    };
+  },
+};
+
+// After a backup was put back: nothing that was approved goes out by itself. How many posts wait for a person again
+function restored(db, { from, getSetting, setSetting }) {
+  const run = (sql, ...a) => Number(db.prepare(sql).run(...a).changes);
+  // held: scheduled on X by hand. posting_at: it may be on X already, and is never sent again by itself
+  const n = run(`UPDATE poster_posts SET status='draft', approved_by=NULL, approved_at=NULL, x_error=NULL WHERE status='approved' AND held=0 AND posting_at IS NULL`);
+  run(`UPDATE poster_posts SET owner_only=? WHERE status='draft'`, `${from} Check that this isn't posted already.`); // so hands-off mode leaves them alone
+  run(`UPDATE poster_posts SET community_error=? WHERE status IN ('draft','approved') AND community_at IS NULL AND community_error IS NULL`, `${from} It may be in the community already, so it isn't sent there by itself.`); // the community also takes drafts, and posts scheduled by hand
+  for (const key of ['poster_x', 'poster_community', 'poster_auto']) setSetting(key, { ...getSetting(key, {}), on: false, ...(key !== 'poster_auto' && { problem: null }) });
+  return n;
+}
