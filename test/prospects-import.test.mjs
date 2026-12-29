@@ -1,15 +1,13 @@
 // Importing Semrush exports into Prospects. Every website and person here is invented.
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { makeWorld } from './helpers/outreach.mjs';
-import { initProspects } from '../prospects/db.mjs';
+import { makeWorld, upgrade } from './helpers/outreach.mjs';
 import { importRows, previewRows } from '../prospects/import.mjs';
 import { isBookingPage, websiteOf } from '../prospects/website.mjs';
-import { initOutreach } from '../outreach/db.mjs';
 import { addDnc, isDnc, removeDnc } from '../outreach/dnc.mjs';
 
 const USER = { id: 1, role: 'owner' }, FILE = { file: 'export.csv' };
-const world = () => { const w = makeWorld(); initProspects(w.O); return { ...w, add: (rows) => importRows(w.O, rows, USER, { ...FILE, now: w.clock.t }), sites: () => w.db.prepare('SELECT website FROM prospects ORDER BY id').all().map(r => r.website) }; };
+const world = () => { const w = makeWorld(); return { ...w, add: (rows) => importRows(w.O, rows, USER, { ...FILE, now: w.clock.t }), sites: () => w.db.prepare('SELECT website FROM prospects ORDER BY id').all().map(r => r.website) }; };
 const back = (source_url, target_url = 'https://calendly.com/asha-sample', more = {}) => ({ source_url, target_url, ...more });
 
 test('a personal Calendly page counts as a booking page', () => {
@@ -102,7 +100,7 @@ test('blocking the same website twice keeps one entry; an entry needs something 
 });
 test('an older database gets the new columns and keeps its entries', () => {
   const w = makeWorld(); w.db.exec(`DROP TABLE dnc; CREATE TABLE dnc (id INTEGER PRIMARY KEY, email TEXT COLLATE NOCASE, phone TEXT, reason TEXT, added_by INTEGER, ts INTEGER); INSERT INTO dnc (email) VALUES ('stop@clinic.example')`);
-  initOutreach(w.db); initOutreach(w.db); initProspects(w.O); assert.equal(isDnc(w.O, { email: 'stop@clinic.example' }), true); addDnc(w.O, { domain: 'asha.example' }); assert.equal(isDnc(w.O, { domain: 'asha.example' }), true);
+  upgrade(w.db); upgrade(w.db); assert.equal(isDnc(w.O, { email: 'stop@clinic.example' }), true); addDnc(w.O, { domain: 'asha.example' }); assert.equal(isDnc(w.O, { domain: 'asha.example' }), true);
 });
 
 // ---------- a list someone already went through ----------

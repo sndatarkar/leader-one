@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld } from './helpers/outreach.mjs';
-import { change, initProspects } from '../prospects/db.mjs';
+import { change } from '../prospects/db.mjs';
 import { importRows } from '../prospects/import.mjs';
 import { decide, detail } from '../prospects/review.mjs';
 import { approveEmail, copyEmail, markSent, saveEmail } from '../prospects/emails.mjs';
@@ -23,7 +23,7 @@ const OTHERS = [
 const GOOD = { ...FIRST, email_number: 1, insight: 'The first session is only for listening', quotes: [Q], why: 'They offer two different meetings', critique: 'It starts with their own rule.', other_versions: OTHERS };
 
 function world({ web = { 'https://asha.example/': SITE, 'https://asha.example/services': SERVICES }, links = ['https://calendly.com/asha/first-call'], name = 'Asha' } = {}) {
-  const w = makeWorld(); initProspects(w.O); change(w.O, { senderName: 'Olive' }); w.O.setSetting('voice', 'Short lines. Calm.'); const opened = [];
+  const w = makeWorld(); change(w.O, { senderName: 'Olive' }); w.O.setSetting('voice', 'Short lines. Calm.'); const opened = [];
   const reader = { async open(url) { opened.push(url); const r = web[url]; if (r instanceof Error) throw r; if (!r) throw new Stop('down', 'The page did not open (404).'); return { url, html: r }; } };
   const add = (site, first = name, calendly = links) => { importRows(w.O, [{ domain: site }], U, { now: w.clock.t }); const { id } = w.db.prepare('SELECT id FROM prospects WHERE website=?').get(site); decide(w.O, id, { decision: 'fits', group: 'A' }, U, w.clock.t);
     for (const l of calendly) w.db.prepare(`INSERT INTO prospect_findings (prospect_id,kind,value,page_url,quote) VALUES (?,'calendly','Link',?,?)`).run(id, `https://${site}/`, `Book: ${l}`);

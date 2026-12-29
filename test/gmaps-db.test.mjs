@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { DatabaseSync } from 'node:sqlite';
+import { makeDb } from './helpers/outreach.mjs';
 import { initGmaps } from '../gmaps/db.mjs';
 
-function freshDb() { return initGmaps(new DatabaseSync(':memory:')); }
+function freshDb() { return initGmaps(makeDb()); }
 
 test('schema inits and job/search/lead round-trip', () => {
   const q = freshDb();

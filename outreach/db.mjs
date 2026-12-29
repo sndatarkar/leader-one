@@ -1,5 +1,6 @@
 // outreach/db.mjs — tables for logins, drafts, replies, next steps and settings.
-// Additive: lives in the same leads.db and never changes the lead or backlink tables.
+// Made by its numbered changes, which only the app runs. initOutreach(db) only opens them.
+import { addColumns } from '../base/changes.mjs';
 
 const KINDS = ['first', 'followup1', 'followup2', 'followup3', 'reply', 'whatsapp'];
 const STATUSES = ['draft', 'manual', 'approved', 'sending', 'sent', 'unsure', 'failed', 'cancelled', 'skipped'];
@@ -42,36 +43,32 @@ CREATE TABLE IF NOT EXISTS api_usage (id INTEGER PRIMARY KEY, purpose TEXT, mode
 const KEEP_BLOCKS = ['DELETE', 'UPDATE'].map(what => `CREATE TRIGGER IF NOT EXISTS dnc_no_${what.toLowerCase()} BEFORE ${what} ON dnc WHEN OLD.domain IS NOT NULL OR OLD.email_hash IS NOT NULL
   BEGIN SELECT RAISE(ABORT, 'an entry on the do-not-contact list stays there'); END;`).join('\n');
 
-// SQLite can't change a list of allowed values, so the table is copied into a new one. All or nothing.
-const KNOWS_ALL = (db) => db.prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='messages'`).get().sql.includes(`'followup3'`);
+// SQLite can't change a list of allowed values, so the table is copied into a new one
 function allowFollowup3(db) {
-  if (KNOWS_ALL(db)) return;
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    if (!KNOWS_ALL(db)) { // the app and the Claude connector may both be starting
-      const { sql } = db.prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='messages'`).get();
-      db.exec(sql.replace(/^CREATE TABLE "?messages"?/, 'CREATE TABLE messages_new').replace(`'followup2',`, `'followup2','followup3',`));
-      db.exec('INSERT INTO messages_new SELECT * FROM messages; DROP TABLE messages; ALTER TABLE messages_new RENAME TO messages');
-    }
-    db.exec('COMMIT');
-  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  const { sql } = db.prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='messages'`).get();
+  if (sql.includes(`'followup3'`)) return;
+  db.exec(sql.replace(/^CREATE TABLE "?messages"?/, 'CREATE TABLE messages_new').replace(`'followup2',`, `'followup2','followup3',`));
+  db.exec('INSERT INTO messages_new SELECT * FROM messages; DROP TABLE messages; ALTER TABLE messages_new RENAME TO messages');
   db.exec(SCHEMA); // its indexes went with the old table
 }
 
-export function initOutreach(db, now = Date.now) {
-  db.exec('PRAGMA busy_timeout=3000'); // the app and the Claude connector share this file
+export const changes = [{ n: 1, name: 'tables up to December 2026', up: tablesOf2026 }];
+
+// Has shipped: never edit it or the SQL above, add change 2. It also brings every older database up to date, so it looks before it adds.
+function tablesOf2026(db) {
   db.exec(SCHEMA);
   // columns added after a table first shipped
-  const has = (table, column) => db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column);
-  if (!has('users', 'prospects')) db.exec('ALTER TABLE users ADD COLUMN prospects INTEGER NOT NULL DEFAULT 0'); // may open Prospects
-  if (!has('dnc', 'domain')) db.exec('ALTER TABLE dnc ADD COLUMN domain TEXT COLLATE NOCASE');
-  if (!has('dnc', 'email_hash')) db.exec('ALTER TABLE dnc ADD COLUMN email_hash TEXT');
+  addColumns(db, 'users', [['prospects', 'INTEGER NOT NULL DEFAULT 0']]); // may open Prospects
+  addColumns(db, 'dnc', [['domain', 'TEXT COLLATE NOCASE'], ['email_hash', 'TEXT']]);
   db.exec(KEEP_BLOCKS);
-  if (!db.prepare('PRAGMA table_info(messages)').all().some(c => c.name === 'bounced_at')) db.exec('ALTER TABLE messages ADD COLUMN bounced_at INTEGER');
+  addColumns(db, 'messages', [['bounced_at', 'INTEGER']]);
   allowFollowup3(db);
-  if (!db.prepare('PRAGMA table_info(replies)').all().some(c => c.name === 'test')) db.exec('ALTER TABLE replies ADD COLUMN test INTEGER NOT NULL DEFAULT 0');
+  addColumns(db, 'replies', [['test', 'INTEGER NOT NULL DEFAULT 0']]);
   // most leads have no email, so finding who to write to shouldn't read them all
   db.exec(`CREATE INDEX IF NOT EXISTS idx_gmaps_email ON gmaps_leads(email) WHERE email<>''`);
+}
+
+export function initOutreach(db, now = Date.now) {
   const get = db.prepare('SELECT value_json FROM settings WHERE key=?');
   const put = db.prepare('INSERT INTO settings (key,value_json) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json');
   const add = db.prepare('INSERT INTO activity (user_id,action,lead_key,detail_json,ts) VALUES (?,?,?,?,?)');

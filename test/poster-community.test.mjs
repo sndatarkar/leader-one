@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { createHmac } from 'node:crypto';
-import { makeWorld } from './helpers/outreach.mjs';
-import { initPoster } from '../poster/db.mjs';
+import { makeWorld, upgrade } from './helpers/outreach.mjs';
 import { community, makeCommunity, switchCommunity } from '../poster/community.mjs';
 import { addDraft, approve, editPost, markPosted, calendar, skip } from '../poster/posts.mjs';
 import { makePosterTools } from '../poster/claude.mjs';
@@ -82,5 +81,5 @@ test('Claude is told only while it is on, and posts already out do not fill the 
 test('a database from before this gets the new columns', () => {
   const { db, O } = makeWorld();
   for (const c of ['posting_at', 'community_at', 'community_url', 'community_error']) db.exec(`ALTER TABLE poster_posts DROP COLUMN ${c}`);
-  initPoster(O); initPoster(O); assert.equal(db.prepare(`SELECT COUNT(*) n FROM pragma_table_info('poster_posts') WHERE name LIKE 'community_%' OR name='posting_at'`).get().n, 4);
+  upgrade(O.db); upgrade(O.db); assert.equal(db.prepare(`SELECT COUNT(*) n FROM pragma_table_info('poster_posts') WHERE name LIKE 'community_%' OR name='posting_at'`).get().n, 4);
 });

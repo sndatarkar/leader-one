@@ -12,11 +12,13 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
+import { openDb, runChanges } from './base/changes.mjs';
+import { TOOLS } from './base/old-tools.mjs';
+import { codeVersion } from './base/version.mjs';
 import { parseCSV, renderAdminHTML } from './admin-template.mjs';
 import { initGmaps } from './gmaps/db.mjs';
 import { initOutreach } from './outreach/db.mjs';
-import { backupNow, makeBackups, needsUpgradeBackup, isLocalRequest } from './outreach/backup.mjs';
+import { backupNow, makeBackups, isLocalRequest } from './outreach/backup.mjs';
 import { makeAuth, canAccess, isProspects, sessionCookie } from './outreach/auth.mjs';
 import { loadSecrets } from './outreach/secrets.mjs';
 import { makeMailer } from './outreach/mailer.mjs';
@@ -24,10 +26,8 @@ import { pollInbox } from './outreach/inbox.mjs';
 import { makeWorker, makeMailLoop } from './outreach/worker.mjs';
 import { makeRoutes } from './outreach/routes.mjs';
 import { makeCommunity } from './poster/community.mjs';
-import { initPoster } from './poster/db.mjs';
 import { makePosterRoutes } from './poster/routes.mjs';
 import { makeX } from './poster/x.mjs';
-import { initProspects } from './prospects/db.mjs';
 import { makeProspectRoutes } from './prospects/routes.mjs';
 import { makeReader } from './prospects/reader.mjs';
 import { makeChecker } from './prospects/check.mjs';
@@ -49,7 +49,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // ---------- config ----------
 const PORT        = Number(process.env.PORT) || 5178;
-const DB_FILE     = process.env.DB_FILE || path.join(__dirname, 'leads.db');
+const MAIN        = process.argv[1] === fileURLToPath(import.meta.url); // false when a test or script loads this file: it gets an empty database, never the real one
+const DB_FILE     = !MAIN ? ':memory:' : process.env.DB_FILE || path.join(__dirname, 'leads.db');
 const ENV_FILE    = process.env.ENV_FILE || path.join(__dirname, '.env');
 const CONCURRENCY = 30;          // balanced
 const REQ_DELAY   = 150;         // ms jitter between a worker's requests (politeness)
@@ -116,32 +117,17 @@ const SOCIAL_RES = {
 };
 
 // ---------- db ----------
-const MAIN = process.argv[1] === fileURLToPath(import.meta.url); // false when a test or script imports this file
 const BACKUP_DIR = path.join(path.dirname(path.resolve(DB_FILE)), 'backups');
-const db = new DatabaseSync(DB_FILE);
+const VERSION = MAIN ? codeVersion() : ''; // of the files as they are now, while they are being loaded
+const db = openDb(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL');
-if (MAIN && needsUpgradeBackup(db)) {
-  try { console.log('Saved a copy before upgrading: ' + backupNow(db, BACKUP_DIR, Date.now(), 'before-upgrade')); }
+function saveCopy([first]) {
+  if (!MAIN || !db.prepare('SELECT 1 FROM sqlite_master').get()) return; // a new database has nothing to save
+  try { console.log('Saved a copy before upgrading: ' + backupNow(db, BACKUP_DIR, Date.now(), `before-upgrade-${first.tool}-${first.n}`)); }
   catch (e) { console.error(`Couldn't save a backup before upgrading, so nothing was changed. Free up disk space and start again. (${e.message})`); process.exit(1); }
 }
-db.exec(`CREATE TABLE IF NOT EXISTS sources (
-  key        TEXT PRIMARY KEY,   -- domain (website) or full url (social)
-  source_url TEXT,               -- representative source page
-  domain     TEXT,
-  type       TEXT,
-  links_to   TEXT,
-  anchor     TEXT,
-  ascore     INTEGER,
-  name       TEXT,
-  company    TEXT,
-  title      TEXT,
-  emails     TEXT,
-  phones     TEXT,
-  socials    TEXT,
-  status     TEXT,               -- pending | ok | no_contact | error | skipped_social
-  note       TEXT,
-  ts         INTEGER
-);`);
+try { runChanges(db, TOOLS, { before: saveCopy }); }
+catch (e) { console.error(`Couldn't bring the database up to date, so nothing in it was changed. Your customers and emails are safe. Don't delete anything, and ask for help with this message: ${e.message}`); process.exit(1); }
 const getRow    = db.prepare(`SELECT links_to FROM sources WHERE key=?`);
 const insertSrc = db.prepare(`INSERT OR IGNORE INTO sources
   (key,source_url,domain,type,links_to,anchor,ascore,status,ts)
@@ -156,7 +142,7 @@ const allRows   = db.prepare(`SELECT * FROM sources
 
 // ---------- google maps source (own tables in the same db; sources untouched) ----------
 const G = initGmaps(db);
-const O = MAIN ? initOutreach(db) : null; if (O) { initPoster(O); initProspects(O); }
+const O = MAIN ? initOutreach(db) : null;
 const backups = MAIN ? makeBackups({ db, O, dir: BACKUP_DIR, appDir: __dirname }) : null;
 const auth = MAIN ? makeAuth(O) : null;
 const secrets = () => loadSecrets(ENV_FILE);
@@ -865,6 +851,7 @@ if (MAIN) {
   server.listen(PORT, '127.0.0.1', () => {
     if (auth.needsSetup()) console.log(`\nFirst time here? Your set-up code: ${auth.setupCode}\n`);
     console.log(`Leader-One → http://localhost:${PORT}`);
+    O.setSetting('appVersion', VERSION); // Claude's connection compares itself with it
     startWork(); // only once the port is ours, so opening the app twice can't disturb the first one
   });
 }

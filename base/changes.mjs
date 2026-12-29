@@ -1,0 +1,42 @@
+// Opening the database, and changing its structure. Two separate things: every program opens it, only the app changes it.
+import { DatabaseSync } from 'node:sqlite';
+
+// The file doesn't remember these three, so each program needs them every time
+export function openDb(file) {
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON'); // the app and the Claude connector share the file. secure_delete: deleted details are overwritten, not only unlinked
+  return db;
+}
+
+// tools: [{ id, changes: [{ n, name, up(db) }] }]. Once a change has shipped it is never edited: add the next number
+export function pending(db, tools) {
+  const known = db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='changes_done'`).get();
+  const done = new Set(known ? db.prepare('SELECT tool, n FROM changes_done').all().map(r => `${r.tool} ${r.n}`) : []);
+  return tools.flatMap(t => t.changes.map(c => ({ tool: t.id, ...c }))).filter(c => !done.has(`${c.tool} ${c.n}`));
+}
+
+// All of them or none, so a failed start leaves the database as it was. before: runs first and is given what will be done (a backup).
+// A trap: links between tables are on, and can't be switched off in here. Copying a table that others point to and dropping the old one deletes their rows without a word
+export function runChanges(db, tools, { before = () => {}, now = Date.now } = {}) {
+  const first = pending(db, tools); if (!first.length) return [];
+  before(first);
+  let at = null;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.exec('CREATE TABLE IF NOT EXISTS changes_done (tool TEXT NOT NULL, n INTEGER NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (tool, n))');
+    const todo = pending(db, tools), add = db.prepare('INSERT INTO changes_done (tool,n,name,at) VALUES (?,?,?,?)'); // asked again: another start may have been faster
+    for (at of todo) {
+      at.up(db); if (!db.isTransaction) throw new Error('a change may not save or undo by itself');
+      add.run(at.tool, at.n, at.name, now());
+    }
+    db.exec('COMMIT'); return todo;
+  } catch (e) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw new Error(`${at ? `${at.tool}, change ${at.n} (${at.name}): ` : ''}${e.message}`, { cause: e });
+  }
+}
+
+export function addColumns(db, table, columns) {
+  const there = new Set(db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map(c => c.name));
+  for (const [name, type] of columns) if (!there.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+}

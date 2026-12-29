@@ -5,9 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { DatabaseSync } from 'node:sqlite';
-import { makeWorld, seedLead } from './helpers/outreach.mjs';
-import { initGmaps } from '../gmaps/db.mjs';
+import { codeVersion } from '../base/version.mjs';
+import { makeDb, makeWorld, seedLead } from './helpers/outreach.mjs';
 import { initOutreach } from '../outreach/db.mjs';
 import { makeClaudeTools } from '../outreach/claude.mjs';
 import { readSite, hidePeople } from '../outreach/site.mjs';
@@ -91,7 +90,7 @@ test('the home page and its most useful pages are read as plain text', async () 
   const t = await readSite('https://smile.in', { get, lookup: async () => [{ address: '93.184.216.34' }] }); assert.match(t, /gentle with children/); assert.match(t, /still answers/); assert.doesNotMatch(t, /bad\(\)|\.x\{/); assert.deepEqual(seen, ['https://smile.in/', 'https://smile.in/about']);
 });
 test('the connector speaks to Claude over its own input and output', async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conn-')), file = path.join(dir, 'leads.db'), db = new DatabaseSync(file); const q = initGmaps(db); initOutreach(db); seedLead({ db }, { name: 'Ten Clinic' }); db.close();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conn-')), file = path.join(dir, 'leads.db'), db = makeDb(file); initOutreach(db).setSetting('appVersion', codeVersion()); seedLead({ db }, { name: 'Ten Clinic' }); db.close();
   const c = spawn(process.execPath, ['claude-connector.mjs'], { cwd: new URL('..', import.meta.url), env: { ...process.env, DB_FILE: file, POSTER_OFFLINE: '1' } }); t.after(() => c.kill()); let out = ''; c.stdout.on('data', d => { out += d; });
   const ask = async (id, method, params) => { c.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); for (let i = 0; i < 120 && c.exitCode === null; i++) { const hit = out.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === id); if (hit) return hit; await new Promise(r => setTimeout(r, 25)); } throw new Error('no answer'); };
   assert.equal((await ask(0, 'server/discover', {})).error.code, -32601); // newer clients then use the handshake below

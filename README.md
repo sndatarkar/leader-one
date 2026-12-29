@@ -6,7 +6,7 @@
 
 Runs on your own PC · No API key needed · Your leads stay on your computer
 
-![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-339933?logo=nodedotjs&logoColor=white)
+![Node.js 22.16+](https://img.shields.io/badge/Node.js-22.16%2B-339933?logo=nodedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-required_for_scraping-2496ED?logo=docker&logoColor=white)
 ![Windows, Mac, Linux](https://img.shields.io/badge/Windows_·_Mac_·_Linux-5b8cff)
 
@@ -58,7 +58,7 @@ node --version
 docker --version
 ```
 
-The first must show `v22.13` or higher. If either says "not recognized" or "not found", close the window, open a new one and try again.
+The first must show `v22.16` or higher. If either says "not recognized" or "not found", close the window, open a new one and try again.
 
 ### 4. Download this app
 
@@ -239,7 +239,7 @@ git pull
 npm install --omit=dev
 ```
 
-- **After any update,** also quit the Claude app fully and open it again, if you connected it. Until then Claude works with the old rules.
+- **After any update,** close the app's window and start it again. Then quit the Claude app fully and open it again, if you connected it. Until both are done, Claude reads and saves nothing, and tells you which one to restart.
 - **To update from a ZIP:** stop the app, extract the new version to a new folder, and copy every file starting with `leads.db` into it. Copy your `.env` file and `backups` folder too, if you have them. Then run `npm install --omit=dev` in the new folder.
 
 ---

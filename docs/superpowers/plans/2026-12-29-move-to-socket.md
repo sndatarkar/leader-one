@@ -88,11 +88,11 @@ Today's tests, run on 29 December: 592, of which 589 pass, 2 are skipped and **1
 
 ## Step 2. Numbered database changes
 
-- [ ] `base/changes.mjs`. Today's start-up routines become change 1 of Leader, Mailer, Poster and Prospector, together with the backlinks table that `server.mjs` makes
-- [ ] Split off what must happen **every** time the file is opened, by the app, the connector and `reset-password`: waiting for the other program, links between tables, and overwriting deleted details
-- [ ] Two of the routines copy an old table inside their own "all or nothing". Fit them into the new one, and test with databases old enough to need it
-- [ ] A backup before the first new change. A change runs completely or not at all
-- [ ] The Claude connector stops changing the database. It compares its version with the running app and says in plain words what to restart
+- [x] `base/changes.mjs`. Today's start-up routines become change 1 of Leader, Mailer, Poster and Prospector, together with the backlinks table that `server.mjs` makes
+- [x] Split off what must happen **every** time the file is opened, by the app, the connector and `reset-password`: waiting for the other program, links between tables, and overwriting deleted details
+- [x] Two of the routines copy an old table inside their own "all or nothing". Fit them into the new one, and test with databases old enough to need it
+- [x] A backup before the first new change. A change runs completely or not at all
+- [x] The Claude connector stops changing the database. It compares its version with the running app and says in plain words what to restart
 
 **Problem solved:** the app and the connector both change the database today, so an old copy of one can disturb the other.
 **Done when** a database from before Prospects, one from today and an empty one all end up the same, and a change that breaks halfway leaves nothing behind.

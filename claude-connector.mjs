@@ -4,19 +4,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
+import { openDb } from './base/changes.mjs';
+import { codeVersion, whatToRestart } from './base/version.mjs';
 import { initOutreach } from './outreach/db.mjs';
 import { makeClaudeTools } from './outreach/claude.mjs';
 import { readSite } from './outreach/site.mjs';
-import { initPoster } from './poster/db.mjs';
 import { makePosterTools } from './poster/claude.mjs';
-import { initProspects } from './prospects/db.mjs';
 import { makeProspectTools } from './prospects/claude.mjs';
 import { makeReader } from './prospects/reader.mjs';
 
 const file = process.env.DB_FILE || path.join(path.dirname(fileURLToPath(import.meta.url)), 'leads.db');
 if (!fs.existsSync(file)) { console.error(`Can't find ${file}. Start Leader-One once first.`); process.exit(1); }
-const O = initOutreach(new DatabaseSync(file)); initPoster(O); initProspects(O);
+const VERSION = codeVersion(); // of the files as they are now, while they are being loaded
+let O; // only opened: the app alone changes the database
+try { O = initOutreach(openDb(file)); } catch (e) { console.error(`Can't open ${file}. Start Leader-One once first. (${e.message})`); process.exit(1); }
 const offline = process.env.POSTER_OFFLINE === '1' && { get: async () => { throw new Error('offline'); } }; // for tests
 const sets = [makeClaudeTools({ O, readSite }), makePosterTools({ O, ...offline }), makeProspectTools({ O, reader: makeReader() })], toolSet = (name) => sets.find(s => s.list.some(t => t.name === name));
 
@@ -29,7 +30,7 @@ async function answer(method, p = {}) {
   if (method === 'tools/list') return { tools: sets.flatMap(s => s.list) };
   if (method === 'tools/call') {
     const tools = toolSet(p.name); if (!tools) fail(-32602, 'Unknown tool');
-    let r; try { r = await tools.call(p.name, p.arguments); } catch (e) { console.error(e); r = { error: 'Leader-One had a problem. Try again.' }; }
+    let r; try { const old = whatToRestart(O, VERSION); r = old ? { error: old } : await tools.call(p.name, p.arguments); } catch (e) { console.error(e); r = { error: 'Leader-One had a problem. Try again.' }; }
     return { content: [{ type: 'text', text: JSON.stringify(r, null, 1) }], isError: !!r.error };
   }
   fail(-32601, 'Method not found');

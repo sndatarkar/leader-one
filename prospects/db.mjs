@@ -1,5 +1,6 @@
 // prospects/db.mjs — Prospects' tables in leads.db. The do-not-contact list is Mailer's, shared.
 // SQLite has no access rules of its own, so triggers refuse what must never happen, whoever asks.
+import { addColumns } from '../base/changes.mjs';
 import { STARTERS } from './starters.mjs';
 
 const SCHEMA = `
@@ -54,19 +55,19 @@ CREATE TRIGGER IF NOT EXISTS prospects_keep_fits BEFORE UPDATE OF decision ON pr
   BEGIN SELECT RAISE(ABORT, 'delete the contact details first'); END;
 `;
 
-export function initProspects(O) {
-  O.db.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON'); // secure_delete: deleted details are overwritten in the file, not only unlinked
-  O.db.exec(SCHEMA);
-  const has = (column) => O.db.prepare('PRAGMA table_info(prospects)').all().some(c => c.name === column);
-  if (!has('bounced_at')) O.db.exec('ALTER TABLE prospects ADD COLUMN bounced_at INTEGER'); // the address does not work
-  if (!has('pitch')) O.db.exec('ALTER TABLE prospects ADD COLUMN pitch TEXT'); // only when a reviewer chose another one
-  const mail = O.db.prepare('PRAGMA table_info(prospect_emails)').all().map(c => c.name);
-  if (!mail.includes('claude_json')) O.db.exec('ALTER TABLE prospect_emails ADD COLUMN claude_json TEXT'); // what Claude wrote and why, with the name left out
-  if (!mail.includes('edited')) O.db.exec('ALTER TABLE prospect_emails ADD COLUMN edited INTEGER NOT NULL DEFAULT 0');
-  if (!has('email_hash')) O.db.exec('ALTER TABLE prospects ADD COLUMN email_hash TEXT'); // of someone written to whose details are gone, so a "stop" still finds them
-  if (!O.getSetting('prospectStarters')) { // once, so a deleted starter stays deleted
-    const add = O.db.prepare('INSERT INTO prospect_templates (name,number,subject,body) VALUES (?,?,?,?)'); for (const t of STARTERS) add.run(t.name, t.number, t.subject, t.body); O.setSetting('prospectStarters', true);
-  }
+export const changes = [{ n: 1, name: 'tables up to December 2026', up: tablesOf2026 }];
+
+// Has shipped: never edit it or the SQL above, add change 2. It also brings every older database up to date, so it looks before it adds.
+function tablesOf2026(db) {
+  db.exec(SCHEMA);
+  addColumns(db, 'prospects', [['bounced_at', 'INTEGER'], // the address does not work
+    ['pitch', 'TEXT'], // only when a reviewer chose another one
+    ['email_hash', 'TEXT']]); // of someone written to whose details are gone, so a "stop" still finds them
+  addColumns(db, 'prospect_emails', [['claude_json', 'TEXT'], // what Claude wrote and why, with the name left out
+    ['edited', 'INTEGER NOT NULL DEFAULT 0']]);
+  if (db.prepare(`SELECT 1 FROM settings WHERE key='prospectStarters'`).get()) return; // the starters come once, so a deleted one stays deleted
+  const add = db.prepare('INSERT INTO prospect_templates (name,number,subject,body) VALUES (?,?,?,?)'); for (const t of STARTERS) add.run(t.name, t.number, t.subject, t.body);
+  db.exec(`INSERT INTO settings (key,value_json) VALUES ('prospectStarters','true')`);
 }
 
 export const settings = (O) => ({ checks: true, senderName: '', business: 'Rajmudra Media LLP', address: 'Eureka Coworking, 2nd Floor, Mate Square, Nagpur, MH - 22', signature: '', testAddress: '', ...O.getSetting('prospects', {}) });

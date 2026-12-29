@@ -35,7 +35,7 @@ tools/
 test/                   caller-*.test.mjs, base-*.test.mjs
 ```
 
-Stack: Node 22.13 or later, its built-in SQLite, plain HTML, CSS and JavaScript modules, and the three packages already installed.
+Stack: Node 22.16 or later, its built-in SQLite, plain HTML, CSS and JavaScript modules, and the three packages already installed.
 **No new package, framework or build step** without the owner's yes.
 
 ## A tool describes itself
@@ -153,7 +153,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 ## The database
 
 - **Only the app changes its structure,** at start, never the Claude connector. At every start, the app writes down which
-  version is running. A connector of another version says "Quit the Claude app and open it again". It compares with the running app and not with the numbers
+  version is running: a fingerprint of the code files, made by `base/version.mjs`, so nobody has to raise a number. A connector of another version says "Quit the Claude app and open it again". It compares with the running app and not with the numbers
   in the database, so going back a version works too.
 - **Opening the database is separate from changing it.** Waiting for the other program, checking links between tables and overwriting deleted details are switched on
   each time a program opens the file: the app, the connector and `reset-password`. Without the last one, deleted personal details stay readable in the file.

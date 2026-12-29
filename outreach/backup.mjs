@@ -8,8 +8,8 @@ import { DatabaseSync } from 'node:sqlite';
 const KEEP = 7;
 const SUBFOLDER = 'Leader-One backups';
 const DAILY = /^leads-(\d{4}-\d\d-\d\d)\.db$/;
-const UPGRADE = /^leads-(\d{4}-\d\d-\d\d)-before-upgrade\.db$/;
-const PARTIAL = /^leads-\d{4}-\d\d-\d\d(-before-upgrade)?\.db\.partial$/;
+const UPGRADE = /^leads-(\d{4}-\d\d-\d\d)-before-upgrade(-[a-z0-9]+-\d+)?\.db$/; // and which change came first, so two upgrades on one day each keep theirs
+const PARTIAL = /^leads-\d{4}-\d\d-\d\d(-before-upgrade(-[a-z0-9]+-\d+)?)?\.db\.partial$/;
 
 const indiaDate = (ts) => new Date(ts + 5.5 * 3600_000).toISOString().slice(0, 10);
 const fileFor = (ts) => `leads-${indiaDate(ts)}.db`;
@@ -39,13 +39,6 @@ export function backupNow(db, dir, now = Date.now(), label = '') {
 
 export function backupIfDue(db, dir, now = Date.now()) {
   return fs.existsSync(path.join(dir, fileFor(now))) ? null : backupNow(db, dir, now);
-}
-
-// true for a database from before the outreach tables, the last follow-up or Prospects
-export function needsUpgradeBackup(db) {
-  const has = (t) => !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name=?`).get(t);
-  return has('gmaps_leads') && (!has('messages') || !db.prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='messages'`).get().sql.includes(`'followup3'`)
-    || !db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'prospects'));
 }
 
 const isDir = async (p) => { try { return (await fsp.stat(p)).isDirectory(); } catch { return false; } };

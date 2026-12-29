@@ -1,4 +1,5 @@
 // poster/db.mjs — Poster's four tables in leads.db, and its settings.
+import { addColumns } from '../base/changes.mjs';
 import { DEFAULTS } from './rules.mjs';
 
 const SCHEMA = `
@@ -35,22 +36,16 @@ CREATE INDEX IF NOT EXISTS idx_poster_costs_post ON poster_costs(post_id);
 CREATE INDEX IF NOT EXISTS idx_poster_posts_status ON poster_posts(status);
 `;
 
-export function initPoster(O) {
-  createTables(O);
-  for (const [name, type] of [['posting_at', 'INTEGER'], ['community_at', 'INTEGER'], ['community_url', 'TEXT'], ['community_error', 'TEXT'], ['held', 'INTEGER NOT NULL DEFAULT 0'], ['x_error', 'TEXT'], ['at', 'INTEGER'], ['checked_version', 'TEXT'], ['check_json', 'TEXT'], ['owner_only', 'TEXT'], ['moved', 'INTEGER NOT NULL DEFAULT 0']]) {
-    if (O.db.prepare(`SELECT 1 FROM pragma_table_info('poster_posts') WHERE name=?`).get(name)) continue;
-    try { O.db.exec(`ALTER TABLE poster_posts ADD COLUMN ${name} ${type}`); } catch (e) { if (!/duplicate column/i.test(e.message)) throw e; } // the app and the connector can start together
-  }
-}
-function createTables(O) {
-  const { db } = O, old = () => db.prepare(`SELECT 1 FROM sqlite_master WHERE name='poster_ideas' AND sql NOT LIKE '%''news''%'`).get();
-  if (!old()) return db.exec(SCHEMA);
+export const changes = [{ n: 1, name: 'tables up to December 2026', up: tablesOf2026 }];
+
+// Has shipped: never edit it or the SQL above, add change 2. It also brings every older database up to date, so it looks before it adds.
+function tablesOf2026(db) {
   // SQLite can't change a CHECK, so a table from before business news is copied into a new one
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    if (old()) { db.exec('ALTER TABLE poster_ideas RENAME TO poster_ideas_old'); db.exec(SCHEMA); db.exec('INSERT INTO poster_ideas SELECT * FROM poster_ideas_old; DROP TABLE poster_ideas_old'); }
-    db.exec('COMMIT');
-  } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+  const old = db.prepare(`SELECT 1 FROM sqlite_master WHERE name='poster_ideas' AND sql NOT LIKE '%''news''%'`).get();
+  if (old) db.exec('ALTER TABLE poster_ideas RENAME TO poster_ideas_old');
+  db.exec(SCHEMA);
+  if (old) db.exec('INSERT INTO poster_ideas SELECT * FROM poster_ideas_old; DROP TABLE poster_ideas_old');
+  addColumns(db, 'poster_posts', [['posting_at', 'INTEGER'], ['community_at', 'INTEGER'], ['community_url', 'TEXT'], ['community_error', 'TEXT'], ['held', 'INTEGER NOT NULL DEFAULT 0'], ['x_error', 'TEXT'], ['at', 'INTEGER'], ['checked_version', 'TEXT'], ['check_json', 'TEXT'], ['owner_only', 'TEXT'], ['moved', 'INTEGER NOT NULL DEFAULT 0']]);
 }
 export const settings = (O) => ({ ...DEFAULTS, ...O.getSetting('poster', {}) });
 // hands-off mode: a post goes out once its check holds, unless it is sensitive

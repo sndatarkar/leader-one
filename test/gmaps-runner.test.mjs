@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { DatabaseSync } from 'node:sqlite';
+import { makeDb } from './helpers/outreach.mjs';
 import { initGmaps } from '../gmaps/db.mjs';
 import { createJob, runJob, coverageReport } from '../gmaps/runner.mjs';
 import { mapGosom } from '../gmaps/provider.mjs';
 
-function q() { return initGmaps(new DatabaseSync(':memory:')); }
+function q() { return initGmaps(makeDb()); }
 
 // fake provider: returns businesses per (area,query). Sharma appears in every cell
 // (dedup target); a per-area unique clinic also appears.

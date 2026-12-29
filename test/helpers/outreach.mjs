@@ -1,14 +1,18 @@
 // Shared set-up for the outreach tests: a throwaway in-memory database and a clock you can move.
-import { DatabaseSync } from 'node:sqlite';
+import { openDb, runChanges } from '../../base/changes.mjs';
+import { TOOLS } from '../../base/old-tools.mjs';
 import { initGmaps } from '../../gmaps/db.mjs';
 import { initOutreach } from '../../outreach/db.mjs';
-import { initPoster } from '../../poster/db.mjs';
+
+// a database with every table, and one from before the changes had numbers
+export const makeDb = (file = ':memory:') => { const db = openDb(file); runChanges(db, TOOLS); return db; };
+export const upgrade = (db) => { db.exec('DROP TABLE changes_done'); return runChanges(db, TOOLS); };
 
 export function makeWorld({ now = Date.parse('2026-12-23T06:00:00Z') } = {}) {
   const clock = { t: now, now: () => clock.t, add: (ms) => { clock.t += ms; } };
-  const db = new DatabaseSync(':memory:');
+  const db = makeDb();
   const q = initGmaps(db);
-  const O = initOutreach(db, clock.now); initPoster(O);
+  const O = initOutreach(db, clock.now);
   return { db, q, O, clock };
 }
 
