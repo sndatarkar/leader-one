@@ -99,10 +99,10 @@ Today's tests, run on 29 December: 592, of which 589 pass, 2 are skipped and **1
 
 ## Step 3. The base, and one name
 
-- [ ] `base/name.mjs`, used for every place a person sees the name. The names that CLAUDE.md says to keep are not touched
-- [ ] `base/tools.mjs`: finds, checks and loads `tools/*/tool.mjs`, with routes, access, jobs, Claude actions and the off switch
-- [ ] `tool_access`. Today's Prospects permission becomes its first use, with the same people. Changes are written in both places
-- [ ] One test that runs over every tool folder and checks the rules in ARCHITECTURE.md
+- [x] `base/name.mjs`, used for every place a person sees the name. The names that CLAUDE.md says to keep are not touched
+- [x] `base/tools.mjs`: finds, checks and loads `tools/*/tool.mjs`, with routes, access, jobs, Claude actions and the off switch
+- [x] `tool_access`. Today's Prospects permission becomes its first use, with the same people. Changes are written in both places
+- [x] One test that runs over every tool folder and checks the rules in ARCHITECTURE.md
 
 **Done when** a made-up tool in a test folder works, a broken one doesn't stop the others, and a switched-off one can't be reached.
 

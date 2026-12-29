@@ -178,6 +178,6 @@ test('old sign-ins do not come back', (t) => {
   const s = setup(t, (O) => O.db.exec(`INSERT INTO sessions VALUES ('h',1,${NOW + DAY})`)); s.go(); look(s.file, (O) => assert.equal(one(O, 'SELECT COUNT(*) n FROM sessions').n, 0));
 });
 test('the list shows our backups, newest first', (t) => {
-  const s = setup(t), dir = path.join(s.dir, 'backups'); for (const f of ['leads-2026-12-25.db', 'leads-2026-12-26-before-upgrade.db', 'notes.db', 'leads-2026-12-27.db.partial']) fs.writeFileSync(path.join(dir, f), '');
-  assert.deepEqual(listBackups(dir), ['leads-2026-12-28.db', 'leads-2026-12-26-before-upgrade.db', 'leads-2026-12-25.db']); assert.deepEqual(listBackups(path.join(s.dir, 'none')), []); s.O.db.close();
+  const s = setup(t), dir = path.join(s.dir, 'backups'); for (const f of ['leads-2026-12-25.db', 'leads-2026-12-26-before-upgrade.db', 'leads-2026-12-26-before-upgrade-poster-2.db', 'notes.db', 'leads-2026-12-27.db.partial']) fs.writeFileSync(path.join(dir, f), '');
+  assert.deepEqual(listBackups(dir), ['leads-2026-12-28.db', 'leads-2026-12-26-before-upgrade.db', 'leads-2026-12-26-before-upgrade-poster-2.db', 'leads-2026-12-25.db']); assert.deepEqual(listBackups(path.join(s.dir, 'none')), []); s.O.db.close();
 });

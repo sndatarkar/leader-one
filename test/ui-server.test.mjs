@@ -53,7 +53,7 @@ test('export follows the email filter and sort', async () => {
   assert.equal(csv.trim().split('\n').length, 2); assert.match(csv, /Beta/);
 });
 test('starting on an older database first saves a copy without the new tables', () => {
-  const f = fs.readdirSync(path.join(dir, 'backups')).find(n => n.endsWith('-before-upgrade.db'));
+  const f = fs.readdirSync(path.join(dir, 'backups')).find(n => n.endsWith('-before-upgrade-mailer-1.db'));
   const db = new DatabaseSync(path.join(dir, 'backups', f), { readOnly: true });
   assert.equal(db.prepare('SELECT COUNT(*) n FROM gmaps_leads').get().n, 3);
   assert.equal(db.prepare(`SELECT COUNT(*) n FROM sqlite_master WHERE name='messages'`).get().n, 0);

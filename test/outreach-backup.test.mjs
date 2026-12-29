@@ -47,7 +47,8 @@ test('a failed backup leaves the earlier good one alone', (t) => {
   assert.equal(countLeads(file), 1); assert.deepEqual(fs.readdirSync(s.dir), ['leads-2026-12-23.db']);
 });
 test('the copy made before an upgrade is separate and goes once 7 newer days exist', (t) => {
-  const s = setup(t); backupNow(s.db, s.dir, s.clock.t, 'before-upgrade');
+  const s = setup(t); backupNow(s.db, s.dir, s.clock.t, 'before-upgrade'); backupNow(s.db, s.dir, s.clock.t, 'before-upgrade-leader-1'); backupNow(s.db, s.dir, s.clock.t, 'before-upgrade-base-1');
+  assert.equal(fs.readdirSync(s.dir).filter(f => f.includes('upgrade')).length, 3, 'a second upgrade on one day keeps the first copy');
   assert.ok(fs.existsSync(path.join(s.dir, 'leads-2026-12-23-before-upgrade.db')));
   for (let i = 0; i < 7; i++) { s.clock.add(DAY); assert.ok(fs.readdirSync(s.dir).some(f => f.includes('upgrade'))); backupIfDue(s.db, s.dir, s.clock.t); }
   assert.equal(fs.readdirSync(s.dir).filter(f => f.includes('upgrade')).length, 0);

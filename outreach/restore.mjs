@@ -12,7 +12,7 @@ import { TOOLS } from '../base/old-tools.mjs';
 import { block, forget } from '../prospects/remove.mjs';
 import { initOutreach } from './db.mjs';
 
-const OURS = /^leads-(\d{4}-\d\d-\d\d)(-before-upgrade)?\.db$/, SIDES = ['-wal', '-shm', '-journal'];
+const OURS = /^leads-(\d{4}-\d\d-\d\d)(-before-upgrade(?:-[a-z0-9]+-\d+)?)?\.db$/, SIDES = ['-wal', '-shm', '-journal'];
 const IN_USE = 'Another program is using leads.db, so nothing was changed. Stop the app, quit the Claude app fully, and try again.';
 export function listBackups(dir) { try { return fs.readdirSync(dir).filter(f => OURS.test(f)).sort().reverse(); } catch { return []; } }
 
