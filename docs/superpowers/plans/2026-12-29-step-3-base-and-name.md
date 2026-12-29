@@ -42,6 +42,6 @@ Left for the step that needs it: the switch on the screen and "couldn't start" i
 ## Checks before the pull request
 
 - [x] All tests, and the scoring check
-- [ ] In a browser, on the practice app: sign-in, every screen, the new name, and giving and taking away access to Prospects
+- [x] In a browser, on the practice app: sign-in, every screen, the new name, and giving and taking away access to Prospects
 - [x] The connection answers with the same 13 actions
-- [ ] A fresh review of the change
+- [x] A fresh review of the change

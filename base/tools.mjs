@@ -10,10 +10,12 @@ import { TOOLS as OLD } from './old-tools.mjs';
 
 export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools');
 const GROUPS = ['find', 'talk', 'sell', 'keep'], ACCESS = ['team', 'owner', 'named'], NEEDS = ['mailbox', 'docker', 'chrome', 'papertrail', 'x'], METHODS = ['GET', 'POST', 'DELETE'];
-const TAKEN = [...OLD.map(t => t.id), 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup']; // ids in use, and addresses the old tools answer
+const TAKEN = [...OLD.map(t => t.id), 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset']; // ids in use, and addresses that server.mjs answers
 const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'start'], PARTS = ['today', 'note', 'history', 'routes', 'jobs', 'claude'];
 const text = (s) => typeof s === 'string' && s.trim() !== '', fn = (f) => typeof f === 'function', words = (a) => Array.isArray(a) && a.every(text), object = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const BASE = OLD.find(t => t.id === 'base');
+const reason = (e) => { try { return String(e?.message || e || '').slice(0, 300) || 'unknown problem'; } catch { return 'unknown problem'; } }; // a tool can throw anything
+const jsonable = (o) => { try { return !!JSON.stringify(o); } catch { return false; } };
 const twice = (names) => names.find((n, i) => names.indexOf(n) !== i);
 
 // What is wrong with a description, or null
@@ -34,6 +36,7 @@ function checkTool(t, folder) {
 
 // What is wrong with what start() gave back, or null
 function checkParts(p) {
+  if (typeof p?.then === 'function') { p.then(null, () => {}); return 'start() must finish at once'; } // a failure nobody waits for would stop the app
   if (!object(p)) return 'start() must return its parts';
   const extra = Object.keys(p).find(k => !PARTS.includes(k)); if (extra) return `"${extra}" is not a part of a tool`;
   if (!fn(p.today)) return 'today() is missing'; for (const k of ['note', 'history']) if (p[k] !== undefined && !fn(p[k])) return `${k} must be a function`;
@@ -44,16 +47,16 @@ function checkParts(p) {
   }
   const same = twice(p.routes.map(r => `${r.method} ${r.path.replace(/:[^/]+/g, ':')}`)); if (same) return `two routes are the same: ${same}`;
   if (p.jobs.some(j => !text(j?.name) || !(j.every >= 1000) || !fn(j.run)) || twice(p.jobs.map(j => j.name))) return 'each job needs its own name, every (at least 1000) and run()';
-  if (p.claude.some(c => !/^[a-z][a-z_]*$/.test(c?.name) || !text(c.description) || !object(c.inputSchema) || !fn(c.run)) || twice(p.claude.map(c => c.name))) return 'each Claude action needs its own name, a description, an inputSchema and run()';
+  if (p.claude.some(c => !/^[a-z][a-z_]*$/.test(c?.name) || !text(c.description) || c.inputSchema?.type !== 'object' || !jsonable(c.inputSchema) || !fn(c.run)) || twice(p.claude.map(c => c.name))) return 'each Claude action needs its own name, a description, an inputSchema of type object and run()';
   return null;
 }
 
 // Every folder in dir, in order: { id, tool, why }. why: what is wrong. Such a tool is shown, and not used
-export async function findTools(dir = TOOLS_DIR) {
+export async function findTools(dir = TOOLS_DIR, patience = 5000) {
   const folders = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter(f => f.isDirectory()).map(f => f.name).sort() : [], found = [];
   for (const id of folders) {
-    let tool = null, why;
-    try { tool = (await import(pathToFileURL(path.join(dir, id, 'tool.mjs')).href)).default; why = checkTool(tool, id); } catch (e) { why = e.message; }
+    let tool = null, why, timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('its file never finished loading')), patience); });
+    try { tool = (await Promise.race([import(pathToFileURL(path.join(dir, id, 'tool.mjs')).href), late])).default; why = checkTool(tool, id); } catch (e) { why = reason(e); } finally { clearTimeout(timer); }
     found.push({ id, tool: why ? null : tool, name: text(tool?.name) ? tool.name : id, why });
   }
   return found;
@@ -61,7 +64,7 @@ export async function findTools(dir = TOOLS_DIR) {
 
 // Each tool by itself, so one that breaks leaves the others alone. Only the app calls this
 export function changeTools(db, found, { before = () => {}, now, log = console.error } = {}) {
-  for (const f of found) if (!f.why) try { runChanges(db, [f.tool], { before, now }); } catch (e) { f.why = e.message; log(`${f.name} couldn't start: ${f.why}`); }
+  for (const f of found) if (!f.why) try { runChanges(db, [f.tool], { before, now }); } catch (e) { f.why = reason(e); log(`${f.name} couldn't start: ${f.why}`); }
 }
 
 // taken: the names of Claude's actions from the old tools
@@ -70,6 +73,9 @@ export function makeTools({ O, found, now = Date.now, taken = [], log = console.
   const isOn = (id) => !O.getSetting('toolsOff', []).includes(id); // asked each time: the app and Claude's connection are two programs
   const all = found.map(f => ({ ...f, parts: null }));
   const broken = (t, why) => { t.why = why; t.parts = null; log(`${t.name} couldn't start: ${why}`); return null; };
+
+  // Work a tool began in the database and never finished. Left open, everything saved after it by anyone would be lost
+  const tidy = (t) => { if (db.isTransaction) { db.exec('ROLLBACK'); log(`${t.name} left its work in the database open, so that work was undone.`); } };
 
   // The working parts of a tool that is on and in order, or null. It starts when it is first needed
   function parts(t) {
@@ -81,7 +87,7 @@ export function makeTools({ O, found, now = Date.now, taken = [], log = console.
       const used = p.claude.find(c => names.has(c.name)); if (used) return broken(t, `another tool has a Claude action called ${used.name}`);
       for (const c of p.claude) names.add(c.name);
       return t.parts = p;
-    } catch (e) { return broken(t, e.message); }
+    } catch (e) { return broken(t, reason(e)); } finally { tidy(t); }
   }
   all.forEach(parts);
 
@@ -96,16 +102,18 @@ export function makeTools({ O, found, now = Date.now, taken = [], log = console.
 
   // The answer to a request: { code, data }, or null when the address belongs to no tool
   async function answer(user, method, url, readBody) {
-    const [, id, rest] = url.pathname.match(/^\/api\/([^/]+)(\/.*)?$/) || [], t = all.find(x => x.id === id); if (!t) return null;
+    const [, id, rest] = url.pathname.match(/^\/api\/([^/]+)(\/.*)?$/) || [], t = all.find(x => x.id === id); if (!t || TAKEN.includes(id)) return null; // a wrong folder never takes over one of the app's own addresses
     const say = (code, error) => ({ code, data: { error } });
     if (!mayOpen(db, user, t.tool ?? { id, access: 'owner' })) return say(403, `Ask the owner to give you access to ${t.name}.`);
     const p = parts(t); if (!p) return t.why ? say(503, `${t.name} couldn't start. Nothing was changed.`) : say(404, `${t.name} is switched off.`);
     const hit = match(p.routes, method, rest || ''); if (!hit) return say(404, `${t.name} can't do that.`);
     if (hit.r.who === 'owner' && user.role !== 'owner') return say(403, 'Only the owner can do this.');
     let body = {}; if (method !== 'GET') try { body = JSON.parse(await readBody() || '{}'); if (!object(body)) throw 0; } catch { return say(400, "That request can't be read."); }
-    if (!isOn(id)) return say(404, `${t.name} is switched off.`); // while the request was still arriving
+    // Asked again: the request may have taken a while to arrive
+    if (!isOn(id)) return say(404, `${t.name} is switched off.`);
+    const still = db.prepare('SELECT id, role, active FROM users WHERE id=?').get(user.id); if (!mayOpen(db, still, t.tool) || (hit.r.who === 'owner' && still.role !== 'owner')) return say(403, `Ask the owner to give you access to ${t.name}.`);
     try { const data = await hit.r.run({ user, params: hit.params, query: Object.fromEntries(url.searchParams), body }) ?? { ok: true }; return { code: data.error ? 400 : 200, data: JSON.parse(JSON.stringify(data)) }; }
-    catch (e) { log(`${t.name}, ${method} ${hit.r.path}:`, e); return say(500, `${t.name} had a problem. Try again.`); }
+    catch (e) { log(`${t.name}, ${method} ${hit.r.path}:`, e); return say(500, `${t.name} had a problem. Try again.`); } finally { tidy(t); }
   }
 
   // Runs what is due, one run of each job at a time. The app calls it every second
@@ -113,7 +121,7 @@ export function makeTools({ O, found, now = Date.now, taken = [], log = console.
   const wrote = (...row) => db.prepare('INSERT INTO job_runs (tool,job,last_at,ok,error) VALUES (?,?,?,?,?) ON CONFLICT DO UPDATE SET last_at=excluded.last_at, ok=excluded.ok, error=excluded.error').run(...row);
   async function runJob(t, j, key) {
     const at = now(); let error = null; running.add(key);
-    try { await j.run(); } catch (e) { error = String(e?.message ?? e).slice(0, 300); log(`${t.name}, ${j.name}:`, e); }
+    try { await j.run(); } catch (e) { error = reason(e); log(`${t.name}, ${j.name}:`, e); } finally { tidy(t); }
     try { wrote(t.id, j.name, at, error ? 0 : 1, error); } catch (e) { log(`${t.name}, ${j.name}:`, e); } finally { running.delete(key); }
   }
   function runJobs() {
@@ -127,11 +135,11 @@ export function makeTools({ O, found, now = Date.now, taken = [], log = console.
 
   // Claude works for the owner, so a tool with named people is open to it only when an active owner is one of them
   const owners = () => db.prepare(`SELECT id, role, active FROM users WHERE role='owner' AND active=1`).all();
-  const forClaude = (t) => { const p = parts(t); return p && owners().some(u => mayOpen(db, u, t.tool)) ? p.claude : []; };
+  const forClaude = (t) => { const p = parts(t); return p && owners().some(u => mayOpen(db, u, t.tool)) ? p.claude.map(c => ({ t, c })) : []; };
   const claude = {
-    list: () => all.flatMap(forClaude).map(({ run, ...c }) => c),
+    list: () => all.flatMap(forClaude).map(({ c: { run, ...c } }) => c),
     // null: no tool has it now
-    async call(name, args = {}) { const c = all.flatMap(forClaude).find(x => x.name === name); return c ? await c.run(object(args) ? args : {}) ?? { ok: true } : null; },
+    async call(name, args = {}) { const hit = all.flatMap(forClaude).find(x => x.c.name === name); if (!hit) return null; try { return await hit.c.run(object(args) ? args : {}) ?? { ok: true }; } finally { tidy(hit.t); } },
   };
 
   return { answer, runJobs, claude,

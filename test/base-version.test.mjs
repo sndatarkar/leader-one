@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { openDb, pending } from '../base/changes.mjs';
+import { openDb, pending, runChanges } from '../base/changes.mjs';
 import { TOOLS } from '../base/old-tools.mjs';
 import { codeVersion, whatToRestart } from '../base/version.mjs';
 import { startApp } from './helpers/server.mjs';
@@ -16,7 +16,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url)), layout = (name) => f
 const dirs = [], temp = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'version-')); dirs.push(dir); return dir; };
 after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }); // last, when every program that had them open is gone
 const shape = (file) => { const db = openDb(file); try { return db.prepare('SELECT name, sql FROM sqlite_master ORDER BY name').all().map(r => ({ ...r })); } finally { db.close(); } };
-const START = /close the window of Socket and start it again/, CLAUDE = /quit the Claude app fully and open it again/;
+const START = /close the app's window and start it again/, CLAUDE = /quit the Claude app fully and open it again/;
 
 test('the version changes with the code the connection loads, and with nothing else', (t) => {
   const dir = temp(), write = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
@@ -69,6 +69,10 @@ test('when a change breaks, the app says so in plain words, stops, and the datab
 test('without room for the backup nothing is changed', (t) => {
   const dir = temp(), file = path.join(dir, 'leads.db'), db = openDb(file); db.exec(layout('2026-12-25-before-news')); db.close(); const before = shape(file); fs.writeFileSync(path.join(dir, 'backups'), 'a file where the folder should be');
   const r = start(file); assert.equal(r.status, 1); assert.match(r.stderr, /Couldn't save a backup/); assert.deepEqual(shape(file), before);
+});
+test('without room for the backup only the tool that needs it waits, and the app starts', async (t) => {
+  const app = await startApp({ make: (db) => runChanges(db, TOOLS), seed: (db) => fs.writeFileSync(path.join(path.dirname(db.location()), 'backups'), 'a file'), env: { TOOLS_DIR: path.join(ROOT, 'test', 'fixtures', 'tools') } }); t.after(() => app.stop());
+  assert.match(app.output(), /Adder couldn't start: Couldn't save a backup/); assert.equal((await app.req('/')).status, 200);
 });
 test('resetting a password never changes the structure either', (t) => {
   const file = path.join(temp(), 'leads.db'), db = openDb(file); db.exec(layout('2026-12-25-before-news')); db.close(); const before = shape(file);

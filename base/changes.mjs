@@ -26,7 +26,8 @@ export function runChanges(db, tools, { before = () => {}, now = Date.now } = {}
     db.exec('CREATE TABLE IF NOT EXISTS changes_done (tool TEXT NOT NULL, n INTEGER NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (tool, n))');
     const todo = pending(db, tools), add = db.prepare('INSERT INTO changes_done (tool,n,name,at) VALUES (?,?,?,?)'); // asked again: another start may have been faster
     for (at of todo) {
-      at.up(db); if (!db.isTransaction) throw new Error('a change may not save or undo by itself');
+      const r = at.up(db); if (typeof r?.then === 'function') { r.then(null, () => {}); throw new Error('a change must finish at once'); }
+      if (!db.isTransaction) throw new Error('a change may not save or undo by itself');
       add.run(at.tool, at.n, at.name, now());
     }
     db.exec('COMMIT'); return todo;

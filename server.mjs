@@ -128,11 +128,12 @@ const fresh = !db.prepare('SELECT 1 FROM sqlite_master').get(); // a new databas
 function saveCopy([first]) {
   if (!MAIN || fresh) return;
   try { console.log('Saved a copy before upgrading: ' + backupNow(db, BACKUP_DIR, Date.now(), `before-upgrade-${first.tool}-${first.n}`)); }
-  catch (e) { console.error(`Couldn't save a backup before upgrading, so nothing was changed. Free up disk space and start again. (${e.message})`); process.exit(1); }
+  catch (e) { throw Object.assign(new Error(`Couldn't save a backup before upgrading, so nothing was changed. Free up disk space and start again. (${e.message})`), { plain: true }); }
 }
 try { runChanges(db, TOOLS, { before: saveCopy }); }
-catch (e) { console.error(`Couldn't bring the database up to date, so nothing in it was changed. Your customers and emails are safe. Don't delete anything, and ask for help with this message: ${e.message}`); process.exit(1); }
+catch (e) { console.error(e.plain ? e.message : `Couldn't bring the database up to date, so nothing in it was changed. Your customers and emails are safe. Don't delete anything, and ask for help with this message: ${e.message}`); process.exit(1); }
 changeTools(db, found, { before: saveCopy });
+if (MAIN) process.on('unhandledRejection', (e) => console.error('Something went wrong in the background:', e)); // a slip in one tool doesn't stop the app
 const getRow    = db.prepare(`SELECT links_to FROM sources WHERE key=?`);
 const insertSrc = db.prepare(`INSERT OR IGNORE INTO sources
   (key,source_url,domain,type,links_to,anchor,ascore,status,ts)

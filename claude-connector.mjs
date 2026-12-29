@@ -24,6 +24,7 @@ try { O = initOutreach(openDb(file)); } catch (e) { console.error(`Can't open ${
 const offline = process.env.POSTER_OFFLINE === '1' && { get: async () => { throw new Error('offline'); } }; // for tests
 const sets = [makeClaudeTools({ O, readSite }), makePosterTools({ O, ...offline }), makeProspectTools({ O, reader: makeReader() })], toolSet = (name) => sets.find(s => s.list.some(t => t.name === name));
 
+process.on('unhandledRejection', (e) => console.error('Something went wrong in the background:', e)); // a slip in one tool doesn't end the connection for all
 const { claude } = makeTools({ O, found: await findTools(process.env.TOOLS_DIR || TOOLS_DIR), taken: OLD_ACTIONS });
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -34,10 +35,10 @@ async function answer(method, p = {}) {
   if (method === 'ping') return {};
   if (method === 'tools/list') return { tools: [...sets.flatMap(s => s.list), ...claude.list()] };
   if (method === 'tools/call') {
-    const tools = toolSet(p.name); let r;
-    try { const old = whatToRestart(O, VERSION); r = old ? { error: old } : await (tools ?? claude).call(p.name, p.arguments); } catch (e) { console.error(e); r = { error: `${NAME} had a problem. Try again.` }; }
-    if (!r) fail(-32602, 'Unknown tool');
-    return { content: [{ type: 'text', text: JSON.stringify(r, null, 1) }], isError: !!r.error };
+    const tools = toolSet(p.name); let r, said;
+    try { const old = whatToRestart(O, VERSION); r = old ? { error: old } : await (tools ?? claude).call(p.name, p.arguments); said = JSON.stringify(r, null, 1); } catch (e) { console.error(e); r = { error: `${NAME} had a problem. Try again.` }; said = JSON.stringify(r); }
+    if (r == null) fail(-32602, 'Unknown tool');
+    return { content: [{ type: 'text', text: said }], isError: !!r.error };
   }
   fail(-32601, 'Method not found');
 }
