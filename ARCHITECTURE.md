@@ -24,10 +24,11 @@ base/
   changes.mjs           numbered database changes
   old-tools.mjs         the tools from before Socket, until each moves to tools/
   access.mjs            who may open a tool
-  customers.mjs  dnc.mjs  history.mjs  next.mjs  brands.mjs  undo.mjs
+  customers.mjs  dnc.mjs  history.mjs  next.mjs  numbers.mjs  brands.mjs  undo.mjs  busy.mjs  today.mjs
+  old-work.mjs          reads and fills from the old tools' tables. It goes away when they have moved
   auth.mjs  backup.mjs  secrets.mjs  email/
   text.mjs  site.mjs    plain text helpers, and reading a website as text
-  look.mjs  numbers.mjs Google and website checks for one customer, and a client's numbers over time
+  look.mjs              Google and website checks for one customer
   browser.mjs           pictures and PDFs, made with the Chrome or Edge on the PC
   health.mjs            what works and what doesn't
   ui/                   the frame, the parts, colours, fonts, logos
@@ -112,12 +113,15 @@ export default {
 |---|---|
 | `base.together(fn)` | Everything in `fn` is saved, or nothing. A call inside another one joins it |
 | `base.now()` | The time. Tests replace it. Never use `Date.now()` in a tool |
-| `base.customers.get(id)` | Name, kind, area, language, facts, contacts, status for each brand, `never`, and for each brand `talked` (they wrote or spoke to us) and `wrote` (we emailed them) |
+| `base.customers.get(id, user)` | Name, kind, area, language, facts, contacts, status for each brand, `never`, and for each brand `talked` (they wrote or spoke to us) and `wrote` (we emailed them) |
 | `base.customers.add({ name, kind, area, phone, email, website, placeKey, language, brandId, tool, user })` | `{ id, existed }`. Same place, website, email or phone opens the old one. Several matches give `{ error, matches }` for a person to choose |
 | `base.customers.change(id, details, user)` | Checks and saves details |
 | `base.customers.setStatus(id, brandId, status, user)` | `new`, `contacted`, `replied`, `interested`, `client`. It only moves forward. `lost` can be set from any of them except `client`, and a new talk moves on from it. `client` copies the rating, reviews and website we already know, with their own dates, as the first numbers. It never waits for a search.<br>Leader's old column is written only for the brand of Mailer's old mailbox: `new` and `drafted` are `new`, `won` is `client`, the others have the same name |
 | `base.customers.wrongContact(contactId, user)` | Marks a number or address as wrong. No tool offers it again. **A bounced email does this too,** and doesn't block the customer |
 | `base.customers.stopEmails(id, brandId, why, user)` | Mailer suggests and sends nothing more to them by itself, first emails included. What waits in `messages` is set to skipped in the same step, so an older version doesn't send it either. A person may still choose Write email |
+| `base.customers.find(text, user)` | Search, by name, area, phone, email or website |
+| `base.customers.same(user)`, `.join(id, otherId, user)`, `.apart(id, otherId, user)`, `.separate(id, user)` | The list of customers that may be the same, and the owner's answer: the same, different, or take a joining back |
+| `base.customers.fill()` | Adds businesses worked on in an old screen or an older version. The app calls it at every start and every minute. No tool needs it |
 | `base.dnc.has({ customerId, phone, email, website })` | True if they may not be contacted. A line that only says "Email bounced" stops that address, not the customer. Blocking someone whose address bounced changes that line's reason, so it counts as a real block |
 | `base.dnc.block(customerId, why, user)` | Marks the customer as blocked, blocks every number and address, and closes their open steps in every tool. Their website goes into `never_sites`, not into `dnc`, because the database never lets go of a website there. Only Prospector blocks a website in `dnc` itself |
 | `base.dnc.allow(customerId, user)` | Owner only. Takes back `never_at`, their line in `never_sites` and their numbers and addresses in `dnc`, all or nothing. Refused, with the reason, if Prospector blocked the website or the details were deleted |
@@ -131,12 +135,14 @@ export default {
 | `base.email.toOwner({ subject, text })` | To the address in the setting `owner.email`, and to nobody else. Needs no approval. It skips the pause, test mode, limits, sending hours, the check for new replies and the footer. Otherwise "email is broken" could never be told |
 | `base.history.count({ from, to, brandId, user })` | How many lines of each `what`, and the sum of `amount_paise`. Without tests and undone lines. Reporter's "Our week" uses only this |
 | `base.look.google(customerId)`, `base.look.website(customerId)` | Rating and reviews, or how the website does, now. "Not checked", with the reason, if it couldn't look |
-| `base.numbers.save(customerId, look)`, `.of(customerId)` | A client's numbers with their dates. The first ones are saved by `setStatus(…, 'client')` |
+| `base.numbers.save(customerId, look)`, `.of(customerId, user)` | A client's numbers with their dates. The first ones are saved by `setStatus(…, 'client')` |
 | `base.browser.pictures(html, sizes)`, `base.browser.pdf(html)` | Makes PNG files or a PDF. The page can load nothing from outside. One at a time |
 | `base.today(user)` | Every open job of every tool, as this person sees Today |
 | `base.health()` | For each connection and background job: works, broken or not checked, since when, and what to do |
-| `base.undo.around(user, fn, putBack)` | Runs `fn`, all or nothing, and gives an `undo` token. Every base call inside it has noted what was there before, and Undo puts exactly that back. `putBack` does the same for the tool's own rows. The person who did it can undo it for 10 seconds, whatever their role. Refused, with a reason, if someone changed the same thing since |
+| `base.undo.around(user, fn, putBack)` | Runs `fn`, all or nothing, and gives an `undo` token for `base.undo.back(token, user)`. Every base call inside it has noted what was there before, and Undo puts exactly that back. `putBack` does the same for the tool's own rows. The person who did it can undo it for 10 seconds, whatever their role. Refused, with a reason, if someone changed the same thing since |
 | `base.hidePeople(text)` | Takes out phone numbers and addresses, also in Marathi and Hindi digits. For everything given to Claude |
+
+**Every call that reads customers takes the user.** `null` means the app itself. Leaving it out is an error, so a forgotten check shows nothing instead of everything.
 
 **Handing work over** is one `base.next.add` with `fill` holding what is already known. The next tool opens the same customer, never a copy.
 If that tool is off **or not built yet**, the step is still saved and stays in Today as a plain reminder. The base knows the names of all steps, so it needs no tool for that.
@@ -154,7 +160,8 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 | `next_actions` | tool, type, ref (which quote or invoice, otherwise empty), customer, brand, line, note, fill_json, due_at, when, user, made and done times | One open step of a type and ref for each customer, brand and tool. None for a blocked customer. **The customer may be empty,** only for the type `idea`, which Listener hands to Poster |
 | `customer_numbers` | customer, what (`rating`, `reviews`, `website`), value, source, at | Lines are added, never changed |
 | `never_sites` | website, customer, when, by whom | `has` and `customers.add` read it, and the restore carries it over like `dnc` |
-| `customer_sources` | customer, tool, ref: Leader's key or Prospector's id | One customer for each tool and ref. So the fill at every start, the old column, `history()` and deleting always find the right one, also after a joining or a new phone number |
+| `customer_sources` | customer, tool, ref: Leader's key or Prospector's id | One customer for each tool and ref. So the fill, the old column, `history()` and deleting always find the right one, also after a joining or a new phone number |
+| `customer_apart` | two customers the owner said are different | They are not offered as the same again |
 | `emails_out` | Email from Maker, Quoter, Reporter and Reminder, and Write email. Its columns are in the [old tools' design](docs/superpowers/specs/2026-12-29-old-tools-design.md#one-email-sender-baseemail) | The same `tool` and `ref` once among real emails that wait, leave, left or are not sure. None without an approval, except to the owner. None for a blocked customer |
 | `brands` | name and profile: colours, logo, city, languages, voice, facts, rules, sender, mailbox, `calls` (off for Meeticulous), `quotes` (off for Meeticulous), and `prices`: `[{ id, name, pricePaise, taxRate, sac, on }]` | |
 | `tool_access` | person, tool, on | No line means the tool's own `access`. Copied from `users.prospects` for Prospector, until the old screens go |
@@ -171,9 +178,10 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - **Facts** are `{ value, source, at }`. No value means "not checked". Never turn that into "none".
 - **A find isn't a customer yet.** Leader's thousands of finds stay in Leader's own table, and people Prospector is still checking stay in Prospector's. Keep, or any work done on them, makes them customers.
   Leader's own table then holds what Google showed; the customer holds what we use.
-- **The same customer twice.** Joining sets `joined_to` on one of them, so it can be undone. The base never joins two by itself when several match, or on a shared website or mailbox.
+- **The same customer twice.** Joining sets `joined_to` on one of them, so it can be undone. The base never joins two by itself when several match, or on a shared website or mailbox, or when they are two different places on Google.
 - **Privacy.** Customers, contacts and history lines that came from a "named" tool are returned only to people who may open it. This is checked in the base, also for search, Today and export.
   If a team member adds a business that only Prospector knows, they see their own details and nothing else.
+  What came from Prospector is always an entry of its own, joined to Leader's when both know the business. So one half can be hidden or deleted without touching the other.
   When Prospector deletes someone's details, everything that came from Prospector is deleted in the base too, in the same step.
 - **Blocked, checked in SQL.** Tables that lead to contacting someone refuse a customer with `never_at`. Someone remembered only as a scrambled address can't be recognised in SQL,
   so the base checks that one, when a contact is saved and again before anything is sent.

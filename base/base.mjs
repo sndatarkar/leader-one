@@ -1,14 +1,39 @@
-// What every tool gets when it starts. It begins with today's O, so older code keeps working. The rest of the list in
-// ARCHITECTURE.md is added by the step that first needs it.
+// What every tool gets when it starts. It begins with today's O, so older code keeps working. What each call does is in
+// ARCHITECTURE.md, "What the base gives a tool". Email, pictures and health are added by the step that first needs them.
+import * as brands from './brands.mjs';
+import * as busy from './busy.mjs';
+import * as customers from './customers.mjs';
+import * as dnc from './dnc.mjs';
+import * as history from './history.mjs';
+import * as next from './next.mjs';
+import * as numbers from './numbers.mjs';
+import { isUsableEmail } from '../outreach/policy.mjs';
+import { fill } from './old-work.mjs';
+import { hidePeople, sameEmail } from './text.mjs';
+import { together } from './together.mjs';
+import * as undo from './undo.mjs';
+
 export function makeBase(O, now = Date.now) {
-  return { ...O, now,
-    // All of it is saved, or nothing. A call inside another one joins it
-    together(work) {
-      const run = () => { const r = work(); if (typeof r?.then === 'function') { r.then(null, () => {}); throw new Error('together() is only for work that finishes at once'); } return r; };
-      if (O.db.isTransaction) return run();
-      O.db.exec('BEGIN IMMEDIATE');
-      try {
-        const r = run(); O.db.exec('COMMIT'); return r;
-      } catch (e) { if (O.db.isTransaction) O.db.exec('ROLLBACK'); throw e; }
-    } };
+  const b = { ...O, now }, calls = (from, ...names) => Object.fromEntries(names.map(n => [n, (...a) => from[n](b, ...a)]));
+  return Object.assign(b, {
+    together: (work) => together(b, work),
+    customers: { ...calls(customers, 'get', 'add', 'change', 'setStatus', 'wrongContact', 'stopEmails', 'find', 'same', 'join', 'apart', 'separate'), fill: () => fill(b) },
+    dnc: calls(dnc, 'has', 'block', 'allow', 'check'),
+    history: calls(history, 'add', 'of', 'count'),
+    next: calls(next, 'add', 'done', 'move', 'get', 'open'),
+    brands: calls(brands, 'get', 'all'),
+    numbers: calls(numbers, 'save', 'of'),
+    undo: calls(undo, 'around', 'back'),
+    busy: Object.assign((kind, fn) => busy.busy(b, kind, fn), { running: () => busy.running(b) }),
+    owner: {
+      email: () => b.getSetting('owner.email', ''),
+      setEmail(email, user) {
+        if (user?.role !== 'owner') return { error: 'Only the owner can change this.' };
+        if (!isUsableEmail(sameEmail(email))) return { error: "This email address can't be used." };
+        b.setSetting('owner.email', sameEmail(email)); return { ok: true, said: 'Saved' };
+      },
+    },
+    hidePeople,
+    today: () => [], // makeTools puts the real one here, because only it knows the tools
+  });
 }

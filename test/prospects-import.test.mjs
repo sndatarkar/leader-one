@@ -4,7 +4,7 @@ import assert from 'node:assert';
 import { makeWorld, upgrade } from './helpers/outreach.mjs';
 import { importRows, previewRows } from '../prospects/import.mjs';
 import { isBookingPage, websiteOf } from '../prospects/website.mjs';
-import { addDnc, isDnc, removeDnc } from '../outreach/dnc.mjs';
+import { addDnc, isDnc, removeDnc } from '../base/dnc.mjs';
 
 const USER = { id: 1, role: 'owner' }, FILE = { file: 'export.csv' };
 const world = () => { const w = makeWorld(); return { ...w, add: (rows) => importRows(w.O, rows, USER, { ...FILE, now: w.clock.t }), sites: () => w.db.prepare('SELECT website FROM prospects ORDER BY id').all().map(r => r.website) }; };

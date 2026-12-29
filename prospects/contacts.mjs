@@ -1,5 +1,5 @@
 // prospects/contacts.mjs — one person's published email address, found on their own website and confirmed by a reviewer.
-import { isDnc } from '../outreach/dnc.mjs';
+import { isDnc } from '../base/dnc.mjs';
 import { dropHidden } from '../outreach/site.mjs';
 import { isUsableEmail } from '../outreach/policy.mjs';
 import { htmlToText } from '../outreach/text.mjs';

@@ -57,7 +57,7 @@ test('a database from before Mailer is too old for the connection, which says so
 const backups = (app) => { const dir = path.join(app.dir, 'backups'); return fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => /before-upgrade/.test(f)) : []; };
 for (const name of ['2026-12-23-before-email-4', '2026-12-29-before-numbers']) test(`the real app brings ${name} up to date after a backup, and the connection then works`, async (t) => {
   const app = await startApp({ make: (db) => db.exec(layout(name)), seed: (db) => db.exec(`INSERT INTO gmaps_leads (key,name) VALUES ('k','Sample Old')`) }); t.after(() => app.stop());
-  assert.equal(backups(app).length, 1); const copy = openDb(path.join(app.dir, 'backups', backups(app)[0])); assert.equal(pending(copy, TOOLS).length, TOOLS.length, 'the copy is from before'); assert.equal(copy.prepare('SELECT name FROM gmaps_leads').get().name, 'Sample Old'); copy.close();
+  assert.equal(backups(app).length, 1); const copy = openDb(path.join(app.dir, 'backups', backups(app)[0])); assert.equal(pending(copy, TOOLS).length, TOOLS.flatMap(t => t.changes).length, 'the copy is from before'); assert.equal(copy.prepare('SELECT name FROM gmaps_leads').get().name, 'Sample Old'); copy.close();
   app.open((db) => { assert.equal(pending(db, TOOLS).length, 0); assert.equal(JSON.parse(db.prepare(`SELECT value_json v FROM settings WHERE key='appVersion'`).get().v), codeVersion()); });
   const c = connector(t, app.file); let r; try { r = (await c.ask(1, 'tools/call', { name: 'businesses_to_write', arguments: {} })).result; } finally { await c.stop(); } assert.ok(!r.isError, r.content[0].text); // stopped before the app's folder is deleted
 });

@@ -16,3 +16,105 @@ export const changes = [{ n: 1, name: 'who may open a tool, and when its jobs ra
     END;
   `);
 } }];
+
+// The two brands as they are in the code today. What is still in a tool's settings is read from there: see brands.mjs
+const BRANDS = [
+  { id: 1, name: 'Rajmudra Media', city: 'Nagpur', languages: ['en', 'hi', 'mr'], mailbox: 'mailer', calls: true, quotes: true, prices: [],
+    colours: { ink: '#1E120C', soft: '#5B4A41', main: '#FE5100', link: '#C23400', paper: '#FFF8EE', line: '#EADFD2', strip: ['#FE5100', '#FFB800', '#E8186D', '#008A7B'] }, logo: 'outreach/brand/logo.png', mark: 'outreach/brand/seal.png' },
+  { id: 2, name: 'Meeticulous', city: 'Nagpur', languages: ['en'], mailbox: 'prospector', calls: false, quotes: false, prices: [],
+    colours: { ink: '#2B0A14', soft: '#6B524F', main: '#960D32', link: '#960D32', paper: '#FBF5F3', line: '#EBDCD9', strip: ['#960D32', '#E0506F', '#FF9FB0', '#FFE4EA'] }, logo: 'https://meeticulous.com/images/email/meeticulous-wordmark-full-color.png', mark: 'https://meeticulous.com/brand/ds/06-favicon/android-chrome-512x512.png' },
+];
+
+// Two website names that belong together: the same one, or one is part of the other
+const related = (a, b) => `(${a}=${b} OR substr(${a},-length(${b})-1)='.'||${b} OR substr(${b},-length(${a})-1)='.'||${a})`;
+const at = (email) => `substr(${email},instr(${email},'@')+1)`, REAL = `reason IS NOT 'Email bounced'`; // a bounce stops an address, not a customer
+const SITE_BLOCKED = (site) => `(EXISTS (SELECT 1 FROM dnc WHERE domain IS NOT NULL AND ${REAL} AND ${related(site, 'lower(domain)')}) OR EXISTS (SELECT 1 FROM never_sites WHERE ${related(site, 'website')}))`;
+const NOW = `CAST(strftime('%s','now') AS INTEGER)*1000`, group = (row) => `(id=COALESCE(${row}.joined_to,${row}.id) OR joined_to=COALESCE(${row}.joined_to,${row}.id))`;
+const twice = (events, make) => events.map(make).join('\n');
+
+const SHARED = `
+ALTER TABLE tool_access ADD COLUMN "on" INTEGER NOT NULL DEFAULT 1;
+
+CREATE TABLE brands (id INTEGER PRIMARY KEY, name TEXT NOT NULL, profile_json TEXT NOT NULL);
+
+-- tool: where the entry came from. An entry from a tool that only some people may open is seen only by them
+CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, -- never used twice, so nothing of an erased person lands on someone else
+  name TEXT NOT NULL, kind TEXT, area TEXT, address TEXT, city TEXT, state TEXT, website TEXT, site TEXT, -- site: the website in the form it is compared in
+  language TEXT, gstin TEXT, billing_address TEXT, place_key TEXT UNIQUE, facts_json TEXT NOT NULL DEFAULT '{}',
+  joined_to INTEGER REFERENCES customers(id) ON DELETE SET NULL, never_at INTEGER, tool TEXT NOT NULL, added_at INTEGER NOT NULL, added_by INTEGER);
+CREATE INDEX idx_customers_joined ON customers(joined_to); CREATE INDEX idx_customers_site ON customers(site);
+CREATE TABLE customer_contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, value TEXT NOT NULL, same TEXT NOT NULL, -- same: the last 10 digits, or small letters
+  person TEXT, wrong_at INTEGER, tool TEXT NOT NULL, added_at INTEGER NOT NULL, UNIQUE (customer_id, kind, same));
+CREATE INDEX idx_customer_contacts_same ON customer_contacts(same);
+CREATE TABLE customer_brands (customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE, brand_id INTEGER NOT NULL REFERENCES brands(id),
+  status TEXT NOT NULL DEFAULT 'new', changed_at INTEGER NOT NULL, emails_stopped_at INTEGER, emails_stopped_why TEXT, PRIMARY KEY (customer_id, brand_id));
+-- seen: the status the old tool had when it was last read
+CREATE TABLE customer_sources (tool TEXT NOT NULL, ref TEXT NOT NULL, customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE, seen TEXT, PRIMARY KEY (tool, ref));
+CREATE INDEX idx_customer_sources ON customer_sources(customer_id);
+CREATE TABLE customer_apart (a INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE, b INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE, at INTEGER NOT NULL, user_id INTEGER, PRIMARY KEY (a, b)); -- a person said: these two are different. The lower number first
+CREATE INDEX idx_customer_apart ON customer_apart(b);
+CREATE TABLE customer_numbers (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE, what TEXT NOT NULL, value NOT NULL, source TEXT, at INTEGER NOT NULL);
+CREATE INDEX idx_customer_numbers ON customer_numbers(customer_id);
+CREATE TABLE never_sites (website TEXT PRIMARY KEY, customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL, at INTEGER NOT NULL, user_id INTEGER);
+CREATE INDEX idx_never_sites ON never_sites(customer_id);
+CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, tool TEXT NOT NULL, brand_id INTEGER, customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE, user_id INTEGER,
+  what TEXT NOT NULL, text TEXT, said TEXT, language TEXT, amount_paise INTEGER, test INTEGER NOT NULL DEFAULT 0, undone_at INTEGER);
+CREATE INDEX idx_history_customer ON history(customer_id); CREATE INDEX idx_history_at ON history(at);
+CREATE TABLE next_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, tool TEXT NOT NULL, type TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE, brand_id INTEGER,
+  line TEXT, note TEXT, fill_json TEXT NOT NULL DEFAULT '{}', due_at INTEGER NOT NULL, "when" TEXT NOT NULL, user_id INTEGER, made_at INTEGER NOT NULL, done_at INTEGER, done_how TEXT, done_by INTEGER);
+CREATE UNIQUE INDEX one_open_step ON next_actions(COALESCE(customer_id,0), COALESCE(brand_id,0), tool, type, ref) WHERE done_at IS NULL;
+
+-- ---- people we must never contact: marked by the database, whoever writes the line ----
+${twice(['INSERT', 'UPDATE'], e => `CREATE TRIGGER dnc_marks_customers_${e.toLowerCase()} AFTER ${e} ON dnc WHEN NEW.${REAL} BEGIN
+  UPDATE customers SET never_at=COALESCE(NEW.ts,${NOW}) WHERE never_at IS NULL AND (id IN (SELECT customer_id FROM customer_contacts WHERE (kind='email' AND same=lower(NEW.email)) OR (kind<>'email' AND same=NEW.phone AND length(same)=10 AND wrong_at IS NULL))
+    OR (NEW.domain IS NOT NULL AND (${related('site', 'lower(NEW.domain)')} OR id IN (SELECT customer_id FROM customer_contacts WHERE kind='email' AND ${related(at('same'), 'lower(NEW.domain)')}))));
+END;`)}
+CREATE TRIGGER dnc_marks_bounced AFTER INSERT ON dnc WHEN NEW.reason='Email bounced' BEGIN
+  UPDATE customer_contacts SET wrong_at=COALESCE(NEW.ts,${NOW}) WHERE kind='email' AND same=lower(NEW.email) AND wrong_at IS NULL;
+END;
+CREATE TRIGGER never_sites_mark_customers AFTER INSERT ON never_sites BEGIN
+  UPDATE customers SET never_at=NEW.at WHERE never_at IS NULL AND (${related('site', 'NEW.website')} OR id IN (SELECT customer_id FROM customer_contacts WHERE kind='email' AND ${related(at('same'), 'NEW.website')}));
+END;
+${twice([['added', 'INSERT'], ['changed', 'UPDATE OF kind, same, customer_id, wrong_at']], ([name, e]) => `CREATE TRIGGER contacts_${name} AFTER ${e} ON customer_contacts BEGIN
+  UPDATE customers SET never_at=${NOW} WHERE id=NEW.customer_id AND never_at IS NULL AND CASE WHEN NEW.kind='email'
+    THEN EXISTS (SELECT 1 FROM dnc WHERE email=NEW.same AND ${REAL}) OR ${SITE_BLOCKED(at('NEW.same'))} ELSE NEW.wrong_at IS NULL AND length(NEW.same)=10 AND EXISTS (SELECT 1 FROM dnc WHERE phone=NEW.same AND ${REAL}) END;
+END;`)}
+${twice([['added', 'INSERT'], ['site_changed', 'UPDATE OF site']], ([name, e]) => `CREATE TRIGGER customers_${name} AFTER ${e} ON customers WHEN NEW.site IS NOT NULL AND NEW.never_at IS NULL BEGIN
+  UPDATE customers SET never_at=${NOW} WHERE id=NEW.id AND ${SITE_BLOCKED('NEW.site')};
+END;`)}
+-- all entries of one customer are blocked together, and their open steps close
+${twice([['added', 'INSERT', 'NEW.never_at IS NOT NULL'], ['changed', 'UPDATE OF never_at, joined_to', '(NEW.never_at IS NOT NULL AND OLD.never_at IS NULL) OR (NEW.joined_to IS NOT OLD.joined_to AND NEW.joined_to IS NOT NULL)']], ([name, e, when]) => `CREATE TRIGGER never_together_${name} AFTER ${e} ON customers WHEN ${when} BEGIN
+  UPDATE customers SET never_at=(SELECT MIN(never_at) FROM customers WHERE ${group('NEW')}) WHERE never_at IS NULL AND ${group('NEW')};
+  UPDATE next_actions SET done_at=${NOW}, done_how='never contact' WHERE done_at IS NULL AND customer_id IN (SELECT id FROM customers WHERE never_at IS NOT NULL AND ${group('NEW')});
+END;`)}
+
+-- ---- what the database refuses ----
+${twice(['INSERT', 'UPDATE'], e => `CREATE TRIGGER next_actions_${e.toLowerCase()} BEFORE ${e} ON next_actions WHEN NEW.done_at IS NULL BEGIN
+  SELECT RAISE(ABORT, 'a step needs a customer') WHERE NEW.customer_id IS NULL AND NEW.type<>'idea';
+  SELECT RAISE(ABORT, 'this customer is on the never contact list') WHERE EXISTS (SELECT 1 FROM customers WHERE id=NEW.customer_id AND never_at IS NOT NULL);
+END;`)}
+CREATE TRIGGER customers_join BEFORE UPDATE OF joined_to ON customers WHEN NEW.joined_to IS NOT NULL AND (NEW.joined_to=NEW.id OR EXISTS (SELECT 1 FROM customers WHERE joined_to=NEW.id) OR (SELECT joined_to FROM customers WHERE id=NEW.joined_to) IS NOT NULL)
+  BEGIN SELECT RAISE(ABORT, 'a customer is joined to one that is not joined itself'); END;
+CREATE TRIGGER history_stays BEFORE UPDATE ON history WHEN ${['id', 'at', 'tool', 'brand_id', 'customer_id', 'user_id', 'what', 'text', 'said', 'language', 'amount_paise', 'test'].map(c => `NEW.${c} IS NOT OLD.${c}`).join(' OR ')}
+  BEGIN SELECT RAISE(ABORT, 'history is not rewritten'); END;
+-- only erasing the person takes lines away. Then the customer is already gone
+CREATE TRIGGER history_kept BEFORE DELETE ON history WHEN OLD.customer_id IS NULL OR EXISTS (SELECT 1 FROM customers WHERE id=OLD.customer_id)
+  BEGIN SELECT RAISE(ABORT, 'history is not deleted'); END;
+CREATE TRIGGER customer_numbers_stay BEFORE UPDATE ON customer_numbers BEGIN SELECT RAISE(ABORT, 'numbers are added, never changed'); END;
+
+-- ---- what Prospector deletes is deleted here in the same step, also by an older version ----
+-- (someone who no longer fits stays, if anything was written about them here)
+${twice([['contact_deleted', 'DELETE ON prospect_contacts', 'OLD.prospect_id'], ['deleted', 'DELETE ON prospects', 'OLD.id'], ['not_fit', `UPDATE OF decision ON prospects WHEN OLD.decision='fits' AND NEW.decision<>'fits'`, 'OLD.id', ` AND (NEW.decision='blocked' OR (id NOT IN (SELECT customer_id FROM history WHERE customer_id IS NOT NULL) AND id NOT IN (SELECT customer_id FROM next_actions WHERE customer_id IS NOT NULL)))`]], ([name, e, id, more = '']) => `CREATE TRIGGER prospector_${name} AFTER ${e} BEGIN
+  DELETE FROM customers WHERE tool='prospector' AND id IN (SELECT customer_id FROM customer_sources WHERE tool='prospector' AND ref=CAST(${id} AS TEXT))${more};
+END;`)}
+CREATE TRIGGER prospector_new_address AFTER UPDATE OF email ON prospect_contacts WHEN NEW.email<>OLD.email BEGIN
+  DELETE FROM customer_contacts WHERE tool='prospector' AND kind='email' AND same=lower(OLD.email) AND customer_id IN (SELECT customer_id FROM customer_sources WHERE tool='prospector' AND ref=CAST(OLD.prospect_id AS TEXT));
+END;
+`;
+
+changes.push({ n: 2, name: 'customers, brands, history and next steps', up(db) {
+  db.exec(SHARED);
+  const add = db.prepare('INSERT INTO brands (id,name,profile_json) VALUES (?,?,?)');
+  for (const { id, name, ...profile } of BRANDS) add.run(id, name, JSON.stringify(profile));
+} });

@@ -4,7 +4,7 @@ import { makeWorld, seedLead } from './helpers/outreach.mjs';
 import { shortName, starter, checkText } from '../outreach/compose.mjs';
 import { openDraft, saveDraft, skipDraft, neverContact, listEmails, readEmail } from '../outreach/drafts.mjs';
 import { approve } from '../outreach/queue.mjs';
-import { addDnc, isDnc } from '../outreach/dnc.mjs';
+import { addDnc, isDnc } from '../base/dnc.mjs';
 
 const OWNER = { id: 1, role: 'owner' };
 const LEAD = { name: 'Smile Dental', locality: 'Sadar', rating: 4.6, review_count: 38, website: 'https://instagram.com/smile', phone: '98765 43210' };

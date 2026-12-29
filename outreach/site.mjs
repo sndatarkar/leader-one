@@ -1,4 +1,5 @@
 // outreach/site.mjs — reads a business's website as plain text, with contact details taken out.
+import { hidePeople } from '../base/text.mjs';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { htmlToText, smaller } from './text.mjs';
@@ -52,11 +53,7 @@ export function textOf(html) {
   return `${[titleOf(html), descriptionOf(html)].filter(Boolean).join('\n')}\n${htmlToText(dropHidden(html))}`.trim();
 }
 
-// Phone numbers have 10 digits or more, or follow a word such as "Call"
-export const hidePeople = (s, isPhone = (n) => n.replace(/\D/g, '').length >= 10) => String(s || '')
-  .replace(/[\w.+-]{1,64}\s?(?:@|\[at\]|\(at\))\s?[\w-]+(?:\.[\w-]+)+/gi, '[email]')
-  .replace(/\b(ph|phone|tel|telephone|call|mob|mobile|whatsapp|contact)\b([^\w\n]{0,6}(?:us|no|number|at|on)?[^\w\n]{0,6})\+?\d[\d \t()/-]{5,}\d/gi, '$1$2[phone]')
-  .replace(/\+?\(?\d[\d \t().-]{7,}\d/g, (n) => (isPhone(n) ? '[phone]' : n));
+export { hidePeople }; // moved to the base, for every tool
 
 // '' when nothing useful could be read, so nobody has to guess what the website says
 export async function readSite(website, { get = fetch, lookup = dns.lookup } = {}) {

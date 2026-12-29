@@ -1,5 +1,7 @@
 // outreach/replies.mjs — reading and answering replies, and counting which emails get them.
-import { addDnc } from './dnc.mjs';
+import { addDnc } from '../base/dnc.mjs';
+import { leadStatus } from '../base/old-work.mjs';
+import { together } from '../base/together.mjs';
 import { approve, sendingState } from './queue.mjs';
 
 const LIMIT = 100, ENOUGH = 100; // emails of each kind before the counts mean much
@@ -60,13 +62,15 @@ export function labelReply(O, id, label, user, now = Date.now()) {
   const r = reply(O, id); if (!r) return GONE;
   if (!LABELS.includes(label)) return { error: 'No such label.' };
   if (['no', 'stop'].includes(label) && leaving(O, r)) return { error: 'Your answer is still leaving. Do this again in a minute, or it will be cancelled.' };
-  O.db.prepare(`UPDATE replies SET label=CASE ?1 WHEN 'done' THEN label ELSE ?1 END, label_source='person', handled_at=CASE ?1 WHEN 'interested' THEN handled_at ELSE COALESCE(handled_at,?2) END WHERE id=?3`).run(label, now, r.id);
-  if (!r.test) { // a test came from the owner, so the business must not change
-    const lead = O.db.prepare('SELECT email, phone FROM gmaps_leads WHERE key=?').get(r.lead_key), status = { interested: 'interested', no: 'lost', stop: 'lost' }[label];
-    if (label === 'stop') for (const who of [{ email: r.from_email, phone: lead?.phone }, { email: lead?.email }]) if (who.email) addDnc(O, { ...who, reason: 'Asked us to stop', userId: user?.id, now });
-    if (status) O.db.prepare(`UPDATE gmaps_leads SET outreach_status=? WHERE key=? AND COALESCE(outreach_status,'new')<>'won'`).run(status, r.lead_key);
-  }
-  O.log({ userId: user?.id, action: 'reply marked', leadKey: r.lead_key, detail: { reply: r.id, label } });
+  together(O, () => {
+    O.db.prepare(`UPDATE replies SET label=CASE ?1 WHEN 'done' THEN label ELSE ?1 END, label_source='person', handled_at=CASE ?1 WHEN 'interested' THEN handled_at ELSE COALESCE(handled_at,?2) END WHERE id=?3`).run(label, now, r.id);
+    if (!r.test) { // a test came from the owner, so the business must not change
+      const lead = O.db.prepare('SELECT email, phone FROM gmaps_leads WHERE key=?').get(r.lead_key), status = { interested: 'interested', no: 'lost', stop: 'lost' }[label];
+      if (label === 'stop') for (const who of [{ email: r.from_email, phone: lead?.phone }, { email: lead?.email }]) if (who.email) addDnc(O, { ...who, reason: 'Asked us to stop', userId: user?.id, now });
+      if (status) leadStatus({ ...O, now: () => now }, r.lead_key, status, { user, tool: 'mailer' });
+    }
+    O.log({ userId: user?.id, action: 'reply marked', leadKey: r.lead_key, detail: { reply: r.id, label } });
+  });
   return { ok: true };
 }
 

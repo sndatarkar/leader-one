@@ -1,5 +1,5 @@
 // prospects/review.mjs — the list, one website with its proof, and the decision a person makes.
-import { isDnc } from '../outreach/dnc.mjs';
+import { isDnc } from '../base/dnc.mjs';
 import { mayRecheck } from './check.mjs';
 import { findingsOf, log, one, together } from './db.mjs';
 import { claudeOf, emailsOf, sequence } from './emails.mjs';

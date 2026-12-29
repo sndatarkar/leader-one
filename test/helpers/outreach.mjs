@@ -1,8 +1,10 @@
 // Shared set-up for the outreach tests: a throwaway in-memory database and a clock you can move.
 import { openDb, runChanges } from '../../base/changes.mjs';
-import { TOOLS } from '../../base/old-tools.mjs';
+import { allTools } from '../../base/tools.mjs';
 import { initGmaps } from '../../gmaps/db.mjs';
 import { initOutreach } from '../../outreach/db.mjs';
+
+const { all: TOOLS } = await allTools();
 
 // a database with every table, and one from before the changes had numbers, whose old tools are changed again
 export const makeDb = (file = ':memory:') => { const db = openDb(file); runChanges(db, TOOLS); return db; };

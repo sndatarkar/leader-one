@@ -1,7 +1,8 @@
 // outreach/drafts.mjs — writing emails: who to write to, the draft itself, and the lists on the Emails screen.
 import { starter } from './compose.mjs';
 import { isUsableEmail } from './policy.mjs';
-import { addDnc, isDnc } from './dnc.mjs';
+import { addDnc, isDnc } from '../base/dnc.mjs';
+import { haltedLeads } from '../base/old-work.mjs';
 import { canSend } from './queue.mjs';
 import { earlier, followupsDue, numberOf } from './followups.mjs';
 
@@ -20,14 +21,14 @@ const GONE = { error: 'This email is no longer a draft.' };
 const TAKEN = `(m.status IN ('draft','approved','sending','unsure','skipped') OR (m.status='sent' AND m.test=0))`;
 
 function toWrite(O, search) {
-  const like = '%' + search.replace(/[\\%_]/g, '\\$&') + '%', out = [], seen = new Set();
+  const like = '%' + search.replace(/[\\%_]/g, '\\$&') + '%', out = [], seen = new Set(), halted = haltedLeads(O);
   const rows = O.db.prepare(`SELECT ${LEAD} FROM gmaps_leads l WHERE email<>'' AND COALESCE(outreach_status,'new') IN ('new','drafted')
     AND (name LIKE ?1 ESCAPE '\\' OR locality LIKE ?1 ESCAPE '\\' OR category LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\')
     AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.lead_key=l.key AND ${TAKEN}) AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.to_email=l.email AND ${TAKEN})
     AND lower(email) NOT IN (SELECT lower(email) FROM outreach_sends WHERE status='sent' AND email IS NOT NULL)
     ORDER BY tw_score DESC, review_count DESC, key`).iterate(like);
   for (const l of rows) {
-    const e = l.email.toLowerCase(); if (seen.has(e) || !isUsableEmail(e) || isDnc(O, l)) continue;
+    const e = l.email.toLowerCase(); if (seen.has(e) || !isUsableEmail(e) || halted.has(l.key) || isDnc(O, l)) continue;
     seen.add(e); out.push(l); if (out.length === LIMIT) break;
   }
   return out;
@@ -58,7 +59,8 @@ export function openDraft(O, key, user) {
   if (waiting(open)) return { id: open.id };
   if (open || !['new', 'drafted'].includes(l.outreach_status || 'new')) return { error: 'This business already has an email or was contacted.' };
   if (!isUsableEmail(l.email)) return { error: 'This business has no usable email address.' };
-  if (isDnc(O, l)) return { error: 'This business is on the do-not-contact list.' };
+  const halt = haltedLeads(O, l.key).get(l.key); if (isDnc(O, l) || halt === 'never') return { error: 'This business is on the do-not-contact list.' };
+  if (halt && !user) return { error: 'Emails to this business were stopped. Only a person may write to them.' };
   const tested = O.db.prepare(`SELECT subject, body, analysis_id FROM messages WHERE lead_key=? AND kind='first' AND status='sent' AND test=1 ORDER BY id DESC`).get(l.key);
   const { subject, body, analysis_id = null } = tested || starter(l, O.getSetting('identity', {})); // a tested email keeps Claude's notes
   const id = Number(O.db.prepare(`INSERT INTO messages (lead_key,kind,to_email,subject,body,status,analysis_id) VALUES (?,'first',?,?,?,'manual',?)`).run(l.key, l.email, subject, body, analysis_id).lastInsertRowid);

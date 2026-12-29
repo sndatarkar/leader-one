@@ -1,6 +1,6 @@
 // outreach/routes.mjs — /api/outreach/*. The caller has already checked the login and role.
 import { approve, undoApprove, settleUnsure, pause, resume, sendingState, setSending, sentToday, todaysCap } from './queue.mjs';
-import { addDnc, removeDnc, listDnc } from './dnc.mjs';
+import { addDnc, removeDnc, listDnc } from '../base/dnc.mjs';
 import { isUsableEmail } from './policy.mjs';
 import { POPPINS, composeEmail } from './letter.mjs';
 import { openFollowup } from './followups.mjs';

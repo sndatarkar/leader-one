@@ -10,7 +10,7 @@ import { approveEmail, copyEmail, markSent, saveEmail } from '../prospects/email
 import { makeProspectTools } from '../prospects/claude.mjs';
 import { pitchOf } from '../prospects/pitch.mjs';
 import { Stop } from '../prospects/reader.mjs';
-import { addDnc } from '../outreach/dnc.mjs';
+import { addDnc } from '../base/dnc.mjs';
 
 const U = { id: 1, role: 'owner' }, DAY = 86400_000;
 const SITE = '<title>Asha Coaching</title><p>The first session is only for listening. I do not give advice until we have met twice.</p><p>Mail hidden@asha.example or call +91 98765 43210</p><a href="/services">Services</a><a href="/blog">Blog</a>';
