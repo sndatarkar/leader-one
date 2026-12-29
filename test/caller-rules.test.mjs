@@ -1,7 +1,8 @@
 // Caller's rules by themselves: calling days and hours, and what Claude may not write in three languages.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callingDay, countWords, fillIn, inScript, LANGUAGES, LINK, madeUpNumber, openNow, pushy, RESULTS, sayWhen, STANDARD, startsAgain, weekStart } from '../tools/caller/rules.mjs';
+import { countWords, inScript, LINK, madeUpNumber, pushy } from '../base/words.mjs';
+import { callingDay, fillIn, LANGUAGES, openNow, RESULTS, sayWhen, STANDARD, startsAgain, weekStart } from '../tools/caller/rules.mjs';
 
 const at = (s) => Date.parse(s + '+05:30');
 

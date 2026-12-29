@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const TYPES = { '.pdf': ['application/pdf', '%PDF-'], '.png': ['image/png', '\x89PNG\r\n\x1a\n'] }, MAX = 10 * 1024 * 1024;
+// The app's own folder for pictures, quotes and reports, beside the database
+export const dataDir = (b) => b.outside?.data ?? path.join(path.dirname(b.db.location() || '.'), 'data');
 const no = (message) => { throw new Error(message); };
 
 // name: the file in the folder. as: what the customer sees. Throws in words a person can act on

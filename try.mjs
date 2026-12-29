@@ -102,6 +102,23 @@ function mailerWork(db) {
     db.prepare('UPDATE mailer_drafts SET email_id=? WHERE id=?').run(out, draft);
   }
 }
+// Maker: one step for each case. A gym with everything, a long Marathi name, a salon, a shop to send to by hand, a professional, two addresses
+function makerWork(db) {
+  const put = (table, row) => Number(db.prepare(`INSERT INTO ${table} (${Object.keys(row).map(k => `"${k}"`)}) VALUES (${Object.keys(row).map(() => '?')})`).run(...Object.values(row)).lastInsertRowid);
+  for (const [n, name, kind, area, language, emails, line, note] of [
+    [51, 'Demo Iron Gym', 'Gym', 'Laxmi Nagar', 'en', ['hello@iron.example'], 'Asked for a sample', 'Wants the batch timings on it'],
+    [52, 'नमुना स्मित दंत चिकित्सालय आणि बाल आरोग्य केंद्र, a very long name to see where it ends', 'Dental clinic', 'Trimurti Nagar', 'mr', ['hello@smit.example'], 'Asked for a sample', null],
+    [53, 'Example Glow Salon', 'Beauty salon', 'Civil Lines', 'hi', ['hello@glow.example'], 'Liked the idea on the phone', null],
+    [54, 'Sample Corner Store', 'Grocery shop', 'Itwari', 'mr', [], 'Asked to see it on WhatsApp', null],
+    [55, 'Demo Accounts Office', 'Accountant', 'Ramdaspeth', 'en', ['hello@accounts.example'], 'Sample website', null],
+    [56, 'Example Sweet House', 'Sweet shop', 'Sadar', 'hi', ['owner@sweethouse.example', 'orders@sweethouse.example'], 'Sample website', null],
+  ]) {
+    const id = put('customers', { name, kind, area, language, tool: 'base', added_at: now - 3 * DAY });
+    put('customer_contacts', { customer_id: id, kind: 'phone', value: `90000 100${n}`, same: `90000100${n}`, tool: 'base', added_at: now });
+    for (const e of emails) put('customer_contacts', { customer_id: id, kind: 'email', value: e, same: e, tool: 'base', added_at: now });
+    put('next_actions', { tool: 'maker', type: 'sample', customer_id: id, brand_id: 1, line, note, due_at: now, when: 'day', user_id: 1, made_at: now - DAY });
+  }
+}
 function fillRest(db) {
   const mail = db.prepare(`INSERT INTO messages (lead_key,kind,to_email,subject,body,status,approved_by,approved_at,sent_at,message_id) VALUES (?,?,?,?,?,?,?,?,?,?)`);
   mail.run('try-3', 'first', 'hello@dental.example', 'Sample Smile Dental online', 'Hello,\n\nThis is an invented email for trying the app.\n\nThree things I noticed:\n1. Your timings are missing.\n2. There is no website.\n3. People ask the same questions in reviews.', 'draft', null, null, null, null);
@@ -147,6 +164,7 @@ function fillRest(db) {
   for (const w of ['yoga-coach.example', 'career-coach.example']) site.run(w, `https://${w}/`, now);
   db.exec('UPDATE users SET prospects=1');
   mailerWork(db);
+  makerWork(db);
 }
 
 const app = await startApp({ seed: fill, port: PORT, env: { PRACTICE: '1' } }).catch(e => { console.error(/already running/.test(e.message) ? `Port ${PORT} is taken. Is the practice app open already?` : e.message); process.exit(1); });

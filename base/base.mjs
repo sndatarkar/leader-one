@@ -1,6 +1,7 @@
 // What every tool gets when it starts. It begins with today's O, so older code keeps working. What each call does is in
-// ARCHITECTURE.md, "What the base gives a tool". Pictures and health are added by the step that first needs them.
+// ARCHITECTURE.md, "What the base gives a tool". Health is added by the step that first needs it.
 import * as brands from './brands.mjs';
+import { makeBrowser } from './browser.mjs';
 import * as busy from './busy.mjs';
 import * as customers from './customers.mjs';
 import * as dnc from './dnc.mjs';
@@ -39,5 +40,5 @@ export function makeBase(O, now = Date.now, outside = {}) {
     hidePeople,
     today: () => [], // makeTools puts the real one here, because only it knows the tools
   });
-  return Object.assign(b, { email: makeEmail(b) });
+  return Object.assign(b, { email: makeEmail(b), browser: b.outside.browser ?? makeBrowser(b) });
 }

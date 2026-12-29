@@ -32,6 +32,7 @@ base/
   text.mjs  site.mjs    plain text helpers, and reading a website as text
   look.mjs              Google and website checks for one customer
   browser.mjs           pictures and PDFs, made with the Chrome or Edge on the PC
+  words.mjs             what Claude may write to a customer, checked by code: no made-up number, hurry or boasting
   health.mjs            what works and what doesn't
   ui/                   the frame, the parts, colours, fonts, logos
 tools/
@@ -219,6 +220,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - Before anything leaves, the base checks again: approved, not blocked, not already sent, tool on, not paused.
 - **Test mode belongs to the mailbox, and every list obeys it.** A test goes to the owner's test address and changes nothing else: not the quote or sample, not the status, no history that counts. When the mode changes, what waits goes back to a draft.
 - **What is in `emails_out`, or an approved quote without a number, goes back to a person** one working day after it could first have left, for example after going back a version and forward again. `messages`, `prospect_outbox` and posts keep today's rules, because they may wait for days on purpose.
+- **"Was this email sent?" is asked once, by the tool whose email it is.** Maker asks about its samples. Mailer asks about everything else that has no screen for it yet.
 - **One first email for each address, whichever list it is in.** `emails_out.first` marks it, and a trigger on `messages` and on `emails_out` refuses a second real one. Any real email that leaves sets the status to `contacted`, so an older version doesn't write to them as if new.
 - "Sending" is saved **before** it is sent. If the answer never comes, the state is "not sure", and a person looks. It is never sent again by itself.
 - Anything that leaves the PC waits 10 seconds first, for Undo.

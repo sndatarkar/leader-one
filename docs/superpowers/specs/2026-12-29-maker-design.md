@@ -62,7 +62,7 @@ The page may load nothing from outside: `default-src 'none'`, with only its own 
 
 | Table | Columns |
 |---|---|
-| `samples` | id, action_id, customer_id, brand_id, look, words_json, subject, body, made_from (a fingerprint of the look and words the pictures show), files_json, state, approved_by, approved_at, approved_for (the fingerprint that was approved), email_id, sent_at, how, user_id, created_at, undone_at |
+| `samples` | id, action_id, customer_id, brand_id, look, words_json, subject, body, made_from (a fingerprint of the look and words the pictures show), files_json, state, approved_by, approved_at, approved_for (the fingerprint that was approved), email_id, sent_at, how, user_id, created_at |
 
 `words_json` holds each line as `{ text, source }`. Files are in `data/`, with random names as in ARCHITECTURE.md, which Git ignores. They aren't in the backup, because a missing picture is made again from the words.
 States: `draft`, `approved`, `sent`, `skipped`. `how` is `email` or `by hand`.
@@ -83,6 +83,19 @@ When a sample leaves, the history gets `sample_sent`. The 10 seconds, sending on
 **Export** gives a folder with the page, without the "Sample" line, to start the real website from. It opens only after the customer became a client.
 
 **Email** goes through `base.email.queue` with two files, with `sample-<id>` as its `ref`. If one email sender isn't ready on Friday, "Approve and save pictures" is the only way until it is.
+
+**Changed while building:**
+
+- No `undone_at`. Undo puts the row back as it was.
+- Two more routes for the team: `GET /samples`, the list, and `POST /samples/:id/settle`, the answer to "Was this email sent?".
+- `made_from` is the fingerprint of the whole page, so also of the name, the brand and the drawing.
+- A sample for a brand without a mailbox here is sent by hand.
+- A yes counts for the two pictures and the words that the person saw. If one of them changed since, it is refused.
+- One sample at a time: when two entries of one business are joined, the second one is refused while the first is on its way, or if they got it since.
+- A job that was closed elsewhere still asks "Was this email sent?" and keeps "I sent them".
+- Claude may only name a service that somebody told us. What Claude wrote is shown beside the pictures, with what it rests on.
+- No follow-up after a no, and no email after "no more emails".
+- A new request that comes in while a sample waits to leave joins that job, and closes with it. The note stays in the history of the job.
 
 ## Not in this version
 
