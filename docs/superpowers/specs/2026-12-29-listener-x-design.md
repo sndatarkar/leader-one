@@ -1,6 +1,6 @@
 # Listener on X: replies from the brand's account
 
-Status: **approved by the owner on 29 December 2026.** The same day the owner added replies to people who are unhappy with a competitor, and asked for a sassy, friendly voice with a deadpan personality. Nothing is built. It adds to the approved [Listener design](2026-12-29-listener-design.md). Where the two differ, this file says so.
+Status: **approved by the owner on 29 December 2026.** The same day the owner added replies to people who are unhappy with a competitor, asked for a sassy, friendly voice with a deadpan personality, and chose to pitch people who talk about a competitor, also when they celebrate. Nothing is built. It adds to the approved [Listener design](2026-12-29-listener-design.md). Where the two differ, this file says so.
 Lines marked **(my call)** were not stated by the owner.
 
 ## Why
@@ -37,7 +37,7 @@ The owner said yes to finding, writing and one-click sending. B gives him that, 
 
 ## A day with it
 
-1. **At 10:00 and 18:00,** Monday to Saturday, Listener asks X for new posts **(my call)**. The morning look takes posts from accounts the owner chose. The evening look first takes posts from people unhappy with a competitor. If it finds fewer than 3, it also takes posts about chosen topics. Each search brings at most 10.
+1. **At 10:00 and 18:00,** Monday to Saturday, Listener asks X for new posts **(my call)**. The morning look takes posts from accounts the owner chose. The evening look first takes posts from people who talk about using a competitor. If it finds fewer than 3, it also takes posts about chosen topics. Each search brings at most 10.
    The morning look also brings up to 5 posts that mention @meeticulous. X gives no fewer than 5 at a time, so it asks once a day.
 2. **Claude picks and writes.** From each look it keeps at most 3 and writes a reply. The day's limit is 5. Mentions come first and count too. The rest are closed as "not useful".
 3. **The owner reads,** changes the words if he likes, and presses **Reply on X**. X opens with the reply filled in. He presses Reply there.
@@ -68,9 +68,12 @@ Three lists in Listener's settings, changed only by the owner. All leave out rep
 
 - **Accounts:** up to 20. The owner approves each one. The list stays in the settings and never goes into this public repository. People are better than news accounts, which post so much that they would fill all ten places.
 - **Topics,** each a few words. To start with **(my call)**: client didn't show up, client not paying, how much to charge, first paid client, asking for an advance, free consultation, booking calls with clients, freelancing in India.
-- **Competitors.** Up to five to start with **(my call)**. Like the accounts, their names stay in the settings and never go into this public repository. The search wants a name **and** a word such as alternative, fee, expensive, refund, payout, support, scam, worst or switching. Otherwise it brings people who are only sharing their own booking page. Posts by the competitors' own accounts are left out.
+- **Competitors.** Up to five to start with **(my call)**. Like the accounts, their names stay in the settings and never go into this public repository. The search wants a name **and** a word from one of three groups. Otherwise it brings people who are only sharing their own booking page.
+  - Unhappy: alternative, fee, expensive, refund, payout, support, scam, worst, switching
+  - Choosing: set up, setting up, launching, should I, thinking of
+  - Celebrating: bookings, first booking, first sale, sessions done, milestone
 
-There may be few of these. A web search on 29 December found only three clear ones, all almost two years old. It misses much of X.
+Posts by the competitors' own accounts are left out. Tried by hand in X's own search on 29 December, the names brought few complaints. For one of them, people celebrating or starting out were more common. The three groups together haven't been tried yet.
 
 Each list is one search, because every extra search costs at least 10 more posts. X allows 512 characters in a search, so the settings refuse an account, topic or competitor that no longer fits. With the longest names that is 18 accounts.
 **Before building,** each topic and each competitor is typed into X's own search, which is free. One that brings nothing, or only noise, is changed or dropped.
@@ -87,13 +90,14 @@ All of Listener's rules stay. These are added or changed for X:
 | One reply to a person in 7 days | Their next posts aren't offered |
 | "Never this person again" | They are never offered again |
 | At most two a day about a competitor | Inside the five. No more are offered |
+| One unasked pitch a day **(my call)** | Once a reply that names Meeticulous was posted that day, a second can't be copied unless the person ticks "They asked for a tool". Replies to people who mentioned us don't count |
 | Never the same line twice | A reply with a sentence we already used on X can't be copied. X's rules forbid repeated replies |
 | No numbers about a competitor | A sentence with a competitor's name and a price or a percentage can't be copied |
 | Five a day | No more are offered. A post the owner adds himself still works, with Listener's warning at the sixth |
 
 **These are for posts that Listener found.** For an X post added by hand, Listener's normal rules stay, also "say that we built it", because the owner may answer from his own account. Listener doesn't know who wrote such a post, so the 7 days and "Never this person again" can't work there.
 
-**Claude's rules:** a good joke, a useful fact or a tip that fits the post. No sales talk. Name Meeticulous only when someone asks for a tool.
+**Claude's rules:** a good joke, a useful fact or a tip that fits the post. No sales talk, and Meeticulous isn't named, except when someone asks for a tool or in the pitches under "When someone talks about a competitor".
 Leave alone: grief, health, politics, religion, attacks on a group of people, and a quarrel. No tax, legal or health advice.
 Use only the brand's own facts. Saying nothing is a good answer.
 
@@ -133,7 +137,7 @@ We match their length and language, never their anger, their swearing or their s
 
 ### How a line is made
 
-- **One idea, one or two lines.** A joke has at most 140 characters **(my call)**. Only an answer to "which tool?" may be longer.
+- **One idea, one or two lines.** A joke has at most 140 characters **(my call)**. A pitch has at most 200 **(my call)**. Only an answer to "which tool?" may be longer.
 - **The turn comes last.** Nothing after the funny word, and never an explanation.
 - **It works alone.** Someone who never saw the post and never heard of us should still like it. That is what gets shared.
 - **Small true things:** UPI, chai, "just 5 minutes", the payment screenshot, the client who booked and vanished.
@@ -145,15 +149,24 @@ We match their length and language, never their anger, their swearing or their s
 
 **When someone's money is stuck, they were cheated, or they are really upset, there is no joke.** One kind line and one useful step. A joke there is what goes viral for the wrong reason.
 
-### When someone is unhappy with a competitor
+### When someone talks about a competitor
+
+The owner's words: when they talk about success or problems, tell them "we have a better way to do it".
 
 | What they post | What we do |
 |---|---|
 | "Any alternative to ...?" | A joke on ourselves, then the honest answer: our name, that it's ours, what it costs, and when another tool fits better |
-| Fees, price, a clumsy app, too many steps | A joke about the situation. Our name isn't in it |
+| Choosing: "might as well set up a page" | **Pitch.** Who we are, what it costs, and "compare both" |
+| A problem that the brand's facts say we solve, such as fees | **Pitch in one line:** what we do about that exact problem |
+| A problem we don't solve, or can't be sure about | A joke about the situation. Our name isn't in it |
+| Celebrating: bookings, a first sale, a milestone | **Congratulate first, and mean it. Then pitch in one line** |
 | Money stuck, no answer from support, a refund | No joke. One useful step. Our name isn't in it |
-| Lost money, a legal fight, abuse, or a reply inside the competitor's own support thread | Left alone |
+| Lost money, a legal fight, abuse, profits from trading or betting, or a reply inside the competitor's own support thread | Left alone |
 
+- When only one pitch is left that day: someone choosing comes first, then a problem, then a success.
+- **Show the better way, don't claim it.** Say what we do and what it costs. Never "better than", and never that the other tool is bad or that they chose wrong. The reader compares.
+- Say that Meeticulous is ours, in every pitch.
+- A success stays theirs. The joke is never on them or their clients, and we never suggest they'd have had more with us.
 - Never say that the complaint is true. We only know what the person wrote.
 - Never pretend to be a customer, theirs or ours.
 - Never laugh at a percentage without saying that we take one. Starter takes 9%, so people will check.
@@ -170,6 +183,10 @@ They show the voice. They aren't used word for word, because the same line never
 | A tool that wants a card, not UPI | We UPI ₹10 for chai in two seconds. Ask us for a card number and it becomes a family meeting. |
 | A clumsy booking page | Nothing humbles you like a booking link that needs a call to explain it. |
 | "Any alternative?" | Hello, alternative speaking. Meeticulous: free to start, 9% of each paid session, payment charge and taxes included. Charge ₹1,000, get ₹910 with your PAN on file. Yes, we're biased. If your calls are free, Calendly is enough. |
+| "Might as well set up a page now" | We make one of these, so yes, biased. Meeticulous is free to start and takes 9% of each paid session, payment charge and taxes included. Compare both before printing the visiting card. |
+| "A fee on top of the fee" | We make one of these, so pinch of salt: Meeticulous takes 9% on Starter, payment charge and taxes included. One fee. No cousins. |
+| "500 bookings done!" | 500 bookings. That's at least 300 "can you hear me?"s. Respect. We run Meeticulous, same trade: free to start, one 9% fee, payment charge and taxes included. Booking 501 is welcome. |
+| "My first sale!" | Frame it. Then send it to the relative who asked about your real job. We run Meeticulous, same trade, and we're keeping a chair for you. |
 | A payout that hasn't come (no joke) | That's a horrible wait. Send support the booking ID and the payment date in writing today, and save a copy of your payout page. Hope it lands soon. |
 
 Prices come from the brand's facts on the day, never from this table.
@@ -250,6 +267,6 @@ Also not: replies for @sndatarkar, likes, follows, quotes, reading other people'
 7. After a restore, reading is off, and nobody on the quiet list and no answered post comes back.
 8. With reading off, Claude off or Poster off, Listener still works by hand.
 9. On a day with 3 posts about competitors, the topics aren't asked for. At most 2 of them are offered.
-10. A sentence we already used on X, and a competitor's name beside a price, can't be copied, from the screen or the route.
+10. A sentence we already used on X, a competitor's name beside a price, and a second unasked pitch on one day can't be copied, from the screen or the route.
 11. The owner has read ten replies by Claude to invented posts one or more for each way of writing above, and would post at least seven of them unchanged.
 12. The checklist in [CLAUDE.md](../../../CLAUDE.md) is done.
