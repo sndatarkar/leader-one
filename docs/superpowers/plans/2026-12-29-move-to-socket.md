@@ -1,180 +1,176 @@
-# Moving today's app into Socket
+# Socket in one week
 
-> **For Claude:** this is the map, not the task list. When a step starts, write its own detailed plan with superpowers:writing-plans, in this folder,
-> then build it with superpowers:subagent-driven-development or superpowers:executing-plans. One step is one pull request. Tick it here when it is merged.
+> **For Claude:** this is the map. When a step starts, write its own task list with superpowers:writing-plans in this folder, then build it with superpowers:subagent-driven-development
+> or superpowers:executing-plans. One step is one pull request. Tick it here when it is merged. **Read the tool's design first. It has the details; this file has the order.**
 
-**Goal:** turn Leader-One into Socket one small step at a time, with the business running all the way through.
-**How:** build the shared base beside the old code, plug tools into it one by one, and remove an old part only after its replacement has been used.
+**Goal:** all ten tools working in Socket by Monday 4 January 2027, two a day, with the business running all the way through.
 **Rules:** [PRODUCT.md](../../../PRODUCT.md), [ARCHITECTURE.md](../../../ARCHITECTURE.md), [DESIGN.md](../../../DESIGN.md), [CLAUDE.md](../../../CLAUDE.md)
 
-Status: **approved by the owner on 29 December 2026.** Nothing here is built. Dates are **(my call)** and assume the owner can merge and try things twice a week.
+Status: **the owner decided the week on 29 December 2026,** instead of eleven weeks with a four-week test for Listener. The order of the days is **(my call)**. The owner approved the plan and all the designs the same day.
 
-## Which tool goes first
+## The week
 
-**Poster moves first. Caller is the first new tool.**
-
-| | Poster first (recommended) | Caller first | Leader or Mailer first |
-|---|---|---|---|
-| Tests the base with | A real tool: screens, settings, two roles, background jobs, approvals and Claude | A tool nobody has used yet | The most shared code |
-| If the base is wrong | We see it at once, because we know how Poster should behave. No customer is touched | We can't tell if Caller or the base is wrong | Real customers or real email are at risk |
-| Tangled with other tools | Hardly: it borrows two small helpers | Needs customers, blocking and Mailer | Used by everything |
-
-Caller waits two weeks for this. In return, Caller, Maker, Quoter, Reporter and Reminder each become one folder.
-
-## Dates
-
-| Week | What | You get |
+| Day | Built | Its details |
 |---|---|---|
-| 29 Dec to 2 Jan | Step 0 | Everything merged and safe to start |
-| 4 to 9 Jan | Steps 1 to 4 | Nothing looks different. Poster runs on the new base |
-| 11 to 16 Jan | Steps 5 to 7 | The new look, Today, Search and one page for each customer |
-| 18 to 23 Jan | Step 8 | **Caller** |
-| 25 to 30 Jan | Steps 9 and 10 | One email sender, and **Maker**. 26 January is a holiday |
-| 1 to 6 Feb | Step 11 | **Quoter** |
-| 8 to 13 Feb | Step 12 | **Reporter** |
-| 15 to 20 Feb | Step 13 | **Reminder** |
-| 22 Feb to 13 Mar | Steps 14 to 16 | Mailer, Leader and Prospector in the new look. The old page is gone |
+| **Tue 29 Dec** | Every design written. Steps 2 and 3: numbered changes, plug-ins | This file, [step 2](2026-12-29-step-2-numbered-changes.md) and [step 3](2026-12-29-step-3-base-and-name.md) |
+| **Wed 30 Dec** | **The base:** customers, brands, the new frame | Steps 4 and 5 below |
+| **Thu 31 Dec** | **Poster** and **Caller** | [Old tools](../specs/2026-12-29-old-tools-design.md), [Caller](../specs/2026-12-29-caller-design.md) |
+| **Fri 1 Jan** | **Mailer** with the one email sender, and **Maker** | [Old tools](../specs/2026-12-29-old-tools-design.md), [Maker](../specs/2026-12-29-maker-design.md) |
+| **Sat 2 Jan** | **Leader** and **Prospector** | [Old tools](../specs/2026-12-29-old-tools-design.md) |
+| **Sun 3 Jan** | **Quoter** and **Reporter** | [Quoter](../specs/2026-12-29-quoter-design.md), [Reporter](../specs/2026-12-29-reporter-design.md) |
+| **Mon 4 Jan** | **Reminder** and **Listener**. Then the whole thing once, from a find to a report | [Listener](../specs/2026-12-29-listener-design.md), [Reminder](../specs/2026-12-29-reminder-design.md) |
 
-The first plan had Caller on 4 January. This one is two weeks later for Caller, Maker and Quoter.
+**Why this order.** Poster first, because it is a real tool we know well and touches no customer: if the base is wrong, we see it. Caller beside it is the first new tool.
+Mailer before Maker, Quoter and Reporter, because they send through it. Leader before Reporter, because Reporter uses its Google and website checks. Reminder on the last day, because it watches the other nine.
 
-- **Maker is still ready before February's "28 Days, 28 Websites".** Quoter is not: until 6 February, quotes are made in Papertrail by hand.
-- **Reporter needs a "before" picture** of each new client, which can't be taken later. So step 5 saves it from the day someone becomes a client.
+**"Built" means** its "Finished when" list is done on the practice database, all tests pass, and it is merged. Trying it on real work comes in the days after. No plan can squeeze that into a day.
+
+## What the week doesn't change
+
+The dates moved. These didn't:
+
+1. Nothing reaches a customer without an approval, twice, or after Never contact. Each is refused by the database, with a test that tries it in SQL.
+2. The live app is restarted only when the owner says yes. A checked backup is made first.
+3. Old screens stay at `/old`, and old tables stay, until the new ones have been used for two weeks.
+4. No real quote before an accountant has seen one. No cold calls before a permitted way to call is confirmed.
+5. **If a day isn't finished, the next day starts with it.** The date moves, the test doesn't.
+
+## How a day goes
+
+| When | What | Owner |
+|---|---|---|
+| Morning | Two sessions, one tool each, each in its own worktree and branch from `master` | |
+| Midday | Screens on the practice app | 10 minutes: look at both |
+| Afternoon | All tests, a fresh review of each change, then both tried by mouse and keyboard | |
+| Evening | Two pull requests. After both are merged: backup, one restart, quit and reopen the Claude app, a short check | 20 minutes: merge, say yes to the restart, try both once |
+
+- **Two sessions never change the same file.** A tool's session touches only `tools/<id>/`, its tests and its own docs. The session named first in the table owns everything both need that day: `base/`, `server.mjs`, `claude-connector.mjs`, the restore, `.gitignore` and the README. It **merges first**. The second takes it in and only then adds its own lines there.
+- If a tool needs something in the base that isn't in ARCHITECTURE.md, add it there first, in one line.
+- Database, money, tax, sign-in, access and sending are built by Opus. Screens and moving files can go to Sonnet, wide searches to Haiku.
+- Practice is `npm run try`. Never a copy of `leads.db`.
+
+## If we fall behind
+
+Leave out in this order, and say so: Leader's extra views in the new look (they work at `/old`), Prospector's settings in the new look, five looks in Maker become three, "Our week" in Reporter, Papertrail's door (Quoter works by hand without it).
+**Never leave out:** a test for sending, blocking, access or money.
+
+## What the owner gives, and by when
+
+| By | What |
+|---|---|
+| **Tonight, 29 Dec** | Merge this plan. Steps 2 and 3 are merged |
+| Thu 31 Dec, morning | The standard opening line and WhatsApp message for Caller, or a yes to the ones we suggest |
+| Fri 1 Jan, morning | 10 minutes to judge Maker's five looks |
+| **Sat 2 Jan, evening** | For Quoter: correct company details, price list with tax rates and codes, words for the terms, Papertrail's address. The list is in [its design](../specs/2026-12-29-quoter-design.md#the-owner-must-give-before-saturday-evening) |
+| Each evening | Merge, and yes to the restart |
+
+---
+
+## Done
+
+- [x] **Step 0.** Ready: Poster's pull requests merged, rules and designs in the repository
+- [x] **Step 1.** `npm run try` and `npm run restore`, spreadsheet reader and fonts inside the app
+- [x] **Step 2.** [Numbered database changes](2026-12-29-step-2-numbered-changes.md)
+- [x] **Step 3.** [Plug-ins and one name](2026-12-29-step-3-base-and-name.md)
+
+## Wednesday: the base
+
+Two pull requests, in this order. **Still the biggest day of the week,** although step 3 was built a day early. The frame can be drawn beside step 4, because ARCHITECTURE.md already says what it gets.
+
+### Step 4. Customers and brands, once
+
+- [ ] Every table under "Shared tables" in ARCHITECTURE.md, except `emails_out`, which comes on Friday. **They can hold what all ten tools need from the first day,** because SQLite can't loosen a rule later without copying the table
+- [ ] The calls under "What the base gives a tool" that need no email, Google or browser. Today `base/base.mjs` has only `now()` and `together()`
+- [ ] A change to `tool_access` from step 3: `on INTEGER NOT NULL DEFAULT 1`, and `isNamed` checks it. Taking Prospector away still deletes the line, so an older version stays safe. `restored` joins the parts `base/tools.mjs` accepts
+- [ ] `base.busy`, one lock for heavy work. `server.mjs` takes it while a search runs, until Leader moves
+- [ ] `allTools()`, used by the app, the restore, `reset-password` and the tests
+- [ ] Settings `owner.email`
+- [ ] `restored(db)` in a tool's description, called by `npm run restore`, with a test over every tool that has an approval
+- [ ] `outreach/dnc.mjs` moves to the base with its table unchanged
+- [ ] Two brands, filled from what is in the code today. Their prices stay empty until the owner gives them
+- [ ] Fill the customers. Only businesses someone has worked on: a status other than "Not contacted", a note, an email, a reply, or "Fits" in Prospector. Other finds stay in Leader
+- [ ] Two entries become one only on exactly one match. Several matches wait in a list for the owner
+- [ ] The fill runs at every start and adds only what is missing, so work done in an old screen or an older version is caught
+- [ ] **One status.** `setStatus` also writes Leader's old column, which Mailer reads until Friday. The four old places that change that column (the Leads screen, sending, the inbox, replies) go through the base
+- [ ] `stopEmails` works in Mailer from now on
+- [ ] A customer added by hand also gets a row in Leader's old table while something still reads it
+- [ ] When Prospector deletes someone, by hand or after six months, their copies in the base go in the same step
+- [ ] Past emails and replies are shown on a customer's page through `history()`, without copying them
+- [ ] Becoming a client saves the first numbers we know: rating, reviews and website, each with its date. Clients we already have get no `client` line in the history
+- [ ] Privacy test: a person without Prospector access can't find its people through Search, history, Today or export
+
+**Done when** the numbers match on both sides, a blocked person is refused by the database itself, and marking someone Lost in either place stops their emails.
+
+### Step 5. The new frame
+
+- [ ] `base/ui/`: menu, Today, Customers, one customer, Search, Settings, first-time setup, light and dark, as in the prototype. Ten tools fit at 1366 × 700
+- [ ] The old page moves to `/old`. Every old tool opens there from the new menu until its own day, with a way back. Its jobs for Today come from a `today(user)` beside it in `base/old-tools.mjs`, because a folder in `tools/` may not load the old files
+- [ ] An old address such as `/#leads` opens the right screen
+- [ ] The list of possible doubles, for the owner to decide
+- [ ] Settings gets People, Never contact, Backup with the list of backups and the command to restore one (it can't run while the app is open), Brands, and Tools
+- [ ] A tool that isn't built yet is not in the menu. Its steps are saved as plain reminders
+
+**Done when** the prototype's tasks 2 and 4 work on the practice app, every old screen still opens, and the owner has checked ten real customers by eye after the restart.
+
+**If Wednesday isn't finished in the evening,** Thursday finishes it and every tool moves by the same amount. A tool on a half-finished base costs more than a day.
+
+## Thursday to Monday: two tools a day
+
+Each design has the abilities, tables, routes, tests and "Finished when". Here is only what is shared between tools.
+
+| Step | Tool | Work in the base that day |
+|---|---|---|
+| 6 | **Poster** | `base/text.mjs` with `hidePeople` and the checks for pushy words, `base/site.mjs` (reads a website as text), `base/policy.mjs` (calling and sending days, hours, mobile numbers). Caller needs the last one the same day, so **these go first, before noon** |
+| 7 | **Caller** | None. If it needs something, the base is wrong: fix it there |
+| 8 | **Mailer** | `base/email/` and `emails_out`, `toOwner`, one mailbox for each brand, one reader. How a business is described to Claude |
+| 9 | **Maker** | `base/browser.mjs`: pictures and PDF. **The one exception to "only the first session works in the base":** nobody else touches this file |
+| 10 | **Leader** | `base/look.mjs`: Google and website checks for one customer. `extract` and `fetchText` leave `server.mjs`, before Prospector starts |
+| 11 | **Prospector** | None. Its list joins the one email sender |
+| 12 | **Quoter** | Prices in Settings, Brands. Its own pull request in Papertrail, **merged first** |
+| 13 | **Reporter** | None. It uses `base.look`, `base.numbers` and `base.browser` |
+| 14 | **Reminder** | `base.health()` |
+| 15 | **Listener** | None. The idea step has been in the base since Wednesday |
+
+- [ ] 6 Poster  - [ ] 7 Caller  - [ ] 8 Mailer  - [ ] 9 Maker  - [ ] 10 Leader  - [ ] 11 Prospector  - [ ] 12 Quoter  - [ ] 13 Reporter  - [ ] 14 Reminder  - [ ] 15 Listener
+
+### Step 16. The whole thing once, Monday afternoon
+
+On the practice app, by hand, with invented customers:
+
+- [ ] A find is kept, gets an email, replies, is called, gets a sample and a quote, says yes, and gets a report. **Nothing is typed twice**
+- [ ] The same customer presses Never contact at each of those points. Every open job goes, in every tool
+- [ ] An online question gets a reply and becomes an idea in Poster
+- [ ] The evening message says exactly what Today says
+- [ ] Each tool is switched off, one at a time. The other nine work
+- [ ] The app is stopped in the middle of an email, a post and a quote. Nothing leaves twice
+- [ ] A backup from Friday is restored. Nothing is sent
+
+## The two weeks after
+
+Not building, but using. 5 to 18 January: each tool on real work, faults fixed worst first, and the checklist in CLAUDE.md finished for each. Then the old screens, old fonts and unused files go, in one pull request, after a backup.
+"28 Days, 28 Websites" starts on 1 February with every tool already used for four weeks.
 
 ## What survives, and how
 
 | | How it is kept safe |
 |---|---|
-| **All data** | Same `leads.db`. Steps only add tables and columns. Nothing old is deleted before step 16 |
+| **All data** | Same `leads.db`. Steps only add tables and columns. Nothing old is deleted during the week |
 | **Backups** | Same files, folder and second copy. An extra checked backup before every database change |
 | **The Claude connection** | Same file, same name `leader-one`, same 13 actions. A test compares the list with today's |
-| **Scheduled tasks** | `poster-round`, `poster-week` and `poster-check` call those actions by name, so they need no change. **After every step, quit the Claude app fully and open it again** |
+| **Scheduled tasks** | `poster-round`, `poster-week` and `poster-check` call those actions by name, so they need no change. **After every restart, quit the Claude app fully and open it again** |
 | **Start files** | Same folder, `server.mjs`, `start.cmd`, shortcut and port. Only the words on the window change |
 | **Sign-ins** | Same people, passwords and sessions |
-| **Bookmarks** | An old address such as `/#leads` still opens the right screen |
 | **Tests** | All pass before and after every step. A test is changed only when a file moved, never to make a step pass |
 
 **Going back:** put the version before the step back and restart. Because steps only add, the old version still reads the newer file, and nothing typed since is lost.
-That holds only if both versions agree on three things until step 16, so every step keeps them: **what was sent** stays in today's tables, **a customer's status** is also written to
-Leader's old column, and **who may open Prospects** is also kept in its old place.
+That holds only if both versions agree on three things until the old screens go, so every step keeps them: **what was sent** by Mailer and Prospector stays in today's tables, **a customer's status** is also written
+to Leader's old column, and **who may open Prospector** is also kept in its old place.
+An older version doesn't know `emails_out`, so it sends nothing from it. Samples, quotes and reports wait, and after a day they go back to a person. `stopEmails` also skips what waits in `messages`, so an older version doesn't write to someone who said "not now".
 
-**A backup is something else.** It is restored only if data itself is damaged, and only the way step 1 builds.
+**A backup is something else.** It is restored only if data itself is damaged, and only with `npm run restore`.
 
 > **Never copy a backup over `leads.db` by hand.** It still has emails and posts marked as approved that have left since, and the app would send them again. `npm run restore` makes it safe first.
-
----
-
-## Step 0. Ready
-
-Today's tests, run on 29 December: 592, of which 589 pass, 2 are skipped and **1 fails**. The failing one also reads old copies of the app inside `.worktrees/`. The app itself is fine.
-
-- [x] Owner: say yes to these files
-- [ ] Owner: merge [sndatarkar/leader-one#54](https://github.com/sndatarkar/leader-one/pull/54), then [#55](https://github.com/sndatarkar/leader-one/pull/55), then [#56](https://github.com/sndatarkar/leader-one/pull/56).
-      55 and 56 are built on the one before. Change each one's base to `master` before merging it, or it lands in the wrong branch
-- [x] Skip `.worktrees` in `test/outreach-retired.test.mjs`. Leave the old copies themselves alone
-- [x] Add exact lines to `.gitignore` for `docs/design/socket/kit.html`, `prototype.html` and `screens.html`. **Without them, the design would be left out of the repository without a word**
-- [x] Put the warning about restoring a backup in the README
-- [x] Commit the rules, designs and plans
-
-**Done when** all tests pass on `master`, and a fresh copy of the repository contains the prototype.
-
-## Step 1. A safe place to try things, and a safe way back
-
-- [x] `npm run try`: starts the app on an empty database with invented customers, on another port, with email, website checks and keys off. It reuses `test/helpers/server.mjs`
-- [x] `npm run restore`: with the app stopped, puts a backup in place and keeps the damaged file. Everything approved or waiting becomes a draft, and all four senders (both mailboxes, X, the community) are paused, before the app can start
-- [x] Keep the spreadsheet reader inside the app, in a version with the two known security problems fixed (0.20.2 or later). **Problem solved:** today it comes from the internet, in a faulty version
-- [x] Keep the two new fonts inside the app, with their licence. Owner says yes to these three downloads first
-
-**Done when** a restored backup with an approved email and post in it sends nothing, importing a spreadsheet works with the internet off, and the live app is untouched by `npm run try`.
-
-## Step 2. Numbered database changes
-
-- [x] `base/changes.mjs`. Today's start-up routines become change 1 of Leader, Mailer, Poster and Prospector, together with the backlinks table that `server.mjs` makes
-- [x] Split off what must happen **every** time the file is opened, by the app, the connector and `reset-password`: waiting for the other program, links between tables, and overwriting deleted details
-- [x] Two of the routines copy an old table inside their own "all or nothing". Fit them into the new one, and test with databases old enough to need it
-- [x] A backup before the first new change. A change runs completely or not at all
-- [x] The Claude connector stops changing the database. It compares its version with the running app and says in plain words what to restart
-
-**Problem solved:** the app and the connector both change the database today, so an old copy of one can disturb the other.
-**Done when** a database from before Prospects, one from today and an empty one all end up the same, and a change that breaks halfway leaves nothing behind.
-
-## Step 3. The base, and one name
-
-- [x] `base/name.mjs`, used for every place a person sees the name. The names that CLAUDE.md says to keep are not touched
-- [x] `base/tools.mjs`: finds, checks and loads `tools/*/tool.mjs`, with routes, access, jobs, Claude actions and the off switch
-- [x] `tool_access`. Today's Prospects permission becomes its first use, with the same people. Changes are written in both places
-- [x] One test that runs over every tool folder and checks the rules in ARCHITECTURE.md
-
-**Done when** a made-up tool in a test folder works, a broken one doesn't stop the others, and a switched-off one can't be reached.
-
-## Step 4. Poster plugs in
-
-- [ ] Move `poster/` to `tools/poster/` and give it a `tool.mjs`. Its screens stay the old ones for now
-- [ ] Its text helpers and website reader move to the base
-- [ ] `/x-callback` stays in `server.mjs`. Test **Connect** with the pretend X in `test/helpers`, because a broken sign-in would show only weeks later
-- [ ] The two brands' names, rules and accounts move from the code into settings, filled from what is there today
-
-**Done when** the owner sees no difference for two days, with real rounds, checks and posts, hands-off mode included.
-
-## Step 5. Customers, once
-
-- [ ] `customers`, `customer_contacts`, `customer_brands`, `history`, `next_actions`, `brands`, and their files in `base/`. `outreach/dnc.mjs` moves there with its table unchanged
-- [ ] Fill them. Only businesses that someone has worked on become customers: a status other than "Not contacted", a note, an email, a reply, or "Fits" in Prospector. Other finds stay in Leader
-- [ ] Two entries become one only on exactly one match. Several matches wait in a list for the owner
-- [ ] The fill runs at every start and adds only what is missing, so work done in an old screen, or while an older version ran, is caught
-- [ ] **One status.** `setStatus` also writes Leader's old column, which Mailer reads. The four old places that change that column (the Leads screen, sending, the inbox, replies) go through the base, so "Won" there saves the first numbers too
-- [ ] `stopEmails` works in Mailer from now on
-- [ ] A customer added by hand also gets a row in Leader's old table, until step 15. Without it, Mailer can't write to them
-- [ ] When Prospector deletes someone's details, by hand or after six months, its copies in the base go in the same step
-- [ ] Mailer and Prospector add their past emails and replies to the page through `history()`, without copying them
-- [ ] Becoming a client saves the first numbers: rating, reviews and website, each with its date
-- [ ] Privacy test: a person without Prospector access can't find its people through Search, history, Today or export
-
-**Done when** the numbers match on both sides, a blocked person is refused by the database itself, and marking someone Lost in either place stops their emails. Nothing looks different yet.
-
-## Step 6. The new frame
-
-- [ ] `base/ui/`: menu, Today, Customers, one customer, Search, Settings, first-time setup, light and dark, as in the prototype
-- [ ] The old page moves to `/old`. Leader, Mailer and Prospector open there from the new menu, with a way back. Each gets a small `tool.mjs` with its jobs for Today
-- [ ] The list of possible doubles, for the owner to decide
-- [ ] Settings gets **Restore a backup**, which does what step 1 built
-- [ ] Tools that aren't built yet are not in the menu. Their steps are saved as plain reminders
-
-**Done when** the owner has checked ten customers by eye and done the prototype's tasks 2 and 4 on real ones, and every old screen still opens.
-
-## Step 7. Poster in the new look
-
-- [ ] Its calendar, results and settings in the new look, with the same abilities as today. The calendar stays, because it works
-
-**Done when** the owner has used it for a week and nothing is missing. Then its old screens go. **This proves the base. If something in the rules was wrong, correct the rule files now, before Caller.**
-
-## Step 8. Caller
-
-Follow [Caller's design](../specs/2026-12-29-caller-design.md), once the owner approves it. The first new tool, and the test of the checklist in CLAUDE.md.
-
-- [ ] When someone answers Mailer, a person sees the next steps with **Call** in green. Nobody is put on the call list by itself
-- [ ] **Write email** works for someone we already wrote to or talked to. Today Mailer refuses them. It is still approved by a person, and there is still only one first email for each address
-
-## Step 9. One email sender
-
-- [ ] Today's two email loops become `base/email/`, with a mailbox for each brand and files attached. Same rules, limits and pauses as today
-- [ ] What was sent stays in `messages` and `prospect_outbox`, saved in the same moment as today. Otherwise, going back a version would send it again
-
-**Problem solved:** every email fault is fixed twice today. Maker, Quoter, Reporter and Reminder would each need it too.
-**Done when** both mailboxes have sent and received real mail for two days, and pulling the plug halfway never sends anything twice. If it runs late, Maker starts by saving pictures to send by hand.
-
-## Steps 10 to 13. Maker, Quoter, Reporter, Reminder
-
-Their jobs, reasons and daily plans are in the [five-tool plan](2026-12-29-five-tools.md). Each starts with a design the owner approves on Monday.
-
-- [ ] 10 Maker  - [ ] 11 Quoter  - [ ] 12 Reporter  - [ ] 13 Reminder
-
-## Steps 14 to 16. The last three old tools
-
-One tool, one week, one pull request. Each keeps every ability it has today and moves its company names from the code into the brand.
-
-- [ ] 14 **Mailer:** Emails, Replies and its settings. `outreach/reset-password.mjs` keeps working from its old place
-- [ ] 15 **Leader:** search, finds, scores and export. "Keep" makes a customer
-- [ ] 16 **Prospector:** review, emails, import, backlinks and settings. Then `/old`, old fonts and unused files go, after a backup
+> **Every tool with something approved or waiting has `restored(db)`** in its `tool.mjs`: Poster on Thursday, Mailer and Maker on Friday, Prospector on Saturday, Quoter and Reporter on Sunday, Listener and Reminder on Monday. `emails_out` is the base's own part.
 
 ## Where each old screen goes
 
@@ -183,7 +179,8 @@ One tool, one week, one pull request. Each keeps every ability it has today and 
 | Dashboard | Today, and Leader's page. Backups go to Settings |
 | Leads | Leader. The ones someone works on are also in Customers |
 | Search Google Maps | Leader, "Find businesses" |
-| Backlinks and its lists, Import websites | Prospector, "Bring a list" |
+| Backlinks and saved lists | Leader, "Bring a list". **Changed:** it was Prospector, but then an owner without its permission would lose it |
+| Import websites | Prospector, "Bring a list" |
 | Emails, Replies | Mailer, and the waiting ones in Today |
 | Email settings, Poster settings, Prospects settings | Settings |
 | Calendar, Poster's Results | Poster |
@@ -196,13 +193,16 @@ Each step's own plan adds a test for the ones that touch it.
 
 | What | What must happen |
 |---|---|
+| Wednesday is too big for a day | It takes Thursday too. Everything moves by a day |
+| Two sessions change the same file | Only the first session of the day works in `base/`, and it merges first |
 | The app starts while an old Claude connector is still open | Neither harms the data. From step 2 on, the old one says to restart the Claude app |
 | The PC sleeps or loses power halfway through a database change or an email | The change is undone. The email is checked, never blindly sent again |
 | An old backup is restored after emails went out | Everything approved is a draft again and every sender is paused, so nobody gets the same email twice |
 | Someone is marked Lost on the new page while Mailer has a follow-up waiting | It isn't sent |
 | Two branches of one business share a phone number | They stay two customers until a person decides |
 | A team member searches for someone only Prospector knows | Nothing is found, and nothing hints that someone was hidden |
+| A fault is found late in a tool already merged | It is fixed before the next tool starts, if it touches sending, blocking, access or money. Otherwise it goes on the list for the week after |
 
 ## Next
 
-Step 0 is finished. Then step 1 gets its detailed task list.
+The owner merges this plan. Then step 4 gets its detailed task list, on Wednesday morning.

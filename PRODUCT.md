@@ -13,7 +13,7 @@ How it is built is in [ARCHITECTURE.md](ARCHITECTURE.md), how it looks in [DESIG
 - Claude Code helps with writing. Every tool opens and does its basic job without it.
 - Papertrail, Meeticulous, Gmail and X are connections. A company with none of them can still use Socket.
 
-## The nine tools
+## The ten tools
 
 Each tool has one job and a one-word name. A new tool's name ends in "er" too.
 
@@ -22,12 +22,15 @@ Each tool has one job and a one-word name. A new tool's name ends in "er" too.
 | Find | **Leader** | Finds new businesses | A business someone chose to keep |
 | Find | **Prospector** | Picks who to write to from a list you bring | A person who fits |
 | Find | **Poster** | Plans and writes posts | Nothing |
+| Find | **Listener** | Collects what people ask for online, and makes sure something comes of it | An idea for Poster |
 | Talk | **Mailer** | Writes and sends emails | A reply that needs a call, a sample or a quote |
 | Talk | **Caller** | Tells you who to call next | A result, and the next step |
 | Sell | **Maker** | Makes sample websites | A sample to send |
 | Sell | **Quoter** | Prepares quotes and follows them up | A new client |
 | Keep | **Reporter** | Shows clients what changed | A monthly report |
 | Keep | **Reminder** | Makes sure nothing waits | One message to the owner each evening |
+
+All ten are built in the week of 29 December 2026, two a day, in the order of the [moving plan](docs/superpowers/plans/2026-12-29-move-to-socket.md).
 
 If an idea doesn't fit one of these jobs, it is a new tool or it isn't built. A tool never grows a second job.
 
@@ -89,7 +92,7 @@ New finds stay in Leader, under "New to check". They never fill Today.
 |---|---|---|
 | Find, call, write, make samples, prepare quotes | Yes | Yes |
 | Approve an email or a sample | Yes | Yes |
-| Approve a quote, a report or a post | Yes | No |
+| Approve a quote, a report, a post or an online reply | Yes | No |
 | Prices, settings, people, backup, export | Yes | No |
 | Allow a "never contact" person again | Yes | No |
 | Prospector | Only if named | Only if named |
@@ -112,7 +115,7 @@ These decided something. Use them to settle an argument, not as decoration.
 |---|---|
 | Jakob: people expect what they already know | List on the left, work on the right, like email |
 | Hick: more choices, slower choice | One green suggestion among the next steps |
-| Miller: small groups are easier | Nine tools in four groups |
+| Miller: small groups are easier | Ten tools in four groups |
 | Tesler: some work can't be removed, only moved | Socket fills in what it knows, so the person doesn't |
 | Fitts: big and near is quicker | The main button is first and large. Never contact is apart from it |
 | Doherty: fast answers keep people working | Every click answers in under 0.4 seconds. Longer work shows progress and can be left |

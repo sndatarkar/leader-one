@@ -9,7 +9,7 @@ If you are only running a Poster, Mailer or Prospects round through the `leader-
 | Change anything | [PRODUCT.md](PRODUCT.md): what each tool does, the words, how it behaves |
 | Write server or database code | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Draw or word a screen | [DESIGN.md](DESIGN.md), and open the prototype it links to |
-| Start any work | [The moving plan](docs/superpowers/plans/2026-12-29-move-to-socket.md): which step is next. One step is one pull request |
+| Start any work | [The moving plan](docs/superpowers/plans/2026-12-29-move-to-socket.md): which step is next. One step is one pull request. Then the design of the tool you build, in `docs/superpowers/specs/` |
 
 If two files disagree: the owner's latest words, then PRODUCT, ARCHITECTURE, DESIGN, then a tool's own design. Tell the owner about the difference.
 If the code disagrees with ARCHITECTURE.md, look at the moving plan. That part may not be built yet.

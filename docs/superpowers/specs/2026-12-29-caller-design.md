@@ -1,6 +1,6 @@
 # Caller: who to call next, what to say, what happened
 
-Status: **waiting for the owner's approval.** Step 8 of the [moving plan](../plans/2026-12-29-move-to-socket.md). Steps 1 to 7 come first.
+Status: **approved by the owner on 29 December 2026.** To be built on Thursday 31 December, step 7 of the [moving plan](../plans/2026-12-29-move-to-socket.md). Steps 1 to 5 come first.
 Lines marked **(my call)** were not stated by the owner. The look and the clicks follow the [prototype](../../design/socket/prototype.html), which the owner accepted.
 
 **Changed on 29 December to fit the ground rules:** people come from the shared customers instead of Leader's table. A result saves at once, with Undo, instead of "Save and next".
@@ -74,7 +74,7 @@ while they are still interested. Caller gives one person one list, one button fo
 - **Send details** needs a mobile number. Without one, it offers Write email.
 - Undo for 10 seconds puts everything back. After that, a wrong result is put right with a new one, and both stay in the history.
 - If two people save a result for the same job, the second is refused and shown what the first one saved.
-- If the next tool isn't built or is off, the step is saved in Today as a plain reminder, so "wants a quote" is never lost.
+- If the next tool isn't built or is off, the step is saved in Today as a plain reminder, so "wants a quote" is never lost. During the week Caller is used before Maker and Quoter exist, so this is tested first.
 
 ## What to say
 
@@ -91,7 +91,7 @@ while they are still interested. Caller gives one person one list, one button fo
 
 | | Trade-off |
 |---|---|
-| **A. The shared customers in the base (chosen with the architecture)** | One record, so every tool works with it at once. Needs step 5 of the moving plan first |
+| **A. The shared customers in the base (chosen with the architecture)** | One record, so every tool works with it at once. Needs step 4 of the moving plan first |
 | B. Add them to Leader's own table | No wait. But every tool would then depend on Leader |
 | C. A separate table for Caller | The same business would be in two places |
 

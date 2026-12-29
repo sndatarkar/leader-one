@@ -21,11 +21,15 @@ claude-connector.mjs    what the Claude app talks to (same: the Claude app uses 
 base/
   name.mjs              the software's name, the only place it is written
   tools.mjs             finds the tool folders, checks and loads them
+  changes.mjs           numbered database changes
   old-tools.mjs         the tools from before Socket, until each moves to tools/
   access.mjs            who may open a tool
-  changes.mjs           numbered database changes
   customers.mjs  dnc.mjs  history.mjs  next.mjs  brands.mjs  undo.mjs
   auth.mjs  backup.mjs  secrets.mjs  email/
+  text.mjs  site.mjs    plain text helpers, and reading a website as text
+  look.mjs  numbers.mjs Google and website checks for one customer, and a client's numbers over time
+  browser.mjs           pictures and PDFs, made with the Chrome or Edge on the PC
+  health.mjs            what works and what doesn't
   ui/                   the frame, the parts, colours, fonts, logos
 tools/
   caller/
@@ -51,6 +55,7 @@ export default {
   takes: ['call'],                      // kinds of next step other tools may hand to it
   offer(customer, brand) {},            // optional: false hides the step. { ask, choices } asks a question first. The answer goes into fill
   changes: [{ n: 1, name: 'calls', up(db) { /* create its tables */ } }],
+  restored(db) {},                      // optional: 'npm run restore' calls it. Makes everything approved or waiting in its own tables a draft again
   start(base) {                         // called once, after the changes. Returns the working parts
     return {
       today(user) { return [/* jobs */]; },
@@ -63,6 +68,7 @@ export default {
 };
 ```
 
+- The test over all folders also refuses a clock (`Date.now()`, `new Date()`), a timer, `console.log`, and loading anything except its own files, `base/` and `node:` modules.
 - Anything not listed is refused. A route with no `who`, two tools with one `id`, or two Claude actions with one name stop the tests.
 - `who` is `'team'` or `'owner'`. The base also checks the tool's `access`, for pages, routes and Claude. Claude works for the owner, so it reaches a
   "named" tool only when an active owner is one of its people **(my call)**.
@@ -72,6 +78,7 @@ export default {
 - A tool that fails to load, or whose change breaks, is shown in Settings as "couldn't start". The others run.
 - A tool that is off isn't started: only its description is read. Its changes still run, so its data stays readable.
 - `history(customerId)` may be added for an old tool whose past work isn't in the shared history yet. New tools never need it.
+- `allTools()` gives the base, the old tools and `tools/`. The app, the restore, `reset-password` and the tests all use it, so none misses a change when a tool moves. If a change of the base breaks, the app stops. If a tool's breaks, only that tool does.
 
 **A job** is what Today and the tool's list show:
 
@@ -105,20 +112,29 @@ export default {
 |---|---|
 | `base.together(fn)` | Everything in `fn` is saved, or nothing. A call inside another one joins it |
 | `base.now()` | The time. Tests replace it. Never use `Date.now()` in a tool |
-| `base.customers.get(id)` | Name, kind, area, language, facts, contacts, status for each brand, and `never` |
+| `base.customers.get(id)` | Name, kind, area, language, facts, contacts, status for each brand, `never`, and for each brand `talked` (they wrote or spoke to us) and `wrote` (we emailed them) |
 | `base.customers.add({ name, kind, area, phone, email, website, placeKey, language, brandId, tool, user })` | `{ id, existed }`. Same place, website, email or phone opens the old one. Several matches give `{ error, matches }` for a person to choose |
 | `base.customers.change(id, details, user)` | Checks and saves details |
-| `base.customers.setStatus(id, brandId, status, user)` | `new`, `contacted`, `replied`, `interested`, `client`. It only moves forward. `lost` can be set from any of them except `client`, and a new talk moves on from it |
-| `base.customers.wrongContact(contactId, user)` | Marks a number or address as wrong. No tool offers it again |
-| `base.customers.stopEmails(id, brandId, why, user)` | Mailer suggests and sends nothing more to them by itself, first emails included. A person may still choose Write email |
-| `base.dnc.has({ customerId, phone, email, website })` | True if they may not be contacted |
-| `base.dnc.block(customerId, why, user)` | Marks the customer as blocked, blocks every number and address, and closes their open steps in every tool. Their website is added when the 10 seconds for Undo are over, because the database never lets go of a website |
-| `base.history.add({ customerId, brandId, tool, what, text, said, language, user, test })` | One line of history. `said` is the customer's own words |
+| `base.customers.setStatus(id, brandId, status, user)` | `new`, `contacted`, `replied`, `interested`, `client`. It only moves forward. `lost` can be set from any of them except `client`, and a new talk moves on from it. `client` copies the rating, reviews and website we already know, with their own dates, as the first numbers. It never waits for a search.<br>Leader's old column is written only for the brand of Mailer's old mailbox: `new` and `drafted` are `new`, `won` is `client`, the others have the same name |
+| `base.customers.wrongContact(contactId, user)` | Marks a number or address as wrong. No tool offers it again. **A bounced email does this too,** and doesn't block the customer |
+| `base.customers.stopEmails(id, brandId, why, user)` | Mailer suggests and sends nothing more to them by itself, first emails included. What waits in `messages` is set to skipped in the same step, so an older version doesn't send it either. A person may still choose Write email |
+| `base.dnc.has({ customerId, phone, email, website })` | True if they may not be contacted. A line that only says "Email bounced" stops that address, not the customer. Blocking someone whose address bounced changes that line's reason, so it counts as a real block |
+| `base.dnc.block(customerId, why, user)` | Marks the customer as blocked, blocks every number and address, and closes their open steps in every tool. Their website goes into `never_sites`, not into `dnc`, because the database never lets go of a website there. Only Prospector blocks a website in `dnc` itself |
+| `base.dnc.allow(customerId, user)` | Owner only. Takes back `never_at`, their line in `never_sites` and their numbers and addresses in `dnc`, all or nothing. Refused, with the reason, if Prospector blocked the website or the details were deleted |
+| `base.history.add({ customerId, brandId, tool, what, text, said, language, amountPaise, user, test })` | One line of history. `said` is the customer's own words |
 | `base.history.of(customerId, user)` | Their lines, newest first, without those this person may not see |
-| `base.next.add({ tool, type, customerId, brandId, dueAt, when, line, note, fill, user })` | A next step for a tool. If the same one is open, nothing is doubled: the note is added, and the earlier day is kept. **A promised time is changed only by `move`** |
+| `base.next.add({ tool, type, ref, customerId, brandId, dueAt, when, line, note, fill, user })` | A next step for a tool. **`call` is refused without a reason in `fill` when we never talked,** whichever tool asks. If the same one is open, nothing is doubled: the note is added, and the earlier day is kept. **A promised time is changed only by `move`** |
 | `base.next.done(id, how, user)`, `.move(id, dueAt, when, user)`, `.get(id, user)`, `.open({ tool, user })` | Close, move, read, list. A step that comes back is a new one, so each result belongs to exactly one step |
 | `base.brands.get(id)` | Name, colours, languages, voice, sender, prices, connections |
-| `base.email.queue({ customerId, contactId, brandId, subject, body, files, inReplyTo, approvedBy })` | Sends through the brand's mailbox. The one place that sends email |
+| `base.busy(kind, fn)` | One lock for heavy work. Up to two Leader searches share it, as today. A check or a picture needs it alone, and its screen says "Waits for the search" |
+| `base.email.queue({ tool, ref, customerId, contactId, brandId, subject, body, files, inReplyTo, approvedBy })` | Sends through the brand's mailbox. The one place that sends email. The same `tool` and `ref` is never sent twice |
+| `base.email.toOwner({ subject, text })` | To the address in the setting `owner.email`, and to nobody else. Needs no approval. It skips the pause, test mode, limits, sending hours, the check for new replies and the footer. Otherwise "email is broken" could never be told |
+| `base.history.count({ from, to, brandId, user })` | How many lines of each `what`, and the sum of `amount_paise`. Without tests and undone lines. Reporter's "Our week" uses only this |
+| `base.look.google(customerId)`, `base.look.website(customerId)` | Rating and reviews, or how the website does, now. "Not checked", with the reason, if it couldn't look |
+| `base.numbers.save(customerId, look)`, `.of(customerId)` | A client's numbers with their dates. The first ones are saved by `setStatus(…, 'client')` |
+| `base.browser.pictures(html, sizes)`, `base.browser.pdf(html)` | Makes PNG files or a PDF. The page can load nothing from outside. One at a time |
+| `base.today(user)` | Every open job of every tool, as this person sees Today |
+| `base.health()` | For each connection and background job: works, broken or not checked, since when, and what to do |
 | `base.undo.around(user, fn, putBack)` | Runs `fn`, all or nothing, and gives an `undo` token. Every base call inside it has noted what was there before, and Undo puts exactly that back. `putBack` does the same for the tool's own rows. The person who did it can undo it for 10 seconds, whatever their role. Refused, with a reason, if someone changed the same thing since |
 | `base.hidePeople(text)` | Takes out phone numbers and addresses, also in Marathi and Hindi digits. For everything given to Claude |
 
@@ -132,16 +148,26 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 | Table | Holds | Guard in the database |
 |---|---|---|
 | `customers` | name, kind, area, address, city, website, language, `place_key`, `facts_json`, `joined_to`, `never_at`, added when, by whom and by which tool | One for each Google place |
-| `customer_contacts` | customer, person's name, phone / email / whatsapp, value, compared value (last 10 digits, or small letters), wrong_at, **the tool it came from** | A contact that is on the blocked list marks its customer as blocked |
+| `customer_contacts` | customer, person's name, phone / email / whatsapp, value, compared value (last 10 digits, or small letters), wrong_at, **the tool it came from** | **A new or changed line in `dnc` marks the customers with that number, address or website as blocked and closes their steps, by a trigger.** So a block made by old code, an older version or a restore counts too. The app checks the same at every start. Lines with the reason "Email bounced" don't count |
 | `customer_brands` | customer, brand, status, emails_stopped_at | One line for each customer and brand |
-| `history` | when, brand, tool, customer, user, what, text, said, language, test, undone_at | Lines can't be rewritten. Only undoing or erasing a person changes them |
-| `next_actions` | tool, type, customer, brand, line, note, fill_json, due_at, when, user, made and done times | One open step of a type for each customer, brand and tool. None for a blocked customer |
-| `brands` | name and profile | |
-| `tool_access` | person, tool | Copied from `users.prospects` for Prospector, until step 16 |
+| `history` | when, brand, tool, customer (empty for `post`, `online_reply`, `talk` and `signup`), user, what, text, said, language, amount_paise, test, undone_at | Lines can't be rewritten. Only undoing or erasing a person changes them |
+| `next_actions` | tool, type, ref (which quote or invoice, otherwise empty), customer, brand, line, note, fill_json, due_at, when, user, made and done times | One open step of a type and ref for each customer, brand and tool. None for a blocked customer. **The customer may be empty,** only for the type `idea`, which Listener hands to Poster |
+| `customer_numbers` | customer, what (`rating`, `reviews`, `website`), value, source, at | Lines are added, never changed |
+| `never_sites` | website, customer, when, by whom | `has` and `customers.add` read it, and the restore carries it over like `dnc` |
+| `customer_sources` | customer, tool, ref: Leader's key or Prospector's id | One customer for each tool and ref. So the fill at every start, the old column, `history()` and deleting always find the right one, also after a joining or a new phone number |
+| `emails_out` | Email from Maker, Quoter, Reporter and Reminder, and Write email. Its columns are in the [old tools' design](docs/superpowers/specs/2026-12-29-old-tools-design.md#one-email-sender-baseemail) | The same `tool` and `ref` once among real emails that wait, leave, left or are not sure. None without an approval, except to the owner. None for a blocked customer |
+| `brands` | name and profile: colours, logo, city, languages, voice, facts, rules, sender, mailbox, `calls` (off for Meeticulous), `quotes` (off for Meeticulous), and `prices`: `[{ id, name, pricePaise, taxRate, sac, on }]` | |
+| `tool_access` | person, tool, on | No line means the tool's own `access`. Copied from `users.prospects` for Prospector, until the old screens go |
 | `dnc` | today's do-not-contact table, unchanged | Today's guards stay |
 | `changes_done` | tool, number, name, when | Each number once |
 | `job_runs` | tool, job, last run, worked or not, why not | |
 
+- **Kinds of next step:** `call`, `email`, `sample`, `quote`, `quote_answer` (ask about a quote that was sent), `invoice` (one that is past its date), `report`, `idea`. The base knows their names and which tool takes them.
+- **`talked` and `wrote`** also read the old tables (`messages`, `replies`, `outreach_sends` and Prospector's) through `customer_sources`, without tests and automatic answers. Otherwise everyone who answered before the week would count as a stranger.
+- **History starts the day a tool moves.** At every start the tool adds lines that are missing since that day, for example after an older version ran. From then on the tool writes its lines, and its `history(customerId)` gives only what is older. So nothing shows twice, and "Our week" says from which day it counts.
+- **What happened,** in `history.what`: `email_sent`, `reply`, `call`, `interested`, `sample_sent`, `quote_sent`, `quote_yes`, `quote_no`, `paid`, `client`, `lost`, `report_sent`, `post`, `online_reply`, `talk`, `signup`, `note`, `never`.
+  Use these words and no others, because Reporter counts them. `quote_sent`, `quote_yes` and `paid` carry `amount_paise`. A new one is added here first. The list is checked in the code, not in the database.
+- **Details of a customer** also hold `state`, `gstin` and `billing_address`, for quotes.
 - **Facts** are `{ value, source, at }`. No value means "not checked". Never turn that into "none".
 - **A find isn't a customer yet.** Leader's thousands of finds stay in Leader's own table, and people Prospector is still checking stay in Prospector's. Keep, or any work done on them, makes them customers.
   Leader's own table then holds what Google showed; the customer holds what we use.
@@ -162,6 +188,8 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
   each time a program opens the file: the app, the connector and `reset-password`. Without the last one, deleted personal details stay readable in the file.
 - Each change has a number, runs completely or not at all, and is written in `changes_done`. The app saves a backup before the first new one.
 - **Never edit a change that has shipped.** Add the next number.
+- **Never copy a table and drop the old one.** A change runs with links between tables on, so dropping a parent silently deletes the rows that point to it. Add columns.
+- When an old tool moves to `tools/`, it leaves the list in `base/old-tools.mjs` and **keeps its id and its change numbers**. The next change gets the next number.
 - **Only add.** New tables and new columns, so yesterday's version still runs on today's file. Removing or renaming waits until the tool has been used for two weeks, and gets its own step.
 - **What must never happen is refused by the database,** not only by the screen: contacting a blocked person, sending something twice, sending without an approval, giving one quote number twice.
   Each guard has a test that tries to break it directly in SQL.
@@ -171,6 +199,9 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 
 - The words that were approved are the words that are sent. Changing them clears the approval.
 - Before anything leaves, the base checks again: approved, not blocked, not already sent, tool on, not paused.
+- **Test mode belongs to the mailbox, and every list obeys it.** A test goes to the owner's test address and changes nothing else: not the quote or sample, not the status, no history that counts. When the mode changes, what waits goes back to a draft.
+- **What is in `emails_out`, or an approved quote without a number, goes back to a person** one working day after it could first have left, for example after going back a version and forward again. `messages`, `prospect_outbox` and posts keep today's rules, because they may wait for days on purpose.
+- **One first email for each address, whichever list it is in.** `emails_out.first` marks it, and a trigger on `messages` and on `emails_out` refuses a second real one. Any real email that leaves sets the status to `contacted`, so an older version doesn't write to them as if new.
 - "Sending" is saved **before** it is sent. If the answer never comes, the state is "not sure", and a person looks. It is never sent again by itself.
 - Anything that leaves the PC waits 10 seconds first, for Undo.
 - Follow today's `outreach/worker.mjs`. It checks, saves and never retries blindly like this already. Only the 10-second wait is new.
@@ -187,13 +218,16 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 
 - Jobs are listed in `tool.mjs`. The base runs them, one run of each at a time, and records the result in `job_runs`. One failure doesn't stop the others.
 - A job may be late or skipped, because PCs sleep. It looks at what is due now, not at how often it ran.
+- Heavy work goes through `base.busy`, because the PC has little memory.
 - `MAIL_OFF=1` and `CHECKS_OFF=1` keep a test copy from sending or visiting websites. New jobs that reach the internet obey the same kind of switch.
 
 ## Backup and going back
 
 - Every day, checked, the last 7 kept, with an optional second folder. File names and folders stay as they are.
-- **An old copy doesn't know what was sent since.** Its approved emails and posts would go out a second time, and its pause switch is old too. So a restore is done only through
-  the app: it turns everything approved or waiting back into a draft, and pauses every sender, before anything runs. The owner checks the Sent folder and X, then turns sending on.
+- **An old copy doesn't know what was sent since.** Its approved emails and posts would go out a second time, and its pause switch is old too. So a restore is done only with
+  `npm run restore`, while the app is stopped: it turns everything approved or waiting back into a draft, asks every tool's `restored(db)`, marks blocked customers again, and pauses every sender, before anything runs. The owner checks the Sent folder and X, then turns sending on.
+- **Pictures and PDFs are in `data/`, beside the database file,** so the practice app never sees real ones. Git ignores them and the backup leaves them out. Each file's name is a random id made with it, never the row's id, and the row keeps the name and a fingerprint.
+  The sender refuses a file that doesn't match. So after a restore, nobody gets another customer's file. A missing one is made again from the saved words and numbers, or asked from Papertrail again with the same `ref`. What a customer got is in the mailbox's Sent folder.
 - Keys stay in `.env`, not in the database. X's sign-in changes every two hours, so it is in the database, locked with a key from `.env`.
 
 ## Safety
@@ -207,4 +241,4 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 ## Outside connections
 
 Papertrail, Meeticulous, Gmail and X are optional. If one is off, its button says so and the rest works.
-Messages to our own services are signed, dated and usable once. Papertrail alone gives out quotation numbers.
+Messages to our own services are signed, dated and usable once. Papertrail alone gives out quotation numbers and works out tax.
