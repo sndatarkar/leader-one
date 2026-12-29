@@ -1,7 +1,8 @@
 // What the Claude app may do in Caller: read which calls have no words yet, and save two opening lines and a WhatsApp message.
 // It never sees a number or an address, and can't add people, save results or send anything. A person reads every line first.
 import { facts, lastSaid, lastTalk, prepared } from './calls.mjs';
-import { countWords, inScript, LANGUAGE, LANGUAGES, LINK, madeUpNumber, pushy } from './rules.mjs';
+import { countWords, inScript, LINK, madeUpNumber, pushy } from '../../base/words.mjs';
+import { LANGUAGE, LANGUAGES } from './rules.mjs';
 
 // The whole team reads these lines, so they rest only on what the whole team may see. Nothing of Prospector's
 const TEAM = { id: -1, role: 'gtm_engineer', active: 1 };

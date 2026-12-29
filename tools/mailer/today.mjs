@@ -44,6 +44,7 @@ export function jobs(b, user) {
     } else out.push({ ...job, id: `problem-m${m.id}`, line: m.status === 'unsure' ? "Was this email sent? Please check" : `${m.kind === 'reply' ? 'Your answer' : 'This email'} did not go: ${m.error ?? 'cancelled'}`, ...(m.test && live ? { folded: 'Old tests that did not go' } : m.status === 'cancelled' && { folded: 'Emails that did not go' }) });
   }
   for (const o of b.email.rows(['unsure', 'failed'])) {
+    if (o.tool === 'maker' && !b.getSetting('toolsOff', []).includes('maker')) continue; // it asks about its own emails
     const rows = visible(b, o.customer_id, user), d = o.tool === 'mailer' && draftOf(b, o.ref); if (!rows.length || rows.some(c => c.never_at) || (o.state === 'failed' && !(d?.email_id === o.id && d.state === 'approved'))) continue; // what another tool sent and failed is that tool's
     out.push({ id: `problem-o${o.id}`, type: 'email', customerId: rows[0].id, brandId: o.brand_id, title: rows[0].name, line: o.state === 'unsure' ? "Was this email sent? Please check" : `This email did not go: ${o.error}`, dueAt: now, when: 'day', order: out.length });
   }

@@ -1,7 +1,6 @@
 // Email that a tool hands over: samples, quotes, reports, "Write email", and what the app tells the owner. The table is
 // emails_out. Once in it, the words, the address and the files can't change. A person approves again instead.
 import crypto from 'node:crypto';
-import path from 'node:path';
 import { all as brandsOf, get as brandOf } from '../brands.mjs';
 import { get as customerOf, group, moveStatus, openEmail, openEmails, secret, statusOf } from '../customers.mjs';
 import { has } from '../dnc.mjs';
@@ -11,14 +10,14 @@ import { addWorkingDays, isUsableEmail } from '../policy.mjs';
 import { sameEmail } from '../text.mjs';
 import { together } from '../together.mjs';
 import { knownDomain } from './domains.mjs';
-import { readFiles } from './files.mjs';
+import { dataDir, readFiles } from './files.mjs';
 import { notReady, overLimit } from './limits.mjs';
 import { listIn, outgoing } from './sender.mjs';
 
 export const UNDO = 10_000; // anything that leaves the PC waits this long first
 const OWNER = 'reminder', LATE = 'It waited for more than a working day, so read it again before it goes.';
 const GAP = /\[[^\][\n]*\](?!\(https:\/\/)/; // [something to fill in], and not [words](https://...)
-const lines = (s) => String(s ?? '').replace(/\r\n?/g, '\n').trim(), folder = (b) => b.outside?.data ?? path.join(path.dirname(b.db.location() || '.'), 'data');
+const lines = (s) => String(s ?? '').replace(/\r\n?/g, '\n').trim();
 const row = (b, id) => b.db.prepare('SELECT * FROM emails_out WHERE id=?').get(Number(id) || 0);
 export const read = (b, id) => row(b, id) ?? null;
 // The newest ones in these states, without what the app told its owner
@@ -36,7 +35,7 @@ export function queue(b, { tool, ref, customerId, contactId, brandId, subject, b
   if (c.never || has(b, { customerId: c.id, email: to.value })) return { error: 'This customer is on the Never contact list.' };
   if (!head || !text) return { error: 'Add a subject and a message first.' }; if (head.length > 300 || text.length > 10_000) return { error: 'This is too long.' };
   const gap = `${head}\n${text}`.match(GAP)?.[0]; if (gap) return { error: `Fill in or remove ${gap} first.` };
-  let kept; try { kept = readFiles(folder(b), files).map(({ name, as, sha }) => ({ name, as, sha })); } catch (e) { return { error: e.message }; }
+  let kept; try { kept = readFiles(dataDir(b), files).map(({ name, as, sha }) => ({ name, as, sha })); } catch (e) { return { error: e.message }; }
   const now = b.now(), known = c.brands[brand.id];
   try {
     return together(b, () => {
@@ -106,7 +105,7 @@ export function outList(b) {
     may: (m, now) => may(b, m, now), spaced: (m) => !m.owner && about(b, m).cold,
     mail(m) {
       if (m.owner) return { to: b.getSetting('owner.email'), fromName: b.getSetting('identity', {}).senderName || brandsOf(b)[0]?.name, subject: m.subject, text: m.body };
-      const mail = outgoing(b, m); return { ...mail, attachments: [...mail.attachments, ...readFiles(folder(b), JSON.parse(m.files_json)).map(f => ({ filename: f.as, contentType: f.type, content: f.content }))] };
+      const mail = outgoing(b, m); return { ...mail, attachments: [...mail.attachments, ...readFiles(dataDir(b), JSON.parse(m.files_json)).map(f => ({ filename: f.as, contentType: f.type, content: f.content }))] };
     },
     // what they are now, not when it was approved: another email may have left since
     claim(m, x) { if (!m.owner) b.db.prepare('UPDATE emails_out SET first=? WHERE id=?').run(about(b, m).first ? 1 : 0, m.id); return base.claim(m, x); },

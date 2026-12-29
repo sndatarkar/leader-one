@@ -107,7 +107,7 @@ export function mailOf(b, s) {
   // a first email is for somebody we never talked to. After a talk, an old one is not what was promised
   const c = b.customers.get(s.customerId, null), known = c?.brands[brandOfStep(s)]; if (!sendsFor(b, s) || !known || known.talked) return null;
   const m = b.db.prepare(`SELECT id, status, sent_at, test, error FROM messages WHERE ${inFinds} AND kind='first' ORDER BY id DESC`).get(findsIn(b, c.id));
-  if (!m || ['skipped', 'cancelled'].includes(m.status) || (m.status === 'sent' && (m.test || m.sent_at < s.madeAt))) return null;
+  if (!m || ['skipped', 'cancelled'].includes(m.status) || (m.status === 'sent' && (m.test || m.sent_at < s.madeAt)) || (known.wrote && ['draft', 'manual'].includes(m.status))) return null; // a first email can't follow another one
   return { ref: `m${m.id}`, state: STATE[m.status] ?? m.status, error: m.error };
 }
 // Opens the email of a step. Somebody nobody wrote to or talked to gets a first email, like every other new business
@@ -193,7 +193,7 @@ export function settle(b, ref, wasSent, user) {
   if (typeof wasSent !== 'boolean') return { error: 'Say whether it was sent.' }; const [list, id] = parts(ref), o = list === 'o' ? b.email.read(id) : list === 'd' && draftOf(b, id) && whereIs(b, draftOf(b, id)).out;
   if (list !== 'm' && !(o && b.customers.get(o.customer_id, user))) return GONE;
   const r = list === 'm' ? settleUnsure(b, id, user, wasSent) : b.email.settle(o.id, wasSent, user); if (r.error) return r;
-  closeSteps(b); return { ok: true, said: wasSent ? 'Saved as sent' : 'Back in your drafts' };
+  closeSteps(b); return { ok: true, said: wasSent ? 'Saved as sent' : o && o.tool !== 'mailer' ? 'Saved as not sent' : 'Back in your drafts' };
 }
 
 // ---------- replies ----------

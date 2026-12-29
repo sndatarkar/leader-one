@@ -480,6 +480,26 @@ Caller tells you who to call next, what they last said, and what to say. You dia
 
 ---
 
+## 🖼 Show a sample website with Maker
+
+Maker shows a business what its website could look like, as two pictures: one on a laptop, one on a phone. **Chrome or Edge has to be on the PC,** because it takes the pictures.
+
+1. Open **Maker** and click **Make a sample**, or click **Make sample** on a customer. Choose the customer. What you already know is filled in.
+2. Pick the **Look**: Clinic, Salon and beauty, Gym and classes, Shop and food, or Professional.
+3. Read the two pictures and the email. Click a picture to see it large.
+4. To change words, click **Change**: the heading, one line about them, services, opening hours, area, phone and the email. Under each box you see where the word came from. Save, and new pictures are made.
+5. Click **Approve**. The two pictures go by email, after 10 seconds in which you can click **Undo**. **Skip** drops the sample, and **Move to later** brings it back on another day.
+
+**No email address?** Click **Approve and save pictures**. Both pictures are saved on your PC. Send them yourself, for example on WhatsApp, then click **I sent them**.
+
+**Let Claude write the words.** In a new Claude chat, ask: *Write my samples in Socket.* Claude can't choose who gets one, approve or send. Without Claude, you get your own standard words.
+
+**It never** puts a page online, states a price, award or review, or leaves out "Sample by (your brand). Not the official website." on the pictures. In test mode, the email comes to you and not to the customer.
+
+**Samples** lists what you made. Once a business is your client, **Save the page** gives you the page to start the real website from. The words of the email are in **Settings > Maker**.
+
+---
+
 ## 🎯 Find Calendly users with Prospects
 
 Prospects finds independent professionals in India who use Calendly and could use Meeticulous. It helps you prepare one personal email at a time. A person approves every email. You can copy it into your own mailbox, or [connect a mailbox](#connect-the-meeticulous-mailbox) and send it from the app.

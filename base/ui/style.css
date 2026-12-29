@@ -94,6 +94,8 @@ kbd{font:400 13px 'Host Grotesk',sans-serif;min-width:20px;height:20px;border-ra
 .row b{font-weight:600;display:block;line-height:1.35}.row .s{display:block;font-size:14px;line-height:1.4}.row time{font-size:14px;color:var(--soft)}
 .row.late time,.lt{color:var(--late)!important;font-weight:600}
 .work{background:color-mix(in srgb,var(--c,var(--sheet)) 9%,var(--sheet));border-left:1px solid var(--line);padding:30px 32px 84px;overflow:auto;display:flex;flex-direction:column}
+/* long work: its buttons stay in sight */
+.work .acts.stay{position:sticky;bottom:-84px;background:color-mix(in srgb,var(--c,var(--sheet)) 9%,var(--sheet));padding:12px 0;margin:12px 0 8px}
 .work>*{flex:none}.work.plain{background:var(--sheet)}.work.plain h2{margin-top:0}
 .work .lk{align-self:flex-start}.work h2{font-size:28px;letter-spacing:-.03em;margin:20px 0 4px}
 .work h3,.cust h3{font-size:15px;margin-bottom:8px}.work *+h3,.two section *+h3{margin-top:22px}
@@ -184,7 +186,7 @@ nav .logo{padding:0 8px 0 2px;font-size:0;gap:0}nav h3,nav .who,nav em{display:n
 nav button,nav a{width:auto;flex:none;padding:8px 11px;gap:8px;min-height:44px}
 nav .find{box-shadow:none;margin:0;padding:8px}nav .find span{display:none}nav .foot{margin:0;padding:0;display:flex}
 main{border-radius:16px 16px 0 0;min-height:88vh}
-.day{display:block}.work{display:none}.list{padding:20px 6px 70px}
+.work .acts.stay{position:static}.day{display:block}.work{display:none}.list{padding:20px 6px 70px}
 .day.open .list{display:none}.day.open .work{display:flex;border:0;padding:18px 18px 90px;min-height:80vh;border-radius:16px 16px 0 0}
 .work .bk{display:inline-flex;align-self:flex-start;margin-bottom:16px}
 .btn,.in{min-height:44px}input.in,select.in{height:44px}.btn.icon{width:44px}
