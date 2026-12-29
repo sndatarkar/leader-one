@@ -3,6 +3,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { broke, limitFor, money, PRICE, spend } from './budget.mjs';
 import { settings } from './db.mjs';
+import { findPeople, tooDear, wrongWord } from './people.mjs';
 import { APART, due, finishPosting, found, refused, replan, saveResults, startPosting, VOICES } from './posts.mjs';
 import { hasLink } from './rules.mjs';
 
@@ -165,5 +166,16 @@ export function makeX({ O, secret, callback, send = fetch, now, base = 'https://
     catch (e) { if (e.name === 'TypeError' || e.name === 'TimeoutError') later("X can't be reached."); else throw e; } // reading or renewing failed, nothing was being posted
     finally { busy = false; }
   }
-  return { startConnect, finishConnect, disconnect, switchOn, view, run };
+  // The owner looks for people. It waits its turn with posting, so the sign-in is never renewed twice at the same time
+  async function find({ word, more }, user) {
+    const said = typeof word === 'string' ? word.trim() : word, no = (!more && wrongWord(said)) || tooDear(O) || (!keys() && NO_KEYS) || (!VOICES.some(account) && 'Connect an account first.') || (busy && 'The app is talking to X just now. Try again in a minute.');
+    if (no) return { error: no };
+    busy = true;
+    try {
+      const token = await tokenFor(VOICES.find(account)); if (!token) return { error: 'X did not accept the sign-in. Try again, or connect the account again.' };
+      return await findPeople(O, { word: said, more: !!more }, { get: (path) => call('GET', path, { token }), user, now: now() });
+    } catch (e) { if (e.name === 'TypeError' || e.name === 'TimeoutError') return { error: "X can't be reached. Try again." }; throw e; }
+    finally { busy = false; }
+  }
+  return { startConnect, finishConnect, disconnect, switchOn, view, run, find };
 }

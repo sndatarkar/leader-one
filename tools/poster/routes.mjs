@@ -4,6 +4,7 @@ import { allowExtra, lastRound } from './claude.mjs';
 import { community, switchCommunity } from './community.mjs';
 import { costs, money, saveMoney } from './budget.mjs';
 import { auto, BRAND, settings, switchAuto } from './db.mjs';
+import { people } from './people.mjs';
 import { approve, approveMany, backToDraft, calendar, editPost, hold, LANES, markPosted, plan, posted, saveResults, setTime, skip, undoable, VOICES, writeHistory, writePost } from './posts.mjs';
 import { addNote, notes, removeNote, takeIdeas } from './sources.mjs';
 
@@ -50,11 +51,12 @@ export function posterRoutes(b, { sender, x }) {
     post(owner, 'time', 'Time saved', (id, d, user) => setTime(b, id, d.at, user, now())),
     owner('POST', '/approve-many', ({ user, body }) => change(user, (r) => `${r.approved} approved${r.left ? `, ${r.left} left to look at again` : ''}`, () => approveMany(b, body.posts, user, now()))),
     owner('POST', '/extra', ({ body }) => allowExtra(b, body.kind)),
-    owner('GET', '/settings', () => { const { brand, ...s } = settings(b); return { ...s, community: community(b), x: x.view(), auto: { on: auto(b).on }, money: money(b) }; }),
+    owner('GET', '/settings', () => { const { brand, ...s } = settings(b); return { ...s, community: community(b), x: x.view(), people: people(b), auto: { on: auto(b).on }, money: money(b) }; }),
     owner('POST', '/settings', ({ user, body }) => saveSettings(b, body, user)),
     owner('POST', '/community', ({ user, body }) => { const r = switchCommunity(b, body.on, secrets().communityKey, user, now()); if (r.ok) sender.retry(); return r; }),
     owner('POST', '/auto', ({ user, body: d }) => { const r = [d.budget, d.until, d.rate].every(v => v === undefined) ? { ok: true } : saveMoney(b, d, user, now()); return r.error || d.on === undefined ? r : switchAuto(b, d.on, user, now()); }),
     owner('POST', '/x', ({ user, body }) => x.switchOn(body.on, user)),
+    owner('POST', '/x/people', ({ user, body }) => x.find(body, user)),
     owner('POST', '/x/connect', ({ user, body }) => x.startConnect(body.voice, user)),
     owner('POST', '/x/disconnect', ({ user, body }) => x.disconnect(body.voice, user)),
   ];
