@@ -33,11 +33,16 @@ export function hashOf(O, email, make = false) {
 }
 // Whether a number or an address is known only in its scrambled form: from someone who was deleted, or from a blocked private entry
 export function scrambled(O, same) { const h = hashOf(O, same); return !!h && !!O.db.prepare('SELECT 1 FROM dnc WHERE email_hash=?1 UNION ALL SELECT 1 FROM never_sites WHERE website=?1').get(h); }
-export function isDnc(O, { email, phone, domain } = {}) {
-  const site = websiteOf(domain).website, e = mail(email), p = last10(phone);
-  return !!find(O, e, p) || scrambled(O, e) || scrambled(O, p) || (!!site && websiteBlocks(O)(site))
-    || (!!domain && !!O.db.prepare('SELECT 1 FROM dnc WHERE domain=?').get(mail(domain))) // a directory that Prospector blocked before those were left out
-    || (e.includes('@') && related(bySite(O))(e.split('@').pop())); // an address at a blocked website
+export const isDnc = (O, who) => dncCheck(O)(who);
+// The same for many people at once: the list of websites is read one time
+export function dncCheck(O) {
+  let blocks, at;
+  return ({ email, phone, domain } = {}) => {
+    const site = websiteOf(domain).website, e = mail(email), p = last10(phone);
+    return !!find(O, e, p) || scrambled(O, e) || scrambled(O, p) || (!!site && (blocks ??= websiteBlocks(O))(site))
+      || (!!domain && !!O.db.prepare('SELECT 1 FROM dnc WHERE domain=?').get(mail(domain))) // a directory that Prospector blocked before those were left out
+      || (e.includes('@') && (at ??= related(bySite(O)))(e.split('@').pop())); // an address at a blocked website
+  };
 }
 
 // hide: keep only a hash of the email address, not the address

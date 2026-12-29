@@ -76,8 +76,10 @@ export function makeBackups({ db, O, dir, appDir, now = Date.now }) {
   }
 
   function status() {
-    let count = 0; try { count = dailies(fs.readdirSync(dir)).length; } catch { /* no backups yet */ }
-    return { first: O.getSetting('backupFirst', null), count, folder: folder(), second: folder() ? O.getSetting('backupSecond', null) : null };
+    let names = []; try { names = fs.readdirSync(dir); } catch { /* no backups yet */ }
+    const list = names.map(name => ({ name, day: (name.match(DAILY) ?? name.match(UPGRADE))?.[1], upgrade: UPGRADE.test(name) })).filter(f => f.day).sort((a, b) => b.day.localeCompare(a.day) || a.name.localeCompare(b.name))
+      .map(f => ({ ...f, command: `npm run restore ${f.upgrade ? f.name : f.day}` }));
+    return { first: O.getSetting('backupFirst', null), count: dailies(names).length, list, folder: folder(), second: folder() ? O.getSetting('backupSecond', null) : null };
   }
 
   async function setFolder(input, userId = null) {

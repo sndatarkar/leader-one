@@ -117,7 +117,7 @@ test('the GTM Engineer can approve, undo, pause and add do-not-contact, but not 
   assert.equal(await post(`/messages/${id}/approve`, eng), 200); assert.equal(at().status, 'approved'); assert.ok(at().approved_by);
   assert.equal(await post(`/messages/${id}/undo`, eng), 200); assert.equal(at().status, 'draft'); assert.equal(await post('/messages/99999/approve', eng), 400);
   assert.equal(await post('/pause', eng), 200); assert.equal((await (await app.req('/api/outreach/sending', { as: eng })).json()).paused, true); assert.equal(await post('/resume', eng), 403); assert.equal(await post('/resume', owner), 200);
-  assert.equal(await post('/dnc', eng, { email: 'stop@clinic.in', reason: 'asked' }), 200); assert.equal(await post('/dnc', eng, {}), 400); assert.equal((await app.req('/api/outreach/dnc', { as: eng })).status, 403);
+  assert.equal(await post('/dnc', eng, { email: 'stop@clinic.in', reason: 'asked' }), 200); assert.equal(await post('/dnc', eng, {}), 400); for (const half of [{ email: 'hello@' }, { phone: '12345' }, { email: 'no@clinic.in', phone: '12345' }]) assert.equal(await post('/dnc', eng, half), 400); assert.equal((await app.req('/api/outreach/dnc', { as: eng })).status, 403);
   const { list } = await (await app.req('/api/outreach/dnc', { as: owner })).json(); assert.equal(list[0].email, 'stop@clinic.in');
   assert.equal((await app.req('/api/outreach/dnc/' + list[0].id, { as: eng, method: 'DELETE' })).status, 403); assert.equal((await app.req('/api/outreach/dnc/' + list[0].id, { as: owner, method: 'DELETE' })).status, 200);
 });

@@ -39,6 +39,11 @@ const show = (O, r, now) => r && { id: r.id, voice: r.voice, lane: r.lane, kind:
   due: r.status === 'posted' && !r.results_at && now - r.posted_at >= RESULTS_AFTER };
 const log = (O, user, action, id) => O.log({ userId: user?.id ?? null, action, detail: { post: Number(id) } });
 
+// For Today: how many wait for a person, and how many didn't go out as planned
+export function waiting(O, now) {
+  const states = O.db.prepare(`SELECT * FROM poster_posts WHERE status='approved' OR (status='draft' AND (expires_at IS NULL OR expires_at>=?))`).all(now).map(r => stateOf(O, r, now)), n = (s) => states.filter(x => x === s).length;
+  return { check: n('needs'), wrong: n('problem') + n('missing') };
+}
 export function expire(O, now) { O.db.prepare(`UPDATE poster_posts SET status='expired' WHERE status IN ('draft','approved') AND posting_at IS NULL AND held=0 AND expires_at<?`).run(now); }
 
 // ---------- times ----------

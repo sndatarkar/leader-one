@@ -108,7 +108,7 @@ export function makeAuth(O, { now = Date.now } = {}) {
 // Everything a GTM Engineer may open. A route that isn't listed is refused, so new
 // owner pages are private by default.
 const ENGINEER = [
-  ['GET', /^\/$/], ['GET', /^\/api\/me$/], ['POST', /^\/api\/logout$/], ['GET', /^\/api\/progress$/],
+  ['GET', /^\/$/], ['GET', /^\/old$/], ['GET', /^\/api\/me$/], ['POST', /^\/api\/logout$/], ['GET', /^\/api\/progress$/],
   ['GET', /^\/api\/gmaps\/(stats|tw-leads|jobs|schedules)$/], ['GET', /^\/api\/gmaps\/jobs\/\d+$/],
   ['POST', /^\/api\/gmaps\/(jobs|enrich|schedules)$/], ['POST', /^\/api\/gmaps\/jobs\/\d+\/(start|stop)$/],
   ['POST', /^\/api\/gmaps\/schedules\/\d+\/toggle$/], ['DELETE', /^\/api\/gmaps\/schedules\/\d+$/],

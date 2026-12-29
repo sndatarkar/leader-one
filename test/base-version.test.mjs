@@ -22,6 +22,8 @@ test('the version changes with the code the connection loads, and with nothing e
   const dir = temp(), write = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
   write('claude-connector.mjs', 'a'); write('outreach/db.mjs', 'b'); const first = codeVersion(dir); assert.match(first, /^[0-9a-f]{16}$/); assert.equal(codeVersion(dir), first);
   write('public/index.html', 'c'); write('test/x.test.mjs', 'd'); write('outreach/brand/logo.png', 'e'); assert.equal(codeVersion(dir), first);
+  write('base/ui/frame.mjs', 'g'); write('base/ui/index.html', 'h'); assert.equal(codeVersion(dir), first, 'the screens are not loaded by the connection');
+  write('base/list.mjs', 'i'); assert.notEqual(codeVersion(dir), first); fs.rmSync(path.join(dir, 'base/list.mjs')); assert.equal(codeVersion(dir), first);
   write('outreach/db.mjs', 'b2'); const second = codeVersion(dir); assert.notEqual(second, first); write('tools/caller/tool.mjs', 'f'); assert.notEqual(codeVersion(dir), second);
 });
 test('it says which of the two to restart, and nothing when they are the same', () => {

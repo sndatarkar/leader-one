@@ -22,7 +22,9 @@ base/
   name.mjs              the software's name, the only place it is written
   tools.mjs             finds the tool folders, checks and loads them
   changes.mjs           numbered database changes
+  routes.mjs, list.mjs  the addresses of the frame, /api/base/...
   old-tools.mjs         the tools from before Socket, until each moves to tools/
+  old-today.mjs         what those want done today. It goes away with them
   access.mjs            who may open a tool
   customers.mjs  dnc.mjs  history.mjs  next.mjs  numbers.mjs  brands.mjs  undo.mjs  busy.mjs  today.mjs
   old-work.mjs          reads and fills from the old tools' tables. It goes away when they have moved
@@ -97,7 +99,7 @@ The base sorts them by group, then time, then `order`. A job is **late** once it
 // tools/caller/screen.mjs
 export default {
   work(el, job, ctx) {},          // draw one job
-  start: { name: 'Call', choose: 'customer' },   // the action at the top right
+  start: { name: 'Call', choose: 'customer', pick(customer, ctx) {} },   // the action at the top right. Without choose: run(ctx)
   settings(el, ctx) {},           // optional: its line in Settings
   views: [],                      // optional: another view of the list, such as Poster's calendar
 };

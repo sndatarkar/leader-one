@@ -99,6 +99,14 @@ node server.mjs
 
 3. When you see `Socket → http://localhost:5178`, open **<http://localhost:5178>** in your browser.
 
+The app opens on the new page:
+
+- **Today** shows what needs you.
+- **Customers** lists everyone. **Search** (`Ctrl` + `K`) finds one quickly.
+- **Settings** has **People**, **Never contact**, **Backup**, **Brands** and **Tools**.
+
+The older tools open from the menu as before, on <http://localhost:5178/old>. **Back to Socket**, at the top of their menu, returns you.
+
 > [!IMPORTANT]
 > Keep the terminal window open while you use the app. To stop the app, click that window and press `Ctrl` + `C`.
 
@@ -125,7 +133,7 @@ It makes the app's folder private to your Windows account and starts Socket when
 ## 👥 Add a GTM Engineer
 
 1. In Windows, open **Settings → Accounts → Other users** and add an account for them. Keep it a **Standard user**, not an administrator.
-2. In Socket, open **People** and add them with the role **GTM Engineer**.
+2. In Socket, open **Settings**, then **People**, and add them with the role **GTM Engineer**.
 3. Stay signed in to Windows. When they need the PC, choose **Start → your picture → Switch user**. Signing out or shutting down stops the app.
 4. In their account, open <http://localhost:5178> and sign in with their Socket username.
 5. Check that they **can't** open the app's folder. If they can, run the script above again.
@@ -138,7 +146,7 @@ It makes the app's folder private to your Windows account and starts Socket when
 | Export, re-grade, backlinks, backups, people | ✅ | – |
 | Prospects | Only if given access | Only if given access |
 
-Forgot a password? The owner sets a new one under **People**. If the owner is locked out, stop the app and run this in its folder, with your own username:
+Forgot a password? The owner sets a new one under **Settings**, then **People**. If the owner is locked out, stop the app and run this in its folder, with your own username:
 
 ```bash
 node outreach/reset-password.mjs your-username
@@ -150,7 +158,7 @@ node outreach/reset-password.mjs your-username
 
 Start small, so you can see it work before running a big search.
 
-1. On the far left, choose **Leader**, then **Search**. Leader, Mailer and Poster are the tools; the menu beside them shows the screens of the open one. Click the open tool again to hide that menu.
+1. Open **Leader** from the menu. On the far left choose **Leader**, then **Search**. Leader, Mailer and Poster are the tools; the menu beside them shows the screens of the open one. Click the open tool again to hide that menu.
 2. Fill in the form:
 
    | Field | Try this first |
@@ -214,7 +222,7 @@ More detail: [technical troubleshooting](docs/REFERENCE.md#troubleshooting).
 - **Never upload `leads.db` or exported lists to GitHub.** They hold people's contact details. Git ignores them by default, so don't force-add them.
 - **Keep a second copy in Google Drive**, in case this PC breaks:
   1. Install [Google Drive for desktop](https://www.google.com/drive/download/) and sign in.
-  2. In the app, open **Dashboard** and scroll down to **Backups**.
+  2. In the app, open **Settings**, then **Backup**.
   3. Enter your Drive folder, usually `G:\My Drive`, and click **Save folder**. Copies go into a `Leader-One backups` folder there. Don't share that folder.
 - **To restore a backup:** close the app's window and quit the Claude app fully. In the app's folder, run the first command to see your backups. Then run the second with the day you want.
 
@@ -415,7 +423,7 @@ Claude never gets anything about your leads here. Don't type private things abou
 
 Prospects finds independent professionals in India who use Calendly and could use Meeticulous. It helps you prepare one personal email at a time. A person approves every email. You can copy it into your own mailbox, or [connect a mailbox](#connect-the-meeticulous-mailbox) and send it from the app.
 
-1. **Give access.** The owner opens **People** and clicks **Give access** next to each person who may use Prospects, themselves included. Nobody else sees it.
+1. **Give access.** The owner opens **Leader**, then **People** at the foot of its menu, and clicks **Give access** next to each person who may use Prospects, themselves included. Nobody else sees it.
 2. **Import.** In Semrush, export **Backlinks** or **Referring Domains** for `calendly.com` as Excel or CSV. In **Prospects > Import**, choose the file, check the columns, read what will be added, and click **Import**. If you have both exports, import Backlinks first, because a website is imported only once. A list made by hand works too, with its decisions, reasons and groups.
 3. **Wait for the checks.** The app reads each website's homepage and up to five more pages, one request every five seconds, about 400 websites an hour. It follows the website's rules for programs and stops when a website says no. Those are marked **Check by hand**.
 4. **Review.** Each website shows what was found, with the words and the page they came from. Nothing found means **Unknown**. Choose **Fits**, **Maybe**, **Not a fit** or **Do not contact**, and a group.

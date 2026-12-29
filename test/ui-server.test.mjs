@@ -26,7 +26,7 @@ test('fonts load before login; nothing else in the folder does', async () => {
   for (const p of ['/fonts/LICENSE.txt', '/fonts/..%2findex.html', '/fonts/other.woff2']) assert.equal((await fetch(base + p)).status, 401);
 });
 test('spreadsheets are read by the app itself, without the internet', async () => {
-  const page = await (await fetch(base + '/', { headers: await login() })).text();
+  const page = await (await fetch(base + '/old', { headers: await login() })).text();
   const from = [...page.matchAll(/<(?:script|link|img|iframe)\b[^>]*?(?:src|href)="([^"]+)"/g)].map(m => m[1]);
   assert.ok(from.includes('/vendor/xlsx-0.20.3.min.js')); assert.deepEqual(from.filter(a => /^(https?:)?\/\//.test(a)), []);
   const r = await fetch(base + '/vendor/xlsx-0.20.3.min.js'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /javascript/);
@@ -76,7 +76,7 @@ test('choosing a second folder saves a copy there', async () => {
   assert.equal((await (await fetch(base + '/api/backup', { headers: h })).json()).folder, drive);
 });
 test('every screen sits in one tool and can be opened from the rails', async () => {
-  const page = await (await fetch(base + '/', { headers: await login() })).text();
+  const page = await (await fetch(base + '/old', { headers: await login() })).text();
   const list = (name) => new Function('return ' + page.match(new RegExp(`const ${name}=(.+?);`))[1])();
   const tools = list('TOOLS'), views = list('VIEWS'), ownerOnly = list('OWNER_VIEWS');
   assert.deepEqual(Object.keys(tools), ['leader', 'mailer', 'poster', 'prospects']);
@@ -92,7 +92,7 @@ test('every screen sits in one tool and can be opened from the rails', async () 
   assert.deepEqual(tools.poster, ['poster', 'poster-posted', 'poster-settings']); assert.doesNotMatch(page, /Coming soon|isn't built yet/);
 });
 test('Semrush columns are matched by name, and only matched cells are sent', async () => {
-  const page = await (await fetch(base + '/', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ prospects -+\n([\s\S]*?)\nconst prShow=/)[1];
+  const page = await (await fetch(base + '/old', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ prospects -+\n([\s\S]*?)\nconst prShow=/)[1];
   const { prGuess, prRows, prSheets } = new Function(src + ';return {prGuess,prRows,prSheets}')();
   const links = ['Page ascore', 'Source title', 'Source url', 'Target url', 'Anchor', 'Nofollow', 'First seen', 'Last seen'], none = { status: -1, note: -1, group: -1 }, domains = ['Domain ascore', 'Domain', 'Backlinks', 'IP Address', 'Country', 'First seen', 'Last seen'];
   assert.deepEqual(prGuess(links), { site: 2, target: 3, anchor: 4, country: -1, seen: 7, ...none }); assert.deepEqual(prGuess(domains), { site: 1, target: -1, anchor: -1, country: 4, seen: 6, ...none }); assert.equal(prGuess(['Name', 'Domain ascore']).site, -1);
@@ -103,7 +103,7 @@ test('Semrush columns are matched by name, and only matched cells are sent', asy
   assert.deepEqual(prRows([['https://asha.example', 'Abroad']], { ...prGuess(['Website', 'Why not']), status: 'Not a fit' }), [{ source_url: 'https://asha.example', note: 'Abroad', status: 'Not a fit' }], 'one decision for a whole sheet');
 });
 test('a card says why a post is not going to X, and offers the first reply once it is out', async () => {
-  const page = await (await fetch(base + '/', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ poster -+\n([\s\S]*?)\nconst poList=/)[1];
+  const page = await (await fetch(base + '/old', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ poster -+\n([\s\S]*?)\nconst poList=/)[1];
   const { PO, poCard } = new Function('isOwner', 'esc', 'cap', 'copyable', 'link', 'location', src + ';return {PO,poCard}')(() => true, String, String, String, String, { hash: '#poster' });
   const post = { id: 1, voice: 'founder', kind: 'tip', status: 'approved', text: 'a', version: 'v1', confirm: [], warnings: [], length: 1, firstReply: 'https://a.in/b' }, account = (connected) => ({ founder: { connected }, brand: { connected: false } });
   assert.doesNotMatch(poCard(post), /data-po="hold"/); PO.x = { on: false, accounts: account(true) }; assert.match(poCard(post), /data-po="hold"/); assert.match(poCard({ ...post, status: 'draft' }), /data-po="hold"/); assert.doesNotMatch(poCard({ ...post, voice: 'brand' }), /data-po="hold"/);
@@ -111,13 +111,13 @@ test('a card says why a post is not going to X, and offers the first reply once 
   const out = { ...post, status: 'posted', postedAt: Date.now() - 1000 }; assert.match(poCard(out), /First reply/); assert.doesNotMatch(poCard({ ...out, postedAt: Date.now() - 3 * 86400000 }), /First reply/); assert.doesNotMatch(poCard({ ...out, firstReply: null }), /First reply/);
 });
 test('a post that changed loses its ticks', async () => {
-  const page = await (await fetch(base + '/', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ poster -+\n([\s\S]*?)\nconst poList=/)[1];
+  const page = await (await fetch(base + '/old', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ poster -+\n([\s\S]*?)\nconst poList=/)[1];
   const { PO, poCard } = new Function('isOwner', 'esc', 'cap', 'copyable', 'link', 'location', src + ';return {PO,poCard}')(() => true, String, String, String, String, { hash: '#poster' });
   const post = { id: 1, voice: 'brand', kind: 'tip', status: 'draft', text: 'a', version: 'v1', confirm: ['True?'], warnings: [], length: 1 };
   poCard(post); PO.ticks[1].add(0); assert.match(poCard(post), /checked>/); assert.doesNotMatch(poCard({ ...post, text: 'b', version: 'v2' }), /checked>/); assert.match(poCard({ ...post, version: 'v2' }), /Approve once checked/);
 });
 const cards = async () => {
-  const page = await (await fetch(base + '/', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ poster -+\n([\s\S]*?)\nconst poList=/)[1];
+  const page = await (await fetch(base + '/old', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ poster -+\n([\s\S]*?)\nconst poList=/)[1];
   return new Function('isOwner', 'esc', 'cap', 'copyable', 'link', 'location', src + ';return {PO,poCard}')(() => true, String, String, String, String, { hash: '#poster' });
 };
 const plain = { id: 1, voice: 'founder', kind: 'tip', status: 'approved', state: 'going', text: 'a', version: 'v1', confirm: [], warnings: [], length: 1, at: Date.UTC(2026, 11, 30, 8), when: Date.UTC(2026, 11, 30, 8) };
@@ -142,7 +142,7 @@ test('a post scheduled on X by hand asks for its time when it has none', async (
   PO.open[1] = { mode: 'time', when: '2026-12-30T13:30' }; assert.match(poCard(held), /value="2026-12-30T13:30"/);
 });
 test('a post that needs the owner is one line on the calendar, with the reason', async () => {
-  const page = await (await fetch(base + '/', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ poster -+\n([\s\S]*?)\nconst poReady=/)[1];
+  const page = await (await fetch(base + '/old', { headers: await login() })).text(), src = page.replace(/\r/g, '').match(/\/\/ -+ poster -+\n([\s\S]*?)\nconst poReady=/)[1];
   const poRow = new Function('isOwner', 'esc', 'cap', 'copyable', 'link', 'location', 'localStorage', src + ';return poRow')(() => true, String, String, String, String, { hash: '#poster' }, {});
   const post = { id: 1, voice: 'brand', state: 'needs', status: 'draft', text: 'a', when: null, at: null }; assert.match(poRow({ ...post, check: { sensitive: 'It names a price.', wrong: '' } }), /data-open="1"[\s\S]*It names a price\./);
   assert.match(poRow({ ...post, state: 'problem', xError: 'X refused it.' }), /X refused it\./); assert.match(poRow({ ...post, check: { sensitive: '', wrong: 'The date looks old.' } }), /The date looks old\./); assert.doesNotMatch(poRow(post), /po-why/); assert.match(poRow({ ...post, state: 'onx', held: true }), /Enter the time/); assert.doesNotMatch(poRow({ ...post, state: 'onx', held: true, at: 5, when: 5 }), /po-why/); assert.match(page, /poNeeds'\)\.innerHTML=j\.attention\.map\(poRow\)/);

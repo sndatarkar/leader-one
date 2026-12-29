@@ -135,13 +135,14 @@ export function change(b, id, details, user, tool = 'base') {
   const rows = visible(b, id, user), c = rows[0]; if (!c) return GONE; const d = {}, read = readContacts(details); if (read.error) return read;
   for (const [k, v] of Object.entries(details)) { const col = OTHER[k] ?? k; if (Object.hasOwn(DETAILS, col)) d[col] = tidy(v, DETAILS[col]) || null; else if (!['website', 'phone', 'whatsapp', 'email', 'person'].includes(k)) throw new Error(`"${k}" is not a detail of a customer`); }
   if ('name' in d && !d.name) return { error: 'Enter a name.' };
+  if (tidy(details.person) && !read.contacts.length && !ask(b, 'SELECT 1 FROM customer_contacts WHERE customer_id=?').get(c.id)) return { error: 'Add a phone number or an email for this person too.' };
   if (d.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/.test(d.gstin = d.gstin.toUpperCase())) return { error: 'A GST number has 15 letters and digits. Check it.' };
   if ('website' in details) { if (tidy(details.website) && websiteOf(details.website).skip === 'invalid') return { error: "This website address can't be used." }; d.website = tidy(details.website, 300) || null; d.site = siteOf(d.website); if (d.site && !c.never_at && has(b, { website: d.site })) return NEVER; }
   if (!c.never_at && read.contacts.some(x => has(b, { [x.kind === 'email' ? 'email' : 'phone']: x.value }))) return NEVER;
   return together(b, () => {
     note(b, idsOf(group(b, id))); const cols = Object.keys(d);
     if (cols.length) ask(b, `UPDATE customers SET ${cols.map(k => `${k}=?`)} WHERE id=?`).run(...cols.map(k => d[k]), c.id);
-    saveContacts(b, c.id, read.contacts, NAMED.has(c.tool) ? c.tool : tool); if (details.person && !read.contacts.length) ask(b, 'UPDATE customer_contacts SET person=? WHERE customer_id=?').run(tidy(details.person, 80), c.id);
+    saveContacts(b, c.id, read.contacts, NAMED.has(c.tool) ? c.tool : tool); if ('person' in details && !read.contacts.length) ask(b, 'UPDATE customer_contacts SET person=? WHERE customer_id=?').run(tidy(details.person, 80) || null, c.id);
     mirror(b, c.id); return { ok: true, said: 'Saved' };
   });
 }

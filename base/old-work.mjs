@@ -127,7 +127,15 @@ export function oldHistory(b, ids) {
     ...out(all(b, `SELECT received_at at, subject text, body said FROM prospect_replies WHERE ${REAL_REPLY} AND prospect_id IN ${IN}`, people), 'prospector', MEETICULOUS, 'reply'),
   ];
 }
+// The newest of those for everyone at once: { id, what, at }
+export const oldLast = (b) => all(b, `SELECT s.customer_id id, 'email_sent' what, MAX(m.sent_at) at FROM messages m JOIN customer_sources s ON s.tool='leader' AND s.ref=m.lead_key WHERE m.test=0 AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY 1
+  UNION ALL SELECT s.customer_id, 'email_sent', MAX(o.ts) FROM outreach_sends o JOIN customer_sources s ON s.tool='leader' AND s.ref=o.key WHERE o.status='sent' AND o.ts IS NOT NULL GROUP BY 1
+  UNION ALL SELECT s.customer_id, 'reply', MAX(r.received_at) FROM replies r JOIN customer_sources s ON s.tool='leader' AND s.ref=r.lead_key WHERE r.test=0 AND COALESCE(r.label,'')<>'auto' GROUP BY 1
+  UNION ALL SELECT s.customer_id, 'email_sent', MAX(COALESCE(e.sent_at,e.copied_at)) FROM prospect_emails e JOIN customer_sources s ON s.tool='prospector' AND s.ref=CAST(e.prospect_id AS TEXT) WHERE COALESCE(e.sent_at,e.copied_at) IS NOT NULL GROUP BY 1
+  UNION ALL SELECT s.customer_id, 'reply', MAX(r.received_at) FROM prospect_replies r JOIN customer_sources s ON s.tool='prospector' AND s.ref=CAST(r.prospect_id AS TEXT) WHERE r.test=0 AND COALESCE(r.label,'')<>'auto' GROUP BY 1`);
 export const notesOf = (b, ids) => all(b, `SELECT notes FROM gmaps_leads WHERE trim(COALESCE(notes,''))<>'' AND key IN ${IN}`, json(refs(b, ids, 'leader'))).map(r => r.notes).join('\n') || null;
+// The day the old tool found them. When they came into the shared list says nothing about that
+export const foundAt = (b, ids) => row(b, `SELECT MIN(at) at FROM (SELECT first_seen at FROM gmaps_leads WHERE key IN ${IN} UNION ALL SELECT imported_at FROM prospects WHERE id IN ${IN})`, json(refs(b, ids, 'leader')), json(refs(b, ids, 'prospector').map(Number))).at;
 // What Google showed, and on which day. Someone added by hand was never looked up, so nothing is known
 export function oldFacts(b, ids) {
   const l = row(b, `SELECT rating, review_count, website, last_seen FROM gmaps_leads WHERE key NOT LIKE 'customer:%' AND last_seen IS NOT NULL AND key IN ${IN} ORDER BY last_seen DESC LIMIT 1`, json(refs(b, ids, 'leader'))); if (!l) return {};
