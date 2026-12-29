@@ -2,12 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld } from './helpers/outreach.mjs';
-import { nextPost } from '../poster/community.mjs';
-import { finishPosting, startPosting } from '../poster/posts.mjs';
-import { limitFor, money, saveMoney, spend } from '../poster/budget.mjs';
-import { makePosterTools } from '../poster/claude.mjs';
-import { switchAuto } from '../poster/db.mjs';
-import { addDraft, approve, approveMany, backToDraft, calendar, due, editPost, hold, lessons, markPosted, plan, saveCheck, sensitive, setTime, skip, toCheck, VOICES } from '../poster/posts.mjs';
+import { nextPost } from '../tools/poster/community.mjs';
+import { finishPosting, startPosting } from '../tools/poster/posts.mjs';
+import { limitFor, money, saveMoney, spend } from '../tools/poster/budget.mjs';
+import { makePosterTools } from '../tools/poster/claude.mjs';
+import { switchAuto } from '../tools/poster/db.mjs';
+import { addDraft, approve, approveMany, backToDraft, calendar, due, editPost, hold, lessons, markPosted, plan, saveCheck, sensitive, setTime, skip, toCheck, VOICES } from '../tools/poster/posts.mjs';
 
 const OWNER = { id: 1 }, MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, on = (day, hhmm) => Date.parse(`2026-12-${day}T${hhmm}:00+05:30`);
 const NEWS = { lane: 'search', kind: 'news', source_name: 'Sample Times', source_url: 'https://a.in/b', source_date: '2026-12-24' };

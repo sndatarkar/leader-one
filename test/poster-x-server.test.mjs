@@ -6,7 +6,7 @@ import path from 'node:path';
 import { startApp } from './helpers/server.mjs';
 import { serveFakeX } from './helpers/fake-x.mjs';
 import { initOutreach } from '../outreach/db.mjs';
-import { addDraft } from '../poster/posts.mjs';
+import { addDraft } from '../tools/poster/posts.mjs';
 
 let app, x, owner, eng;
 before(async () => { x = await serveFakeX(); app = await startApp({ env: { X_API: x.base } }); owner = await app.owner(); eng = await app.engineer(owner); });

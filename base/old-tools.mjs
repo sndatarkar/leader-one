@@ -2,7 +2,7 @@
 // needs Leader's table, Prospector needs Mailer's do-not-contact list, and the base needs the people.
 import { changes as leader } from '../gmaps/db.mjs';
 import { changes as mailer } from '../outreach/db.mjs';
-import { changes as poster } from '../poster/db.mjs';
+import { changes as poster } from '../tools/poster/db.mjs';
 import { changes as prospector } from '../prospects/db.mjs';
 import { changes as base } from './db.mjs';
 

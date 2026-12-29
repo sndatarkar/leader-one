@@ -11,7 +11,7 @@ import { codeVersion, whatToRestart } from './base/version.mjs';
 import { initOutreach } from './outreach/db.mjs';
 import { makeClaudeTools } from './outreach/claude.mjs';
 import { readSite } from './outreach/site.mjs';
-import { makePosterTools } from './poster/claude.mjs';
+import { makePosterTools } from './tools/poster/claude.mjs';
 import { makeProspectTools } from './prospects/claude.mjs';
 import { makeReader } from './prospects/reader.mjs';
 import { NAME } from './base/name.mjs';

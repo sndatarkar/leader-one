@@ -7,7 +7,7 @@ import * as dnc from './dnc.mjs';
 import * as history from './history.mjs';
 import * as next from './next.mjs';
 import * as numbers from './numbers.mjs';
-import { isUsableEmail } from '../outreach/policy.mjs';
+import { isUsableEmail } from './policy.mjs';
 import { fill } from './old-work.mjs';
 import { hidePeople, sameEmail } from './text.mjs';
 import { together } from './together.mjs';

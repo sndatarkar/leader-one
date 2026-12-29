@@ -1,5 +1,5 @@
-// poster/db.mjs — Poster's four tables in leads.db, and its settings.
-import { addColumns } from '../base/changes.mjs';
+// db.mjs — Poster's four tables in leads.db, and its settings.
+import { addColumns } from '../../base/changes.mjs';
 import { DEFAULTS, FEES, OLD_FEES } from './rules.mjs';
 
 const SCHEMA = `

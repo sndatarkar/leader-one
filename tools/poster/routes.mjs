@@ -1,4 +1,4 @@
-// poster/routes.mjs — /api/poster/*. The caller has already checked the login and role.
+// routes.mjs — /api/poster/*. The caller has already checked the login and role.
 import { allowExtra, lastRound } from './claude.mjs';
 import { community, switchCommunity } from './community.mjs';
 import { costs, money, saveMoney } from './budget.mjs';

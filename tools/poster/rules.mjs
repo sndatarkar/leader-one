@@ -1,4 +1,4 @@
-// poster/rules.mjs — what a post may say, and the starting rules, facts and search questions.
+// rules.mjs — what a post may say, and the starting rules, facts and search questions.
 const DAY = 86_400_000, IST = 5.5 * 3_600_000;
 export const istDay = (ms) => new Date(ms + IST).toISOString().slice(0, 10);
 

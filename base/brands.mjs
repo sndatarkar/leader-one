@@ -1,6 +1,6 @@
 // The brands. The sender, voice, facts and rules still live in the settings of the older tools, and are read from there
 // until those tools move. So nothing has to be changed in two places.
-import { settings as poster } from '../poster/db.mjs';
+import { settings as poster } from '../tools/poster/db.mjs';
 import { settings as prospector } from '../prospects/db.mjs';
 
 export const RAJMUDRA = 1, MEETICULOUS = 2; // the brands of Mailer's and Prospector's old mailboxes

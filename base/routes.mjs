@@ -6,7 +6,7 @@ import { listDnc } from './dnc.mjs';
 import { list, page } from './list.mjs';
 import { NAME } from './name.mjs';
 import { KINDS, WHEN } from './next.mjs';
-import { startOfIndiaDay } from '../outreach/policy.mjs';
+import { startOfIndiaDay } from './policy.mjs';
 import { ask } from './together.mjs';
 import { stands } from './undo.mjs';
 

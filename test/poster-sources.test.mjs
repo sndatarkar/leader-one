@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { makeWorld } from './helpers/outreach.mjs';
-import { addNote, gather, offered } from '../poster/sources.mjs';
+import { addNote, gather, offered } from '../tools/poster/sources.mjs';
 
 const file = (n) => fs.readFileSync(new URL(`./fixtures/poster/${n}`, import.meta.url), 'utf8');
 const PRS = JSON.parse(file('prs.json')), RELEASES = JSON.parse(file('releases.json')), DAY = 86_400_000;

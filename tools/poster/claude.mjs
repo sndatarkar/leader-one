@@ -1,12 +1,12 @@
-// poster/claude.mjs — what the Claude app may do in Poster: start a round, save drafts, finish the round, and check drafts from other rounds.
+// claude.mjs — what the Claude app may do in Poster: start a round, save drafts, finish the round, and check drafts from other rounds.
 // It never sees a lead and can't post. What a check leads to is decided in posts.mjs: with hands-off mode on, a post that holds goes out unless it is sensitive.
-import { hidePeople } from '../outreach/site.mjs';
+import { hidePeople } from '../../base/text.mjs';
 import { community } from './community.mjs';
 import { auto, settings } from './db.mjs';
 import { addDraft, KINDS, LANES, lessons, openTimes, REASONS, saveCheck, toCheck, VOICES } from './posts.mjs';
 import { brandTag, hasLink, istDay, smallLetter } from './rules.mjs';
 import { gather, offered } from './sources.mjs';
-import { NAME } from '../base/name.mjs';
+import { NAME } from '../../base/name.mjs';
 
 const MIN = 60_000, DAY = 86_400_000, OPEN = 9 * 60, CLOSE = 22 * 60, GAP = 90 * MIN, WAITING = 15, DRAFTS = 3, CHECKS = 10, WEEKLY = { founder: 21, brand: 14 };
 const LIFE = { round: 60 * MIN, week: 180 * MIN }; // how long a round stays open for saving

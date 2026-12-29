@@ -1,4 +1,4 @@
-// poster/community.mjs — puts the founder's posts in the Meeticulous community, through a signed webhook to his account.
+// community.mjs — puts the founder's posts in the Meeticulous community, through a signed webhook to his account.
 // A post with facts to check waits for approval. The rest go by themselves, one at each of the founder's times.
 import { createHmac } from 'node:crypto';
 import { settings } from './db.mjs';

@@ -1,6 +1,6 @@
 // The one list of customers. Everything about one hangs on its entry. An entry from a tool that only named people may open
 // (Prospector) is always its own and seen only by them, and is joined to the open entry of the same business.
-import { isUsableEmail } from '../outreach/policy.mjs';
+import { isUsableEmail } from './policy.mjs';
 import { websiteOf } from '../prospects/website.mjs';
 import { closedTo, NAMED } from './access.mjs';
 import { all as brandsOf, RAJMUDRA } from './brands.mjs';

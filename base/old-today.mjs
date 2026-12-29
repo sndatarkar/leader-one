@@ -2,9 +2,9 @@
 // their files. Each leaves this file on the day it moves. One line for each person who waits for an answer, and one for
 // all emails or posts of a kind, so fifty drafts never bury one promise.
 import { followupsDue } from '../outreach/followups.mjs';
-import { startOfIndiaDay } from '../outreach/policy.mjs';
+import { startOfIndiaDay } from './policy.mjs';
 import { sendingState } from '../outreach/queue.mjs';
-import { waiting as postsWaiting } from '../poster/posts.mjs';
+import { waiting as postsWaiting } from '../tools/poster/posts.mjs';
 import { emailsWaiting } from '../prospects/emails.mjs';
 import { dncCheck } from './dnc.mjs';
 import { bySource, visible } from './customers.mjs';

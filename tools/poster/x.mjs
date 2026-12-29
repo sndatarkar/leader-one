@@ -1,4 +1,4 @@
-// poster/x.mjs — posts to X through its official API: signing in to each account, sending what was approved, and fetching results.
+// x.mjs — posts to X through its official API: signing in to each account, sending what was approved, and fetching results.
 // A post is claimed before it is sent. If X's answer is lost, it is never sent again: the app looks for it on the profile, then a person does.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { broke, limitFor, money, PRICE, spend } from './budget.mjs';

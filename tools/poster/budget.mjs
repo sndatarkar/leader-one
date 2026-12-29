@@ -1,4 +1,4 @@
-// poster/budget.mjs — what posting to X has cost, and how many posts a day the rest pays for.
+// budget.mjs — what posting to X has cost, and how many posts a day the rest pays for.
 import { settings } from './db.mjs';
 import { isDay, istDay } from './rules.mjs';
 

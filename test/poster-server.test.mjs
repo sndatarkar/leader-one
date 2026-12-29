@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert';
 import { startApp } from './helpers/server.mjs';
 import { initOutreach } from '../outreach/db.mjs';
-import { addDraft } from '../poster/posts.mjs';
+import { addDraft } from '../tools/poster/posts.mjs';
 
 let app, owner, eng;
 before(async () => { app = await startApp(); owner = await app.owner(); eng = await app.engineer(owner); });

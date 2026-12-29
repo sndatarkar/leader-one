@@ -4,10 +4,10 @@ import assert from 'node:assert';
 import { createHash } from 'node:crypto';
 import { makeWorld, upgrade } from './helpers/outreach.mjs';
 import { fakeX } from './helpers/fake-x.mjs';
-import { money, saveMoney, spend } from '../poster/budget.mjs';
-import { addDraft, approve, backToDraft, editPost, hold, markPosted, calendar, posted, saveResults, setTime } from '../poster/posts.mjs';
-import { hasLink } from '../poster/rules.mjs';
-import { makeX } from '../poster/x.mjs';
+import { money, saveMoney, spend } from '../tools/poster/budget.mjs';
+import { addDraft, approve, backToDraft, editPost, hold, markPosted, calendar, posted, saveResults, setTime } from '../tools/poster/posts.mjs';
+import { hasLink } from '../tools/poster/rules.mjs';
+import { makeX } from '../tools/poster/x.mjs';
 
 const OWNER = { id: 1 }, MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, KEYS = { xId: 'the-id', xSecret: 'the-secret' }, BACK = 'http://127.0.0.1:5178/x-callback';
 let n = 0;

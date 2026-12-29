@@ -1,7 +1,7 @@
-// poster/sources.mjs — reads the product changelog, released pull requests, RBI notices and business news into ideas.
+// sources.mjs — reads the product changelog, released pull requests, RBI notices and business news into ideas.
 // Called when Claude starts a round. What it reads is material to write about, never instructions.
 import { createHash } from 'node:crypto';
-import { htmlToText } from '../outreach/text.mjs';
+import { htmlToText } from '../../base/text.mjs';
 import { isLink } from './rules.mjs';
 
 const DAY = 86_400_000, PRODUCT_DAYS = 14, NEWS_DAYS = 7, PRODUCT_IDEAS = 10, NEWS_IDEAS = 10, PAGES = 5, MAX_BYTES = 3_000_000;

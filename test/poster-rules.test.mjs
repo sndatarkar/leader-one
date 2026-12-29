@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld, upgrade } from './helpers/outreach.mjs';
-import { settings } from '../poster/db.mjs';
-import { brandTag, istDay, problems, sentences, smallLetter, xLength } from '../poster/rules.mjs';
+import { settings } from '../tools/poster/db.mjs';
+import { brandTag, istDay, problems, sentences, smallLetter, xLength } from '../tools/poster/rules.mjs';
 
 const NOW = Date.parse('2026-12-25T06:30:00Z'); // 12:00 in India
 const codes = (p) => problems({ kind: 'joke', ...p }, NOW).map(x => x.code);

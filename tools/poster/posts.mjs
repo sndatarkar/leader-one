@@ -1,4 +1,4 @@
-// poster/posts.mjs — a post's life: drafted by Claude, given a time, checked, approved by a person or (in hands-off mode) by its check, posted, then its results.
+// posts.mjs — a post's life: drafted by Claude, given a time, checked, approved by a person or (in hands-off mode) by its check, posted, then its results.
 import { createHash } from 'node:crypto';
 import { costOf, limitFor } from './budget.mjs';
 import { auto, settings } from './db.mjs';

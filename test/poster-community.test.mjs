@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import { createHmac } from 'node:crypto';
 import { makeWorld, upgrade } from './helpers/outreach.mjs';
-import { community, makeCommunity, switchCommunity } from '../poster/community.mjs';
-import { addDraft, approve, editPost, markPosted, calendar, skip } from '../poster/posts.mjs';
-import { makePosterTools } from '../poster/claude.mjs';
+import { community, makeCommunity, switchCommunity } from '../tools/poster/community.mjs';
+import { addDraft, approve, editPost, markPosted, calendar, skip } from '../tools/poster/posts.mjs';
+import { makePosterTools } from '../tools/poster/claude.mjs';
 
 const OWNER = { id: 1 }, MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, KEY = 'k'.repeat(40), URL = 'https://meeticulous.com/community/p/x';
 let n = 0;
