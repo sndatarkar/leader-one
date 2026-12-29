@@ -35,8 +35,14 @@ export async function saveBrand(form, id, ctx) {
   const name = form.querySelector(`#b${id}-name`).value.trim();
   fieldError(form, `b${id}-name`, name ? '' : 'Write the name customers know.');
   if (!name) return false;
-  const r = await ctx.act('brands/' + id, { name, city: form.querySelector(`#b${id}-city`).value.trim(), languages: [...form.querySelectorAll('[name=lang]:checked')].map(x => x.value) });
-  return !r.error;
+  const now = { name, city: form.querySelector(`#b${id}-city`).value.trim(), languages: [...form.querySelectorAll('[name=lang]:checked')].map(x => x.value) }, r = await ctx.api('brands/' + id, now);
+  toast(r.error || r.said || 'Saved');
+  if (r.error) return false;
+  // only the words change, so what is typed for another brand stays
+  Object.assign(ctx.brands.find(b => Number(b.id) === id) ?? {}, now);
+  form.querySelector('h3').textContent = name;
+  ctx.menu();
+  return true;
 }
 export const brandsHtml = (brands) => `<p class="s">Customers are shared by all brands.</p>${brands.map(b => `<form novalidate data-brand="${Number(b.id)}"><h3>${esc(b.name)}</h3><p class="s">${Number(b.customers) || 0} ${b.customers === 1 ? 'customer' : 'customers'}</p>${brandFields(b)}<button type="submit" class="btn">Save</button></form>`).join('')}<p><a class="lnk" href="/old#mail-settings">Sender, prices and voice are in the old settings</a></p>`;
 
@@ -120,7 +126,10 @@ export async function show(el, sub, ctx) {
       const c = data.customers.find(x => String(x.id) === v);
       return ask({ title: `Allow ${c.name} again?`, body: '<p>Tools may call, email and remind them again.</p>', yes: 'Allow again', onYes: async () => { const r = await ctx.act(`customers/${Number(v)}/allow`, {}); if (r.error) return r.error; } });
     }
-    if (a === 'remove') { const r = await ctx.api('/api/outreach/dnc/' + Number(v), undefined, 'DELETE'); if (r.error) return toast(r.error); await draw(); return toast('Removed'); }
+    if (a === 'remove') {
+      const x = data.others.find(o => String(o.id) === v);
+      return ask({ title: `Take ${x.value} off the list?`, body: '<p>Tools may contact them again.</p>', yes: 'Remove', kind: 'bad', onYes: async () => { const r = await ctx.api('/api/outreach/dnc/' + Number(v), undefined, 'DELETE'); if (r.error) return r.error; await draw(); toast('Removed'); } });
+    }
     const u = users?.find(x => String(x.id) === v);
     if (!u) return;
     const me = u.id === ctx.user.id;
@@ -132,11 +141,13 @@ export async function show(el, sub, ctx) {
     }
     if (a === 'prospects') { const r = await change(u.id, { prospects: !u.prospects }); if (r.error) return toast(r.error); if (me) await ctx.reload(); else await draw(); toast(u.prospects ? 'Prospector taken away' : 'Prospector given'); }
   }
+  // the cursor goes back to the button, or to the title when the button is gone
+  const found = (b) => { if (document.activeElement === document.body) (b.isConnected ? b : document.querySelector('#app .work h2'))?.focus({ preventScroll: true }); };
   root.onclick = async (e) => {
     const b = e.target.closest('[data-a]');
     if (!b || b.disabled) return;
     b.disabled = true; // a second click does nothing
-    try { await click(b.dataset.a, b.dataset.v); } finally { b.disabled = false; }
+    try { await click(b.dataset.a, b.dataset.v); } finally { b.disabled = false; found(b); }
   };
   root.onchange = (e) => {
     if (e.target.dataset.tool) switchTool(e.target, ctx);
@@ -148,7 +159,7 @@ export async function show(el, sub, ctx) {
     if (send.disabled) return;
     send.disabled = true;
     try {
-      if (form.dataset.brand) { if (await saveBrand(form, Number(form.dataset.brand), ctx)) await ctx.reload(); }
+      if (form.dataset.brand) await saveBrand(form, Number(form.dataset.brand), ctx);
       else if (form.dataset.form === 'person') {
         const r = await ctx.api('/api/outreach/users', { name: get('p-name'), username: get('p-user'), password: form.querySelector('#p-pass').value, role: get('p-role') });
         if (r.error) showError(form, r.error); else { await draw(); toast('Added. Give them the username and password in person.'); }
@@ -160,7 +171,7 @@ export async function show(el, sub, ctx) {
         const r = await ctx.api('/api/backup/folder', { folder: get('bk-folder') });
         if (r.error) showError(form, r.error); else { await draw(); toast(r.second?.ok === false ? 'Folder saved, but the copy did not work.' : get('bk-folder') ? 'Folder saved and backed up' : 'Second copy switched off'); }
       }
-    } finally { send.disabled = false; }
+    } finally { send.disabled = false; found(send); }
   };
   await draw();
 }

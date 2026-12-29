@@ -134,7 +134,7 @@ async function draw(moved) {
   const app = $('#app'), nav = app.querySelector('nav');
   if (page === 'setup') nav?.remove(); else if (!nav) app.prepend(document.createElement('nav'));
   if (old) old.replaceWith(el); else app.append(el);
-  const keep = () => places.forEach(([s, y]) => { const box = el.querySelector(s); if (box && !(moved && s === '.work')) box.scrollTop = y; });
+  const keep = () => places.forEach(([s, y]) => { const box = el.querySelector(s); if (box && !(moved && s !== '.list')) box.scrollTop = y; });
   keep();
   menu();
   title(page[0].toUpperCase() + page.slice(1));
@@ -151,7 +151,7 @@ async function draw(moved) {
   keep();
   if (document.activeElement && document.activeElement !== document.body && (again || el.contains(document.activeElement))) return;
   if ($('dialog[open]')) return;
-  if (again) { if (key) el.querySelector(key)?.focus({ preventScroll: true }); return; }
+  if (again) { if (key) (el.querySelector(key) ?? el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
   const h = (sub && el.querySelector('.work h2')) || el.querySelector('h1');
   h?.focus({ preventScroll: true });
 }
@@ -197,7 +197,7 @@ async function load() {
 
 async function boot() {
   ctx = {
-    name: document.querySelector('meta[name="app"]').content, parts, api, act, go, refresh, title,
+    name: document.querySelector('meta[name="app"]').content, parts, api, act, go, menu, refresh, title,
     reload: async () => { const s = await load(); if (s.error) toast(s.error); else await refresh(); },
     setBrand(id) {
       ctx.brand = Number(id) || 0;
@@ -220,7 +220,7 @@ async function boot() {
     e.preventDefault();
     if (!$('dialog[open]') && $('#app main')?.dataset.page !== 'setup') search();
   });
-  addEventListener('hashchange', route);
+  addEventListener('hashchange', () => { document.getElementById('ask').close(); route(); }); // the browser's Back closes an open question
   setInterval(everyMinute, 60_000);
   await route();
 }

@@ -50,7 +50,7 @@ export async function show(el, sub, ctx) {
 
   const all = data.customers, add = btn('Add a customer', { a: 'add', icon: 'Add' }), n = Number(data.doubles?.length ?? data.doubles) || 0;
   el.innerHTML = `<div class="cust"><div class="pad"><header class="fl" style="justify-content:space-between;margin:0 0 18px"><h1 tabindex="-1">Customers <span class="s n">${all.length}</span></h1>${add}</header>`
-    + (n ? `<p>${icon('Warning')} ${n} may be the same customer twice. <a class="lnk" href="#customers/doubles">Look at them</a></p>` : '')
+    + (n ? `<p class="fl" style="margin-bottom:18px">${icon('Warning')} ${n === 1 ? 'One customer may be here twice.' : `${n} customers may be here twice.`} <a class="lnk" href="#customers/doubles">Look at ${n === 1 ? 'it' : 'them'}</a></p>` : '')
     + (all.length ? `<div class="fl">${field({ id: 'cq', label: 'Find in this list', value: seen.q })}${field({ id: 'cs', label: 'Status', value: seen.status, options: STATUS })}</div><div id="cl"></div>`
       : empty('hello', 'No customers yet', 'Start with the people you want to reach.', add))
     + '</div></div>';

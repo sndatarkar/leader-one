@@ -27,7 +27,7 @@ export const changed = (before, after) => Object.fromEntries(Object.entries(afte
 export async function save(ctx, path, body) {
   const r = await ctx.api(path, body);
   if (!r.error) {
-    toast(r.said ?? 'Saved', r.undo ? { undo: async () => { const u = await ctx.api('undo', { token: r.undo }); toast(u.error ?? u.said ?? 'Undone'); ctx.refresh(); } } : {});
+    toast(r.said ?? 'Saved', r.undo ? { undo: async () => { const u = await ctx.api('undo', { token: r.undo }); toast(u.error ?? u.said ?? 'Undone'); return ctx.refresh(); } } : {});
     await ctx.refresh(); // before the dialog closes, so the cursor goes back to the same button
   }
   return r;
@@ -86,7 +86,7 @@ function detailsDialog(ctx, c) {
       if (!Object.keys(body).length) return;
       const r = await save(ctx, `customers/${c.id}/change`, body);
       if (!r.error) return;
-      const k = /name/i.test(r.error) ? 'name' : /GST/.test(r.error) ? 'gstin' : /website/i.test(r.error) ? 'website' : null;
+      const k = /person/i.test(r.error) ? 'person' : /name/i.test(r.error) ? 'name' : /GST/.test(r.error) ? 'gstin' : /website/i.test(r.error) ? 'website' : null;
       return k ? beside(form, 'd-' + k, r.error) : r.error;
     },
   });
@@ -134,10 +134,13 @@ function neverDialog(ctx, c) {
 const fact = (label, value) => `<div><dt>${label}</dt><dd class="n">${value}</dd></div>`;
 const NOT = 'Not checked';
 
-function contactHtml(x) {
+const digits = (v) => String(v).replace(/[०-९]/g, (d) => d.charCodeAt(0) - 0x966).replace(/[^\d+]/g, '');
+
+// Someone on the Never contact list has no link to press
+function contactHtml(x, never) {
   const email = x.kind === 'email', v = esc(x.value);
   const shown = x.wrong ? `<s>${v}</s> ${chip(email ? 'Wrong address' : 'Wrong number', 'late', 'Warning')}`
-    : `<a class="lnk" href="${email ? 'mailto:' : 'tel:'}${esc(email ? encodeURI(x.value) : String(x.value).replace(/[^\d+]/g, ''))}">${v}</a> ${btn(email ? 'Wrong address' : 'Wrong number', { a: 'wrong', v: x.id, kind: 'quiet' })}`;
+    : never ? v : `<a class="lnk" href="${email ? 'mailto:' : 'tel:'}${esc(email ? encodeURI(x.value) : digits(x.value))}">${v}</a> ${btn(email ? 'Wrong address' : 'Wrong number', { a: 'wrong', v: x.id, kind: 'quiet' })}`;
   return `<div><dt>${email ? 'Email' : x.kind === 'whatsapp' ? 'WhatsApp' : 'Phone'}${x.person ? `, ${esc(x.person)}` : ''}</dt><dd class="n" style="overflow-wrap:anywhere">${shown}</dd></div>`;
 }
 
@@ -157,7 +160,7 @@ export function pageHtml({ customer: c, history, steps, wire, can }, ctx, older 
     + `<h3>Last phone talk</h3><p>${call ? `<b>${esc(day(call.at))}</b>. ${esc([call.text, call.said].filter(Boolean).join('. ') || 'Nothing was written down.')}` : 'No phone talk yet.'}</p>`
     + `<h3>Everything so far</h3>${history.length ? history.slice(0, older).map((h) => historyLine(h, ctx.tools.find((t) => t.id === h.tool)?.name)).join('') : '<p class="s">Nothing yet.</p>'}`
     + (history.length > older ? `<p>${btn('Show older', { a: 'older' })}</p>` : '')
-    + `</section><aside class="side"><h3>Contact</h3><dl>${c.contacts.length ? c.contacts.map(contactHtml).join('') : fact('Phone and email', 'None saved')}</dl>`
+    + `</section><aside class="side"><h3>Contact</h3><dl>${c.contacts.length ? c.contacts.map((x) => contactHtml(x, c.never)).join('') : fact('Phone and email', 'None saved')}</dl>`
     + `<h3>Business</h3><dl>${fact('Google rating', rating ? `${esc(rating.value)}${reviews ? ` from ${esc(reviews.value)}` : ''}` : NOT)}${fact('Website', site)}`
     + ctx.brands.map((b) => fact(esc(b.name), `${statusChip(c.brands[b.id]?.status ?? 'new', c.never)}${c.brands[b.id]?.emailsStopped ? ' ' + chip('Emails stopped', 'warn', 'Blocked') : ''}`)).join('')
     + fact('Speaks', esc(LANG[c.language] ?? c.language ?? NOT))
@@ -189,7 +192,7 @@ export async function show(el, sub, ctx) {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const { a, v } = b.dataset;
     if (a === 'step') stepDialog(ctx, c, data.can, v);
-    else if (a === 'older') { shown.n += 30; show(el, sub, ctx); }
+    else if (a === 'older') { shown.n += 30; ctx.refresh(); }
     else if (a === 'wrong') ctx.act(`contacts/${Number(v)}/wrong`, {});
     else if (a === 'allow') ctx.act(`customers/${c.id}/allow`, {});
     else ({ details: detailsDialog, note: noteDialog, status: statusDialog, stop: stopDialog, never: neverDialog })[a]?.(ctx, c);

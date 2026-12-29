@@ -59,6 +59,12 @@ test('a hostile name stays text, in a row and on the page', () => {
   assert.ok(page.includes('Not checked'));
 });
 
+test('a number in Hindi digits can be called, and someone who said no has no link at all', () => {
+  const page = (never) => pageHtml({ customer: { id: 1, name: 'Demo Shop', brands: {}, facts: {}, never, contacts: [{ id: 1, kind: 'phone', value: '९०००० २०००१' }, { id: 2, kind: 'email', value: 'demo@example.com' }] }, history: [], steps: [], wire: [], can: [] }, { brands: [], tools: [], owner: true });
+  assert.match(page(false), /href="tel:9000020001"/); assert.match(page(false), /href="mailto:demo@example.com"/);
+  assert.doesNotMatch(page(true), /tel:|mailto:/);
+});
+
 test('search offers a team member no settings but Look', () => {
   const ctx = { owner: false, tools: [] };
   assert.deepEqual(actions('settings', ctx).map((a) => a.id), ['look']);

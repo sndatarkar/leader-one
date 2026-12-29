@@ -30,6 +30,6 @@ export async function show(el, sub, ctx, id) {
     if (!e.target.closest('[data-a="start"]')) return;
     if (start.choose !== 'customer') return start.run?.(ctx);
     // ponytail: a screen says what choosing does with start.pick; without it the customer's page opens
-    (await import('./find.mjs')).openFind(ctx, { title: `${start.name}: which customer?`, pick: c => (start.pick ? start.pick(c, ctx) : ctx.go('customers/' + c.id)) });
+    (await import('./find.mjs')).openFind(ctx, { title: start.name, pick: c => (start.pick ? start.pick(c, ctx) : ctx.go('customers/' + c.id)) });
   });
 }

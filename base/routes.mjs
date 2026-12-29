@@ -29,8 +29,9 @@ export function baseRoutes(b, tools) {
     team('GET', '/find', ({ user, query }) => ({ customers: b.customers.find(query.text ?? '', user) })),
     team('POST', '/customers', ({ user, body }) => {
       if (!brandOk(body.brandId)) return bad('Choose a brand.'); let odd;
+      if (text(body.person, 80) && ![body.phone, body.whatsapp, body.email].some(x => text(x, 300))) return { ...bad('Add their phone number or email too. The name is saved with it.'), box: 'person' };
       const r = b.undo.around(user, () => { const x = b.customers.add({ ...Object.fromEntries(DETAILS.map(k => [k, body[k]])), brandId: body.brandId == null ? null : Number(body.brandId), asNew: body.asNew === true, tool: 'base', user }); if (x.error) odd = x; return x; });
-      return odd ?? { ok: true, ...r, said: r.existed ? 'You have this customer already, so nothing is stored twice' : 'Customer added' };
+      return odd ?? { ok: true, ...r, said: r.existed ? `${b.customers.get(r.id, user)?.name ?? 'This customer'} is here already. Anything new was added to them.` : 'Customer added' };
     }),
     team('POST', '/customers/:id/change', ({ user, params, body }) => {
       const other = Object.keys(body).find(k => !DETAILS.includes(k)); if (other || !Object.keys(body).length) return bad('Nothing to save.');
@@ -53,7 +54,9 @@ export function baseRoutes(b, tools) {
       const c = b.customers.get(params.id, user); if (!c) return bad("Can't find that customer."); if (c.never) return bad('They are on the Never contact list already.');
       return undoable(user, 'Never contact saved for every tool', () => b.dnc.block(params.id, text(body.why, 200) || 'Never contact', user));
     }),
-    owner('POST', '/customers/:id/allow', ({ user, params }) => undoable(user, 'May be contacted again', () => b.dnc.allow(params.id, user))),
+    owner('POST', '/customers/:id/allow', ({ user, params }) => undoable(user, 'May be contacted again', () => {
+      const r = b.dnc.allow(params.id, user), c = !r.error && b.customers.get(params.id, user); if (c) b.history.add({ customerId: c.id, tool: c.tool === 'prospector' ? c.tool : 'base', what: 'note', text: 'May be contacted again', user }); return r;
+    })),
     team('POST', '/customers/:id/step', ({ user, params, body }) => {
       const { type, brandId = null, dueAt = b.now(), when = 'day' } = body; if (typeof type !== 'string' || !Object.hasOwn(KINDS, type) || ['idea', 'invoice'].includes(type)) return bad('Choose what to do.');
       if (!brandOk(brandId)) return bad('Choose a brand.'); const no = time(dueAt, when); if (no) return no; const why = text(body.why, 200);

@@ -103,7 +103,7 @@ export function toast(text, { undo, open, openText = 'Open' } = {}) {
   if (!text) return;
   for (const [name, run] of [['open', open], ['undo', undo]]) {
     const b = live.querySelector(`[data-t="${name}"]`);
-    if (b) b.onclick = () => { toast(''); run(); };
+    if (b) b.onclick = async () => { toast(''); await run(); if (document.activeElement === document.body) document.querySelector('#app h1')?.focus({ preventScroll: true }); };
   }
   timer = setTimeout(() => toast(''), 10000);
 }
@@ -119,7 +119,7 @@ export function historyLine(h, toolName) {
   const lang = LANG[String(h.language ?? '').toLowerCase()] ?? (/^[a-z]{2}(-[a-z]+)?$/i.test(h.language ?? '') ? h.language : /[\u0900-\u097f]/.test(h.said ?? '') ? 'mr' : '');
   const face = Object.hasOwn(PLAIN, h.what) ? `<span class="mod">${icon(PLAIN[h.what])}</span>` : mod(h.tool, 36);
   const who = [toolName, h.by && `by ${h.by}`].filter(Boolean).join(', ');
-  return `<div class="ev" style="--x:var(--${known(h.tool) ? h.tool : 'line'})">${face}<div><div class="h"><b>${esc(WHAT[h.what] ?? h.what)}</b><time class="n">${day(h.at)}</time></div>${who ? `<p class="s">${esc(who)}</p>` : ''}${h.amountPaise != null ? `<p class="n">${money(h.amountPaise)}</p>` : ''}${h.text ? `<p class="words">${esc(h.text)}</p>` : ''}${h.said ? `<div class="say"><p${lang ? ` lang="${esc(lang)}"` : ''}>${esc(h.said)}</p></div>` : ''}${h.test ? chip('Test') : ''}</div></div>`;
+  return `<div class="ev" style="--x:var(--${known(h.tool) ? h.tool : 'line'})">${face}<div><div class="h"><b>${esc(WHAT[h.what] ?? h.what)}</b><time class="n">${day(h.at)}</time></div>${who ? `<p class="s">${esc(who)}</p>` : ''}${h.amountPaise != null ? `<p class="n">${money(h.amountPaise)}</p>` : ''}${h.text && h.text !== WHAT[h.what] ? `<p class="words">${esc(h.text)}</p>` : ''}${h.said ? `<div class="say"><p${lang ? ` lang="${esc(lang)}"` : ''}>${esc(h.said)}</p></div>` : ''}${h.test ? chip('Test') : ''}</div></div>`;
 }
 const STATUS = { new: ['New', '', 'Person'], contacted: ['Contacted', '', 'Email'], replied: ['Replied', 'warn', 'Email'], interested: ['Interested', 'ok', 'Done'], client: ['Client', 'ok', 'Done'], lost: ['Lost', '', 'Close'] };
 export function statusChip(status, never) {

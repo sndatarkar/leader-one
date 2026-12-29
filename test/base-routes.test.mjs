@@ -1,11 +1,10 @@
 // The base's own addresses: who sees what, who may do what, and what each change leaves behind.
-import test, { after, before } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { OLD_ACTIONS } from '../base/old-tools.mjs';
 import { findTools, changeTools, makeTools } from '../base/tools.mjs';
 import { makeOffice, MEET, RAJ } from './helpers/base.mjs';
-import { startApp } from './helpers/server.mjs';
 
 const DAY = 86_400_000, DIR = fileURLToPath(new URL('./fixtures/tools', import.meta.url));
 async function office(found = []) {
@@ -36,7 +35,7 @@ test('both halves of one customer: the open one shows nothing of the private one
 
 test('adding: once, with a choice when several match, and never someone who said no', async () => {
   const w = await office(), d = { name: 'Demo Shop', phone: '90000 20001', brandId: RAJ }, r = await w.post(w.gita, '/customers', d); assert.deepEqual([r.code, r.ok, r.existed, r.said], [200, true, false, 'Customer added']);
-  const again = await w.post(w.gita, '/customers', { ...d, name: 'Other name' }); assert.deepEqual([again.id, again.existed], [r.id, true]);
+  const again = await w.post(w.gita, '/customers', { ...d, name: 'Other name' }); assert.deepEqual([again.id, again.existed], [r.id, true]); assert.match(again.said, /^Demo Shop is here already/);
   await w.post(w.gita, '/customers', { name: 'Demo Shop 2', email: 'two@shop.example', brandId: RAJ }); const both = await w.post(w.gita, '/customers', { name: 'X', phone: '90000 20001', email: 'two@shop.example' }); assert.equal(both.code, 400); assert.equal(both.matches.length, 2);
   await w.post(w.gita, `/customers/${r.id}/never`, { why: 'Asked us to stop' }); const no = await w.post(w.gita, '/customers', d); assert.deepEqual([no.code, no.never], [400, true]);
   for (const body of [{}, { name: '' }, { name: 'X', phone: 'abc' }, { name: 'X', brandId: 99 }, { name: { a: 1 }, phone: [1], brandId: 'x' }]) assert.equal((await w.post(w.gita, '/customers', body)).code, 400, JSON.stringify(body));
@@ -50,7 +49,7 @@ test('a blocked customer: no step, no button, no job, and only the owner allows 
   const c = await w.get(w.gita, `/customers/${id}`); assert.deepEqual([c.customer.never, c.can, c.steps], [true, [], []]); assert.equal((await w.post(w.gita, `/customers/${id}/step`, { type: 'email', brandId: RAJ })).code, 400); assert.match((await w.post(w.gita, `/customers/${id}/never`)).error, /already/);
   assert.equal((await w.post(w.gita, `/customers/${id}/allow`)).code, 403); assert.equal((await w.get(w.gita, '/never')).code, 403); assert.deepEqual((await w.get(w.owner, '/never')).customers.map(x => [x.id, x.why]), [[id, 'Asked us to stop']]);
   assert.match((await w.post(w.owner, '/undo', { token: r.undo })).error, /Only the person/); assert.equal((await w.post(w.gita, '/undo', { token: r.undo })).said, 'Undone'); assert.equal((await w.get(w.gita, '/today')).jobs.length, 2);
-  await w.post(w.gita, `/customers/${id}/never`); assert.equal((await w.post(w.owner, `/customers/${id}/allow`)).ok, true); assert.equal((await w.get(w.gita, `/customers/${id}`)).customer.never, false);
+  await w.post(w.gita, `/customers/${id}/never`); assert.equal((await w.post(w.owner, `/customers/${id}/allow`)).ok, true); const free = await w.get(w.gita, `/customers/${id}`); assert.deepEqual([free.customer.never, free.history[0].text], [false, 'May be contacted again']);
 });
 
 test('next steps: the reason for a first call, the brand that calls, today or later, and one of each kind', async () => {
@@ -74,6 +73,13 @@ test('one customer: what was said, how far they are, details, notes, status, and
   const phone = (await w.get(w.gita, `/customers/${id}`)).customer.contacts.find(x => x.kind === 'phone'); await w.post(w.gita, `/contacts/${phone.id}/wrong`); assert.ok(!(await w.get(w.gita, `/customers/${id}`)).can.some(x => x.type === 'call')); assert.equal((await w.get(w.gita, '/customers')).customers[0].phone, false);
 });
 
+test('a person to ask for is kept with a number or an email, never lost without a word', async () => {
+  const w = await office(), none = await w.post(w.gita, '/customers', { name: 'Demo Shop', person: 'Demo Asha', brandId: RAJ }); assert.match(none.error, /phone number or email/); assert.equal(none.box, 'person');
+  const { id } = await w.post(w.gita, '/customers', { name: 'Demo Shop', brandId: RAJ }); assert.match((await w.post(w.gita, `/customers/${id}/change`, { person: 'Demo Asha' })).error, /phone number or an email/);
+  await w.post(w.gita, `/customers/${id}/change`, { person: 'Demo Asha', phone: '90000 20009' }); const person = async () => (await w.get(w.gita, `/customers/${id}`)).customer.contacts[0].person; assert.equal(await person(), 'Demo Asha');
+  await w.post(w.gita, `/customers/${id}/change`, { person: '' }); assert.equal(await person(), null);
+});
+
 test('possible doubles: joined or kept apart by a person', async () => {
   const w = await office(), a = w.lead({ name: 'Demo A', phone: '90000 30001', outreach_status: 'contacted' }), b = w.lead({ name: 'Demo B', phone: '90000 30001', outreach_status: 'contacted' }); w.b.customers.fill(); const [x, y] = [w.of('leader', a), w.of('leader', b)];
   assert.equal((await w.get(w.gita, '/start')).doubles, 1); assert.deepEqual((await w.get(w.gita, '/doubles')).pairs[0].why, ['phone']);
@@ -93,26 +99,4 @@ test('brands and tools: the owner only, and an older tool says why it has no swi
 test('500 customers are listed quickly', async () => {
   const w = await office(); for (let i = 0; i < 500; i++) w.message(w.lead({ outreach_status: 'contacted' })); w.b.customers.fill(); await w.get(w.gita, '/customers');
   const at = performance.now(), r = await w.get(w.gita, '/customers'), took = performance.now() - at; assert.equal(r.customers.length, 500); assert.ok(took < 1500, `${Math.round(took)} ms`);
-});
-
-// ---------- the real app ----------
-let app, owner, eng;
-before(async () => { app = await startApp({ env: { TOOLS_DIR: DIR } }); owner = await app.owner(); eng = await app.engineer(owner); });
-after(() => app.stop());
-test('in the real app: signed out nothing opens but the sign-in page and the page\'s own files', async () => {
-  for (const p of ['/old', '/api/base/start', '/api/base/customers', '/tools/adder/rules.mjs']) assert.equal((await app.req(p)).status, 401, p);
-  assert.equal((await app.req('/ui/parts.mjs')).status, 200); for (const p of ['/ui/index.html', '/ui/nothing.mjs', '/ui/..%2fdb.mjs', '/ui/../db.mjs']) assert.notEqual((await app.req(p)).status, 200, p);
-  assert.match(await (await app.req('/')).text(), /Sign in/);
-});
-test('the new page runs only its own code, and /old is the page from before, for a team member too', async () => {
-  for (const as of [owner, eng]) {
-    const r = await app.req('/', { as }), page = await r.text(), csp = r.headers.get('content-security-policy'); assert.equal(r.status, 200); assert.match(page, /\/ui\/frame\.mjs/); assert.doesNotMatch(csp.match(/script-src[^;]*/)[0], /unsafe/);
-    assert.equal((page.match(/<script>/g) ?? []).length, (csp.match(/sha256-/g) ?? []).length); assert.match(await (await app.req('/old', { as })).text(), /v-emails/);
-  }
-  assert.equal((await app.req('/tools/adder/rules.mjs', { as: eng })).status, 200); for (const p of ['/tools/adder/tool.mjs', '/tools/base/rules.mjs', '/tools/breaker/tool.mjs']) assert.notEqual((await app.req(p, { as: eng })).status, 200, p);
-});
-test('after the owner\'s login is made, setup opens', async () => { const x = await startApp(); try { const code = x.output().match(/set-up code: (\S+)/i)[1], r = await x.req('/api/setup', { method: 'POST', form: { code, name: 'Olive Owner', username: 'owner', password: 'owner password' } }); assert.equal(r.headers.get('location'), '/#setup'); } finally { await x.stop(); } });
-test('the list of backups says how to put each one back, to the owner', async () => {
-  assert.equal((await app.req('/api/backup', { as: eng })).status, 403); await app.req('/api/backup/now', { as: owner, method: 'POST' }); const { list } = await (await app.req('/api/backup', { as: owner })).json();
-  assert.ok(list.length); for (const f of list) assert.match(f.command, f.upgrade ? /^npm run restore leads-.*-before-upgrade.*\.db$/ : /^npm run restore \d{4}-\d\d-\d\d$/);
 });

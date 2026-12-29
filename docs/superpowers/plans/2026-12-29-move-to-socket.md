@@ -103,14 +103,14 @@ How it was built: [its own plan](2026-12-29-step-4-customers-and-brands.md).
 
 **Done when** the numbers match on both sides, a blocked person is refused by the database itself, and marking someone Lost in either place stops their emails.
 
-### Step 5. The new frame
+### Step 5. [The new frame](2026-12-29-step-5-new-frame.md)
 
-- [ ] `base/ui/`: menu, Today, Customers, one customer, Search, Settings, first-time setup, light and dark, as in the prototype. Ten tools fit at 1366 × 700
-- [ ] The old page moves to `/old`. Every old tool opens there from the new menu until its own day, with a way back. Its jobs for Today come from a `today(user)` beside it in `base/old-tools.mjs`, because a folder in `tools/` may not load the old files
-- [ ] An old address such as `/#leads` opens the right screen
-- [ ] The list of possible doubles, for the owner to decide
-- [ ] Settings gets People, Never contact, Backup with the list of backups and the command to restore one (it can't run while the app is open), Brands, and Tools
-- [ ] A tool that isn't built yet is not in the menu. Its steps are saved as plain reminders
+- [x] `base/ui/`: menu, Today, Customers, one customer, Search, Settings, first-time setup, light and dark, as in the prototype. Ten tools fit at 1366 × 700
+- [x] The old page moves to `/old`. Every old tool opens there from the new menu until its own day, with a way back. Its jobs for Today come from a `today(user)` in `base/old-today.mjs`, because a folder in `tools/` may not load the old files
+- [x] An old address such as `/#leads` opens the right screen
+- [x] The list of possible doubles, for the owner to decide
+- [x] Settings gets People, Never contact, Backup with the list of backups and the command to restore one (it can't run while the app is open), Brands, and Tools
+- [x] A tool that isn't built yet is not in the menu. Its steps are saved as plain reminders
 
 **Done when** the prototype's tasks 2 and 4 work on the practice app, every old screen still opens, and the owner has checked ten real customers by eye after the restart.
 

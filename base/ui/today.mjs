@@ -32,7 +32,7 @@ const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const address = (base, id) => `#${base}${id ? '/' + encodeURIComponent(id) : ''}`;
 const narrow = () => matchMedia('(max-width: 820px)').matches;
 
-let last = { base: '', id: '', jobs: [] };
+let last = { base: '', id: '', brand: 0, jobs: [] };
 const opened = new Set(); // folded groups the person opened
 
 export function listHtml(jobs, cur, base, now) {
@@ -59,14 +59,16 @@ async function drawWork(box, job, ctx, base, now) {
   const tool = toolName(ctx, job.tool), back = `<a class="btn bk" href="#${esc(base)}">Back to the list</a>`;
   const head = `${back}${lockup(job.tool, 36)}<h2 tabindex="-1">${esc(job.title)}</h2>${job.line ? `<p>${esc(job.line)}</p>` : ''}`;
 
-  if (job.href) {
+  if (job.href && !job.reminder) {
     box.innerHTML = `${head}${said(job)}<div class="acts">${btn('Open in ' + tool, { href: job.href, kind: 'go' })}${customerButton(job)}</div>`;
     return;
   }
 
   if (job.reminder) {
     const off = ctx.tools.some(t => t.id === job.tool);
-    const body = moving => `${head}${job.note ? `<p>${esc(job.note)}</p>` : ''}${said(job)}<p class="s">${esc(tool)} ${off ? 'is switched off' : 'is not here yet'}, so this is a plain reminder.</p>${moving ? moveForm(job, now) : `<div class="acts">${btn('Done', { a: 'done', kind: 'go' })}${btn('Move to later', { a: 'later' })}${customerButton(job)}</div>`}`;
+    const why = job.href ? '' : `<p class="s">${esc(tool)} ${off ? 'is switched off' : 'is not here yet'}, so this is a plain reminder.</p>`;
+    const open = job.href ? btn('Open in ' + tool, { href: job.href, kind: 'go' }) : '';
+    const body = moving => `${head}${job.note ? `<p>${esc(job.note)}</p>` : ''}${said(job)}${why}${moving ? moveForm(job, now) : `<div class="acts">${open}${btn('Done', { a: 'done', kind: open ? '' : 'go' })}${btn('Move to later', { a: 'later' })}${customerButton(job)}</div>`}`;
     const step = 'steps/' + encodeURIComponent(String(job.id).replace(/^step-/, ''));
     box.innerHTML = body(false);
     box.onclick = e => {
@@ -109,14 +111,14 @@ export async function board(el, sub, ctx, spec) {
   const { base, now = data.now } = spec, small = narrow();
   const jobs = brandJobs(data.jobs, ctx.brand, sub).filter(spec.filter || (() => true));
   let id = sub, advanced = false;
-  if (last.base === base && last.id && (!sub || sub === last.id)) {
+  if (last.base === base && last.brand === ctx.brand && last.id && (!sub || sub === last.id)) {
     const was = last.jobs.find(j => j.id === last.id), is = jobs.find(j => j.id === last.id);
     if (was && isDue(was) && !(is && isDue(is))) { advanced = true; id = small ? '' : nextJob(last.jobs, jobs, last.id); }
   }
   const cur = jobs.find(j => j.id === id) || (small ? undefined : jobs.find(isDue) || (spec.pick ? jobs[0] : undefined));
   if (sub && sub !== (advanced ? id : cur?.id)) history.replaceState(null, '', address(base));
   if (advanced && id) history.replaceState(null, '', address(base, id));
-  last = { base, id: cur?.id || '', jobs };
+  last = { base, id: cur?.id || '', brand: ctx.brand, jobs };
 
   const blank = cur ? '' : await spec.blank(jobs, now);
   if (!el.isConnected) return;

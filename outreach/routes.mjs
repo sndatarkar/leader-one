@@ -2,6 +2,7 @@
 import { approve, undoApprove, settleUnsure, pause, resume, sendingState, setSending, sentToday, todaysCap } from './queue.mjs';
 import { addDnc, removeDnc, listDnc } from '../base/dnc.mjs';
 import { isUsableEmail } from './policy.mjs';
+import { samePhone } from '../base/text.mjs';
 import { POPPINS, composeEmail } from './letter.mjs';
 import { openFollowup } from './followups.mjs';
 import { checklist, goLive, goTest } from './golive.mjs';
@@ -82,7 +83,13 @@ export function makeRoutes({ O, auth, secrets, mailer, mailLoop, readBody, now =
       return typeof b.sent === 'boolean' ? answer(settleUnsure(O, msg[1], user, b.sent)) : json(res, 400, { error: 'Say whether it was sent.' });
     }
     if (at === 'GET /dnc') return json(res, 200, { list: listDnc(O) });
-    if (at === 'POST /dnc') { const b = await body(); try { return json(res, 200, { id: addDnc(O, { email: b.email, phone: b.phone, reason: String(b.reason || ''), userId: user.id, now: now() }) }); } catch (e) { return json(res, 400, { error: e.message }); } }
+    if (at === 'POST /dnc') {
+      const b = await body(), email = String(b.email ?? '').trim(), phone = String(b.phone ?? '').trim();
+      // it would be saved and block nobody
+      if (email && !isUsableEmail(email.toLowerCase())) return json(res, 400, { error: 'This email address is not complete. Check it.' });
+      if (phone && samePhone(phone).length < 10) return json(res, 400, { error: 'This phone number is not complete. Write all 10 digits.' });
+      try { return json(res, 200, { id: addDnc(O, { email: b.email, phone: b.phone, reason: String(b.reason || ''), userId: user.id, now: now() }) }); } catch (e) { return json(res, 400, { error: e.message }); }
+    }
     const gone = req.method === 'DELETE' && p.match(/^\/dnc\/(\d+)$/);
     if (gone) return answer(removeDnc(O, gone[1], user));
     if (at === 'GET /settings') {

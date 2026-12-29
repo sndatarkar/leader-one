@@ -82,8 +82,7 @@ async function send(ctx, body) {
   const r = await ctx.api('customers', body);
   if (r.error) return r;
   const open = () => ctx.go(`#customers/${Number(r.id)}`);
-  if (r.existed) toast(`${body.name} is already a customer. Nothing is stored twice.`);
-  else toast(r.said ?? 'Customer added', r.undo ? { undo: async () => { const u = await ctx.api('undo', { token: r.undo }); toast(u.error ?? u.said ?? 'Undone'); ctx.go('#customers'); ctx.refresh(); } } : {});
+  toast(r.said ?? 'Customer added', r.undo ? { undo: async () => { const u = await ctx.api('undo', { token: r.undo }); toast(u.error ?? u.said ?? 'Undone'); if (!r.existed && !u.error) ctx.go('#customers'); return ctx.refresh(); } } : {});
   setTimeout(open, 0); // after the dialog has closed
   return r;
 }
@@ -112,6 +111,7 @@ export function addCustomer(ctx, name = '') {
       body.brandId = Number(form.querySelector('#a-brand')?.value ?? ctx.brands[0]?.id) || undefined;
       const r = await send(ctx, body);
       if (r.matches) { setTimeout(() => choose(ctx, body, r.matches), 0); return; }
+      if (r.box) { fieldError(form, 'a-' + r.box, r.error); return 'Nothing was added. See the marked box.'; }
       return r.error;
     },
   });

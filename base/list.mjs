@@ -17,7 +17,7 @@ export function list(b, user) {
   const at = (id) => out.get(rootOf.get(id));
   for (const x of ask(b, `SELECT DISTINCT customer_id id, kind FROM customer_contacts WHERE wrong_at IS NULL AND tool NOT IN ${CLOSED}`).all(closed)) { const c = at(x.id); if (c) c[x.kind === 'email' ? 'email' : 'phone'] = true; }
   for (const x of ask(b, 'SELECT customer_id id, brand_id, status FROM customer_brands ORDER BY changed_at, customer_id').all()) { const c = at(x.id); if (c) c.brands[x.brand_id] = x.status; } // the newest is read last
-  for (const x of [...ask(b, `SELECT customer_id id, what, MAX(at) at FROM history WHERE undone_at IS NULL AND test=0 AND customer_id IS NOT NULL AND tool NOT IN ${CLOSED} GROUP BY customer_id`).all(closed), ...oldLast(b)]) { const c = at(x.id); if (c && x.at > (c.last?.at ?? 0)) c.last = { what: x.what, at: x.at }; }
+  for (const x of [...ask(b, `SELECT customer_id id, what, MAX(at) at FROM history WHERE undone_at IS NULL AND test=0 AND what<>'never' AND customer_id IS NOT NULL AND tool NOT IN ${CLOSED} GROUP BY customer_id`).all(closed), ...oldLast(b)]) { const c = at(x.id); if (c && x.at > (c.last?.at ?? 0)) c.last = { what: x.what, at: x.at }; }
   for (const s of b.next.open({ user })) { const c = s.customerId && at(s.customerId); if (c && !c.next && !c.never) c.next = { id: s.id, type: s.type, tool: s.tool, line: s.line, dueAt: s.dueAt, when: s.when }; } // sooner ones come first
   return [...out.values()].sort((x, y) => x.name.localeCompare(y.name, 'en', { sensitivity: 'base' }));
 }
