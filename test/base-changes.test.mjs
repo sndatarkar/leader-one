@@ -14,7 +14,7 @@ const has = (db, table) => !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type=
 function layout(db) {
   const one = (s) => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').replace(/ ?([(),]) ?/g, '$1').trim(), out = {};
   const checks = (sql) => { const found = []; for (const m of sql.matchAll(/CHECK ?\(/g)) { let i = m.index + m[0].length, deep = 1; while (deep) { if (sql[i] === '(') deep++; if (sql[i] === ')') deep--; i++; } found.push(sql.slice(m.index, i)); } return found.sort(); };
-  for (const { type, name, sql } of db.prepare(`SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name<>'changes_done'`).all()) {
+  for (const { type, name, sql } of db.prepare(`SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name<>'changes_done' AND name NOT IN ('tool_access','job_runs') AND name NOT LIKE 'prospector_access_%'`).all()) {
     if (type !== 'table') { out[name] = one(sql).replaceAll('"', ''); continue; }
     const rows = (pragma) => db.prepare(`SELECT * FROM ${pragma}('${name}')`).all();
     out[name] = { checks: checks(one(sql)), again: /AUTOINCREMENT/.test(sql), nocase: (sql.match(/COLLATE NOCASE/g) || []).length,
@@ -44,7 +44,7 @@ test('there is a layout of each older version, back to the one before Mailer', (
 
 for (const name of [null, ...VERSIONS]) test(`${name || 'an empty database'} ends up like the last version without numbers, and loses nothing`, () => {
   const db = name ? old(name) : openDb(':memory:'), before = name ? fill(db) : {};
-  assert.equal(pending(db, TOOLS).length, 4); assert.equal(runChanges(db, TOOLS, { now: () => 5 }).length, 4); assert.equal(pending(db, TOOLS).length, 0);
+  assert.equal(pending(db, TOOLS).length, 5); assert.equal(runChanges(db, TOOLS, { now: () => 5 }).length, 5); assert.equal(pending(db, TOOLS).length, 0);
   assert.deepEqual(layout(db), layout(old(LATEST)));
   for (const [t, row] of Object.entries(before)) { const now = db.prepare(`SELECT * FROM ${t} ORDER BY rowid LIMIT 1`).get(); assert.deepEqual(Object.fromEntries(Object.keys(row).map(k => [k, now[k]])), { ...row }, t); }
   assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok'); assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);

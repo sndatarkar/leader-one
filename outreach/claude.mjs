@@ -6,6 +6,7 @@ import { checkText, shortName, withGoodbye, withPointers } from './compose.mjs';
 import { listEmails, openDraft } from './drafts.mjs';
 import { earlier, followupsDue, openFollowup } from './followups.mjs';
 import { hidePeople } from './site.mjs';
+import { NAME } from '../base/name.mjs';
 
 const MIN_SITE = 200, WORDS = [20, 60];
 const COLS = 'key,name,category,locality,address,website,rating,review_count';
@@ -117,11 +118,11 @@ export const obj = (properties, required = []) => ({ type: 'object', properties,
 const SHAPE = { type: 'string', enum: Object.keys(SHAPES) };
 const SCORE = obj(Object.fromEntries(Object.entries(SCORES).map(([k, v]) => [k, { type: 'integer', minimum: 0, maximum: 3, description: v }])), Object.keys(SCORES));
 const TOOLS = [
-  { name: 'businesses_to_write', title: 'Businesses to write to', annotations: { readOnlyHint: true }, description: 'Lists Leader-One businesses that have not been contacted, best first, with everything about how to write: rules, shapes, our services and past work, the owner\'s own writing, and what was changed in earlier emails. Call this first, then read_business and save_draft for each one.',
+  { name: 'businesses_to_write', title: 'Businesses to write to', annotations: { readOnlyHint: true }, description: `Lists ${NAME} businesses that have not been contacted, best first, with everything about how to write: rules, shapes, our services and past work, the owner's own writing, and what was changed in earlier emails. Call this first, then read_business and save_draft for each one.`,
     inputSchema: obj({ search: { type: 'string', description: 'One word from the name, area or type of business, such as "dental" or "Sadar". Use the singular.' }, count: { type: 'integer', minimum: 1, maximum: 20, description: 'How many. Default 10.' } }) },
   { name: 'read_business', title: 'Read about a business', annotations: { readOnlyHint: true, openWorldHint: true }, description: 'Opens one business\'s website and returns its text with what we know from Google Maps. Needed before save_draft.',
     inputSchema: obj({ id: { type: 'string' } }, ['id']) },
-  { name: 'save_draft', title: 'Save a draft', annotations: { readOnlyHint: false, destructiveHint: false }, description: 'Saves an email in Leader-One for a person to check and approve. Nothing is sent. Replaces your own earlier draft for that business, never a person\'s. If it is refused, fix what it says and try once more.',
+  { name: 'save_draft', title: 'Save a draft', annotations: { readOnlyHint: false, destructiveHint: false }, description: `Saves an email in ${NAME} for a person to check and approve. Nothing is sent. Replaces your own earlier draft for that business, never a person's. If it is refused, fix what it says and try once more.`,
     inputSchema: obj({ id: { type: 'string' }, tier: { type: 'string', enum: ['personal', 'segment'] }, insight: { type: 'string', description: 'The one observation you chose, in a few words. For segment, the common problem.' }, scores: SCORE, shape: SHAPE, subject: { type: 'string' }, body: { type: 'string', description: 'The opening only, starting with "Hello,". The app adds the three pointers, the closing line and the signature.' },
       quotes: { type: 'array', items: { type: 'string' }, maxItems: 3, description: '1 to 3 short passages copied word for word from website_text that prove what the email says. Empty for the segment tier, or when the business has no website of its own.' },
       assumed_problem: { type: 'string', description: 'The problem you are guessing they have, and what it costs them. One sentence, for the person approving.' },
@@ -235,7 +236,7 @@ export function makeClaudeTools({ O, readSite, now = Date.now }) {
       const note = Number(O.db.prepare(`INSERT INTO analyses (lead_key,reason,facts_json,status,created_at) VALUES (?,?,?,'claude-followup',?)`).run(key, text(why).slice(0, 500), JSON.stringify({ quotes: [], notes: three, ending: n < 4 ? ENDING : '', site: facts.site || '', insight: text(angle).slice(0, 300), followup: n, original: { body: whole } }), now()).lastInsertRowid);
       O.db.prepare(`UPDATE messages SET body=?, analysis_id=?, status='draft' WHERE id=? AND edited=0 AND status IN ('manual','draft')`).run(whole, note, open.id);
       O.log({ action: 'follow-up written by Claude', leadKey: key, detail: { message: open.id, number: n } });
-      return { saved: true, note: `Email ${n} is under Emails, Drafts in Leader-One. A person must approve it.` };
+      return { saved: true, note: `Email ${n} is under Emails, Drafts in ${NAME}. A person must approve it.` };
     },
     businesses_to_write({ search = '', count = 10 }) {
       const rows = listEmails(O, 'write', String(search), now()).rows.slice(0, Math.min(20, Math.max(1, Math.trunc(count) || 10)));
@@ -284,7 +285,7 @@ export function makeClaudeTools({ O, readSite, now = Date.now }) {
       const note = Number(O.db.prepare(`INSERT INTO analyses (lead_key,reason,facts_json,status,created_at) VALUES (?,?,?,'claude',?)`).run(l.key, text(assumed_problem).slice(0, 500), JSON.stringify({ quotes: q, site: known, shape, tier, insight: text(insight).slice(0, 300), score: total, alternate_subject: text(alternate_subject), notes: three, ending: ENDING, critique: String(critique).slice(0, 500), versions: all.slice(1).map(v => ({ ...v, body: whole(v) })), original: { subject: all[0].subject, body: whole(all[0]) } }), now()).lastInsertRowid);
       O.db.prepare(`UPDATE messages SET subject=?, body=?, analysis_id=?, status='draft' WHERE id=? AND edited=0 AND status IN ('manual','draft')`).run(all[0].subject, whole(all[0]), note, open.id);
       O.log({ action: 'draft written by Claude', leadKey: l.key, detail: { message: open.id } });
-      return { saved: true, note: 'It is under Emails, Drafts in Leader-One. A person must approve it.' };
+      return { saved: true, note: `It is under Emails, Drafts in ${NAME}. A person must approve it.` };
     },
   };
   return { list: TOOLS, async call(name, args) { return run[name](args || {}); } };

@@ -4,9 +4,9 @@ import { TOOLS } from '../../base/old-tools.mjs';
 import { initGmaps } from '../../gmaps/db.mjs';
 import { initOutreach } from '../../outreach/db.mjs';
 
-// a database with every table, and one from before the changes had numbers
+// a database with every table, and one from before the changes had numbers, whose old tools are changed again
 export const makeDb = (file = ':memory:') => { const db = openDb(file); runChanges(db, TOOLS); return db; };
-export const upgrade = (db) => { db.exec('DROP TABLE changes_done'); return runChanges(db, TOOLS); };
+export const upgrade = (db) => { db.exec(`DELETE FROM changes_done WHERE tool<>'base'`); return runChanges(db, TOOLS); };
 
 export function makeWorld({ now = Date.parse('2026-12-23T06:00:00Z') } = {}) {
   const clock = { t: now, now: () => clock.t, add: (ms) => { clock.t += ms; } };

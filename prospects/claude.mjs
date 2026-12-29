@@ -9,6 +9,7 @@ import { hideDetails } from './findings.mjs';
 import { FACTS, PITCHES, pitchOf, PRICES } from './pitch.mjs';
 import { linkedPages, openHome, siteOf, Stop } from './reader.mjs';
 import { contactOf } from './remove.mjs';
+import { NAME as APP } from '../base/name.mjs';
 
 const NAME = '{{first_name}}', WORDS = { 1: [40, 75], 2: [30, 65], 3: [12, 45] }, PAGES = 3, LITTLE = 150, PAGE_CHARS = 5000;
 
@@ -49,10 +50,10 @@ If you find nothing true and particular to say, skip the person and tell the use
 
 const VERSION = obj({ subject: { type: 'string' }, body: { type: 'string' } }, ['subject', 'body']);
 const TOOLS = [
-  { name: 'prospects_to_write', title: 'Prospects to write to', annotations: { readOnlyHint: true }, description: 'Lists people in Leader-One Prospects who are ready for their next email to be written, each with the pitch that suits them, and the rules, facts and the owner\'s own writing. Call this first, then read_prospect and save_prospect_email for each one. Use these for Calendly users and Meeticulous. For Rajmudra Media\'s businesses use businesses_to_write.',
+  { name: 'prospects_to_write', title: 'Prospects to write to', annotations: { readOnlyHint: true }, description: `Lists people in ${APP} Prospects who are ready for their next email to be written, each with the pitch that suits them, and the rules, facts and the owner's own writing. Call this first, then read_prospect and save_prospect_email for each one. Use these for Calendly users and Meeticulous. For Rajmudra Media's businesses use businesses_to_write.`,
     inputSchema: obj({ count: { type: 'integer', minimum: 1, maximum: 10, description: 'How many. Default 5.' } }) },
   { name: 'read_prospect', title: 'Read a prospect\'s website', annotations: { readOnlyHint: true, openWorldHint: true }, description: 'Reads one prospect\'s website slowly and politely, which takes up to half a minute, and returns its text. Needed before save_prospect_email.', inputSchema: obj({ id: { type: 'integer' } }, ['id']) },
-  { name: 'save_prospect_email', title: 'Save a prospect email', annotations: { readOnlyHint: false, destructiveHint: false }, description: 'Saves an email as a draft in Leader-One Prospects for a person to check and approve. Nothing is sent. Replaces your own earlier draft, never a person\'s. If it is refused, fix what it says and try once more.',
+  { name: 'save_prospect_email', title: 'Save a prospect email', annotations: { readOnlyHint: false, destructiveHint: false }, description: `Saves an email as a draft in ${APP} Prospects for a person to check and approve. Nothing is sent. Replaces your own earlier draft, never a person's. If it is refused, fix what it says and try once more.`,
     inputSchema: obj({ id: { type: 'integer' }, email_number: { type: 'integer', minimum: 1, maximum: 3 }, subject: { type: 'string', description: '2 to 5 words.' }, body: { type: 'string', description: `The whole message, starting with "Hello ${NAME},". No sign-off.` },
       insight: { type: 'string', description: 'The one thing about them this email rests on, in a few words.' }, quotes: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 3, description: '1 to 3 short passages copied word for word from website_text that prove it.' },
       why: { type: 'string', description: 'One sentence for the person approving: why this suits this person.' }, critique: { type: 'string', description: 'One sentence: why this version won.' },
@@ -139,7 +140,7 @@ export function makeProspectTools({ O, reader, now = Date.now }) {
       const own = same(said(emailsOf(O, p.id).filter(m => m.status === 'sent' && m.body))); if (own) return { error: `They already received this sentence: "${own}"` };
       const again = same(notOffer(said(O.db.prepare(`SELECT * FROM prospect_emails WHERE prospect_id<>? AND claude_json IS NOT NULL AND body IS NOT NULL ORDER BY id DESC LIMIT 200`).all(p.id)))); if (again) return { error: `Someone else's email has the same sentence: "${again}" Say it differently. Nobody should get the same email.` };
       const r = saveClaudeDraft(O, p, t.number, all[0], { pitch, insight: text(insight).slice(0, 300), quotes: q, why: text(why).slice(0, 500), critique: text(critique).slice(0, 500), versions: all.slice(1), original: all[0] });
-      return r.error ? r : { saved: true, note: 'It is in Prospects, under Emails, in Leader-One. A person must approve it.' };
+      return r.error ? r : { saved: true, note: `It is in Prospects, under Emails, in ${APP}. A person must approve it.` };
     },
   };
   return { list: TOOLS, async call(name, args) { return run[name](args || {}); } };

@@ -7,6 +7,7 @@ import { openFollowup } from './followups.mjs';
 import { checklist, goLive, goTest } from './golive.mjs';
 import { labelReply, listReplies, openReplies, readThread, results, sendReply } from './replies.mjs';
 import { listEmails, neverContact, openDraft, readEmail, saveDraft, skipDraft } from './drafts.mjs';
+import { NAME } from '../base/name.mjs';
 
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); return true; };
 
@@ -29,7 +30,7 @@ async function sendTest(O, user, mailer) {
   if (!who.senderName || !to) return { error: 'Save the sender details first.' };
   if (!mailer.ready) return { error: 'Add the mailbox and its app password to the .env file first.' };
   try {
-    await mailer.send({ to, fromName: who.senderName, subject: '[Test] Leader-One can send email', ...composeEmail('Hello,\n\nThis is a test from Leader-One. If you can read it, sending works.\n\nYour emails to businesses will look like this one.', who) });
+    await mailer.send({ to, fromName: who.senderName, subject: `[Test] ${NAME} can send email`, ...composeEmail(`Hello,\n\nThis is a test from ${NAME}. If you can read it, sending works.\n\nYour emails to businesses will look like this one.`, who) });
   } catch (e) { return { error: e.kind === 'rejected' ? 'Gmail refused your test address. Check it.' : e.kind ? e.message : 'The connection dropped. Look in your inbox to see whether the test arrived.' }; }
   O.log({ userId: user.id, action: 'connection test email sent' });
   return { ok: true };

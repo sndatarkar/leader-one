@@ -1,4 +1,4 @@
-# Watchdog: keep the Leader-One server alive. The app carries on with interrupted searches itself.
+# Watchdog: keep the app's server alive. The app carries on with interrupted searches itself.
 # Stop it by creating a file named  watchdog.stop  in this folder (or closing the window).
 
 Set-Location -Path $PSScriptRoot
