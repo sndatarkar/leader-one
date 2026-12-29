@@ -37,7 +37,7 @@ export function isUsableEmail(s) {
 }
 
 // Indian mobiles only. 0712 is Nagpur's landline code, which otherwise looks like a mobile.
-export const isMobile = (phone) => /^(91|0)?(?!712)[6-9]\d{9}$/.test(String(phone ?? '').replace(/[\s()+-]/g, ''));
+export const isMobile = (phone) => /^(91|0)?(?!712)[6-9]\d{9}$/.test(String(phone ?? '').replace(/[०-९]/g, d => d.charCodeAt(0) - 0x966).replace(/[\s()+-]/g, ''));
 
 // The signature, address and opt-out line are added by code to every email, so nobody can leave them out
 const OPT_OUT = "Not interested? Reply STOP and we won't email you again.";

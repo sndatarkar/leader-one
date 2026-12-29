@@ -15,7 +15,7 @@ import { makeOffice } from './helpers/base.mjs';
 import { serveFakeX } from './helpers/fake-x.mjs';
 import { startApp } from './helpers/server.mjs';
 
-const { found } = await allTools(), MIN = 60_000, DAY = 86_400_000;
+const found = (await allTools()).found.filter(f => f.id === 'poster'), MIN = 60_000, DAY = 86_400_000;
 function office(outside = {}) {
   const w = makeOffice(), said = [], tools = makeTools({ O: w.O, found, now: w.clock.now, taken: OLD_ACTIONS, outside, log: (...a) => said.push(a.join(' ')) }); let n = 0;
   const ask = async (as, method, p, body = {}) => { const r = await tools.answer(as, method, new URL('http://localhost/api/poster' + p), async () => JSON.stringify(body)); return [r.code, r.data]; };

@@ -1,0 +1,288 @@
+// Caller's screens: one call on the work side, what was called lately, and its part of Settings.
+// What a person typed or opened lives in S, not in the page, so drawing again never loses it.
+import { RESULTS } from './rules.mjs';
+
+const IST = 19_800_000, DAY = 86_400_000;
+const LANGS = [['mr', 'Marathi'], ['hi', 'Hindi'], ['en', 'English']];
+const CODE = { marathi: 'mr', hindi: 'hi', english: 'en', mr: 'mr', hi: 'hi', en: 'en' };
+const MAKES = { call: 'caller', email: 'mailer', sample: 'maker', quote: 'quoter' }; // the tool behind each next step
+const WEEK = [[1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday'], [6, 'Saturday'], [0, 'Sunday']];
+
+export const S = { lang: '', jobs: {}, typed: {} };
+try { S.lang = localStorage.getItem('clLang') || ''; } catch { /* no storage */ }
+const sending = new Set(); // one result for one job at a time, also through a redraw
+
+const india = t => new Date(t + IST).toISOString().slice(0, 10);
+const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+
+// ---------- what is shown and sent (pure) ----------
+export const langOf = (j, st) => st.lang || (CODE[j.language] ?? (S.lang || 'mr'));
+
+export function resultBody(result, st, more = {}) {
+  return { result, note: st.note?.trim() || undefined, contactId: st.dialled, ...more };
+}
+
+// The result a key chooses, '' when it chooses none
+export function keyResult(e, dialogOpen) {
+  if (dialogOpen || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return '';
+  if (e.target?.isContentEditable || /^(input|textarea|select)$/i.test(e.target?.tagName ?? '')) return '';
+  return RESULTS.find(r => r.key && String(r.key) === e.key)?.id ?? '';
+}
+
+// When to call back. A day without a time may be today
+export function backTime(P, date, time, now) {
+  if (!date || date < india(now)) return { box: 'wd', error: 'Choose today or a later day.' };
+  const dueAt = P.toTime(date, time || '00:00');
+  if (time && !(dueAt > now)) return { box: 'wt', error: 'Choose a time later than now.' };
+  return { dueAt, when: time ? 'at' : 'day' };
+}
+export function laterTime(P, date, time, now) {
+  if (!date || date <= india(now)) return { box: 'wd', error: 'Choose a day after today.' };
+  return { dueAt: P.toTime(date, time || '00:00'), when: time ? 'at' : 'day' };
+}
+
+export const waUrl = (number, message) => `https://wa.me/${String(number).replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+
+const say = (P, text, lang, day) => `<div class="say"><p${lang ? ` lang="${P.esc(lang)}"` : ''}>${P.esc(text)}</p>${day ? `<small>${P.esc(day)}</small>` : ''}</div>`;
+
+function whenForm(P, st, now) {
+  const later = st.panel === 'later', first = india(later ? now + DAY : now);
+  return `<form novalidate class="f"><div class="fr">${P.field({ id: 'wd', label: 'Day', type: 'date', value: st.date ?? first, more: `min="${first}"` })}${P.field({ id: 'wt', label: later ? 'Time, if it matters' : 'Time (you can leave it empty)', type: 'time', value: st.time })}</div><div class="fl">${P.btn('Save', { kind: 'go' })}${P.btn('Go back', { a: 'back' })}</div></form>`;
+}
+
+function notHere(P, next, tools) {
+  const names = next.filter(t => MAKES[t] && !tools.some(x => x.id === MAKES[t] && x.on)).map(t => cap(MAKES[t]));
+  if (!names.length) return '';
+  const all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} are` : `${names[0]} is`;
+  return `<p class="s">${P.esc(all)} not here yet, so this is saved as a reminder in Today.</p>`;
+}
+
+function answer(j, st, env) {
+  const P = env.parts, { esc, btn } = P, lang = langOf(j, st), back = btn('Go back', { a: 'back' });
+  if (st.panel === 'yes') return `<p>Good. What happens next?</p><div class="fl">${j.next.map(t => btn(P.STEP[t] ?? t, { a: 'next', v: t })).join('')}${back}</div>${notHere(P, j.next, env.tools)}`;
+  if (st.panel === 'back' || st.panel === 'nextcall') return `<p>When do they want a call?</p>${whenForm(P, st, env.now)}`;
+  if (st.panel === 'details') {
+    if (j.whatsapp) return `${P.field({ id: 'cl-msg', label: 'Message', type: 'textarea', value: st.msg?.[lang] ?? j.message[lang], more: `lang="${lang}"` })}<p class="s">WhatsApp opens with this message. You press send there.</p><div class="acts">${btn('Open WhatsApp', { a: 'wa', kind: 'go' })}${back}</div>`;
+    const way = j.email ? btn('Write email', { a: 'email' }) : btn('Add a number or email', { href: '#customers/' + encodeURIComponent(j.customer.id) });
+    return `${P.msg('warn', 'WhatsApp needs a mobile number.', '', way)}<div class="acts">${back}</div>`;
+  }
+  return `<div class="res">${RESULTS.filter(r => r.key).map(r => `<button type="button" class="btn" data-a="res" data-v="${esc(r.id)}">${esc(r.name)}<kbd>${esc(r.key)}</kbd></button>`).join('')}<button type="button" class="btn no" data-a="res" data-v="never">Never contact</button></div>`;
+}
+
+export function workHtml(j, st, env) {
+  const P = env.parts, { esc, btn } = P, c = j.customer, lang = langOf(j, st), panel = st.panel || '';
+  const at = [c.kind, c.area].filter(Boolean).join(' in '), here = '#customers/' + encodeURIComponent(c.id);
+  const first = j.numbers[0], dialled = j.numbers.find(n => n.id === st.dialled);
+  let h = `${P.lockup('caller', 36)}<h2 tabindex="-1">Call ${esc(c.name)}</h2><p>${at ? `${esc(at)}. ` : ''}<a class="lnk" href="${esc(here)}">Open customer</a></p>`;
+  h += [...new Set([j.why, j.line, j.note].filter(Boolean))].map(x => `<p class="s">${esc(x)}</p>`).join('');
+  if (!first) h += P.msg('warn', 'No phone number', 'Add it to the customer first.', btn('Open customer', { href: here }));
+  h += `<div class="acts">${j.numbers.map((n, i) => btn(`Call ${n.value}`, { a: 'dial', v: n.id, icon: 'Call', kind: !i && (!panel || panel === 'later') ? 'go' : '' })).join('')}${btn('Move to later', { a: 'later' })}</div>`;
+  if (dialled) h += `<p class="dial n">${esc(dialled.value)}</p>${dialled.person ? `<p>Ask for ${esc(dialled.person)}</p>` : ''}<div class="fl">${btn('Copy number', { a: 'copy', icon: 'Copy' })}<span class="s">Dial it on your own phone. ${esc(env.name)} does not place calls.</span></div>`;
+  if (panel === 'later') h += `<h3>Move to when?</h3>${whenForm(P, st, env.now)}`;
+  if (j.said?.text) h += `<h3>What they last said</h3>${say(P, j.said.text, CODE[String(j.said.language).toLowerCase()] ?? (/[\u0900-\u097f]/.test(j.said.text) ? 'mr' : ''), P.day(j.said.at))}`;
+  else if (j.talk?.text) h += `<h3>Last phone talk</h3>${say(P, j.talk.text, '', P.day(j.talk.at))}`;
+  h += `<h3>What to say</h3><div class="fl" role="group" aria-label="Language">${LANGS.map(([v, t]) => btn(t, { a: 'lang', v, more: `aria-pressed="${v === lang}"` })).join('')}</div>${say(P, j.say[lang], lang)}<p class="s">${j.from === 'claude' ? `Claude wrote this from what ${esc(env.name)} knows. Read it before you say it.` : 'This is your standard opening.'}</p>`;
+  if (j.facts.length) h += `<h3>Good to know</h3><ul class="know">${j.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`;
+  h += `<h3>How did the call go?</h3>${st.error ? `<p class="err" role="alert" tabindex="-1">${P.icon('Warning')}${esc(st.error)}</p>` : ''}`;
+  // without a number there is nothing to report, only Never contact
+  if (!first) return h + `<div class="acts">${btn('Never contact', { a: 'res', v: 'never' })}</div>`;
+  return h + P.field({ id: 'cl-note', label: 'Note, if you want to add one', type: 'textarea', value: st.note }) + answer(j, st, env);
+}
+
+export function doneHtml(P, j) {
+  if (!j.lately.length) return P.empty('hello', 'No calls yet', 'Your calls are listed here once you save a result.');
+  const line = (name, x) => `<tr><th scope="row">${name}</th><td class="n">${Number(x.calls)}</td><td class="n">${Number(x.answered)}</td><td class="n">${Number(x.interested)}</td></tr>`;
+  return `<div class="scroll"><table class="dt"><thead><tr><th scope="col">When</th><th scope="col">Calls</th><th scope="col">Answered</th><th scope="col">Interested</th></tr></thead><tbody>${line('Today', j.today)}${line('This week', j.week)}${line('Last week', j.lastWeek)}</tbody></table></div>${j.early ? '<p class="s">Too early to judge</p>' : ''}<h3>Last calls</h3>${j.lately.map(x => P.row({ href: '#customers/' + encodeURIComponent(x.customerId), title: x.name, line: [RESULTS.find(r => r.id === x.result)?.name ?? x.result, x.note].filter(Boolean).join('. '), time: `${P.day(x.at)}, ${P.time(x.at)}` })).join('')}`;
+}
+
+// ---------- settings (pure) ----------
+const boxId = (kind, brand, lang) => `cl-${kind}-${Number(brand)}-${lang}`;
+export function values(s) {
+  const v = { 'cl-target': s.target, 'cl-start': s.start, 'cl-end': s.end };
+  for (const [d] of WEEK) v['cl-day-' + d] = s.days.includes(d);
+  for (const b of s.brands) for (const [l] of LANGS) { v[boxId('say', b.id, l)] = b.say[l]; v[boxId('msg', b.id, l)] = b.message[l]; }
+  return v;
+}
+export function settingsBody(v, brands) {
+  const words = (kind, id) => Object.fromEntries(LANGS.map(([l]) => [l, String(v[boxId(kind, id, l)] ?? '')]));
+  return { target: Number(v['cl-target']), days: WEEK.map(([d]) => d).filter(d => v['cl-day-' + d]), start: Number(v['cl-start']), end: Number(v['cl-end']),
+    brands: brands.map(b => ({ id: b.id, name: b.name, say: words('say', b.id), message: words('msg', b.id) })) };
+}
+// which box a refusal is about, '' when it is about none in particular
+export function badBox(error, v) {
+  if (/calls a day/.test(error)) return 'cl-target';
+  if (/calling hours/.test(error)) return 'cl-end';
+  const kind = /opening/.test(error) ? 'say' : /WhatsApp message/.test(error) ? 'msg' : '';
+  const long = /too long/.test(error);
+  if (!kind && !long) return '';
+  return Object.keys(v).find(k => (long ? /^cl-(say|msg)-/.test(k) && String(v[k]).trim().length > 1000 : k.startsWith(`cl-${kind}-`) && !String(v[k]).trim())) ?? '';
+}
+
+export function settingsHtml(P, s, typed) {
+  const { esc, field, btn } = P, v = { ...values(s), ...typed };
+  const hour = h => `${h % 12 || 12}:00 ${h % 24 < 12 ? 'am' : 'pm'}`;
+  const hours = (id, label, from) => field({ id, label, value: v[id], options: Array.from({ length: 24 }, (_, i) => [i + from, hour(i + from)]) });
+  const area = (kind, b, l, label) => field({ id: boxId(kind, b.id, l), label, type: 'textarea', value: v[boxId(kind, b.id, l)], more: `lang="${l}" maxlength="1000"` });
+  return `<form novalidate>${field({ id: 'cl-target', label: 'Calls a day', type: 'number', value: v['cl-target'], more: 'min="1" max="200"' })}<div class="fr">${hours('cl-start', 'From', 0)}${hours('cl-end', 'To', 1)}</div><div class="f" role="group" aria-labelledby="cl-days"><span class="lab" id="cl-days">Days</span><div class="fl">${WEEK.map(([d, t]) => `<label class="ck"><input type="checkbox" id="cl-day-${d}"${v['cl-day-' + d] ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div><p class="s">{name} becomes the customer's name and {brand} yours.</p>${s.brands.map(b => `<h3>${esc(b.name)}</h3>${LANGS.map(([l, t]) => area('say', b, l, `Opening in ${t}`) + area('msg', b, l, `WhatsApp message in ${t}`)).join('')}`).join('')}<p class="err" data-wrong role="alert" hidden></p>${btn('Save', { kind: 'go' })}</form>`;
+}
+
+// ---------- drawing and doing ----------
+// One listener for the number keys, whatever was drawn last
+let keys = null;
+if (typeof document !== 'undefined') document.addEventListener('keydown', e => keys?.(e));
+
+export async function work(el, job, ctx) {
+  el.dataset.kept = ''; // a note, a day or a message lives in S, so the list may be drawn again each minute
+  const P = ctx.parts, n = String(job.id).replace(/^step-/, ''), url = `/api/caller/jobs/${encodeURIComponent(n)}`;
+  const stop = P.waiting(el);
+  let j = await ctx.api(url);
+  stop();
+  if (!el.isConnected) return;
+  if (j.error) {
+    el.innerHTML = P.wrong(j.error);
+    el.onclick = e => { if (e.target.closest('[data-a="again"]')) work(el, job, ctx); };
+    return;
+  }
+  const drawn = Date.now();
+  let st = S.jobs[job.id] ??= {};
+  const focus = sel => el.querySelector(sel)?.focus();
+  const draw = () => { el.innerHTML = workHtml(j, st, { parts: P, name: ctx.name, tools: ctx.tools, now: Date.now() }); };
+
+  // saved: only the note is kept, for Undo or the same call later. Refused: everything typed is still there
+  async function send(path, body) {
+    if (sending.has(job.id)) return {};
+    sending.add(job.id);
+    const kept = st;
+    S.jobs[job.id] = { note: st.note };
+    let r;
+    try { r = await ctx.act(path, body); } finally { sending.delete(job.id); }
+    if (r.error) {
+      st = S.jobs[job.id] = kept;
+      st.error = r.error;
+      if (el.isConnected) { draw(); focus('[role="alert"]'); }
+    }
+    return r;
+  }
+  const result = (id, more) => send(url + '/result', resultBody(id, { ...st, dialled: st.dialled ?? j.numbers[0]?.id }, more));
+  const open = (panel, from) => {
+    Object.assign(st, { panel, from, date: undefined, time: undefined, error: '' });
+    draw();
+    focus(panel === 'yes' ? '[data-a="next"]' : panel === 'details' ? '#cl-msg, [data-a="email"], .msg a' : '#wd');
+    if (panel !== 'later') el.lastElementChild.scrollIntoView({ block: 'nearest' }); // a key works from the top of the page too
+  };
+  const choose = id => {
+    const from = `[data-a="res"][data-v="${id}"]`;
+    if (id === 'interested') return open('yes', from);
+    if (id === 'details') return open('details', from);
+    if (id === 'back') return open('back', from);
+    if (id !== 'never') return result(id);
+    P.ask({
+      title: `Never contact ${j.customer.name}?`, body: '<p>No tool will call, email or remind them, for any brand.</p>', yes: 'Never contact', kind: 'bad',
+      onYes: async () => (await result('never')).error,
+    });
+  };
+
+  el.onclick = async e => {
+    const t = e.target.closest('[data-a]');
+    if (!t) return;
+    const { a, v } = t.dataset;
+    if (a === 'dial') {
+      const now = await ctx.api(url); // never contact, or done by someone else, since this page was drawn
+      if (!el.isConnected) return;
+      if (now.error) { P.toast(now.error); return ctx.refresh(); }
+      j = now; st.dialled = Number(v); draw(); return focus(`[data-a="dial"][data-v="${Number(v)}"]`);
+    }
+    if (a === 'copy') {
+      try { await navigator.clipboard.writeText(j.numbers.find(x => x.id === st.dialled).value); P.toast('Number copied'); }
+      catch { P.toast('Not copied. Select the number and copy it.'); }
+      return;
+    }
+    if (a === 'lang') {
+      st.lang = S.lang = v;
+      try { localStorage.setItem('clLang', v); } catch { /* no storage */ }
+      draw(); return focus(`[data-a="lang"][data-v="${v}"]`);
+    }
+    if (a === 'later') return open('later', '[data-a="later"]');
+    if (a === 'back') { const { from } = st; st.panel = ''; draw(); return focus(from); }
+    if (a === 'res') return choose(v);
+    if (a === 'next') return v === 'call' ? open('nextcall', st.from) : result('interested', { next: v });
+    if (a === 'email') return result('details', { next: 'email' });
+    if (a === 'wa') {
+      if (sending.has(job.id)) return;
+      const tab = window.open('', '_blank'), to = waUrl(j.whatsapp, el.querySelector('#cl-msg').value); // inside the click, or the browser blocks it
+      if (!tab) { st.error = 'Your browser blocked WhatsApp. Allow pop-ups for this page, then try again.'; draw(); return focus('[role="alert"]'); }
+      tab.opener = null;
+      let r = {};
+      try { r = await result('details'); } finally { if (r.ok) tab.location = to; else tab.close(); } // refused, such as Never contact a moment ago: then nobody is written to
+      return;
+    }
+  };
+  el.oninput = e => {
+    const { id, value } = e.target;
+    if (id === 'cl-note') st.note = value;
+    if (id === 'wd') st.date = value;
+    if (id === 'wt') st.time = value;
+    if (id === 'cl-msg') (st.msg ??= {})[langOf(j, st)] = value;
+  };
+  el.onsubmit = e => {
+    e.preventDefault();
+    const later = st.panel === 'later', date = el.querySelector('#wd').value, time = el.querySelector('#wt').value;
+    const t = (later ? laterTime : backTime)(P, date, time, Date.now());
+    ['wd', 'wt'].forEach(id => P.fieldError(el, id, t.box === id ? t.error : ''));
+    if (t.error) return;
+    const { dueAt, when } = t;
+    if (later) return send(`steps/${encodeURIComponent(n)}/move`, { dueAt, when });
+    return result(st.panel === 'back' ? 'back' : 'interested', { dueAt, when, ...(st.panel === 'nextcall' && { next: 'call' }) });
+  };
+  keys = e => {
+    if (!el.isConnected || sending.size || Date.now() - drawn < 700 || !j.numbers.length || // a key tapped twice is not a result for the next person
+      (st.panel && st.panel !== 'later')) return;
+    const id = keyResult(e, !!document.querySelector('dialog[open]'));
+    if (id) { e.preventDefault(); choose(id); }
+  };
+  draw();
+}
+
+// ---------- Done lately ----------
+async function done(el, ctx) {
+  const P = ctx.parts, stop = P.waiting(el), j = await ctx.api('/api/caller/numbers');
+  stop();
+  if (!el.isConnected) return;
+  el.innerHTML = j.error ? P.wrong(j.error) : doneHtml(P, j);
+  el.onclick = e => { if (e.target.closest('[data-a="again"]')) done(el, ctx); };
+}
+
+// ---------- settings ----------
+async function settings(el, ctx) {
+  const P = ctx.parts, stop = P.waiting(el), s = await ctx.api('/api/caller/settings');
+  stop();
+  if (!el.isConnected) return;
+  el.onclick = e => { if (e.target.closest('[data-a="again"]')) settings(el, ctx); };
+  if (s.error) { el.innerHTML = P.wrong(s.error); return; }
+  el.innerHTML = settingsHtml(P, s, S.typed);
+  const box = e => e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  el.oninput = el.onchange = e => { if (e.target.id) S.typed[e.target.id] = box(e); };
+  el.onsubmit = async e => {
+    e.preventDefault();
+    const form = e.target, button = form.querySelector('[type="submit"]'), wrong = form.querySelector('[data-wrong]');
+    if (button.disabled) return;
+    button.disabled = true;
+    const v = Object.fromEntries([...form.querySelectorAll('input, select, textarea')].map(x => [x.id, x.type === 'checkbox' ? x.checked : x.value]));
+    Object.keys(v).forEach(id => P.fieldError(form, id, ''));
+    wrong.hidden = true;
+    const r = await ctx.api('/api/caller/settings', settingsBody(v, s.brands));
+    button.disabled = false;
+    if (!r.error) { S.typed = {}; return P.toast(r.said ?? 'Saved'); }
+    const id = badBox(r.error, v);
+    if (id) return P.fieldError(form, id, r.error);
+    wrong.textContent = r.error;
+    wrong.hidden = false;
+  };
+}
+
+export default {
+  start: { name: 'Call', choose: 'customer', step: 'call' },
+  views: [{ id: 'done', name: 'Done lately', line: 'Your last calls, and how many', show: done }],
+  work,
+  settings: { line: 'Target, calling hours, what to say', show: settings },
+};

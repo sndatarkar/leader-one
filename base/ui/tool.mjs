@@ -22,7 +22,7 @@ export async function show(el, sub, ctx, id) {
     pick: true,
     views: screen.views,
     style: ` style="${own(id)}"`,
-    head: () => `<h1 tabindex="-1" aria-label="${esc(name)}">${lockup(id, 34)}</h1>${action('')}<p class="s">${esc(tool.job)}</p>`,
+    head: (now, today) => `<h1 tabindex="-1" aria-label="${esc(name)}">${lockup(id, 34)}</h1>${action('')}<p class="s">${esc(tool.job)}</p>${today.notes?.[id] ? `<p class="s">${esc(today.notes[id])}</p>` : ''}`,
     blank: () => '',
     after: (jobs, blank, view) => (jobs.length || view ? '' : empty('done', `Nothing waiting in ${name}`, tool.job, action(jobs.some(isDue) ? '' : 'go'))),
   });
@@ -30,7 +30,7 @@ export async function show(el, sub, ctx, id) {
   el.addEventListener('click', async e => {
     if (!e.target.closest('[data-a="start"]')) return;
     if (start.choose !== 'customer') return start.run?.(ctx);
-    // ponytail: a screen says what choosing does with start.pick; without it the customer's page opens
-    (await import('./find.mjs')).openFind(ctx, { title: start.name, pick: c => (start.pick ? start.pick(c, ctx) : ctx.go('customers/' + c.id)) });
+    // ponytail: a screen says what choosing does with start.step or start.pick; without them the customer's page opens
+    (await import('./find.mjs')).openFind(ctx, { title: start.name, pick: async c => (start.step ? (await import('./customer.mjs')).openStep(ctx, c.id, start.step) : start.pick ? start.pick(c, ctx) : ctx.go('customers/' + c.id)) });
   });
 }

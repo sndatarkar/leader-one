@@ -27,7 +27,7 @@ while they are still interested. Caller gives one person one list, one button fo
   So keeping a find and pressing Call can't become a cold call by accident. Caller does this with `offer` in its `tool.mjs`, and it works the same from every tool.
 - Meeticulous customers are never offered Call, because that brand has its own calling desk. This is a setting of the brand.
 - Test replies never put anyone on the list.
-- Never listed: never contact, Lost, no working number.
+- Never listed: never contact, Lost. **Changed while building (my call):** someone without a working number stays listed with "No phone number" and a button to add one, so a promised call isn't lost.
 
 ## The screen
 

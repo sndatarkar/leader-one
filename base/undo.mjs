@@ -65,7 +65,8 @@ export function back(b, token, user) {
   const NO = Symbol('no'); let r;
   try {
     together(b, () => {
-      for (const table of Object.keys(TABLES)) for (const c of t.rows.filter(x => x.t === table)) if (!(table !== 'customers' && made.has((c.is ?? c.was).customer_id))) putRow(b, c);
+      // What was added goes first: a second open step of the same kind has no room beside the one that comes back
+      for (const table of Object.keys(TABLES)) for (const c of t.rows.filter(x => x.t === table).sort((x, y) => !!x.was - !!y.was)) if (!(table !== 'customers' && made.has((c.is ?? c.was).customer_id))) putRow(b, c);
       for (const id of made) b.db.prepare('DELETE FROM customers WHERE id=?').run(id); // with all that hangs on it
       if (t.rows.some(c => c.t === 'customers' && c.is?.never_at && c.was && !c.was.never_at)) { const still = blocker(b); if (t.rows.some(c => c.t === 'customers' && c.was && !c.was.never_at && still(c.was))) { r = LATER; throw NO; } } // a real no came in meanwhile
       r = t.putBack?.(); if (r?.error) throw NO;

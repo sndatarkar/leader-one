@@ -1,7 +1,7 @@
 // The Customers screen: everyone this person may see, one line each, with the last thing and the next step.
 import { closedTo } from './access.mjs';
 import { get } from './customers.mjs';
-import { of } from './history.mjs';
+import { of, reached } from './history.mjs';
 import { foundAt, oldLast } from './old-work.mjs';
 import { ask } from './together.mjs';
 
@@ -30,7 +30,7 @@ export function page(b, id, user, able = () => false) {
   const first = (test) => real.filter(test).reduce((a, h) => (a === null || h.at < a ? h.at : a), null), all = Object.values(customer.brands), is = (...s) => all.some(x => s.includes(x.status));
   // a status can say more than the history does, for what happened before the history began. Then the day isn't known
   const marks = [[customer.tool === 'prospector' ? 'prospector' : 'leader', 'Found', foundAt(b, customer.ids) ?? customer.addedAt, true],
-    ['mailer', 'Wrote', first(h => h.what === 'email_sent'), all.some(x => x.wrote) || is('contacted')], ['caller', 'Talked', first(h => TALKED.includes(h.what) || h.said != null), all.some(x => x.talked)],
+    ['mailer', 'Wrote', first(h => h.what === 'email_sent'), all.some(x => x.wrote) || is('contacted')], ['caller', 'Talked', first(h => TALKED.includes(h.what) || h.said != null || reached(h)), all.some(x => x.talked)],
     ['maker', 'Sample sent', first(h => h.what === 'sample_sent')], ['quoter', 'Quote', first(h => h.what === 'quote_sent')], ['reporter', 'Client', first(h => h.what === 'client'), is('client')]].map(([tool, name, at, yes]) => ({ tool, name, at, done: at != null || !!yes }));
   const furthest = marks.findLastIndex(m => m.done), wire = marks.map((m, i) => ({ ...m, skipped: !m.done && i < furthest }));
   return { customer, history, steps, wire, can: customer.never ? [] : can(b, customer, brands, able) };
@@ -40,7 +40,7 @@ function can(b, c, brands, able) {
   const has = (...kinds) => c.contacts.some(x => !x.wrong && kinds.includes(x.kind)), out = [];
   const known = new Set(ask(b, 'SELECT DISTINCT brand_id id FROM customer_brands WHERE customer_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(c.ids)).map(r => r.id)), mine = known.size ? brands.filter(x => known.has(x.id)) : brands;
   const add = (type, tool, ok) => { for (const x of mine) if (ok(x)) out.push({ type, tool, brandId: x.id, ...(type === 'call' && !c.brands[x.id].talked && { why: true }), ...(!able(tool) && { reminder: true }) }); };
-  if (has('phone', 'whatsapp')) add('call', 'caller', x => x.calls);
+  if (has('phone', 'whatsapp')) add('call', 'caller', x => x.calls && c.brands[x.id].status !== 'lost');
   if (has('email')) add('email', 'mailer', () => true);
   add('sample', 'maker', x => x.quotes); add('quote', 'quoter', x => x.quotes); // websites are for the brand that sells them
   add('report', 'reporter', x => c.brands[x.id].status === 'client');

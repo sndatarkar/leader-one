@@ -12,7 +12,7 @@ import { stands } from './undo.mjs';
 
 const DAY = 86_400_000, bad = (error) => ({ error }), DETAILS = ['name', 'kind', 'area', 'address', 'city', 'state', 'website', 'language', 'gstin', 'billingAddress', 'phone', 'whatsapp', 'email', 'person'];
 
-// tools: { menu(user), able(id), today(user), switchTool(user, id, on) }
+// tools: { menu(user), able(id), today(user), notes(user), switchTool(user, id, on) }
 export function baseRoutes(b, tools) {
   const brandOk = (id) => id == null || (['number', 'string'].includes(typeof id) && !!ask(b, 'SELECT 1 FROM brands WHERE id=?').get(Number(id) || 0)), odd = (body) => DETAILS.some(k => body[k] != null && typeof body[k] !== 'string'), text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const undoable = (user, said, work) => { const r = b.undo.around(user, () => { const x = work(); return x?.error ? x : { ok: true, said, ...x }; }); return r.error ? r : { ...r, said }; };
@@ -24,7 +24,7 @@ export function baseRoutes(b, tools) {
       const all = list(b, user), count = (id) => all.filter(c => c.brands[id]).length;
       return { name: NAME, user: { id: user.id, name: user.name, role: user.role }, brands: b.brands.all().map(x => ({ id: x.id, name: x.name, city: x.city ?? '', languages: x.languages ?? [], calls: !!x.calls, quotes: !!x.quotes, customers: count(x.id) })), tools: tools.menu(user), doubles: b.customers.same(user).length };
     }),
-    team('GET', '/today', ({ user }) => ({ now: b.now(), jobs: tools.today(user) })),
+    team('GET', '/today', ({ user }) => ({ now: b.now(), jobs: tools.today(user), notes: tools.notes(user) })),
 
     team('GET', '/customers', ({ user }) => ({ now: b.now(), customers: list(b, user), doubles: b.customers.same(user).length })),
     team('GET', '/customers/:id', ({ user, params }) => page(b, params.id, user, tools.able) ?? bad("Can't find that customer.")),

@@ -37,6 +37,13 @@ export function runChanges(db, tools, { before = () => {}, now = Date.now } = {}
   }
 }
 
+// The database itself refuses a row about someone who may never be contacted. For every table of a tool that leads to reaching a customer.
+// Marking them again as they were, such as an Undo, is allowed: only a new row or another customer is checked
+export function refuseBlocked(db, table) {
+  for (const [name, event] of [['new', 'INSERT'], ['moved', 'UPDATE OF customer_id']]) db.exec(`CREATE TRIGGER IF NOT EXISTS ${table}_never_${name} BEFORE ${event} ON ${table} WHEN EXISTS (SELECT 1 FROM customers WHERE id=NEW.customer_id AND never_at IS NOT NULL)
+    BEGIN SELECT RAISE(ABORT, 'this customer is on the never contact list'); END`);
+}
+
 export function addColumns(db, table, columns) {
   const there = new Set(db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map(c => c.name));
   for (const [name, type] of columns) if (!there.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
