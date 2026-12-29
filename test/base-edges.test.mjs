@@ -53,8 +53,8 @@ test('a private phone number is not shown in the list when it is blocked', () =>
 test('many businesses at one directory or mail provider are not one website', () => {
   for (const u of ['https://www.zomato.com/nagpur/a', 'https://m.zomato.com/b', 'http://gmail.com', 'https://dir.indiamart.com/x', 'https://www.swiggy.com/x', 'https://business.site', 'https://jsdl.in/x', 'https://g.page/x', 'justdial.com/Nagpur/x']) assert.equal(websiteOf(u).website, undefined, u);
   assert.equal(websiteOf('https://demo-gym.business.site/').website, 'demo-gym.business.site', "a business's own page there is its own");
-  const w = makeOffice(), a = w.add({ website: 'https://www.zomato.com/nagpur/a', phone: '90000 10001' }).id, b = w.add({ name: 'Demo B', website: 'https://www.zomato.com/nagpur/b', phone: '90000 20002' }).id, c = w.add({ name: 'Demo C', website: 'http://gmail.com', phone: '90000 30003' }).id, d = w.add({ name: 'Demo D', email: 'demo.d@gmail.com' }).id;
-  w.b.dnc.block(a, 'No', w.owner); w.b.dnc.block(c, 'No', w.owner); assert.deepEqual([never(w, b), never(w, d)], [false, false]);
+  const w = makeOffice(), a = w.add({ website: 'https://www.zomato.com/nagpur/a', phone: '90000 10001' }).id, b = w.add({ name: 'Demo B', website: 'https://www.zomato.com/nagpur/b', phone: '90000 20002' }).id, c = w.add({ name: 'Demo C', website: 'http://gmail.com', phone: '90000 30003' }).id;
+  w.b.dnc.block(a, 'No', w.owner); w.b.dnc.block(c, 'No', w.owner); assert.equal(never(w, b), false); assert.equal(w.count('never_sites'), 0, 'nor is the mail provider blocked');
   // one that was imported before this rule can still be blocked, and stays so
   w.db.prepare(`INSERT INTO prospects (website,url,decision,imported_by,imported_at) VALUES ('zomato.com','https://zomato.com/','new',1,1)`).run(); const p = w.db.prepare(`SELECT id FROM prospects WHERE website='zomato.com'`).get().id;
   assert.ok(blockProspect(w.O, p, w.owner).ok); assert.equal(never(w, b), false); w.db.exec(`INSERT INTO dnc (domain,reason) VALUES ('swiggy.com','Do not contact')`); assert.equal(isDnc(w.O, { domain: 'swiggy.com' }), true, 'an older line still counts in Prospector');
