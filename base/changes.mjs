@@ -15,10 +15,11 @@ export function pending(db, tools) {
   return tools.flatMap(t => t.changes.map(c => ({ tool: t.id, ...c }))).filter(c => !done.has(`${c.tool} ${c.n}`));
 }
 
-// All of them or none, so a failed start leaves the database as it was. before: runs first, when there is something to do (a backup)
+// All of them or none, so a failed start leaves the database as it was. before: runs first and is given what will be done (a backup).
+// A trap: links between tables are on, and can't be switched off in here. Copying a table that others point to and dropping the old one deletes their rows without a word
 export function runChanges(db, tools, { before = () => {}, now = Date.now } = {}) {
-  if (!pending(db, tools).length) return [];
-  before();
+  const first = pending(db, tools); if (!first.length) return [];
+  before(first);
   let at = null;
   db.exec('BEGIN IMMEDIATE');
   try {

@@ -35,7 +35,7 @@ tools/
 test/                   caller-*.test.mjs, base-*.test.mjs
 ```
 
-Stack: Node 22.13 or later, its built-in SQLite, plain HTML, CSS and JavaScript modules, and the three packages already installed.
+Stack: Node 22.16 or later, its built-in SQLite, plain HTML, CSS and JavaScript modules, and the three packages already installed.
 **No new package, framework or build step** without the owner's yes.
 
 ## A tool describes itself

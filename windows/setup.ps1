@@ -23,7 +23,7 @@ if (-not $CheckOnly) {
   $node = Get-Command node -ErrorAction SilentlyContinue
   if (-not $node) { Stop-Setup 'Node.js is not installed. Get the LTS version from https://nodejs.org' }
   $version = [version]((& node --version).TrimStart('v'))
-  if ($version -lt [version]'22.13.0') { Stop-Setup "Node.js $version is too old. Get the LTS version from https://nodejs.org" }
+  if ($version -lt [version]'22.16.0') { Stop-Setup "Node.js $version is too old. Get the LTS version from https://nodejs.org" }
   Good "Node.js $version"
   if (Get-Command docker -ErrorAction SilentlyContinue) { Good 'Docker is installed. In Docker Desktop settings, turn on "Start Docker Desktop when you sign in".' }
   else { Warn 'Docker Desktop is not installed. The app opens, but searching Google Maps needs it.' }

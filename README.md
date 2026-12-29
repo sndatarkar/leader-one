@@ -6,7 +6,7 @@
 
 Runs on your own PC · No API key needed · Your leads stay on your computer
 
-![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-339933?logo=nodedotjs&logoColor=white)
+![Node.js 22.16+](https://img.shields.io/badge/Node.js-22.16%2B-339933?logo=nodedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-required_for_scraping-2496ED?logo=docker&logoColor=white)
 ![Windows, Mac, Linux](https://img.shields.io/badge/Windows_·_Mac_·_Linux-5b8cff)
 
@@ -58,7 +58,7 @@ node --version
 docker --version
 ```
 
-The first must show `v22.13` or higher. If either says "not recognized" or "not found", close the window, open a new one and try again.
+The first must show `v22.16` or higher. If either says "not recognized" or "not found", close the window, open a new one and try again.
 
 ### 4. Download this app
 

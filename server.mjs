@@ -121,9 +121,9 @@ const BACKUP_DIR = path.join(path.dirname(path.resolve(DB_FILE)), 'backups');
 const VERSION = MAIN ? codeVersion() : ''; // of the files as they are now, while they are being loaded
 const db = openDb(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL');
-function saveCopy() {
+function saveCopy([first]) {
   if (!MAIN || !db.prepare('SELECT 1 FROM sqlite_master').get()) return; // a new database has nothing to save
-  try { console.log('Saved a copy before upgrading: ' + backupNow(db, BACKUP_DIR, Date.now(), 'before-upgrade')); }
+  try { console.log('Saved a copy before upgrading: ' + backupNow(db, BACKUP_DIR, Date.now(), `before-upgrade-${first.tool}-${first.n}`)); }
   catch (e) { console.error(`Couldn't save a backup before upgrading, so nothing was changed. Free up disk space and start again. (${e.message})`); process.exit(1); }
 }
 try { runChanges(db, TOOLS, { before: saveCopy }); }

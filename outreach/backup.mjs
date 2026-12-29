@@ -8,8 +8,8 @@ import { DatabaseSync } from 'node:sqlite';
 const KEEP = 7;
 const SUBFOLDER = 'Leader-One backups';
 const DAILY = /^leads-(\d{4}-\d\d-\d\d)\.db$/;
-const UPGRADE = /^leads-(\d{4}-\d\d-\d\d)-before-upgrade\.db$/;
-const PARTIAL = /^leads-\d{4}-\d\d-\d\d(-before-upgrade)?\.db\.partial$/;
+const UPGRADE = /^leads-(\d{4}-\d\d-\d\d)-before-upgrade(-[a-z0-9]+-\d+)?\.db$/; // and which change came first, so two upgrades on one day each keep theirs
+const PARTIAL = /^leads-\d{4}-\d\d-\d\d(-before-upgrade(-[a-z0-9]+-\d+)?)?\.db\.partial$/;
 
 const indiaDate = (ts) => new Date(ts + 5.5 * 3600_000).toISOString().slice(0, 10);
 const fileFor = (ts) => `leads-${indiaDate(ts)}.db`;

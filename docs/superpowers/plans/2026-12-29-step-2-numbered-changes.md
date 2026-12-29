@@ -44,4 +44,4 @@
 
 - [x] All tests, and the scoring check
 - [x] The real app and the real connector, started on a database of each older version
-- [ ] A fresh review of the change
+- [x] A fresh review of the change
