@@ -214,6 +214,7 @@ More detail: [technical troubleshooting](docs/REFERENCE.md#troubleshooting).
   1. Install [Google Drive for desktop](https://www.google.com/drive/download/) and sign in.
   2. In the app, open **Dashboard** and scroll down to **Backups**.
   3. Enter your Drive folder, usually `G:\My Drive`, and click **Save folder**. Copies go into a `Leader-One backups` folder there. Don't share that folder.
+- **Before you restore a backup, ask Claude.** Emails and posts that went out after the backup may be sent a second time, because the old copy still has them as approved.
 - **To restore a backup:** stop the app. Move `leads.db`, `leads.db-wal` and `leads.db-shm` out of the app's folder (the last two may not exist). Copy in the backup you want, rename it to `leads.db`, and start the app.
 - **To update with Git:** stop the app, run these two commands, and start it again.
 
