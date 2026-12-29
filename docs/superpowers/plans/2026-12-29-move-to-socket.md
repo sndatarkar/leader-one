@@ -59,8 +59,7 @@ Leader's old column, and **who may open Prospects** is also kept in its old plac
 
 **A backup is something else.** It is restored only if data itself is damaged, and only the way step 1 builds.
 
-> **Careful until step 1 is done:** the way in today's README can send things twice. A restored copy still has emails and posts marked as approved that have left since, and the app can send them again soon after it starts.
-> Ask Claude before restoring anything.
+> **Never copy a backup over `leads.db` by hand.** It still has emails and posts marked as approved that have left since, and the app would send them again. `npm run restore` makes it safe first.
 
 ---
 
@@ -80,10 +79,10 @@ Today's tests, run on 29 December: 592, of which 589 pass, 2 are skipped and **1
 
 ## Step 1. A safe place to try things, and a safe way back
 
-- [ ] `npm run try`: starts the app on an empty database with invented customers, on another port, with email, website checks and keys off. It reuses `test/helpers/server.mjs`
-- [ ] `npm run restore`: with the app stopped, puts a backup in place and keeps the damaged file. Everything approved or waiting becomes a draft, and all four senders (both mailboxes, X, the community) are paused, before the app can start
-- [ ] Keep the spreadsheet reader inside the app, in a version with the two known security problems fixed (0.20.2 or later). **Problem solved:** today it comes from the internet, in a faulty version
-- [ ] Keep the two new fonts inside the app, with their licence. Owner says yes to these three downloads first
+- [x] `npm run try`: starts the app on an empty database with invented customers, on another port, with email, website checks and keys off. It reuses `test/helpers/server.mjs`
+- [x] `npm run restore`: with the app stopped, puts a backup in place and keeps the damaged file. Everything approved or waiting becomes a draft, and all four senders (both mailboxes, X, the community) are paused, before the app can start
+- [x] Keep the spreadsheet reader inside the app, in a version with the two known security problems fixed (0.20.2 or later). **Problem solved:** today it comes from the internet, in a faulty version
+- [x] Keep the two new fonts inside the app, with their licence. Owner says yes to these three downloads first
 
 **Done when** a restored backup with an approved email and post in it sends nothing, importing a spreadsheet works with the internet off, and the live app is untouched by `npm run try`.
 

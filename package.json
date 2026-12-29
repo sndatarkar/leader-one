@@ -8,6 +8,8 @@
   },
   "scripts": {
     "start": "node server.mjs",
+    "try": "node try.mjs",
+    "restore": "node outreach/restore.mjs",
     "test": "node --test && node test-signals.mjs"
   },
   "dependencies": {

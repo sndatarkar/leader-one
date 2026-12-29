@@ -1,6 +1,7 @@
 // Self-check for lead-scoring signals. Run: node test-signals.mjs
 import assert from 'node:assert';
-import { deriveSignals, classifyEmail, pickPrimary, isPlatform, intentOf } from './server.mjs';
+process.env.DB_FILE = ':memory:'; // server.mjs opens a database as soon as it is loaded: never the real one
+const { deriveSignals, classifyEmail, pickPrimary, isPlatform, intentOf } = await import('./server.mjs');
 
 // email tiers
 assert.equal(classifyEmail('jane@acme.com', 'acme.com'), 'personal');

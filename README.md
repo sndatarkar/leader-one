@@ -214,8 +214,21 @@ More detail: [technical troubleshooting](docs/REFERENCE.md#troubleshooting).
   1. Install [Google Drive for desktop](https://www.google.com/drive/download/) and sign in.
   2. In the app, open **Dashboard** and scroll down to **Backups**.
   3. Enter your Drive folder, usually `G:\My Drive`, and click **Save folder**. Copies go into a `Leader-One backups` folder there. Don't share that folder.
-- **Before you restore a backup, ask Claude.** Emails and posts that went out after the backup may be sent a second time, because the old copy still has them as approved.
-- **To restore a backup:** stop the app. Move `leads.db`, `leads.db-wal` and `leads.db-shm` out of the app's folder (the last two may not exist). Copy in the backup you want, rename it to `leads.db`, and start the app.
+- **To restore a backup:** close the app's window and quit the Claude app fully. In the app's folder, run the first command to see your backups. Then run the second with the day you want.
+
+```bash
+npm run restore
+```
+
+```bash
+npm run restore 2026-12-28
+```
+
+  - Nothing goes out by itself afterwards. Approved emails and posts become drafts, both mailboxes are paused, and posting to X, posting to the community and hands-off mode are off. Everyone has to sign in again.
+  - The backup doesn't know what was sent after it was made. Compare the drafts with the Sent folder in Gmail, and with X, before you switch sending on again.
+  - The file you had is kept in `backups`, in a folder that starts with `before-restore`. People who said no since the backup stay blocked. If the file you had can't be read, the command says so: then add them again before you send anything.
+  - **Never copy a backup over `leads.db` by hand.** It would send its approved emails and posts again.
+- **To try something without touching your real customers,** run `npm run try` and open <http://127.0.0.1:5179>. Everything in it is invented and nothing is sent. Only a search, or **Find contact details**, uses the internet. Press Ctrl + C to stop it and delete it.
 - **To update with Git:** stop the app, run these two commands, and start it again.
 
 ```bash
