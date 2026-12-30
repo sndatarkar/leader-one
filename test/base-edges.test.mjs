@@ -9,7 +9,7 @@ import { approve, canSend } from '../outreach/queue.mjs';
 import { decide } from '../prospects/review.mjs';
 import { importRows } from '../prospects/import.mjs';
 import { block as blockProspect, forget } from '../prospects/remove.mjs';
-import { websiteOf } from '../prospects/website.mjs';
+import { websiteOf } from '../base/website.mjs';
 import { makeOffice, MEET, RAJ } from './helpers/base.mjs';
 
 const never = (w, id) => !!w.db.prepare('SELECT never_at n FROM customers WHERE id=?').get(id)?.n;

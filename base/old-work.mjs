@@ -2,7 +2,7 @@
 // has moved to tools/. Until then the shared list follows what happens in the old screens: at every start, and every minute.
 import { MEETICULOUS, RAJMUDRA } from './brands.mjs';
 import { addSource, bySource, emailsStopped, group, insert, link, matches, moveStatus, saveContacts, side, statusOf } from './customers.mjs';
-import { websiteOf } from '../prospects/website.mjs';
+import { websiteOf } from './website.mjs';
 import { sameEmail, samePhone, tidy } from './text.mjs';
 import { ask, together } from './together.mjs';
 import { note, noteRow } from './undo.mjs';
@@ -37,7 +37,7 @@ function addLead(b, l) {
   const contacts = contactsIn(l), word = wordOf(l.outreach_status), hand = known(b, l);
   const id = hand?.id ?? insert(b, { name: tidy(l.name) || 'No name', kind: l.category, area: l.locality, address: l.address, city: l.city, website: l.website, placeKey: l.key }, contacts, { tool: 'leader' });
   if (hand) { note(b, idsAt(b, id)); ask(b, 'UPDATE customers SET place_key=? WHERE id=?').run(l.key, id); saveContacts(b, id, contacts, 'leader'); }
-  addSource(b, id, 'leader', l.key, word);
+  addSource(b, id, 'leader', l.key, word); ask(b, 'UPDATE gmaps_leads SET not_fit_at=NULL WHERE key=? AND not_fit_at IS NOT NULL').run(l.key); // someone works on them after all
   moveStatus(b, id, RAJMUDRA, word, { quiet: true }); if (hand) writeOld(b, side(b, id), statusOf(b, side(b, id), RAJMUDRA), b.now());
   return id;
 }
@@ -144,27 +144,48 @@ export function oldFacts(b, ids) {
 }
 export const knownNumbers = oldFacts;
 
-// ---------- Leader's finds, for Mailer. key: the find's ----------
-const FIND = 'key,name,category,locality,address,phone,email,website,maps_url,rating,review_count,outreach_status,tw_gap_json';
+// ---------- Leader's finds, for Leader and Mailer. key: the find's ----------
+const FIND = 'key,name,category,locality,address,phone,whatsapp,email,website,maps_url,rating,review_count,outreach_status,tw_gap_json';
 export const findOf = (O, key) => row(O, `SELECT ${FIND} FROM gmaps_leads WHERE key=?`, String(key ?? '')) ?? null;
 export const findsOf = (O, keys) => new Map(all(O, `SELECT ${FIND} FROM gmaps_leads WHERE key IN ${IN}`, json([...new Set(keys)])).map(l => [l.key, l]));
 // Those nobody wrote to, with an address, best first. One at a time, because the list is long and only the first ones are shown
 export function* newFinds(O, search = '') {
-  yield* O.db.prepare(`SELECT ${FIND} FROM gmaps_leads WHERE email<>'' AND COALESCE(outreach_status,'new') IN ('new','drafted')
+  yield* O.db.prepare(`SELECT ${FIND} FROM gmaps_leads WHERE email<>'' AND not_fit_at IS NULL AND COALESCE(outreach_status,'new') IN ('new','drafted')
     AND (name LIKE ?1 ESCAPE '\\' OR locality LIKE ?1 ESCAPE '\\' OR category LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\')
-    AND lower(email) NOT IN (SELECT lower(email) FROM outreach_sends WHERE status='sent' AND email IS NOT NULL) ORDER BY tw_score DESC, review_count DESC, key`).iterate('%' + search.replace(/[\\%_]/g, '\\$&') + '%');
+    AND lower(email) NOT IN (SELECT lower(email) FROM outreach_sends WHERE status='sent' AND email IS NOT NULL) AND lower(trim(email)) NOT IN (${HALTED}) ORDER BY tw_score DESC, review_count DESC, key`).iterate('%' + search.replace(/[\\%_]/g, '\\$&') + '%');
+}
+// Addresses of customers who are lost, blocked or get no more emails. The same address on a second find of theirs gets no first email either
+const HALTED = `SELECT x.same FROM customer_contacts x JOIN customers c ON c.id=x.customer_id JOIN customers g ON g.id=COALESCE(c.joined_to,c.id) OR g.joined_to=COALESCE(c.joined_to,c.id)
+  LEFT JOIN customer_brands s ON s.customer_id=g.id AND s.brand_id=${RAJMUDRA} WHERE x.kind='email' AND (g.never_at IS NOT NULL OR s.status='lost' OR s.emails_stopped_at IS NOT NULL)`;
+// Whether a first email must not go to an address, whichever find it is on. key: a stop at this find's own customer is judged by stoppedAt()
+export function noFirst(O, email, key = '') {
+  const same = sameEmail(email); if (!same) return false;
+  return oldSend(O, same) || !!row(O, `SELECT 1 FROM messages WHERE lower(to_email)=? AND kind='first' AND test=0 AND status IN ('sending','sent','unsure')`, same)
+    || !!row(O, `${HALTED} AND x.same=?1 AND COALESCE(c.joined_to,c.id) NOT IN (SELECT COALESCE(o.joined_to,o.id) FROM customer_sources r JOIN customers o ON o.id=r.customer_id WHERE r.tool='leader' AND r.ref=?2) LIMIT 1`, same, String(key ?? ''));
+}
+// Finds that nobody has kept, hidden or worked on, best first. key: is this one still like that?
+const UNTOUCHED = `l.not_fit_at IS NULL AND l.key NOT LIKE 'customer:%' AND l.key NOT IN (SELECT ref FROM customer_sources WHERE tool='leader') AND NOT ${WORKED}`;
+export const untouched = (O) => O.db.prepare(`SELECT l.* FROM gmaps_leads l WHERE ${UNTOUCHED} ORDER BY l.tw_score DESC, l.review_count DESC, l.key`).iterate();
+export const isUntouched = (O, key) => !!row(O, `SELECT 1 FROM gmaps_leads l WHERE l.key=? AND ${UNTOUCHED}`, String(key));
+// After a person kept a find: it belongs to that customer, also when they had another find already
+export function linkFind(b, id, key) {
+  if (bySource(b, 'leader', key)) return; addSource(b, id, 'leader', key, 'new');
+  writeOld(b, side(b, id), statusOf(b, side(b, id), RAJMUDRA), b.now());
 }
 export const oldSend = (O, email) => !!row(O, `SELECT 1 FROM outreach_sends WHERE status='sent' AND lower(email)=lower(?)`, email); // the log from September
 export const findKeys = (b, customerId) => refs(b, side(b, customerId), 'leader'); // the finds of a customer: more than one once two were joined
 export const findKey = (b, customerId) => findKeys(b, customerId)[0] ?? null;
 
 // ---------- what the old tools have to follow ----------
+// Drafts for a find nobody wants to write to any more. Undo brings them back
+export function skipDrafts(b, key, why) { for (const { id } of all(b, `SELECT id FROM messages WHERE lead_key=? AND status IN ('draft','manual')`, String(key))) { noteRow(b, 'messages', id); ask(b, `UPDATE messages SET status='skipped', skip_reason=? WHERE id=?`).run(why, id); } }
 export const skipWaiting = (b, ids, why) => Number(ask(b, `UPDATE messages SET status='skipped', skip_reason=? WHERE kind IN ('first','followup1','followup2','followup3') AND status IN ('draft','manual','approved') AND lead_key IN ${IN}`).run(why.slice(0, 200), json(refs(b, ids, 'leader'))).changes);
-// Finds Mailer leaves alone: key → 'never' or 'stopped'. With a key: only that one
+// Finds Mailer leaves alone: key → 'never', 'stopped' or 'notfit'. With a key: only that one
 export function haltedLeads(O, key = null) {
   return new Map(all(O, `WITH halted AS (SELECT COALESCE(g.joined_to,g.id) root, MAX(g.never_at IS NOT NULL) never FROM customers g LEFT JOIN customer_brands x ON x.customer_id=g.id AND x.brand_id=${RAJMUDRA} AND (x.emails_stopped_at IS NOT NULL OR x.status='lost')
       WHERE g.never_at IS NOT NULL OR x.customer_id IS NOT NULL GROUP BY 1)
-    SELECT s.ref, h.never FROM customer_sources s JOIN customers c ON c.id=s.customer_id JOIN halted h ON h.root=COALESCE(c.joined_to,c.id) WHERE s.tool='leader' AND (?1 IS NULL OR s.ref=?1)`, key).map(r => [r.ref, r.never ? 'never' : 'stopped']));
+    SELECT s.ref, h.never FROM customer_sources s JOIN customers c ON c.id=s.customer_id JOIN halted h ON h.root=COALESCE(c.joined_to,c.id) WHERE s.tool='leader' AND (?1 IS NULL OR s.ref=?1)
+    UNION ALL SELECT key, 2 FROM gmaps_leads WHERE not_fit_at IS NOT NULL AND (?1 IS NULL OR key=?1)`, key).map(r => [r.ref, ['stopped', 'never', 'notfit'][r.never]]));
 }
 // When emails to the customer of a find were stopped, or they were lost on a side the old column doesn't show. Otherwise null. An email a person approved after that may still go
 export const stoppedAt = (O, key) => row(O, `SELECT MAX(MAX(COALESCE(x.emails_stopped_at,0), CASE x.status WHEN 'lost' THEN x.changed_at ELSE 0 END)) at FROM customer_sources s JOIN customers c ON c.id=s.customer_id JOIN customers g ON g.id=COALESCE(c.joined_to,c.id) OR g.joined_to=COALESCE(c.joined_to,c.id)

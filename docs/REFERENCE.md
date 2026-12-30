@@ -131,14 +131,25 @@ base/ui/              the new page, at /: Today, Customers, Search, Settings, fi
 public/index.html     the older tools' page, at /old
 gmaps-scoring.json    scoring weights (edit + restart to retune)
 
-gmaps/
-  db.mjs        SQLite schema (jobs / searches / gmaps_leads) + prepared statements
-  provider.mjs  gosom-in-Docker provider: build query line, spawn container, map output
-  dedup.mjs     six-stage dedup + merge
-  enrich.mjs    website fetch -> YES/NO/UNKNOWN flags
-  scoring.mjs   weighted score + reasons
-  runner.mjs    orchestrates a job cell-by-cell; resumable; injectable deps
+tools/leader/   finds businesses on Google Maps (design: docs/superpowers/specs/2026-12-29-old-tools-design.md)
+  tool.mjs      its addresses, its two background jobs
+  finds.mjs     the list with its filters, one find, Keep, Not a fit, status and note, contact details, scoring all
+  searches.mjs  at most two at once, waiting for Docker, carrying on after a restart, repeats
+  runner.mjs    runs one search step by step; resumable. dedup.mjs: six-stage dedup + merge
+  backlinks.mjs the list of backlinks and who to contact there. lists.mjs: the saved lists
+  scoring.mjs, grade.mjs, grade-timewheel.mjs, geo-deep.mjs, regrade.mjs   weighted scores + reasons
   export.mjs    CSV/JSON, sales vs raw columns
+  db.mjs        prepared statements, and what is going on right now
+  screen.mjs, rules.mjs   its page
+
+base/           what Leader shares with other tools
+  leader-tables.mjs       its tables (jobs / searches / gmaps_leads / schedules / sources)
+  google.mjs    gosom-in-Docker: build query line, spawn container, map output
+  contacts.mjs  website fetch -> contact details and YES/NO/UNKNOWN flags. fetch.mjs, audit.mjs: opening and judging a website
+  look.mjs      one customer: Google's rating, or how their website does
+
+gmaps/          the old places of these files, which only point to the new ones, and:
+  routes.mjs    the addresses /old uses: /api/gmaps/*, backlinks, /admin/lists
   fixtures/     sample gosom output for tests
 
 prospects/      Calendly users in India, from Semrush exports (design: docs/superpowers/specs/2026-12-26-prospects-design.md)

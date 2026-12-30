@@ -1,5 +1,5 @@
-// One lock for heavy work, because the PC has little memory. Two of Leader's searches may share it (the same number as in server.mjs). Anything else runs alone, first come, first served.
-const SHARE = { search: Math.max(1, Number(process.env.GMAPS_MAX_CONCURRENT) || 2) }, locks = new WeakMap(); // for each open database, because makeBase is called more than once
+// One lock for heavy work, because the PC has little memory. Two of Leader's searches may share it (GMAPS_MAX_CONCURRENT). Anything else runs alone, first come, first served.
+export const SHARE = { search: Math.max(1, Number(process.env.GMAPS_MAX_CONCURRENT) || 2) }, locks = new WeakMap(); // for each open database, because makeBase is called more than once
 const lockOf = (b) => locks.get(b.db) ?? locks.set(b.db, { running: [], waiting: [] }).get(b.db);
 const fits = (l, kind) => !l.running.length || (l.running.every(k => k === kind) && l.running.length < (SHARE[kind] ?? 1));
 

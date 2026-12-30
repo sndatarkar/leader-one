@@ -5,7 +5,9 @@
 // Usage: node scrape-india.mjs [sources.csv]
 
 import fs from 'node:fs';
-import { fetchText, extract, pickPrimary } from './server.mjs';
+import { extract } from './base/contacts.mjs';
+import { fetchText } from './base/fetch.mjs';
+import { pickPrimary } from './tools/leader/backlinks.mjs';
 
 const IN = process.argv[2] || 'topmate_sources.csv';
 const NDJSON = 'topmate_india_leads.ndjson';

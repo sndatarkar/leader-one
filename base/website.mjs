@@ -1,4 +1,4 @@
-// prospects/website.mjs — which website an address belongs to, and whether a link is a personal Calendly page.
+// Which website an address belongs to, and whether a link is a personal Calendly page.
 // Pure: nothing here opens a page.
 
 const words = (s) => new Set(s.trim().split(/\s+/));

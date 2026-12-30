@@ -85,11 +85,12 @@ from the others at 24 px. The owner approves it.
 │ Talk ... │ Later 4  (folded)    │  [Interested 1] [Details 2] │
 │ Settings │                      │                             │
 └──────────┴──────────────────────┴─────────────────────────────┘
-  menu 228   list                   work, in the tool's light tint
+  menu 192   list                   work, in the tool's light tint
 ```
 
 - **List left, work right.** Every tool, Today and Settings use it. Only Customers and one customer's page are full width.
 - Under 820 px wide, the menu is a row at the top and the work opens over the list, with "Back to the list".
+- The menu is small, so the work gets the room: 14 px words, 18 px tool logos, 16 px icons. The owner asked for this on 30 December 2026. On a phone it keeps its 44 px buttons.
 - The menu and the main button fit on a 1366 × 700 window without scrolling.
 - A tool may add one other view to its list side, if its job needs it. Poster keeps its calendar.
 

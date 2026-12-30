@@ -5,10 +5,10 @@ import { brandJobs, isDue } from './today.mjs';
 const { esc, icon, btn, mod, socket, toast, wrong } = parts;
 const TOOL_IDS = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder'];
 const PAGES = ['today', 'customers', 'settings', 'setup'];
-const OLD = ['leads', 'scrape', 'backlinks', 'prospects', 'prospects-emails', 'prospects-import', 'prospects-settings'];
+const OLD = ['prospects', 'prospects-emails', 'prospects-import', 'prospects-settings'];
 
 // Old addresses whose page has moved into this frame
-const MOVED = { dashboard: '#today', people: '#settings/people', 'poster-week': '#poster/calendar', 'poster-posted': '#poster/results', 'poster-settings': '#settings/poster', emails: '#mailer', replies: '#mailer', 'mail-settings': '#settings/mailer' };
+const MOVED = { dashboard: '#today', people: '#settings/people', 'poster-week': '#poster/calendar', 'poster-posted': '#poster/results', 'poster-settings': '#settings/poster', emails: '#mailer', replies: '#mailer', 'mail-settings': '#settings/mailer', leads: '#leader/all', scrape: '#leader/searches', backlinks: '#leader/bring' };
 
 export function oldAddress(hash) {
   const a = String(hash || '').replace(/^#/, '');
@@ -81,14 +81,14 @@ function menu() {
   const count = n => `<em class="n">${n || ''}</em>`;
   const link = t => {
     const n = due.filter(j => j.tool === t.id).length;
-    return `<a href="${esc(t.old ? t.href : '#' + t.id)}"${cur(t.id)}>${mod(t.id, 24, !n)}<span>${esc(t.name)}</span>${count(n)}</a>`;
+    return `<a href="${esc(t.old ? t.href : '#' + t.id)}"${cur(t.id)}>${mod(t.id, 18, !n)}<span>${esc(t.name)}</span>${count(n)}</a>`;
   };
   const groups = GROUPS.map(g => {
     const list = ctx.tools.filter(t => t.on && String(t.group).toLowerCase() === g.toLowerCase());
     return list.length ? `<h3>${g}</h3>${list.map(link).join('')}` : '';
   }).join('');
   const key = keyOf(document.activeElement), top = nav.scrollTop;
-  nav.innerHTML = `<div class="logo">${socket(30, 'hello')}<span>${esc(ctx.name)}</span></div>
+  nav.innerHTML = `<div class="logo">${socket(24, 'hello')}<span>${esc(ctx.name)}</span></div>
 <button type="button" class="find" data-a="search" aria-label="Search, Control K">${icon('Search')}<span>Search</span><em>Ctrl K</em></button>
 <a class="td" href="#today"${cur('today')}><span>Today</span>${count(due.length)}</a>
 <a class="td" href="#customers"${cur('customers')}><span>Customers</span></a>${groups}

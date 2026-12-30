@@ -93,7 +93,7 @@ test('brands and tools: the owner only, and an older tool says why it has no swi
   for (const d of [{ name: '', languages: ['en'] }, { name: 'X', languages: [] }, { name: 'X', languages: ['fr'] }, { name: 'X' }]) assert.equal((await w.post(w.owner, `/brands/${RAJ}`, d)).code, 400);
   const menu = async (u) => (await w.get(u, '/start')).tools, ids = (l) => l.map(t => t.id); assert.ok(!ids(await menu(w.gita)).includes('prospector')); assert.ok(ids(await menu(w.owner)).includes('prospector'));
   const broken = (l) => l.find(t => t.id === 'breaker'); assert.ok(broken(await menu(w.owner)).why); assert.equal(broken(await menu(w.gita)), undefined, 'a tool that never loaded says nothing about who may open it');
-  assert.equal((await w.post(w.owner, '/tools/adder', { on: false })).said, 'Adder is off'); assert.equal((await menu(w.owner)).find(t => t.id === 'adder').on, false); assert.match((await w.post(w.owner, '/tools/leader', { on: false })).error, /once it has moved/); assert.equal((await w.post(w.owner, '/tools/base', { on: false })).code, 400); assert.equal((await w.post(w.owner, '/tools/adder', {})).code, 400);
+  assert.equal((await w.post(w.owner, '/tools/adder', { on: false })).said, 'Adder is off'); assert.equal((await menu(w.owner)).find(t => t.id === 'adder').on, false); assert.match((await w.post(w.owner, '/tools/prospector', { on: false })).error, /once it has moved/); assert.equal((await w.post(w.owner, '/tools/base', { on: false })).code, 400); assert.equal((await w.post(w.owner, '/tools/adder', {})).code, 400);
 });
 
 test('500 customers are listed quickly', async () => {

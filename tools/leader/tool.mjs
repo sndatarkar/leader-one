@@ -1,0 +1,45 @@
+// Leader: finds new businesses on Google Maps. What the parts of a tool are: ARCHITECTURE.md, "A tool describes itself".
+import * as backlinks from './backlinks.mjs';
+import { changes, workOf } from './db.mjs';
+import * as finds from './finds.mjs';
+import * as searches from './searches.mjs';
+
+export default {
+  id: 'leader', name: 'Leader', group: 'find', job: 'Finds new businesses', access: 'team', needs: ['docker'], takes: [], changes,
+  start(b) {
+    const team = (method, path, run) => ({ method, path, who: 'team', run }), owner = (method, path, run) => ({ method, path, who: 'owner', run });
+    return {
+      today: () => [], // new finds never fill Today
+      note: () => { const n = finds.toCheck(b); return n ? `${n} new to check` : ''; },
+      routes: [
+        team('GET', '/new', ({ user }) => finds.newOnes(b, user)),
+        team('GET', '/finds', ({ user, query }) => finds.finds(b, query, user)),
+        team('GET', '/finds/:key', ({ user, params }) => finds.read(b, params.key, user)),
+        team('POST', '/finds/:key/keep', ({ user, params, body }) => finds.keep(b, params.key, body, user)),
+        team('POST', '/finds/:key/no', ({ user, params }) => finds.hide(b, params.key, user)),
+        team('POST', '/finds/:key/back', ({ user, params }) => finds.show(b, params.key, user)),
+        team('POST', '/finds/:key/save', ({ user, params, body }) => finds.save(b, params.key, body, user)),
+        team('GET', '/counts', () => finds.counts(b)),
+        team('GET', '/form', () => searches.form(b)),
+        team('GET', '/searches', () => searches.list(b)),
+        team('GET', '/searches/:id', ({ params }) => searches.read(b, params.id)),
+        team('POST', '/searches', ({ user, body }) => searches.find(b, body, user)),
+        team('POST', '/searches/:id/start', ({ params }) => searches.start(b, params.id)),
+        team('POST', '/searches/:id/stop', ({ params }) => searches.stop(b, params.id)),
+        team('GET', '/repeats', () => searches.repeats(b)),
+        team('POST', '/repeats', ({ body }) => searches.addRepeat(b, body)),
+        team('POST', '/repeats/:id/on', ({ params, body }) => searches.switchRepeat(b, params.id, body.on === true)),
+        team('POST', '/repeats/:id/delete', ({ user, params }) => searches.deleteRepeat(b, params.id, user)),
+        team('GET', '/work', () => ({ contacts: workOf(b, 'contacts'), scoring: workOf(b, 'scoring') })),
+        team('POST', '/contacts', ({ body }) => finds.contacts(b, body)),
+        owner('POST', '/score', () => finds.score(b)),
+        owner('GET', '/backlinks', ({ query }) => backlinks.list(b, query)),
+        owner('POST', '/backlinks/add', ({ user, body }) => backlinks.add(b, body, user)),
+        owner('POST', '/backlinks/look', () => backlinks.lookNow(b)),
+        owner('POST', '/backlinks/clear', ({ user }) => backlinks.clearAll(b, user)),
+      ],
+      jobs: [{ name: 'start searches that wait', every: 15_000, run: () => searches.carryOn(b) }, { name: 'repeat searches', every: 60_000, run: () => searches.runDue(b) }],
+      claude: [],
+    };
+  },
+};

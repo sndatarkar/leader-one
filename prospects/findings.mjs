@@ -2,7 +2,7 @@
 // Nothing here guesses: what is not found is not listed, and the screen shows it as Unknown.
 import { dropHidden, hidePeople, textOf } from '../outreach/site.mjs';
 import { htmlToText } from '../outreach/text.mjs';
-import { isBookingPage, plainLink } from './website.mjs';
+import { isBookingPage, plainLink } from '../base/website.mjs';
 
 export const KINDS = ['calendly', 'price', 'india', 'payment', 'people'];
 const QUOTE = 180, AROUND = 70, EACH = 3; // at most three proofs of one kind on a page

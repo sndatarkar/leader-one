@@ -8,7 +8,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fetchText, extract, pickPrimary } from './server.mjs';
+import { extract } from './base/contacts.mjs';
+import { fetchText } from './base/fetch.mjs';
+import { pickPrimary } from './tools/leader/backlinks.mjs';
 
 const IN  = process.argv[2] || 'linkedin_topmate.csv';
 const OUT = process.argv[3] || 'linkedin_topmate_enriched.csv';

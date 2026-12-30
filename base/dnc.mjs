@@ -1,7 +1,7 @@
 // People we must never contact again, by email, phone or website. Every tool shares it. The lines are written here; the
 // customers they belong to are marked by the database itself (see db.mjs), and checked again here at every start.
 import crypto from 'node:crypto';
-import { websiteOf } from '../prospects/website.mjs';
+import { websiteOf } from './website.mjs';
 import { group, visible } from './customers.mjs';
 import { line } from './history.mjs';
 import { skipWaiting } from './old-work.mjs';
@@ -44,6 +44,11 @@ export function dncCheck(O) {
       || (e.includes('@') && (at ??= related(bySite(O)))(e.split('@').pop())); // an address at a blocked website
   };
 }
+
+// The number in a WhatsApp link from Google
+export const chatOf = (find) => String(find.whatsapp ?? '').match(/^https?:\/\/(?:wa\.me\/|api\.whatsapp\.com\/send\/?\?(?:.*&)?phone=)\+?(\d{10,15})/)?.[1] ?? find.whatsapp;
+// One rule for Leader and Mailer: a find is blocked by any number, address or website of theirs
+export function findCheck(O) { const no = dncCheck(O); return (find) => no({ email: find.email, phone: find.phone, domain: find.website }) || (!!find.whatsapp && no({ phone: chatOf(find) })); }
 
 // hide: keep only a hash of the email address, not the address
 export function addDnc(O, { email, phone, domain, hide = false, reason = '', userId = null, now = Date.now() }) {

@@ -1,11 +1,11 @@
 // Approving emails, and the checks each one must pass at the moment it leaves. The pause and the limits belong to the mailbox, in the base.
 import { isUsableEmail } from '../../base/policy.mjs';
-import { isDnc } from '../../base/dnc.mjs';
+import { findCheck } from '../../base/dnc.mjs';
 import { knownDomain } from '../../base/email/domains.mjs';
 import { bounced, notReady, overLimit, sendingState } from '../../base/email/limits.mjs';
 import { firstLeft } from '../../base/email/out.mjs';
 import { listIn, outgoing } from '../../base/email/sender.mjs';
-import { findOf, haltedLeads, leadStatus, meetLead, oldSend, stoppedAt } from '../../base/old-work.mjs';
+import { findOf, haltedLeads, leadStatus, meetLead, noFirst, oldSend, stoppedAt } from '../../base/old-work.mjs';
 import { together } from '../../base/together.mjs';
 import { checkText } from './compose.mjs';
 
@@ -13,7 +13,7 @@ export { INBOX_FRESH, pause, resume, sendingState, sentToday, setSending, todays
 const PREVIOUS = { followup1: 'first', followup2: 'followup1', followup3: 'followup2' };
 
 const message = (O, id) => O.db.prepare('SELECT * FROM messages WHERE id=?').get(Number(id) || 0);
-const blocked = (O, m, lead) => isDnc(O, { email: m.to_email, phone: lead?.phone, domain: lead?.website }) || haltedLeads(O, m.lead_key).get(m.lead_key) === 'never';
+const blocked = (O, m, lead) => findCheck(O)({ ...lead, email: m.to_email }) || haltedLeads(O, m.lead_key).get(m.lead_key) === 'never';
 
 // ---------- people ----------
 // wait: how long it stays here first, so that Undo still works
@@ -26,6 +26,7 @@ export function approve(O, id, user, { warningsAck = false, now = O.now(), wait 
   if (!isUsableEmail(m.to_email)) return { error: "This email address can't be used." };
   meetLead({ ...O, now: () => now }, m.lead_key);
   if (blocked(O, m, findOf(O, m.lead_key))) return { error: 'This business is on the do-not-contact list.' };
+  if (haltedLeads(O, m.lead_key).get(m.lead_key) === 'notfit') return { error: 'Someone marked this business as not a fit.' };
   if (m.kind !== 'reply') {
     const read = m.analysis_id && O.db.prepare('SELECT facts_json FROM analyses WHERE id=?').get(m.analysis_id)?.facts_json;
     const { missing, warnings } = checkText(m, findOf(O, m.lead_key), read ? JSON.parse(read).site : '', O.getSetting('booking', ''));
@@ -80,6 +81,7 @@ export function canSend(O, m, { now = O.now() } = {}) {
     if (!['new', 'drafted'].includes(status)) return never('lead was already contacted');
     if (db.prepare(`SELECT 1 FROM messages WHERE to_email=? AND kind='first' AND test=0 AND status IN ('sending','sent','unsure') AND id<>?`).get(m.to_email, m.id)
       || oldSend(O, m.to_email) || firstLeft(O, m.to_email)) return never('address already emailed');
+    if (noFirst(O, m.to_email, m.lead_key)) return never('someone at this address gets no more emails');
   }
   if (PREVIOUS[m.kind]) {
     if (db.prepare(`SELECT 1 FROM replies WHERE lead_key=? AND label IS NOT 'auto' AND test<=?`).get(m.lead_key, s.live ? 0 : 1) || ['replied', 'interested'].includes(status)) return never('they replied');

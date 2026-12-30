@@ -37,11 +37,13 @@ test('auditSite: no website => skipped, all null', async () => {
   assert.equal(a.web.not_mobile, null);
 });
 
-test('auditSite: fetch fail => error, dead=true, rest null', async () => {
-  const r = await auditSite({ website: 'https://x.in' },
-    { fetchText: async () => null, fetchStatus: async () => 0 });
-  assert.equal(r.audit_status, 'error');
-  assert.equal(JSON.parse(r.audit_json).web.dead, true);
+test('auditSite: no answer is "not checked", and only a clear 404 or 410 is a dead website', async () => {
+  const of = (status) => auditSite({ website: 'https://x.in' }, { fetchText: async () => null, fetchStatus: async () => status });
+  for (const [status, dead] of [[0, null], [403, null], [500, null], [404, true], [410, true]]) { const r = await of(status); assert.equal(r.audit_status, 'error'); assert.equal(JSON.parse(r.audit_json).web.dead, dead, String(status)); }
+});
+test('auditSite: files that could not be read are "not checked", never missing', async () => {
+  const g = JSON.parse((await auditSite({ website: 'https://x.in' }, { fetchText: async (u) => (u.endsWith('robots.txt') ? null : GOOD), fetchStatus: async () => 0 })).geo_json);
+  assert.deepEqual([g.no_sitemap, g.no_llms_txt, g.ai_crawlers_blocked], [null, null, null]);
 });
 
 test('auditSite: robots blocking GPTBot => ai_crawlers_blocked true', async () => {
