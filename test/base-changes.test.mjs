@@ -13,7 +13,7 @@ const DIR = new URL('./fixtures/databases/', import.meta.url), VERSIONS = fs.rea
 const old = (name) => { const db = openDb(':memory:'); db.exec(fs.readFileSync(new URL(name, DIR), 'utf8')); return db; };
 const has = (db, table) => !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name=?`).get(table);
 
-const NEW = ['caller', 'maker', 'reporter']; // tools that came after the last version without numbers
+const NEW = ['caller', 'listener', 'maker', 'reporter']; // tools that came after the last version without numbers
 // what the tools added to their own tables after the changes had numbers
 const since = (db) => { for (const t of TOOLS) if (t.id !== 'base') for (const c of NEW.includes(t.id) ? t.changes : t.changes.slice(1)) c.up(db); return db; };
 // what the numbered changes of the base add: its own tables, and triggers that watch older ones

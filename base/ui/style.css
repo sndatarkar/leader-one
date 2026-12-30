@@ -217,6 +217,9 @@ main{border-radius:16px 16px 0 0;min-height:88vh}
 .ld-drop{width:100%;min-height:96px;flex-wrap:wrap}.ld-drop.hot{background:var(--pick)}
 @container(min-width:640px){.ld-split.open{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}.ld-split .ld-bk{display:none}}
 @container(max-width:639px){.ld-split.open .ld-rows,.ld:has(>.ld-split.open)>:not(.ld-split){display:none}}
+
+/* listener: what a reply may say, under the box */
+.checks{display:grid;gap:6px;margin:10px 0}.checks li{display:flex;gap:8px;align-items:flex-start}.checks .ui{width:18px;height:18px}.checks .stop{color:var(--late)}
 /* reporter: the A4 page fitted to its column, and our week as small blocks on a phone */
 .rp-sheet{container-type:inline-size;position:relative;width:100%;max-width:794px;aspect-ratio:794/1123;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#fff}
 .rp-sheet iframe{position:absolute;left:0;top:0;width:794px;height:1123px;border:0;transform-origin:0 0;transform:scale(tan(atan2(100cqw,794px)))} /* 100cqw / 794px, as a plain number */
