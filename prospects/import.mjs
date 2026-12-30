@@ -3,7 +3,7 @@ import { addDnc, related, websiteBlocks } from '../base/dnc.mjs';
 import { together } from './db.mjs';
 import { hasDetails, hideDetails } from './findings.mjs';
 import { block } from './remove.mjs';
-import { isBookingPage, plainLink, websiteOf } from './website.mjs';
+import { isBookingPage, plainLink, websiteOf } from '../base/website.mjs';
 
 const MAX_ROWS = 100_000, EXAMPLES = 5;
 const text = (v, max) => (['string', 'number'].includes(typeof v) ? String(v).trim().slice(0, max) : '');

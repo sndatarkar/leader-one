@@ -80,7 +80,7 @@ chips("grades","grade",["A","B","C","D"]);chips("indias","india",["yes","maybe",
 el("q").oninput=e=>{q=e.target.value.toLowerCase();render()};
 el("head").innerHTML=COLS.map(([k,l])=>'<th data-k="'+k+'">'+l+'</th>').join("");
 document.querySelectorAll("th").forEach(th=>th.onclick=()=>{const k=th.dataset.k;sortDir=(sortK===k)?-sortDir:1;sortK=k;render()});
-const A=(u,t)=>u?'<a href="'+u+'" target="_blank" rel="noopener">'+(t||u.replace(/^https?:\\/\\/(www\\.)?/,"").slice(0,32))+'</a>':"";
+const A=(u,t)=>/^(https?:|mailto:|tel:)/i.test(u||"")?'<a href="'+u+'" target="_blank" rel="noopener">'+(t||u.replace(/^https?:\\/\\/(www\\.)?/,"").slice(0,32))+'</a>':"";
 function render(){
  let rows=DATA.filter(r=>{
   if(filt.grade.size&&!filt.grade.has(r.grade))return false;
@@ -95,7 +95,7 @@ function render(){
    return (x<y?-1:x>y?1:0)*sortDir});}
  el("count").textContent=rows.length+" shown";
  el("body").innerHTML=rows.map(r=>{
-  const em=r.primary_email?'<span class="cp" title="copy" onclick="navigator.clipboard.writeText(\\''+r.primary_email+'\\')">'+r.primary_email+'</span>':'<small>—</small>';
+  const em=r.primary_email?'<span class="cp" title="copy" onclick="navigator.clipboard.writeText(this.textContent)">'+r.primary_email+'</span>':'<small>—</small>';
   const lislug=((r.linkedin_profile||"").match(/\\/in\\/([^/?#]+)/)||[])[1];
   const li=r.linkedin_profile?A(r.linkedin_profile,lislug?"in/"+lislug.slice(0,20):"linkedin"):"";
   const tm=r.topmate_profile?A(r.topmate_profile,r.topmate_profile.replace("https://topmate.io/","")):"";

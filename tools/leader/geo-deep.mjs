@@ -6,9 +6,7 @@
 // NOTE: A richer citability and brand-mention review remains a MANUAL deep-dive for
 // building the final per-lead pitch deck; it is not part of this pipeline.
 
-const stripText = (html) => String(html || '')
-  .replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
-  .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+import { stripText } from '../../base/audit.mjs';
 
 export function citabilityScore(html) {
   const h = String(html || '');

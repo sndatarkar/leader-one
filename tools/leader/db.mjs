@@ -118,6 +118,6 @@ export function initGmaps(db, now) {
     updateScheduleRun: db.prepare(`UPDATE schedules SET last_run_at=@now, next_run_at=@next WHERE id=@id`),
     toggleSchedule: db.prepare(`UPDATE schedules SET enabled=@enabled WHERE id=@id`),
     deleteSchedule: db.prepare(`DELETE FROM schedules WHERE id=?`),
-    dueSchedules: db.prepare(`SELECT * FROM schedules WHERE enabled=1 AND next_run_at <= ?`),
+    dueSchedules: db.prepare(`SELECT * FROM schedules WHERE enabled=1 AND (next_run_at<=@now OR next_run_at>@now+interval_h*3600000)`),
   };
 }

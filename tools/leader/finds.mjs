@@ -3,13 +3,15 @@ import { RAJMUDRA } from '../../base/brands.mjs';
 import { bySource, readContacts, visible } from '../../base/customers.mjs';
 import { dncCheck } from '../../base/dnc.mjs';
 import { enrichWebsite } from '../../base/contacts.mjs';
-import { followLead, haltedLeads, isOldWord, isUntouched, linkFind, untouched } from '../../base/old-work.mjs';
+import { firstLeft } from '../../base/email/out.mjs';
+import { followLead, haltedLeads, isOldWord, isUntouched, linkFind, noFirst, skipDrafts, untouched } from '../../base/old-work.mjs';
 import { webOf } from '../../base/look.mjs';
 import { isMobile, isUsableEmail } from '../../base/policy.mjs';
 import { stands } from '../../base/undo.mjs';
 import { classifyWeb } from '../../base/web-kind.mjs';
+import { websiteOf } from '../../base/website.mjs';
 import { isOff, stateOf, work } from './db.mjs';
-import { gradeAll, regradeAll } from './regrade.mjs';
+import { gradeAll, isUngraded, regradeAll } from './regrade.mjs';
 
 const PAGE = 50, GONE = { error: "Can't find that business." };
 const json = (text, other) => { try { return JSON.parse(text) ?? other; } catch { return other; } };
@@ -19,7 +21,7 @@ const oneOf = (b, key) => stateOf(b).q.getLead.get(String(key)) ?? null;
 // Each filter by its name in the address: the words in SQL, and the value they compare with. The old page uses the same ones
 const like = (v) => '%' + String(v).trim().replace(/[\\%_]/g, '\\$&') + '%';
 const FILTERS = {
-  search: ['job_id=@search', Number], status: ['outreach_status=@status'], grade: ['tw_grade=@grade'], priority: ['tw_priority=@priority'], fit: ['grade=@fit'], fitpriority: ['priority=@fitpriority'],
+  search: ['job_id=@search', Number], status: [`(outreach_status=@status OR (@status='new' AND COALESCE(outreach_status,'new') IN ('new','drafted')))`], grade: ['tw_grade=@grade'], priority: ['tw_priority=@priority'], fit: ['grade=@fit'], fitpriority: ['priority=@fitpriority'],
   gap: [`tw_gap_json LIKE @gap ESCAPE '\\'`, (v) => like(`"${v}"`)], webkind: ['web_kind=@webkind'], webgroup: ['web_group=@webgroup'], platform: ['web_platform=@platform'],
   q: [`(name LIKE @q ESCAPE '\\' OR category LIKE @q ESCAPE '\\' OR locality LIKE @q ESCAPE '\\' OR phone LIKE @q ESCAPE '\\' OR email LIKE @q ESCAPE '\\')`, like],
 };
@@ -35,19 +37,22 @@ export function select(b, f, { limit = -1, offset = 0, only = '1=1' } = {}) {
 export const VISIBLE = `${FINDS} AND not_fit_at IS NULL`;
 
 const customerOf = (b, key, user) => { const id = bySource(b, 'leader', key); return id ? visible(b, id, user)[0]?.id ?? null : null; };
+// One rule for the list, one find and Keep: any number, address or website of theirs that is blocked
+const chatOf = (l) => String(l.whatsapp ?? '').match(/^https?:\/\/(?:wa\.me\/|api\.whatsapp\.com\/send\/?\?(?:.*&)?phone=)\+?(\d{10,15})/)?.[1] ?? l.whatsapp;
+function blockCheck(b) { const isDnc = dncCheck(b); return (l) => isDnc({ email: l.email, phone: l.phone, domain: l.website }) || (!!l.whatsapp && isDnc({ phone: chatOf(l) })); }
 function shaper(b, user) {
-  const halted = haltedLeads(b), isDnc = dncCheck(b);
+  const halted = haltedLeads(b), isBlocked = blockCheck(b);
   return (l) => ({ key: l.key, name: l.name || 'No name', kind: l.category, area: l.locality, rating: l.rating || null, reviews: l.review_count ?? null, grade: l.tw_grade ?? null, priority: l.tw_priority ?? null, gaps: json(l.tw_gap_json || '[]', []), email: !!l.email,
-    status: l.outreach_status === 'drafted' ? 'new' : l.outreach_status || 'new', never: halted.get(l.key) === 'never' || isDnc({ email: l.email, phone: l.phone, domain: l.website }), notFit: !!l.not_fit_at, customerId: customerOf(b, l.key, user) });
+    status: l.outreach_status === 'drafted' ? 'new' : l.outreach_status || 'new', never: halted.get(l.key) === 'never' || isBlocked(l), notFit: !!l.not_fit_at, customerId: customerOf(b, l.key, user) });
 }
 export function finds(b, query, user) {
-  const { status, ...rest } = query, hidden = status === 'notfit', offset = Math.max(0, Math.trunc(Number(query.offset)) || 0);
+  const { status, ...rest } = query, hidden = status === 'notfit', offset = Math.min(1e9, Math.max(0, Math.trunc(Number(query.offset)) || 0));
   const { rows, total } = select(b, hidden ? rest : query, { limit: PAGE, offset, only: hidden ? `${FINDS} AND not_fit_at IS NOT NULL` : VISIBLE });
   return { rows: rows.map(shaper(b, user)), total };
 }
 
 // New to check: nobody kept, hidden or worked on them, and they may be contacted
-function* fresh(b) { const isDnc = dncCheck(b); for (const l of untouched(b)) if (!isDnc({ email: l.email, phone: l.phone, domain: l.website })) yield l; }
+function* fresh(b) { const isBlocked = blockCheck(b); for (const l of untouched(b)) if (!isBlocked(l)) yield l; }
 export const toCheck = (b) => { let n = 0; for (const _ of fresh(b)) n++; return n; };
 export function newOnes(b, user) { const rows = []; let total = 0; for (const l of fresh(b)) { total++; if (rows.length < PAGE) rows.push(l); } return { rows: rows.map(shaper(b, user)), total }; }
 
@@ -85,14 +90,15 @@ export function keep(b, key, { customerId = null, asNew = false } = {}, user) {
   const l = oneOf(b, key); if (!l || l.key.startsWith('customer:')) return GONE;
   const had = customerOf(b, l.key, user);
   if (had) { stands(b, visible(b, had, user).map(c => c.id), user); return b.customers.get(had, user).never ? { error: 'This customer is on the Never contact list.' } : { ok: true, said: 'They are a customer already', customerId: had }; }
-  // What Google or a website gives can be odd. An odd phone number is left out, and never stops Keep
-  const good = (d) => !readContacts(d).error, email = isUsableEmail(l.email) ? l.email : null, chat = String(l.whatsapp ?? '').match(/^https?:\/\/(?:wa\.me\/|api\.whatsapp\.com\/send\/?\?(?:.*&)?phone=)\+?(\d{10,15})/)?.[1] ?? l.whatsapp;
+  if (blockCheck(b)(l)) return { error: 'They are on the Never contact list.', never: true };
+  // What Google or a website gives can be odd. An odd phone number or website is left out, and never stops Keep
+  const good = (d) => !readContacts(d).error, email = isUsableEmail(l.email) ? l.email : null, chat = chatOf(l);
   return change(b, l.key, user, () => {
     const r = b.customers.add({ tool: 'leader', user, brandId: RAJMUDRA, placeKey: l.key, customerId, asNew: !!asNew, name: l.name || 'No name', kind: l.category, area: l.locality, address: l.address, city: l.job_id ? stateOf(b).q.getJob.get(l.job_id)?.city : null,
-      website: web(l.website), email, phone: good({ phone: l.phone }) ? l.phone : null, whatsapp: good({ whatsapp: chat }) ? chat : null });
+      website: websiteOf(l.website).skip === 'invalid' ? null : l.website, email, phone: good({ phone: l.phone }) ? l.phone : null, whatsapp: good({ whatsapp: chat }) ? chat : null });
     if (r.error) return r; linkFind(b, r.id, l.key); b.db.prepare('UPDATE gmaps_leads SET not_fit_at=NULL WHERE key=?').run(l.key);
     // a first email, unless we wrote or spoke before
-    const c = b.customers.get(r.id, user), at = c.brands[RAJMUDRA], write = email && at.status === 'new' && !at.wrote && !at.talked && !at.emailsStopped;
+    const c = b.customers.get(r.id, user), at = c.brands[RAJMUDRA], write = email && at.status === 'new' && !at.wrote && !at.talked && !at.emailsStopped && !noFirst(b, email, l.key) && !firstLeft(b, email);
     if (write) { const step = b.next.add({ type: 'email', customerId: c.id, brandId: RAJMUDRA, line: 'Write the first email', user }); if (step.error) return step; }
     b.log({ userId: user.id, action: 'find kept', leadKey: l.key });
     return { ok: true, said: write ? 'Kept. Mailer has the first email' : r.existed ? 'Kept, with the customer you have' : 'Kept as a customer', customerId: c.id };
@@ -101,7 +107,7 @@ export function keep(b, key, { customerId = null, asNew = false } = {}, user) {
 export function hide(b, key, user) {
   const l = oneOf(b, key); if (!l || l.key.startsWith('customer:')) return GONE; if (l.not_fit_at) return { ok: true, said: 'Not a fit' };
   if (!isUntouched(b, l.key)) return { error: 'Someone has worked on this one already. Set its state to Lost instead.' };
-  return change(b, l.key, user, () => { b.db.prepare('UPDATE gmaps_leads SET not_fit_at=? WHERE key=?').run(b.now(), l.key); b.log({ userId: user.id, action: 'find not a fit', leadKey: l.key }); return { ok: true, said: 'Not a fit' }; });
+  return change(b, l.key, user, () => { b.db.prepare('UPDATE gmaps_leads SET not_fit_at=? WHERE key=?').run(b.now(), l.key); skipDrafts(b, l.key, 'not a fit'); b.log({ userId: user.id, action: 'find not a fit', leadKey: l.key }); return { ok: true, said: 'Not a fit' }; });
 }
 export function show(b, key, user) {
   const l = oneOf(b, key); if (!l) return GONE; if (!l.not_fit_at) return { ok: true, said: 'Back in the list' };
@@ -128,7 +134,7 @@ export function lookForContacts(b, { grade, priority, limit } = {}) {
   const rows = b.db.prepare(`SELECT * FROM gmaps_leads WHERE ${where.join(' AND ')} ORDER BY tw_score DESC, key LIMIT @limit`).all(args);
   const end = work(b, 'contacts', async (step) => {
     let i = 0, done = 0, found = 0; step({ total: rows.length }); const { q } = stateOf(b), deps = webOf(b);
-    await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (i < rows.length && !isOff(b)) { const l = rows[i++], patch = await enrichWebsite(l, deps); q.updateEnrich.run({ key: l.key, ...patch }); if ((patch.email && !l.email) || (patch.whatsapp && !l.whatsapp)) found++; step({ done: ++done, found }); } }));
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (i < rows.length && !isOff(b)) { const l = rows[i++], patch = await enrichWebsite(l, deps), now = q.getLead.get(l.key); for (const k of ['email', 'whatsapp']) if (now?.[k]) patch[k] = now[k]; q.updateEnrich.run({ key: l.key, ...patch }); if ((patch.email && !l.email) || (patch.whatsapp && !l.whatsapp)) found++; step({ done: ++done, found }); } }));
   });
   return { rows: rows.length, end };
 }
@@ -137,7 +143,7 @@ export function contacts(b, body) { if (stateOf(b).contacts?.on) return { error:
 export function score(b) {
   if (stateOf(b).scoring?.on) return { error: 'Leader is scoring already.' };
   work(b, 'scoring', async (step) => {
-    const { q } = stateOf(b), total = gradeAll(q), left = q.allLeads.all().filter(l => l.tw_grade == null).length; step({ total, done: total - left });
+    const { q } = stateOf(b), total = gradeAll(q), left = q.allLeads.all().filter(isUngraded).length; step({ total, done: total - left });
     await regradeAll(q, { ...webOf(b), onEach: (n) => step({ done: total - left + n }), shouldStop: () => isOff(b) });
   });
   return { ok: true, said: 'Scoring all finds' };

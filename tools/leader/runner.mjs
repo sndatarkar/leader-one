@@ -24,7 +24,7 @@ export function createJob(q, { city, areas, queries, cap = 60 }) {
   return jobId;
 }
 
-// run (or resume) a job. deps: { runCell, enrichDeps:{fetchText,extract,fetchStatus?}, cfg?, twCfg?, broadcast?, shouldStop? }
+// run (or resume) a job. deps: { runCell, enrichDeps:{fetchText,extract,fetchStatus?}, cfg?, twCfg?, broadcast?, shouldStop?, ready?, wait? }
 export async function runJob(q, jobId, deps) {
   const job = q.getJob.get(jobId);
   if (!job) throw new Error('no such job');
@@ -46,6 +46,11 @@ export async function runJob(q, jobId, deps) {
     try {
       leads = await deps.runCell({ area: cell.area, query: cell.query, job_id: jobId, now: q.now() }, { city, cap });
     } catch (e) {
+      // Docker was closed: this step and the rest wait for it, instead of failing one by one
+      if (deps.ready && !await deps.ready()) {
+        const stop = shouldStop(); q.setJobStatus.run({ id: jobId, status: stop ? 'stopped' : 'queued', completed_at: stop ? q.now() : null });
+        if (!stop) deps.wait?.(); return;
+      }
       err++;
       q.setSearch.run({ id: cell.id, status: 'error', result_count: 0, error: String(e).slice(0, 200), ts: q.now() });
       done++;

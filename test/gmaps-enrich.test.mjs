@@ -55,3 +55,11 @@ test('enrichWebsite: site with no contacts => no_contact, flags NO (observed)', 
   assert.equal(r.has_email, 'NO');
   assert.equal(r.has_booking, 'NO');
 });
+
+test('a crafted page never makes reading it slow', async () => {
+  const { extract } = await import('../base/contacts.mjs'), { auditHtml } = await import('../base/audit.mjs'), { citabilityScore } = await import('../tools/leader/geo-deep.mjs');
+  for (const part of ['a', 'a@', 'a.', '<', '<a', '<meta ', '<meta name="description" ', '<title', '<title>', '<script type="application/ld+json">', '<script', 'tel:1', 'tel:1 1 ', 'mailto:', 'https://', 'what ', '<h2 ', '<h2>  ']) {
+    const page = part.repeat(Math.ceil(2_000_000 / part.length));
+    for (const [name, read] of Object.entries({ extract: (h) => extract(h, 'demo.example'), auditHtml: (h) => auditHtml(h, 'https://demo.example'), citabilityScore })) { const at = performance.now(); read(page); const ms = performance.now() - at; assert.ok(ms < 3000, `${name}, ${part}: ${Math.round(ms)} ms`); }
+  }
+});

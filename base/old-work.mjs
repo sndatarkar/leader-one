@@ -2,7 +2,7 @@
 // has moved to tools/. Until then the shared list follows what happens in the old screens: at every start, and every minute.
 import { MEETICULOUS, RAJMUDRA } from './brands.mjs';
 import { addSource, bySource, emailsStopped, group, insert, link, matches, moveStatus, saveContacts, side, statusOf } from './customers.mjs';
-import { websiteOf } from '../prospects/website.mjs';
+import { websiteOf } from './website.mjs';
 import { sameEmail, samePhone, tidy } from './text.mjs';
 import { ask, together } from './together.mjs';
 import { note, noteRow } from './undo.mjs';
@@ -152,7 +152,16 @@ export const findsOf = (O, keys) => new Map(all(O, `SELECT ${FIND} FROM gmaps_le
 export function* newFinds(O, search = '') {
   yield* O.db.prepare(`SELECT ${FIND} FROM gmaps_leads WHERE email<>'' AND not_fit_at IS NULL AND COALESCE(outreach_status,'new') IN ('new','drafted')
     AND (name LIKE ?1 ESCAPE '\\' OR locality LIKE ?1 ESCAPE '\\' OR category LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\')
-    AND lower(email) NOT IN (SELECT lower(email) FROM outreach_sends WHERE status='sent' AND email IS NOT NULL) ORDER BY tw_score DESC, review_count DESC, key`).iterate('%' + search.replace(/[\\%_]/g, '\\$&') + '%');
+    AND lower(email) NOT IN (SELECT lower(email) FROM outreach_sends WHERE status='sent' AND email IS NOT NULL) AND lower(trim(email)) NOT IN (${HALTED}) ORDER BY tw_score DESC, review_count DESC, key`).iterate('%' + search.replace(/[\\%_]/g, '\\$&') + '%');
+}
+// Addresses of customers who are lost, blocked or get no more emails. The same address on a second find of theirs gets no first email either
+const HALTED = `SELECT x.same FROM customer_contacts x JOIN customers c ON c.id=x.customer_id JOIN customers g ON g.id=COALESCE(c.joined_to,c.id) OR g.joined_to=COALESCE(c.joined_to,c.id)
+  LEFT JOIN customer_brands s ON s.customer_id=g.id AND s.brand_id=${RAJMUDRA} WHERE x.kind='email' AND (g.never_at IS NOT NULL OR s.status='lost' OR s.emails_stopped_at IS NOT NULL)`;
+// Whether a first email must not go to an address, whichever find it is on. key: a stop at this find's own customer is judged by stoppedAt()
+export function noFirst(O, email, key = '') {
+  const same = sameEmail(email); if (!same) return false;
+  return oldSend(O, same) || !!row(O, `SELECT 1 FROM messages WHERE lower(to_email)=? AND kind='first' AND test=0 AND status IN ('sending','sent','unsure')`, same)
+    || !!row(O, `${HALTED} AND x.same=?1 AND COALESCE(c.joined_to,c.id) NOT IN (SELECT COALESCE(o.joined_to,o.id) FROM customer_sources r JOIN customers o ON o.id=r.customer_id WHERE r.tool='leader' AND r.ref=?2) LIMIT 1`, same, String(key ?? ''));
 }
 // Finds that nobody has kept, hidden or worked on, best first. key: is this one still like that?
 const UNTOUCHED = `l.not_fit_at IS NULL AND l.key NOT LIKE 'customer:%' AND l.key NOT IN (SELECT ref FROM customer_sources WHERE tool='leader') AND NOT ${WORKED}`;
@@ -168,6 +177,8 @@ export const findKeys = (b, customerId) => refs(b, side(b, customerId), 'leader'
 export const findKey = (b, customerId) => findKeys(b, customerId)[0] ?? null;
 
 // ---------- what the old tools have to follow ----------
+// Drafts for a find nobody wants to write to any more. Undo brings them back
+export function skipDrafts(b, key, why) { for (const { id } of all(b, `SELECT id FROM messages WHERE lead_key=? AND status IN ('draft','manual')`, String(key))) { noteRow(b, 'messages', id); ask(b, `UPDATE messages SET status='skipped', skip_reason=? WHERE id=?`).run(why, id); } }
 export const skipWaiting = (b, ids, why) => Number(ask(b, `UPDATE messages SET status='skipped', skip_reason=? WHERE kind IN ('first','followup1','followup2','followup3') AND status IN ('draft','manual','approved') AND lead_key IN ${IN}`).run(why.slice(0, 200), json(refs(b, ids, 'leader'))).changes);
 // Finds Mailer leaves alone: key → 'never', 'stopped' or 'notfit'. With a key: only that one
 export function haltedLeads(O, key = null) {

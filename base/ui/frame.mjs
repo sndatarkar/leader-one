@@ -81,14 +81,14 @@ function menu() {
   const count = n => `<em class="n">${n || ''}</em>`;
   const link = t => {
     const n = due.filter(j => j.tool === t.id).length;
-    return `<a href="${esc(t.old ? t.href : '#' + t.id)}"${cur(t.id)}>${mod(t.id, 24, !n)}<span>${esc(t.name)}</span>${count(n)}</a>`;
+    return `<a href="${esc(t.old ? t.href : '#' + t.id)}"${cur(t.id)}>${mod(t.id, 18, !n)}<span>${esc(t.name)}</span>${count(n)}</a>`;
   };
   const groups = GROUPS.map(g => {
     const list = ctx.tools.filter(t => t.on && String(t.group).toLowerCase() === g.toLowerCase());
     return list.length ? `<h3>${g}</h3>${list.map(link).join('')}` : '';
   }).join('');
   const key = keyOf(document.activeElement), top = nav.scrollTop;
-  nav.innerHTML = `<div class="logo">${socket(30, 'hello')}<span>${esc(ctx.name)}</span></div>
+  nav.innerHTML = `<div class="logo">${socket(24, 'hello')}<span>${esc(ctx.name)}</span></div>
 <button type="button" class="find" data-a="search" aria-label="Search, Control K">${icon('Search')}<span>Search</span><em>Ctrl K</em></button>
 <a class="td" href="#today"${cur('today')}><span>Today</span>${count(due.length)}</a>
 <a class="td" href="#customers"${cur('customers')}><span>Customers</span></a>${groups}

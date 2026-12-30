@@ -52,3 +52,10 @@ test('repeats: first after their hours, one at a time, only with Docker, and Und
   await runDue(w.b); assert.equal(w.count('jobs'), 0, 'not at once'); w.clock.add(2 * 3600_000); await runDue(w.b); assert.equal(w.count('jobs'), 0, 'it stays due until Docker is open'); w.docker.up = true; w.wait(); await runDue(w.b); await runDue(w.b); assert.equal(w.count('jobs'), 1); assert.ok(repeats(w.b).rows[0].nextAt > w.clock.t);
   switchRepeat(w.b, id, false); w.clock.add(9 * 3600_000); await runDue(w.b); assert.equal(w.count('jobs'), 1); const before = repeats(w.b).rows, r = deleteRepeat(w.b, id, w.gita); assert.equal(repeats(w.b).rows.length, 0); assert.equal(w.b.undo.back(r.undo, w.gita).ok, true); assert.deepEqual(repeats(w.b).rows, before);
 });
+test('Docker closes in the middle: the step waits instead of failing, and goes on once Docker is open', async () => {
+  const w = office(), r = await w.go(['Dentist', 'Gym']); await w.until(() => w.asked.length === 1); w.docker.up = false; await w.answer(new Error('no docker')); await w.until(() => !stateOf(w.b).running.size);
+  let s = read(w.b, r.id); assert.deepEqual([s.state, s.done, s.errors], ['docker', 0, 0]); w.docker.up = true; w.wait(); await carryOn(w.b); await w.until(() => w.asked.length === 2); assert.equal(w.asked[1], 'Dentist in Sadar'); await w.answer([biz(1)]); await w.answer([]); await w.until(() => !stateOf(w.b).running.size); s = read(w.b, r.id); assert.deepEqual([s.state, s.done, s.errors, s.found], ['done', 2, 0, 1]);
+});
+test('a clock that was put back does not hold a repeat for months', async () => {
+  const w = office(); addRepeat(w.b, { name: 'Weekly', city: 'Demo City', areas: ['Sadar'], kinds: ['Dentist'], most: 10, hours: 2 }); await runDue(w.b); assert.equal(w.count('jobs'), 0); w.clock.add(-90 * 24 * 3600_000); await runDue(w.b); assert.equal(w.count('jobs'), 1); await runDue(w.b); assert.equal(w.count('jobs'), 1, 'once');
+});

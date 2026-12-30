@@ -115,7 +115,8 @@ async function openFind(el, key, ctx, o) {
     e.preventDefault();
     const typed = S.typed[key], body = { status: el.querySelector('#ld-status').value, notes: el.querySelector('#ld-notes').value };
     delete S.typed[key];
-    const r = await ctx.act(at(key) + '/save', body);
+    // a status nobody touched is not sent, or it would undo what someone else set meanwhile
+    const r = await ctx.act(at(key) + '/save', body.status === (f.status || 'new') ? { notes: body.notes } : body);
     if (r.error) S.typed[key] = typed ?? body;
   };
 }

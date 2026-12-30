@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld, upgrade } from './helpers/outreach.mjs';
 import { importRows, previewRows } from '../prospects/import.mjs';
-import { isBookingPage, websiteOf } from '../prospects/website.mjs';
+import { isBookingPage, websiteOf } from '../base/website.mjs';
 import { addDnc, isDnc, removeDnc } from '../base/dnc.mjs';
 
 const USER = { id: 1, role: 'owner' }, FILE = { file: 'export.csv' };

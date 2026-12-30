@@ -8,7 +8,7 @@ import zlib from 'node:zlib';
 import { isPrivate } from '../outreach/site.mjs';
 import { htmlToText } from '../outreach/text.mjs';
 import { hideDetails } from './findings.mjs';
-import { isBookingPage, plainLink, websiteOf } from './website.mjs';
+import { isBookingPage, plainLink, websiteOf } from '../base/website.mjs';
 
 const NAME = 'MeeticulousProspects';
 export const UA = `${NAME}/1.0 (Meeticulous; +https://meeticulous.com/contact)`;

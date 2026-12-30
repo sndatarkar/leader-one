@@ -4,10 +4,11 @@ import { auditHtml } from './audit.mjs';
 import { extract } from './contacts.mjs';
 import { group } from './customers.mjs';
 import { fetchStatus, fetchText } from './fetch.mjs';
-import { dockerReady, hostOf, runCell } from './google.mjs';
+import { dockerReady, runCell } from './google.mjs';
 import { readHtml } from './site.mjs';
 import { ask } from './together.mjs';
 import { samePhone } from './text.mjs';
+import { websiteOf } from './website.mjs';
 
 // The way to the internet and to Google. A test gives stand-ins through outside
 export const webOf = (b) => ({ fetchText, fetchStatus, extract, readHtml, ...b.outside.web });
@@ -21,9 +22,9 @@ export async function google(b, customerId) {
   const { ready, runCell: search } = googleOf(b); if (!await ready()) return no("Docker isn't open.");
   let found; try { found = await b.busy('search', () => search({ query: c.name, area: c.area ?? '', now: b.now() }, { city: c.city ?? '', cap: 10 })); }
   catch (e) { console.error('Google:', e.message); return no("Google didn't answer."); }
-  const phones = new Set(ask(b, `SELECT same FROM customer_contacts WHERE kind<>'email' AND customer_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(c.ids)).map(r => r.same)), site = hostOf(c.website ?? '');
+  const phones = new Set(ask(b, `SELECT same FROM customer_contacts WHERE kind<>'email' AND customer_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(c.ids)).map(r => r.same)), site = websiteOf(c.website).website; // never a page on Facebook or a directory: many businesses share those
   // The same place, or the same phone or website. A name alone is a guess
-  const hit = found.find(x => c.placeKey && [x.key, x.place_id, x.cid, x.maps_url].includes(c.placeKey)) ?? found.find(x => (x.phone && phones.has(samePhone(x.phone))) || (site && hostOf(x.website) === site));
+  const hit = found.find(x => c.placeKey && [x.key, x.place_id, x.cid, x.maps_url].includes(c.placeKey)) ?? found.find(x => (x.phone && phones.has(samePhone(x.phone))) || (site && websiteOf(x.website).website === site));
   if (!hit) return no("Google doesn't show them for this name and area.");
   if (!hit.rating) return no('Google shows no rating.');
   const at = b.now(); return { rating: { value: hit.rating, source: 'Google', at }, reviews: { value: hit.review_count, source: 'Google', at } };

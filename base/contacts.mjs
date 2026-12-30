@@ -3,6 +3,8 @@
 // detectors. Flags are YES | NO | UNKNOWN: never claim NO without evidence
 // (no website, or fetch failed => UNKNOWN, not NO).
 
+import { jsonLd } from './site.mjs';
+
 const BOOKING_HOSTS = ['calendly.com','cal.com','setmore.com','topmate.io','zcal.co','tidycal.com',
   'acuityscheduling.com','squareup.com/appointments','book.squareup.com','practo.com','zocdoc.com',
   'simplybook.me','appointlet.com','savvycal.com','calendar.google.com','calendar.app.google'];
@@ -65,9 +67,9 @@ const JUNK = [
   'yoursite','.png','.jpg','.jpeg','.gif','.svg','.webp','.css','.js','@2x','@x',
   'sentry.io','core.js','jquery','bootstrap','@sentry','wixpress',
 ];
-const EMAIL_RE  = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,24}/g;
+const EMAIL_RE  = /(?<![a-zA-Z0-9._%+\-])[a-zA-Z0-9._%+\-]{1,64}@[a-zA-Z0-9.\-]{1,255}\.[a-zA-Z]{2,24}/g; // the limits keep a crafted page from freezing the app
 const MAILTO_RE = /mailto:([^"'?<>\s]+)/gi;
-const TEL_RE    = /tel:([+\d][\d\s\-().]{6,}\d)/gi;
+const TEL_RE    = /tel:([+\d][\d\s\-().]{6,40}\d)/gi;
 const SOCIAL_RES = {
   linkedin:  /https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/(?:in|company)\/[A-Za-z0-9._%\-]+/gi,
   instagram: /https?:\/\/(?:www\.)?instagram\.com\/[A-Za-z0-9._]+/gi,
@@ -95,19 +97,13 @@ function cleanPhones(set) {
 // best-effort name + company from JSON-LD, og:site_name, title
 function extractIdentity(html) {
   let name = '', company = '';
-  const og = html.match(/<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']{1,80})["']/i);
+  const og = html.match(/<meta[^<>]{1,500}property=["']og:site_name["'][^<>]{1,500}content=["']([^"']{1,80})["']/i);
   if (og) company = og[1].trim();
-  for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-    try {
-      let data = JSON.parse(m[1].trim());
-      const arr = Array.isArray(data) ? data : (data['@graph'] || [data]);
-      for (const node of arr) {
-        const t = String(node['@type'] || '').toLowerCase();
-        if (!node || typeof node !== 'object') continue;
-        if ((t.includes('organization') || t.includes('localbusiness')) && node.name && !company) company = String(node.name).slice(0, 80);
-        if (t.includes('person') && node.name && !name) name = String(node.name).slice(0, 80);
-      }
-    } catch { /* ignore bad json-ld */ }
+  for (const data of jsonLd(html)) for (const node of Array.isArray(data) ? data : [data?.['@graph'] || data].flat()) {
+    if (!node || typeof node !== 'object') continue;
+    const t = String(node['@type'] || '').toLowerCase();
+    if ((t.includes('organization') || t.includes('localbusiness')) && node.name && !company) company = String(node.name).slice(0, 80);
+    if (t.includes('person') && node.name && !name) name = String(node.name).slice(0, 80);
   }
   return { name, company };
 }
@@ -122,7 +118,7 @@ export function extract(html, domain) {
     const found = html.match(re);
     if (found) socials[k] = [...new Set(found)].slice(0, 3);
   }
-  const t = html.match(/<title[^>]*>([^<]{0,200})<\/title>/i);
+  const t = html.match(/<title[^<>]{0,300}>([^<]{0,200})<\/title>/i);
   const id = extractIdentity(html);
   return { emails: cleanEmails(emails, domain), phones: cleanPhones(phones), socials, title: t ? t[1].trim() : '', ...id };
 }

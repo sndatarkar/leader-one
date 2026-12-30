@@ -7,6 +7,7 @@ import { OLD_ACTIONS } from '../base/old-tools.mjs';
 import { newFinds } from '../base/old-work.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
 import { stateOf, workOf } from '../tools/leader/db.mjs';
+import { canSend } from '../tools/mailer/queue.mjs';
 import { startApp } from './helpers/server.mjs';
 import { makeOffice, RAJ } from './helpers/base.mjs';
 
@@ -120,4 +121,32 @@ test('in the real app: old addresses, downloads, saved lists, and all of them of
   assert.equal((await app.req('/tools/leader/screen.mjs', { as: gita })).status, 200); const menu = await json('/api/base/me', gita).catch(() => null); if (menu?.menu) assert.ok(menu.menu.some(m => m.id === 'leader' && !m.old));
   app.open(db => db.prepare(`INSERT INTO settings (key,value_json) VALUES ('toolsOff','["leader"]') ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json`).run());
   for (const p of ['/api/gmaps/tw-leads', '/api/gmaps/tw-export.csv', '/api/rows', '/admin/lists', '/api/leader/new']) assert.match(await text(p), /Leader is switched off/, p);
+});
+
+test('someone who is lost, stopped or already written to gets no first email through a second find with the same address', async () => {
+  const ready = (w) => { w.O.setSetting('identity', { senderName: 'Olive', legalName: 'Sample Media', address: 'Demo Road 1' }); w.O.setSetting('inbox', { lastOkAt: w.clock.t }); w.O.setSetting('sending', { live: true, liveSince: w.clock.t }); };
+  for (const change of [(w, id) => w.b.customers.setStatus(id, RAJ, 'lost', w.owner), (w, id) => w.b.customers.stopEmails(id, RAJ, 'They asked', w.owner)]) {
+    const w = office(), first = w.find({ email: 'same@demo.example', phone: '90000 12121' }), { customerId } = await w.post(`${at(first)}/keep`); change(w, customerId);
+    const second = w.find({ email: 'Same@demo.example', phone: '90000 34343' }), draft = w.message(second, { status: 'approved', sent_at: null }); ready(w); assert.ok(![...newFinds(w.O)].some(f => f.key === second), 'Claude is not offered them');
+    const k = await w.post(`${at(second)}/keep`, { asNew: true }); assert.ok(k.customerId, k.error); assert.ok(!w.steps().some(s => s.customerId === k.customerId), 'no step for a first email');
+    const said = canSend(w.O, w.db.prepare('SELECT * FROM messages WHERE id=?').get(draft), { now: w.clock.t }); assert.equal(said.ok, false); assert.equal(said.final, true, said.reason);
+  }
+  const w = office(), one = w.find({ email: 'wrote@demo.example', phone: '90000 12121' }); w.message(one, { status: 'sent' }); const two = w.find({ email: 'wrote@demo.example', phone: '90000 34343' }), k = await w.post(`${at(two)}/keep`, { asNew: true });
+  assert.ok(k.customerId, k.error); assert.ok(!w.steps().some(s => s.customerId === k.customerId));
+});
+test('Not a fit takes a waiting draft away, and Undo brings it back', async () => {
+  const w = office(), key = w.find(), id = w.message(key, { status: 'draft', sent_at: null }), state = () => w.db.prepare('SELECT status FROM messages WHERE id=?').get(id).status, r = await w.post(`${at(key)}/no`);
+  assert.equal(state(), 'skipped'); assert.equal(w.undo(r.undo).ok, true); assert.equal(state(), 'draft'); assert.equal(w.row(key).not_fit_at, null);
+});
+test('Never contact is judged the same in the list, on the find and by Keep, also for a WhatsApp number', async () => {
+  const w = office(), key = w.find({ phone: '90000 11112', email: 'ok@demo.example', whatsapp: 'https://wa.me/919000022223' }); w.b.dnc.block(w.add({ phone: '90000 22223' }).id, 'They asked', w.owner);
+  assert.equal((await w.get('new')).total, 0); assert.equal((await w.get('finds')).rows[0].never, true); assert.equal((await w.get(at(key))).never, true);
+  const other = w.add({ name: 'Demo Other' }).id; for (const body of [{}, { asNew: true }, { customerId: other }]) assert.match((await w.post(`${at(key)}/keep`, body)).error, /Never contact/); assert.equal(w.of('leader', key), null);
+});
+test('Keep cannot join a find to someone only Prospector knows, and an odd website does not stop it', async () => {
+  const w = office(), secret = w.add({ name: 'Demo Private', email: 'p@private.example', tool: 'prospector' }).id, key = w.find({ website: 'not a website' });
+  assert.match((await w.post(`${at(key)}/keep`, { customerId: secret })).error, /find that customer/); const r = await w.post(`${at(key)}/keep`); assert.ok(r.customerId, r.error); assert.equal(w.b.customers.get(r.customerId, w.gita).website, null);
+});
+test('the New filter shows drafted ones too, and a page far too high is empty, not an error', async () => {
+  const w = office(); w.find({ outreach_status: 'drafted' }); assert.equal((await w.get('finds?status=new')).total, 1); const r = await w.get('finds?offset=1e99'); assert.equal(r.code, undefined); assert.equal(r.rows.length, 0);
 });

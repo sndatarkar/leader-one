@@ -2,7 +2,7 @@
 import { addDnc, hashOf } from '../base/dnc.mjs';
 import { prospectHalt } from '../base/old-work.mjs';
 import { log, one, together } from './db.mjs';
-import { websiteOf } from './website.mjs';
+import { websiteOf } from '../base/website.mjs';
 
 export const contactOf = (O, id) => O.db.prepare('SELECT * FROM prospect_contacts WHERE prospect_id=?').get(id);
 // What was written, and when, is still counted. The words and the person are gone. A copied email may have left, so it counts.

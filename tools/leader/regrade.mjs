@@ -7,6 +7,8 @@ import { gradeLead } from './grade.mjs';
 import { composePitch } from '../../base/pitch.mjs';
 import { classifyWeb } from '../../base/web-kind.mjs';
 
+// Without a grade, or graded without its website because that didn't answer: tried again
+export const isUngraded = (l) => l.tw_grade == null || l.audit_status === 'error';
 export async function regradeAll(q, deps) {
   const cfg = deps.cfg || loadTwConfig();
   const deepGrades = deps.deepGrades || ['A', 'B'];
@@ -14,7 +16,7 @@ export async function regradeAll(q, deps) {
   const concurrency = Math.max(1, deps.concurrency || 10);
   const rows = q.allLeads.all();
   // resume: rows already tw-graded are done — process only the rest so re-runs progress
-  const pending = force ? rows : rows.filter(r => r.tw_grade == null);
+  const pending = force ? rows : rows.filter(isUngraded);
   const { onEach = () => {}, shouldStop = () => false } = deps;
   let audited = 0, graded = 0, deep = 0, errored = 0;
   const skipped = rows.length - pending.length;

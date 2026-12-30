@@ -1,7 +1,7 @@
 // People we must never contact again, by email, phone or website. Every tool shares it. The lines are written here; the
 // customers they belong to are marked by the database itself (see db.mjs), and checked again here at every start.
 import crypto from 'node:crypto';
-import { websiteOf } from '../prospects/website.mjs';
+import { websiteOf } from './website.mjs';
 import { group, visible } from './customers.mjs';
 import { line } from './history.mjs';
 import { skipWaiting } from './old-work.mjs';

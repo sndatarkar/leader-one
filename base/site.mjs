@@ -15,19 +15,24 @@ export const isPrivate = (ip) => !net.isIP(ip) || PRIVATE.check(ip, net.isIPv6(i
 const parse = (u, base) => { try { const x = new URL(u, base); return /^https?:$/.test(x.protocol) ? x : null; } catch { return null; } };
 const bare = (h) => h.replace(/^www\./, '');
 
-// One page, or null when it can't be read. It never opens a private address, also not after a redirect
+// Opens an address and follows it. It never opens a private one, also not after a redirect. { url, r }, or null
+export async function openPage(start, { get = fetch, lookup = dns.lookup, signal, headers } = {}) {
+  let url = parse(start); if (!url) return null;
+  for (let i = 0; i <= HOPS; i++) {
+    // ponytail: the name is looked up again by fetch, so a hostile DNS server could still switch answers. We only read pages, and hide contacts.
+    const found = await lookup(url.hostname.replace(/^\[|\]$/g, ''), { all: true }); if (!found.length || found.some(a => isPrivate(a.address))) return null;
+    const r = await get(url.href, { redirect: 'manual', signal, headers }), next = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null; if (!next) return { url, r };
+    url = parse(next, url); if (!url) return null;
+  }
+  return null;
+}
+// One page, or null when it can't be read
 export async function readHtml(start, { get = fetch, lookup = dns.lookup } = {}) {
-  const signal = AbortSignal.timeout(TIMEOUT); let url = start;
   try {
-    for (let i = 0; i <= HOPS; i++) {
-      // ponytail: the name is looked up again by fetch, so a hostile DNS server could still switch answers. We only read pages, and hide contacts.
-      const found = await lookup(url.hostname.replace(/^\[|\]$/g, ''), { all: true }); if (!found.length || found.some(a => isPrivate(a.address))) return null;
-      const r = await get(url.href, { redirect: 'manual', signal, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LeadBot/1.0)', Accept: 'text/html' } });
-      if (r.status >= 300 && r.status < 400) { url = parse(r.headers.get('location') || '', url); if (!url) return null; continue; }
-      if (!r.ok || !(r.headers.get('content-type') || '').includes('text/html')) return null;
-      const parts = []; let size = 0; for await (const c of r.body) { parts.push(c); size += c.length; if (size > MAX_BYTES) break; }
-      return { url, html: Buffer.concat(parts).toString('utf8') };
-    }
+    const page = await openPage(start, { get, lookup, signal: AbortSignal.timeout(TIMEOUT), headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LeadBot/1.0)', Accept: 'text/html' } }); if (!page) return null;
+    const { url, r } = page; if (!r.ok || !(r.headers.get('content-type') || '').includes('text/html')) return null;
+    const parts = []; let size = 0; for await (const c of r.body) { parts.push(c); size += c.length; if (size > MAX_BYTES) break; }
+    return { url, html: Buffer.concat(parts).toString('utf8') };
   } catch { /* slow, broken or blocked */ }
   return null;
 }
@@ -43,6 +48,12 @@ export function dropHidden(html, only = Object.keys(HIDDEN)) {
     out += html.slice(at, m.index) + ' '; at = open.lastIndex = past;
   }
   return out + html.slice(at);
+}
+// The JSON-LD blocks of a page, in one pass
+export function jsonLd(html) {
+  const open = /<script\b([^<>]{0,500})>/gi, low = smaller(html), out = [];
+  for (let m; (m = open.exec(html));) { const end = low.indexOf('</script', open.lastIndex); if (end < 0) break; if (/application\/ld\+json/i.test(m[1])) try { out.push(JSON.parse(html.slice(open.lastIndex, end).trim())); } catch { /* not JSON */ } open.lastIndex = end; }
+  return out;
 }
 const titleOf = (html) => htmlToText(html.match(/<title[^>]{0,300}>([^<]{1,300})/i)?.[1] || '');
 function descriptionOf(html) {

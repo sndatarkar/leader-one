@@ -18,15 +18,16 @@ const unwait = (b, id) => { if (waiting(b).includes(id)) b.setSetting('resumeJob
 
 // Asking takes a moment, and an open page asks every few seconds
 export async function dockerUp(b) {
-  const s = stateOf(b); if (s.docker && b.now() - s.docker.at < 10_000) return s.docker.up;
+  const s = stateOf(b); if (s.docker && Math.abs(b.now() - s.docker.at) < 10_000) return s.docker.up;
   s.asking ??= googleOf(b).ready().then(up => { s.docker = { up, at: b.now() }; return up; }).finally(() => { s.asking = null; });
   return s.asking;
 }
 
 function run(b, id) {
-  const s = stateOf(b), { q } = s, job = q.getJob.get(id); unwait(b, id);
+  const s = stateOf(b), { q } = s, job = q.getJob.get(id); q.setJobStatus.run({ id, status: 'running', completed_at: null }); unwait(b, id); // in this order: if the app stops now, the search is carried on
   s.running.set(id, { at: b.now(), from: job.done_cells }); s.stop.delete(id);
-  const end = b.busy('search', () => runJob(q, id, { runCell: googleOf(b).runCell, enrichDeps: webOf(b), broadcast: (x) => tell(b, x), shouldStop: () => s.stop.has(id) || isOff(b) })) // busy: waits if other heavy work is going on
+  const end = b.busy('search', () => runJob(q, id, { runCell: googleOf(b).runCell, enrichDeps: webOf(b), broadcast: (x) => tell(b, x), shouldStop: () => s.stop.has(id) || isOff(b),
+    ready: async () => { const up = await googleOf(b).ready(); s.docker = { up, at: b.now() }; return up; }, wait: () => wait(b, id) })) // busy: waits if other heavy work is going on
     .catch((e) => { console.error('Search:', e.message); q.setJobStatus.run({ id, status: 'error', completed_at: b.now() }); tell(b, { type: 'gmaps_error', job_id: id, error: String(e).slice(0, 200) }); })
     .finally(() => { s.running.delete(id); s.stop.delete(id); });
   s.end = end; // for tests
@@ -116,8 +117,8 @@ export function deleteRepeat(b, id, user) {
 }
 // Every minute. One that is due stays due until Docker is open and nothing else waits, so they never pile up
 export async function runDue(b) {
-  const { q, running } = stateOf(b); if (!q.dueSchedules.get(b.now()) || waiting(b).some(id => !running.has(id)) || !await dockerUp(b)) return;
-  for (const r of q.dueSchedules.all(b.now())) {
+  const { q, running } = stateOf(b); if (!q.dueSchedules.get({ now: b.now() }) || waiting(b).some(id => !running.has(id)) || !await dockerUp(b)) return;
+  for (const r of q.dueSchedules.all({ now: b.now() })) {
     const p = params(r), now = b.now(); q.updateScheduleRun.run({ id: r.id, now, next: now + r.interval_h * HOUR }); if (!p.areas?.length || !p.queries?.length) continue;
     await launch(b, createJob(q, { city: r.city, areas: p.areas, queries: p.queries, cap: p.cap || 30 }));
   }
