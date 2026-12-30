@@ -27,7 +27,7 @@ test('new to check: best first, 50 at a time, without the ones that are kept, hi
   const w = office(); for (let i = 0; i < 55; i++) w.find({ key: `ChIJ/${i}`, tw_score: i }); w.find({ tw_score: 99, outreach_status: 'contacted' }); w.find({ tw_score: 98, notes: 'Spoke to them' });
   const no = w.find({ tw_score: 97, email: 'no@blocked.example' }); block(w.b, w.add({ email: 'no@blocked.example' }).id, 'They asked', w.owner);
   let r = await w.get('new'); assert.equal(r.total, 55); assert.equal(r.rows.length, 50); assert.equal(r.rows[0].key, 'ChIJ/54'); assert.ok(!r.rows.some(x => x.key === no));
-  assert.deepEqual(Object.keys(r.rows[0]).sort(), ['area', 'customerId', 'email', 'gaps', 'grade', 'key', 'kind', 'name', 'never', 'notFit', 'priority', 'rating', 'reviews', 'status']); assert.equal(r.rows[0].email, true, 'only that there is one');
+  assert.deepEqual(Object.keys(r.rows[0]).sort(), ['area', 'customerId', 'email', 'gaps', 'grade', 'key', 'kind', 'name', 'never', 'notFit', 'priority', 'rating', 'reviews', 'score', 'status']); assert.equal(r.rows[0].score, 54); assert.equal(r.rows[0].email, true, 'only that there is one');
   assert.equal((await w.post(`${at('ChIJ/54')}/no`)).ok, true); r = await w.get('new'); assert.equal(r.total, 54); assert.equal(r.rows[0].key, 'ChIJ/53'); assert.equal(r.rows.at(-1).key, 'ChIJ/4', 'the next one came in');
   assert.equal(w.tools.today(w.gita).length, 0, 'never in Today'); assert.equal((await w.get('counts')).toCheck, 54);
 });

@@ -45,14 +45,16 @@
 | Mailer | `Reply`; the number of the email: `1st` to `4th`; a step without an email yet `Write`; `Check` when it isn't sure that it left; `Failed` |
 | Caller | the promised time without am or pm, `3:00`. A call without a time has none |
 | Leader | the score, `82` |
-| Prospector | `Reply`; the group on all websites, `A`; the number of the email on its emails page |
+| Prospector | `Reply`, `Read` and `Check`; how many signs were found, `2/3`; the group on all websites, `A`; the number of the email on its emails page |
 | Listener | `Look`, `Reply` to write, `Ready`, `Check` for "Did you post it?", `Answer`, and the count of a problem |
 | Maker, Reporter | what to do: `Make`, `Look`, `Send`, `Check` |
 | Quoter | `Write`, `Look`, `Make`, `Send`, `Ask`, `Money`, `Check` |
 
-- [ ] **Step 1: Tests.** `row` shows a mark, escapes it, cuts it at 6, and has no box without one. On a tool's page a row has the mark and no face; on Today the face and no mark. Each tool's test proves its marks.
-- [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Write it. Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** "Give each row a short word".
+Also `Wait` for a team member whose work waits for the owner, and `Failed` for an email that did not go.
+
+- [x] **Step 1: Tests.** `row` shows a mark, escapes it, cuts it at 6, and has no box without one. On a tool's page a row has the mark and no face; on Today the face and no mark. Each tool's test proves its marks.
+- [x] **Step 2: Run.** Expected: FAIL. **Step 3: Write it. Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** "Give each row a short word".
 
 ### Task 2: A thing on a tool's own page has an address
 

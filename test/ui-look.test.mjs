@@ -45,6 +45,13 @@ test('a row that stands for 12 counts as 12, everywhere', () => {
   assert.match(listHtml([job('b', 'approve', { count: 12 })], undefined, 'mailer', 0), /Waiting for your approval <span class="n">12</);
 });
 
+test('on the page of a tool a row says in one short word what it is, and on Today it has the face of its tool', () => {
+  const jobs = [job('a', 'today', { mark: 'Reply' }), job('b', 'today', { mark: '<b>longer than six' }), job('c', 'today')], here = listHtml(jobs, undefined, 'mailer', 0);
+  assert.match(here, /<span class="mk">Reply<\/span>/); assert.match(here, /<span class="mk">&lt;b&gt;lon<\/span>/);
+  assert.equal(here.match(/class="mk"/g).length, 2, 'no word: no box'); assert.doesNotMatch(here, /class="mod"/);
+  const all = listHtml(jobs, undefined, 'today', 0); assert.equal(all.match(/class="mod"/g).length, 3); assert.doesNotMatch(all, /class="mk"/);
+});
+
 test('the band says how many, and never "nothing" when it does not know', () => {
   const words = ['email waits for you', 'emails wait for you'];
   assert.equal(bandTitle({ n: 1, words }), '1 email waits for you');

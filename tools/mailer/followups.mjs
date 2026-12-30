@@ -8,6 +8,7 @@ import { sendingState } from './queue.mjs';
 const STEPS = [{ kind: 'followup1', number: 2, days: 3 }, { kind: 'followup2', number: 3, days: 7 }, { kind: 'followup3', number: 4, days: 7 }];
 const SOON = 2 * 86400_000; // shown a little early, to leave time to write
 export const numberOf = (kind) => STEPS.find(s => s.kind === kind)?.number ?? 1;
+export const nth = (n) => ['1st', '2nd', '3rd', '4th'][n - 1];
 
 // Businesses whose next email is to be written. In test mode all of them, so the emails can be tried without waiting days.
 export function followupsDue(O, now = O.now()) {

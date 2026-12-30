@@ -113,10 +113,10 @@ export function jobs(b, user) {
   for (const step of open) {
     const x = { id: `step-${step.id}`, type: 'report', customerId: step.customerId, brandId: step.brandId, title: step.name ?? '', line: step.line ?? 'Make a report', note: step.note, dueAt: step.dueAt, when: step.when }, no = notOurs(b, step), s = !no && ofStep(b, step.id), at = s && whereIs(b, s);
     if (no || (!s && inMonth(b, step.customerId, step.brandId, monthKey(b.now())))) out.push({ ...x, reminder: true, why: `${no ?? 'They have a report for this month already'}, so this is a plain reminder.` });
-    else if (!s) out.push(x);
-    else if (at.state === 'unsure') out.push({ ...x, line: 'Was this email sent? Please check' });
-    else if (at.state === 'approved') out.push({ ...x, line: 'Approved. Send the PDF' });
-    else if (['draft', 'skipped'].includes(at.state)) out.push({ ...x, ...(at.error ? { line: `It did not go: ${at.error}` } : s.did && !owner && { line: 'Waits for the owner' }), ...(s.did && owner && { approve: true }) }); // on its way: there is nothing to do
+    else if (!s) out.push({ ...x, mark: 'Make' });
+    else if (at.state === 'unsure') out.push({ ...x, mark: 'Check', line: 'Was this email sent? Please check' });
+    else if (at.state === 'approved') out.push({ ...x, mark: 'Send', line: 'Approved. Send the PDF' });
+    else if (['draft', 'skipped'].includes(at.state)) out.push({ ...x, mark: at.error ? 'Failed' : !s.did ? 'Make' : owner ? 'Look' : 'Wait', ...(at.error ? { line: `It did not go: ${at.error}` } : s.did && !owner && { line: 'Waits for the owner' }), ...(s.did && owner && { approve: true }) }); // on its way: there is nothing to do
   }
   return out;
 }

@@ -111,4 +111,4 @@ export function findCode(key) {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
 // A row of /new as a job of the frame
-export const findJob = r => ({ id: 'find-' + findCode(r.key), key: r.key, tool: 'leader', group: 'new', title: r.name, line: rowLine(r), time: r.rating ? `${r.rating} ★` : '' });
+export const findJob = r => ({ id: 'find-' + findCode(r.key), key: r.key, tool: 'leader', group: 'new', title: r.name, mark: r.score ?? '', line: rowLine(r), time: r.rating ? `${r.rating} ★` : '' });

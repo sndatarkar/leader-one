@@ -23,6 +23,7 @@ export function callingDay(ts, hours = HOURS) { let d = startOfDay(ts); for (let
 export const openNow = (ts, hours = HOURS) => calling(ts, hours) && india(ts).getUTCHours() >= hours.start && india(ts).getUTCHours() < hours.end;
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const clock = (h, m = 0) => `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+export const shortTime = (ts) => { const d = india(ts); return clock(d.getUTCHours(), d.getUTCMinutes()).slice(0, -3); }; // 3:00
 export function startsAgain(ts, hours = HOURS) {
   const today = startOfDay(ts), d = callingDay(india(ts).getUTCHours() < hours.start ? ts : ts + DAY, hours);
   return `Calls start again ${d === today ? '' : d === today + DAY ? 'tomorrow ' : `on ${DAYS[india(d).getUTCDay()]} `}at ${clock(hours.start)}`;

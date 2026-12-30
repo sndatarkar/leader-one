@@ -89,7 +89,7 @@ test('a step that is open already keeps its day and only gets the note', async (
 
 test('without an email address: approve, send by hand, say so. Undo works for both', async () => {
   const w = studio(), id = w.gym({ email: undefined }), s = await w.seenOne(id); assert.deepEqual([s.byHand, s.contacts], [true, []]); assert.match(s.why, /no email address/); assert.match((await w.yes(s)).error, /email address/); assert.match((await w.post(`/samples/${s.id}/sent-by-hand`)).error, /Approve/);
-  const r = await w.yes(s, { byHand: true }); assert.equal(r.said, 'Approved. Now send the two pictures'); assert.equal(w.makerJobs()[0].line, 'Approved. Send the two pictures'); assert.equal((await w.get(`/jobs/${s.step}`)).state, 'approved'); assert.ok((await w.get(`/samples/${s.id}/laptop`)).src);
+  const r = await w.yes(s, { byHand: true }); assert.equal(r.said, 'Approved. Now send the two pictures'); assert.equal(w.makerJobs()[0].line, 'Approved. Send the two pictures'); assert.equal(w.makerJobs()[0].mark, 'Send'); assert.equal((await w.get(`/jobs/${s.step}`)).state, 'approved'); assert.ok((await w.get(`/samples/${s.id}/laptop`)).src);
   const was = JSON.stringify([w.row(s.id), w.b.next.open({ user: w.gita }), w.b.customers.get(id, w.gita)]), t = await w.post(`/samples/${s.id}/sent-by-hand`); assert.equal(t.said, 'Saved as sent'); assert.equal(w.row(s.id).how, 'by hand'); assert.equal(w.b.customers.get(id, w.gita).brands[RAJ].status, 'contacted'); assert.equal((await w.post(`/samples/${s.id}/sent-by-hand`)).code, 400);
   assert.equal(w.undo(t).ok, true); assert.equal(JSON.stringify([w.row(s.id), w.b.next.open({ user: w.gita }), w.b.customers.get(id, w.gita)]), was); assert.equal(w.b.history.of(id, w.gita).some(h => h.what === 'sample_sent'), false); assert.equal(w.count('emails_out'), 0);
   w.db.exec(`UPDATE brands SET profile_json=json_remove(profile_json,'$.mailbox') WHERE id=2`); const other = await w.seenOne(w.gym({ name: 'Example Coach' }), { brandId: MEET }); assert.equal(other.byHand, true); assert.match(other.why, /no mailbox here/);
@@ -117,12 +117,12 @@ test('an email that left just before they said no is still written down', async 
 
 test('not sure whether it left: Maker asks, once, and "No" gives the sample back', async () => {
   const w = studio(), s = await w.seenOne(); await w.yes(s); w.clock.add(11_000); w.box.errors.push({ message: 'gone' }); await w.go(1); assert.equal(w.mail(1).state, 'unsure');
-  const all = w.tools.today(w.gita); assert.deepEqual(all.map(j => [j.tool, j.line]), [['maker', 'Was this email sent? Please check']]); assert.equal((await w.get(`/jobs/${s.step}`)).state, 'unsure'); assert.match((await w.post(`/samples/${s.id}`, { look: 'pro' })).error, /already left/); assert.equal((await w.post(`/samples/${s.id}/settle`, {})).code, 400);
+  const all = w.tools.today(w.gita); assert.deepEqual(all.map(j => [j.tool, j.line]), [['maker', 'Was this email sent? Please check']]); assert.equal(all[0].mark, 'Check'); assert.equal((await w.get(`/jobs/${s.step}`)).state, 'unsure'); assert.match((await w.post(`/samples/${s.id}`, { look: 'pro' })).error, /already left/); assert.equal((await w.post(`/samples/${s.id}/settle`, {})).code, 400);
   await w.post(`/samples/${s.id}/settle`, { sent: false }); assert.equal((await w.get(`/jobs/${s.step}`)).state, 'draft'); assert.equal((await w.yes(s)).ok, true); w.clock.add(11_000); w.box.errors.push({ message: 'gone' }); await w.go(1); await w.post(`/samples/${s.id}/settle`, { sent: true }); assert.equal(w.row(s.id).state, 'sent');
 });
 
 test('a refused address says so, a test goes to the owner, and both leave the sample open', async () => {
-  const w = studio(), s = await w.seenOne(); await w.yes(s); w.clock.add(11_000); w.box.errors.push({ kind: 'rejected', message: 'no' }); await w.go(1); assert.match(w.makerJobs()[0].line, /^It did not go: /); assert.equal((await w.get(`/jobs/${s.step}`)).state, 'draft');
+  const w = studio(), s = await w.seenOne(); await w.yes(s); w.clock.add(11_000); w.box.errors.push({ kind: 'rejected', message: 'no' }); await w.go(1); assert.match(w.makerJobs()[0].line, /^It did not go: /); assert.equal(w.makerJobs()[0].mark, 'Failed'); assert.equal((await w.get(`/jobs/${s.step}`)).state, 'draft');
   const t = studio({ live: false }), x = await t.seenOne(); assert.equal(x.test, true); await t.yes(x); t.clock.add(11_000); await t.go(1); closeSent(t.b); assert.equal(t.box.out[0].to, 'owner@media.example'); assert.equal(t.row(x.id).state, 'approved'); assert.equal((await t.get(`/jobs/${x.step}`)).state, 'draft'); assert.equal(t.makerJobs().length, 1); assert.equal((await t.yes(x)).ok, true);
 });
 

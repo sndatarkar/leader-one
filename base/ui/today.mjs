@@ -82,7 +82,7 @@ const opened = new Set(); // folded groups the person opened
 
 // totals: how many there are of a group, when the list shows only the first of them
 export function listHtml(jobs, cur, base, now, totals = {}) {
-  const one = j => row({ href: address(base, j.id), tool: j.tool, title: j.title, line: lineOf(j), time: j.dueAt ? when(j.dueAt, j.when, now) : j.time, late: j.group === 'late', current: cur?.id === j.id });
+  const one = j => row({ href: address(base, j.id), ...(base === 'today' ? { tool: j.tool } : { mark: j.mark }), title: j.title, line: lineOf(j), time: j.dueAt ? when(j.dueAt, j.when, now) : j.time, late: j.group === 'late', current: cur?.id === j.id });
   return groupJobs(jobs).map(g => {
     const rows = g.jobs.map(one).join(''), head = `${esc(g.label)} <span class="n">${totals[g.key] ?? total(g.jobs)}</span>`;
     if (!g.folded) return `<h2 class="${g.key === 'late' ? 'lt' : ''}">${head}</h2>${rows}`;
