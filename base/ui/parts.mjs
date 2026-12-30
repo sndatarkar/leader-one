@@ -115,7 +115,7 @@ let timer;
 export function toast(text, { undo, open, openText = 'Open' } = {}) {
   const live = document.getElementById('live');
   clearTimeout(timer);
-  live.innerHTML = text ? `<span class="toast">${esc(text)}<span>${open ? `<button type="button" data-t="open">${esc(openText)}</button>` : ''}${undo ? '<button type="button" data-t="undo">Undo</button>' : ''}</span></span>` : '';
+  live.innerHTML = text ? `<span class="toast">${esc(text)}<span>${open ? `<button type="button" data-t="open">${esc(openText)}</button>` : ''}${undo ? '<button type="button" data-t="undo">Undo</button>' : ''}</span>${undo ? '<i></i>' : ''}</span>` : '';
   if (!text) return;
   for (const [name, run] of [['open', open], ['undo', undo]]) {
     const b = live.querySelector(`[data-t="${name}"]`);

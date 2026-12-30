@@ -3,6 +3,7 @@ import * as parts from './parts.mjs';
 import { PAGES, TOOL_IDS, address, inView, isPage, parse, settle, takes } from './address.mjs';
 import { barHtml, menuHtml, startOf } from './menu.mjs';
 import { closePane, toggleFull } from './today.mjs';
+import { before, flip, follow, listen, out, pressed, tick } from './life.mjs';
 
 const { esc, btn, own, toast, wrong } = parts;
 let ctx, here = '', jobs = [], left = '', open = false; // left: the job that was just closed. open: a phone's menu
@@ -35,11 +36,13 @@ function api(path, body, method) {
 }
 
 function act(path, body = {}) {
+  const button = pressed();
   return once(`act ${path} ${JSON.stringify(body)}`, async () => {
     const data = await api(path, body);
     if (data.error) { toast(data.error); return data; }
     const undo = data.undo && (async () => { const r = await api('undo', { token: data.undo }); toast(r.error || r.said); await refresh(); });
     if (data.said) toast(data.said, { undo: undo || undefined });
+    await tick(button, data.said);
     await refresh();
     return data;
   });
@@ -77,7 +80,7 @@ function menu() {
   app.classList.toggle('fold', folded);
   app.classList.toggle('menu', open);
   const key = keyOf(document.activeElement), top = nav.querySelector('.mid')?.scrollTop ?? 0;
-  nav.innerHTML = menuHtml(s);
+  flip(nav, () => { nav.innerHTML = menuHtml(s); });
   $('#bar').innerHTML = barHtml(s);
   nav.querySelector('.mid').scrollTop = top;
   if (key && document.activeElement === document.body) app.querySelector(`#menu ${key}, #bar ${key}`)?.focus({ preventScroll: true });
@@ -99,6 +102,7 @@ function phoneMenu(on) {
 function shut() {
   const main = $('#app main');
   left = main.querySelector('.pane').dataset.job;
+  out(main.querySelector('.pane'));
   closePane(main);
   go(address(main.dataset.page, main.dataset.view)); // the page of a tool it was opened on, or the list
 }
@@ -128,11 +132,12 @@ async function toolPage(el, id, sub) {
 
 const ROWS = ':is(.list, .view)';
 // Every drawing gets a new <main>. An answer that comes after the person has moved on lands in one that is gone
-async function draw(moved) {
+async function draw(moved, done) {
   const old = $('#app main'), { page, sub } = parse(location.pathname, ids()), was = old?.querySelector('.pane')?.dataset.job ?? left;
   const same = old && old.dataset.page === page, again = !moved, view = viewAt(page, sub), from = old?.path;
   const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '', inList = active?.closest?.('.list, .view') ? ROWS + ' ' : '', inWork = !!active?.closest?.('.work');
   left = '';
+  const stood = before(old, done);
   const places = same ? ['.page', '.list', '.work'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
   const el = document.createElement('main');
   el.dataset.page = page;
@@ -151,6 +156,7 @@ async function draw(moved) {
   const other = () => moved || location.pathname !== from; // also after a result: the job is done and the next one is open, from its top
   const keep = () => places.forEach(([s, y]) => { const box = el.querySelector(s); if (box && (s === '.list' || (s === '.page' ? el.dataset.view === old.dataset.view : !other()))) box.scrollTop = y; });
   keep();
+  const stop = follow(el, stood, { other: !same || view !== viewAt(old.dataset.page, parse(old.path, ids()).sub), stand: keep });
   menu();
   title(page[0].toUpperCase() + page.slice(1));
   if (PAGES.includes(page)) el.dataset.view = page === 'today' || (page === 'customers' && /^\d+$/.test(sub)) ? '' : sub; // what is open beside a list is the same page
@@ -165,6 +171,7 @@ async function draw(moved) {
     el.querySelector('[data-a="again"]')?.addEventListener('click', () => draw(false));
   }
   el.path = location.pathname;
+  stop();
   if (!el.isConnected) return;
   keep();
   if (other()) el.querySelector('.row[aria-current]')?.scrollIntoView({ block: 'nearest' }); // after Next, or a result, the open row may stand further down
@@ -187,7 +194,7 @@ function route() {
 
 async function refresh() {
   here = location.pathname;
-  await draw(false);
+  await draw(false, true);
 }
 
 const typing = () => document.activeElement?.matches?.('input, textarea, select, [contenteditable="true"]');
@@ -266,6 +273,7 @@ async function boot() {
     if (what) e.preventDefault();
     if (what === 'go') go(new URL(a.href).pathname);
   });
+  listen();
   addEventListener('popstate', arrive);
   setInterval(everyMinute, 60_000);
   loadScreens(ctx.here().page); // the others wait until the page stands
