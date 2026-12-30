@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openEmails, secret } from '../../base/customers.mjs';
-import { dataDir, readFiles } from '../../base/email/files.mjs';
+import { dataDir, readFiles, tidyPdfs } from '../../base/email/files.mjs';
 import { tidy } from '../../base/text.mjs';
 import { settings } from './db.mjs';
 import { page, withFonts } from './page.mjs';
@@ -255,8 +255,4 @@ export function stopReports(b, id, brandId, user) {
   });
 }
 // Once a day: PDFs that no report shows any more
-export function tidyUp(b) {
-  const dir = path.join(dataDir(b), 'reports'); if (!fs.existsSync(dir)) return; const used = new Set(b.db.prepare('SELECT file f FROM reports WHERE file IS NOT NULL').all().map(r => path.basename(JSON.parse(r.f).name)));
-  for (const o of b.db.prepare(`SELECT f.value v FROM emails_out e, json_each(e.files_json) f WHERE e.tool='reporter' AND e.state<>'back'`).all()) used.add(path.basename(JSON.parse(o.v).name));
-  for (const f of fs.readdirSync(dir)) if (/^[0-9a-f-]{36}\.pdf$/.test(f) && !used.has(f)) fs.rmSync(path.join(dir, f), { force: true });
-}
+export const tidyUp = (b) => tidyPdfs(b, 'reporter', 'reports', b.db.prepare('SELECT file f FROM reports WHERE file IS NOT NULL').all().map(r => r.f));

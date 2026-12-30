@@ -169,6 +169,8 @@ export function change(b, id, details, user, tool = 'base') {
   return together(b, () => {
     note(b, idsOf(group(b, id))); const cols = Object.keys(d);
     if (cols.length) ask(b, `UPDATE customers SET ${cols.map(k => `${k}=?`)} WHERE id=?`).run(...cols.map(k => d[k]), c.id);
+    // emptied: a customer joined to this one may hold it too, and it would come back
+    for (const k of cols.filter(x => Object.hasOwn(DETAILS, x) && d[x] === null)) for (const r of rows.slice(1)) ask(b, `UPDATE customers SET ${k}=NULL WHERE id=?`).run(r.id);
     saveContacts(b, c.id, read.contacts, NAMED.has(c.tool) ? c.tool : tool); if ('person' in details && !read.contacts.length) ask(b, 'UPDATE customer_contacts SET person=? WHERE customer_id=?').run(tidy(details.person, 80) || null, c.id);
     mirror(b, c.id); return { ok: true, said: 'Saved' };
   });

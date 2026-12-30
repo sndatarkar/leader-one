@@ -53,7 +53,7 @@ test('opened before the app has made its changes, the connection tells Claude wh
   const file = path.join(temp(), 'leads.db'), db = openDb(file); db.exec(layout('2026-12-25-before-news')); db.prepare(`INSERT INTO users (name,username,pass_hash,role) VALUES ('Demo Owner','demo-owner','x','owner')`).run(); db.close();
   const c = connector(t, file); assert.equal((await c.ask(1, 'tools/list')).result.tools.length, 0); assert.doesNotMatch(c.out(), /list_changed/);
   makeDb(file).close(); for (let i = 0; i < 200 && !/list_changed/.test(c.out()); i++) await new Promise(r => setTimeout(r, 50));
-  assert.match(c.out(), /"method":"notifications\/tools\/list_changed"/); assert.equal((await c.ask(2, 'tools/list')).result.tools.length, 18);
+  assert.match(c.out(), /"method":"notifications\/tools\/list_changed"/); assert.equal((await c.ask(2, 'tools/list')).result.tools.length, 20);
 });
 test('the connection notices an update while it is open', async (t) => {
   const file = path.join(temp(), 'leads.db'), db = makeDb(file), say = (v) => db.prepare(`INSERT INTO settings VALUES ('appVersion',?) ON CONFLICT DO UPDATE SET value_json=excluded.value_json`).run(JSON.stringify(v)); t.after(() => db.close()); say(codeVersion()); db.exec(`INSERT INTO users (name,username,pass_hash,role) VALUES ('Demo Owner','demo-owner','x','owner')`);

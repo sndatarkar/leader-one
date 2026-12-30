@@ -141,10 +141,12 @@ export default {
 | `base.outside` | What the app itself holds: the keys, X's callback address, and `finishX`, which Poster sets so `/x-callback` can hand it the sign-in |
 | `base.brands.own(id)`, `.setPosts(id, { facts, rules, posts }, user)` | What Poster needs of the brand, and saving it (owner) |
 | `base.customers.clients(user)` | Everyone who is a client now, for each brand, and since when. Null for a client from before the history |
+| `base.brands.prices(id)`, `.setPrice(id, item, user)` | The price list of a brand, in whole paise before GST, and changing it (owner). An item is switched off, never deleted. What is sold keeps its own copy of the name and the price |
 | `base.brands.logo(id)` | The logo as a picture inside a page we print, or null when it is on a website |
 | `base.brands.get(id)` | Name, colours, languages, voice, sender, prices, connections |
 | `base.busy(kind, fn)` | One lock for heavy work. Up to two Leader searches share it, as today. A check or a picture needs it alone, and its screen says "Waits for the search" |
 | `base.email.queue({ tool, ref, customerId, contactId, brandId, subject, body, files, inReplyTo, approvedBy })` | Sends through the brand's mailbox. The one place that sends email. The same `tool` and `ref` is never sent twice |
+| `tidyPdfs(b, tool, folder, kept)` in `base/email/files.mjs` | Deletes the PDFs of a tool that none of its rows and no email needs any more |
 | `base.email.toOwner({ subject, text })` | To the address in the setting `owner.email`, and to nobody else. Needs no approval. It skips the pause, test mode, limits, sending hours, the check for new replies and the footer. Otherwise "email is broken" could never be told |
 | `base.history.since()` | The day the history began |
 | `base.history.count({ from, to, brandId, user })` | How many lines of each `what`, and the sum of `amount_paise`. Without tests and undone lines. Reporter's "Our week" uses only this |

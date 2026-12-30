@@ -26,7 +26,7 @@ export function makeBase(O, now = Date.now, outside = {}) {
     dnc: calls(dnc, 'has', 'block', 'allow', 'check'),
     history: calls(history, 'add', 'of', 'count', 'since'),
     next: calls(next, 'add', 'done', 'move', 'get', 'open'),
-    brands: calls(brands, 'get', 'all', 'change', 'own', 'setPosts', 'logo'),
+    brands: calls(brands, 'get', 'all', 'change', 'own', 'setPosts', 'logo', 'prices', 'setPrice'),
     numbers: calls(numbers, 'save', 'of'),
     look: calls(look, 'google', 'website'),
     undo: calls(undo, 'around', 'back'),

@@ -513,6 +513,30 @@ Maker shows a business what its website could look like, as two pictures: one on
 
 ---
 
+## 🧾 Send quotes with Quoter
+
+A proper quote the same day, and one job that asks about it until there is an answer. **The quote itself is still made in Papertrail,** because it adds the GST and gives the number. Quoter prepares it, checks it, sends it and remembers it.
+
+> [!IMPORTANT]
+> Before your first real quote, show one quote and one invoice from Papertrail to your accountant.
+
+1. In **Settings**, then **Brands**, fill in your price list: name, price **before GST**, GST and SAC code. Only the owner can.
+2. A step "Write the quote" comes from a call or an email. Or press **Write a quote** in Quoter and choose the customer.
+3. Tick the items. Choose the customer's state and write the billing address. The sums stand below, before GST.
+4. A team member clicks **Ask for approval**. The owner clicks **Approve**. A change after that needs a new yes.
+5. The owner makes it in Papertrail: copy the text, then type the number and the total with GST, and choose the PDF.
+6. Click **Send the quote**. It leaves by email, after 10 seconds in which you can click **Undo**. No email address? Send the PDF yourself, then click **I sent it myself**.
+
+**Asking for the answer.** Quoter comes back 3 and 7 days after the quote left, 2 days before it runs out, and once more when it ran out. You can change these days in Settings.
+
+**They said yes?** The customer becomes a client, and the owner gets a step to make the invoice. **They said no?** Write why, if you know.
+
+**They want something else?** Click **Make a new version**. The old quote says "Replaced", and the new one gets its own number.
+
+**Let Claude write the reminders.** In a new Claude chat, ask: *Write my quote follow-ups in Socket.* Claude never sees or writes a price. You approve each one.
+
+---
+
 ## 📊 Show clients what changed with Reporter
 
 Once a month, Reporter prepares one page for each client: what you did, what their numbers were, and what comes next. **Chrome or Edge has to be on the PC,** because it makes the PDF.
