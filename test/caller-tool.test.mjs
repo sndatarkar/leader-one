@@ -47,13 +47,13 @@ test('what each result does to the list, the status and the emails', async () =>
 test('three times no answer ends the calls, and any talk starts the count again', async () => {
   const w = office(), id = w.person(); w.call(id, { note: 'Ask for Asha' });
   for (const day of ['2026-12-24', '2026-12-25']) { const [, r] = await w.save(w.steps(id)[0].id, { result: 'no_answer' }); assert.match(r.said, /^No answer saved. Back on the list tomorrow$/); const s = w.steps(id)[0]; assert.equal(s.dueAt, at(day + 'T00:00')); assert.equal(s.note, 'Ask for Asha'); assert.equal(s.line, 'Wants a website'); w.clock.add(DAY); }
-  assert.match(w.jobs()[0].line, /Try 3$/); assert.equal((await w.ask(w.gita, 'GET', `/jobs/${w.steps(id)[0].id}`))[1].tries, 2);
+  assert.match(w.jobs()[0].line, /Try 3$/); assert.equal(w.jobs()[0].mark, undefined, 'no time was promised'); assert.equal((await w.ask(w.gita, 'GET', `/jobs/${w.steps(id)[0].id}`))[1].tries, 2);
   const [, r] = await w.save(w.steps(id)[0].id, { result: 'no_answer' }); assert.match(r.said, /the calls stop/); assert.deepEqual(w.steps(id), []); assert.equal(w.status(id).talked, false); assert.ok(!w.status(id).emailsStopped);
   const two = w.person(); w.call(two); await w.save(w.steps(two)[0].id, { result: 'no_answer' }); await w.save(w.steps(two)[0].id, { result: 'later' }); assert.equal(w.steps(two)[0].fill.tries, undefined); assert.equal(w.status(two).talked, true);
 });
 test('No answer on Saturday comes back on Monday, but a time the customer chose is kept on a Sunday', async () => {
   const w = office(), id = w.person(), step = w.call(id); w.clock.t = at('2026-12-26T12:00'); await w.save(step, { result: 'no_answer' }); assert.equal(w.steps(id)[0].dueAt, at('2026-12-28T00:00'));
-  const early = w.person(), due = at('2027-01-01T18:00'); const [, r] = await w.save(w.call(early, { dueAt: due, when: 'at' }), { result: 'no_answer' }); assert.equal(r.said, 'No answer saved. Back on the list on 1 January, 6:00 pm'); assert.deepEqual([w.steps(early)[0].dueAt, w.steps(early)[0].when], [due, 'at'], 'called before the promised time: the promise stays');
+  const early = w.person(), due = at('2027-01-01T18:00'); const timed = w.call(w.person(), { dueAt: at('2026-12-23T15:00'), when: 'at' }); assert.equal(w.jobs().find(j => j.id === `step-${timed}`).mark, '3:00'); const [, r] = await w.save(w.call(early, { dueAt: due, when: 'at' }), { result: 'no_answer' }); assert.equal(r.said, 'No answer saved. Back on the list on 1 January, 6:00 pm'); assert.deepEqual([w.steps(early)[0].dueAt, w.steps(early)[0].when], [due, 'at'], 'called before the promised time: the promise stays');
   const sunday = at('2026-12-27T20:30'); await w.save(w.steps(id)[0].id, { result: 'back', dueAt: sunday, when: 'at' }); assert.equal(w.steps(id)[0].dueAt, sunday); assert.equal(w.steps(id)[0].when, 'at');
   await w.save(w.steps(id)[0].id, { result: 'back', dueAt: at('2026-12-27T00:00'), when: 'day' }); assert.equal(w.steps(id)[0].dueAt, at('2026-12-28T00:00'), 'a day alone moves to a calling day');
 });

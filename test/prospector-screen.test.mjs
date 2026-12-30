@@ -20,7 +20,7 @@ test('words for a website, a step and the sending', () => {
   assert.equal(signsLine({ check_status: 'done', signs: 1 }), '1 of 3 signs found');
   assert.equal(signsLine({ check_status: 'by_hand', signs: 0 }), 'Check by hand');
   assert.equal(signsLine({ check_status: 'waiting', decision: 'no' }), 'Not checked');
-  assert.deepEqual(siteJob({ id: 4, website: 'demo.example', check_status: 'waiting', decision: 'new' }), { id: 'site-4', tool: 'prospector', group: 'new', title: 'demo.example', line: 'Waiting to be checked' });
+  assert.deepEqual(siteJob({ id: 4, website: 'demo.example', check_status: 'waiting', decision: 'new' }), { id: 'site-4', tool: 'prospector', group: 'new', title: 'demo.example', mark: '', line: 'Waiting to be checked' });
   assert.equal(stepWords({ state: 'halted', why: 'This customer is marked Lost.' }), 'This customer is marked Lost.');
   assert.equal(stepWords({ state: 'wait', due_at: 0 }, () => '2 January'), 'Due 2 January');
   assert.equal(mailLine({ ready: false }), 'No mailbox yet. Copy each email and send it yourself.');

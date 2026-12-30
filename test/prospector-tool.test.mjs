@@ -51,7 +51,7 @@ test('it never leaves without a yes, or in a mode the person did not see', async
 test('a reply is answered from the same page, and Undo opens it again', async () => {
   const w = office(), { id, e } = await w.written('sample-coach.example', 'approved'); await w.post(`/emails/${e}/send`, { live: true }); w.clock.add(MIN); await w.go();
   w.meet.inbox.push({ messageId: '<in@x>', from: 'me@sample-coach.example', ids: [w.meet.out[0].messageId], subject: 'Re: Your bookings', text: 'What does it cost?', receivedAt: w.clock.t }); w.clock.add(10 * MIN); await w.go();
-  const [j] = w.mine(), rid = j.id.split('-')[2]; assert.equal(j.id, `reply-${id}-${rid}`); assert.equal(j.said, 'What does it cost?'); assert.equal(w.count('replies'), 0, 'it is not a reply of Mailer');
+  const [j] = w.mine(), rid = j.id.split('-')[2]; assert.equal(j.id, `reply-${id}-${rid}`); assert.equal(j.said, 'What does it cost?'); assert.equal(j.mark, 'Reply'); assert.equal(w.count('replies'), 0, 'it is not a reply of Mailer');
   const r = await w.post(`/replies/${rid}/answer`, { body: 'It is free for a month.' }); assert.equal(r.code, 200, r.error); assert.equal((await w.post(`/replies/${rid}/answer`, { body: 'It is free for a month.' })).code, 400); assert.deepEqual(w.mine(), []); assert.ok(w.undo(r).ok); assert.equal(w.mine().length, 1);
   await w.post(`/replies/${rid}/answer`, { body: 'It is free for a month.' }); w.clock.add(MIN); await w.go(2); assert.equal(w.meet.out.length, 2); assert.equal(w.meet.out[1].inReplyTo, '<in@x>');
 });

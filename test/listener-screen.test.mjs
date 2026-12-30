@@ -228,11 +228,10 @@ test('adding: the place comes from the link, an error stands at its box, and a r
   await page.submit();
   assert.match(page.el.innerHTML, /id="ls-link-e" role="alert">.*too late[\s\S]*Open that question[\s\S]*Put it back on the list/);
   await page.el.onclick({ target: { closest: () => ({ dataset: { a: 'had' } }) } });
-  assert.deepEqual([S.asked, page.went], [9, ['listener/asked']]);
+  assert.deepEqual(page.went, ['listener/asked/9']);
   reply = { ok: true, said: 'On your list again', job: 'q-9' };
   await page.el.onclick({ target: { closest: () => ({ dataset: { a: 'again-add' } }) } });
   assert.equal(page.got.at(-1)[0], '/api/listener/questions/9/again');
-  S.asked = null;
 });
 
 test('adding: after saving the form is empty, with Open and Undo, and the cursor on Link', async () => {

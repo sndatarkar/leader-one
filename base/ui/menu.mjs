@@ -1,5 +1,5 @@
 // The menu, the tabs of a tool's pages, and the bar of a phone: only their HTML, made from plain data. frame.mjs handles the clicks
-import { address } from './address.mjs';
+import { address, inView } from './address.mjs';
 import { esc, icon, mod, own, socket } from './parts.mjs';
 import { brandJobs, isDue, total, viewRows } from './today.mjs';
 
@@ -8,7 +8,7 @@ const GROUPS = ['Find', 'Talk', 'Sell', 'Keep'];
 // The pages of a tool that this person may see: "To do", then its own. A tool that never has work starts with its first page
 export function pagesOf(id, screen, owner) {
   if (!screen) return [];
-  const own = viewRows(screen.views ?? [], owner).map(v => ({ id: v.id, name: v.name, href: address(id, v.id) }));
+  const own = viewRows(screen.views ?? [], owner).map(v => ({ id: v.id, name: v.name, opens: v.opens, href: address(id, v.id) }));
   if (!screen.noJobs) return [{ id: '', name: 'To do', href: address(id) }, ...own];
   return own.map((p, i) => (i ? p : { ...p, id: '', href: address(id) }));
 }
@@ -17,7 +17,7 @@ export const startOf = (screen, owner) => (screen?.start && (owner || !screen.st
 
 // Which page this is: a job stands on "To do", and a hidden page is none of them
 function pageAt(pages, screen, sub) {
-  return pages.find(p => p.id === sub) ?? ((screen?.views ?? []).some(v => v.id === sub && v.hidden) ? undefined : pages[0]);
+  return pages.find(p => inView(p, sub)) ?? ((screen?.views ?? []).some(v => v.id === sub && v.hidden) ? undefined : pages[0]);
 }
 const links = (pages, at, cls) => pages.map((p, i) => `<a${cls ? ` class="${cls}" id="${cls}${i}"` : ''} href="${esc(p.href)}"${p === at ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`).join('');
 

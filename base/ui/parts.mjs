@@ -52,11 +52,13 @@ export function band({ tool, name, at, title, line, button = '', face = true, as
 }
 
 // ---------- lists, empty, wrong ----------
-export function row({ href, a, v, tool, title, line, time, late, current }) {
+// mark: one short word that says what it is, on a tool's own page. On Today and Customers the logo of the tool stands there
+export function row({ href, a, v, tool, mark, title, line, time, late, current }) {
   const cls = `class="row${late ? ' late' : ''}"${current ? ' aria-current="true"' : ''}${data(a, v)}`;
-  const inside = `${tool ? mod(tool) : ''}<span class="g"><b class="cut">${esc(title)}</b>${line ? `<span class="s cut">${esc(line)}</span>` : ''}</span>${time ? `<time class="n">${esc(time)}</time>` : ''}${current === undefined ? '' : icon('Next')}`;
+  const inside = `${tool ? mod(tool) : String(mark ?? '') ? `<span class="mk">${esc(String(mark).slice(0, 6))}</span>` : ''}<span class="g"><b class="cut">${esc(title)}</b>${line ? `<span class="s cut">${esc(line)}</span>` : ''}</span>${time ? `<time class="n">${esc(time)}</time>` : ''}${current === undefined ? '' : icon('Next')}`;
   return href ? `<a ${cls}${link(href)}>${inside}</a>` : `<button type="button" ${cls}>${inside}</button>`;
 }
+export const nth = (n) => ['1st', '2nd', '3rd'][n - 1] ?? `${n}th`;
 export const empty = (mood, title, text, buttonsHtml = '') => `<div class="st">${socket(72, mood)}<b>${esc(title)}</b><span class="s">${esc(text)}</span>${buttonsHtml}</div>`;
 export const wrong = (text) => msg('late', 'That did not work', text, btn('Try again', { a: 'again' }));
 
@@ -113,7 +115,7 @@ let timer;
 export function toast(text, { undo, open, openText = 'Open' } = {}) {
   const live = document.getElementById('live');
   clearTimeout(timer);
-  live.innerHTML = text ? `<span class="toast">${esc(text)}<span>${open ? `<button type="button" data-t="open">${esc(openText)}</button>` : ''}${undo ? '<button type="button" data-t="undo">Undo</button>' : ''}</span></span>` : '';
+  live.innerHTML = text ? `<span class="toast">${esc(text)}<span>${open ? `<button type="button" data-t="open">${esc(openText)}</button>` : ''}${undo ? '<button type="button" data-t="undo">Undo</button>' : ''}</span>${undo ? '<i></i>' : ''}</span>` : '';
   if (!text) return;
   for (const [name, run] of [['open', open], ['undo', undo]]) {
     const b = live.querySelector(`[data-t="${name}"]`);

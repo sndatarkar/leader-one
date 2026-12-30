@@ -13,7 +13,7 @@ export const many = (n, one, more = one + 's') => `${num(n)} ${n === 1 ? one : m
 export const signsLine = r => (r.check_status === 'done' ? (r.signs === 3 ? 'Looks like a fit' : `${Number(r.signs)} of 3 signs found`)
   : r.check_status === 'waiting' && ['no', 'blocked'].includes(r.decision) ? 'Not checked' : CHECKS[r.check_status] ?? 'Not checked');
 export const rowLine = r => [DECISIONS[r.decision], r.group && `Group ${r.group}`, r.city, signsLine(r)].filter(Boolean).join(', ');
-export const siteJob = r => ({ id: 'site-' + r.id, tool: 'prospector', group: 'new', title: r.website, line: signsLine(r) });
+export const siteJob = r => ({ id: 'site-' + r.id, tool: 'prospector', group: 'new', title: r.website, mark: r.check_status === 'done' ? `${Number(r.signs)}/3` : '', line: signsLine(r) });
 export const stepWords = (r, day) => (r.state === 'wait' ? `Due ${day(r.due_at)}` : r.state === 'halted' ? r.why || 'No more emails go out' : STEPS[r.state] ?? r.state);
 
 // the one line about sending. m: the answer of /mail

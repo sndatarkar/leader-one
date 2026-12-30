@@ -90,6 +90,7 @@ export default {
 
 ```js
 { id: 'step-12', type: 'call', customerId: 7, brandId: 1, title: 'Demo Hair Lounge', line: 'You promised to call',
+  mark: 'Reply',                                         // optional: a short word, up to 6 letters, before the row on the tool's own page. On Today the tool's face stands there
   dueAt: 1798453800000, when: 'at', approve: false,      // when: 'at', 'after', 'by' or 'day'
   order: 0, folded: '',                                  // optional: lower comes first among equals. Words here fold it away under them
   idle: true }                                           // optional: nobody has to do it, such as an old test. Reminder leaves it out. It tells about everything else, folded or not
@@ -110,9 +111,12 @@ export default {
   settings: { line: 'What is in it', show(el, ctx) {} },   // optional: its own part in Settings, for the owner
   noJobs: true,          // optional: it never has jobs, so its first page opens in place of a list
   views: [{ id: 'calendar', name: 'Calendar', line: '...', show(el, ctx) {} }],   // optional: a page of its own at /poster/calendar. hidden: opens by its address only. owner: true for the owner's
+  // opens: true, then show(el, ctx, id) draws one thing of the page in the details, with one h2. Without id it draws the page. Its rows are links to
+  // address(tool, view, id), such as /mailer/sent/m12. Never a name, a phone number or an email in an address
 };
 // ctx: api(path, body), act(path, body), parts, user, brand, go('/poster/calendar'), here() → { page, sub } of the address that stands there
 // Links are /customers/3, never #. The rules for addresses are in base/ui/address.mjs, for the page and the server
+// ctx.instead(address): the address changes without a drawing, before an action that takes the open thing away. It gives back what undoes that, for a refusal
 // ctx.act sends a change, shows "said" with Undo, then opens the next job
 // The page is drawn again each minute, but not while a box or a form is on it. A screen that keeps what was typed outside the page
 // sets data-kept on its element, and is drawn again too

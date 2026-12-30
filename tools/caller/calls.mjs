@@ -3,7 +3,7 @@ import { reached } from '../../base/history.mjs';
 import { isMobile } from '../../base/policy.mjs';
 import { samePhone } from '../../base/text.mjs';
 import { settings } from './db.mjs';
-import { callingDay, DAY, fillIn, LANGUAGES, openNow, RESULTS, sayWhen, startOfDay, startsAgain, TRIES, UNANSWERED, weekStart } from './rules.mjs';
+import { callingDay, DAY, fillIn, LANGUAGES, openNow, RESULTS, sayWhen, shortTime, startOfDay, startsAgain, TRIES, UNANSWERED, weekStart } from './rules.mjs';
 
 const byId = new Map(RESULTS.map(r => [r.id, r])), STEP = { call: 'Call', email: 'Write email', sample: 'Make sample', quote: 'Write quote' };
 const calls = (b, where, ...a) => b.db.prepare(`SELECT * FROM calls WHERE undone_at IS NULL AND ${where}`).all(...a);
@@ -16,7 +16,7 @@ export function jobs(b, user) {
   const now = b.now(), s = settings(b), tomorrow = startOfDay(now) + DAY, full = today(b) >= s.target ? `More calls. Today's ${s.target} are done` : '', shut = openNow(now, s) ? '' : startsAgain(now, s);
   return b.next.open({ tool: 'caller', user }).filter(x => x.type === 'call').map(x => {
     const tries = x.fill.tries ?? 0, free = x.when === 'day', day = callingDay(x.dueAt, s), due = (free ? day : x.dueAt) < tomorrow; // without a time, a Sunday means Monday
-    return { id: `step-${x.id}`, type: 'call', customerId: x.customerId, brandId: x.brandId, title: x.name ?? '', line: [x.line ?? x.fill.why, tries && `Try ${tries + 1}`].filter(Boolean).join('. '), note: x.note, when: x.when,
+    return { id: `step-${x.id}`, type: 'call', customerId: x.customerId, brandId: x.brandId, title: x.name ?? '', ...(!free && { mark: shortTime(x.dueAt) }), line: [x.line ?? x.fill.why, tries && `Try ${tries + 1}`].filter(Boolean).join('. '), note: x.note, when: x.when,
       dueAt: free ? day + DAY - 1 : x.dueAt, // behind that day's calls with a time
       order: tries ? 0 : 1, folded: free && due ? shut || full : '' };
   });

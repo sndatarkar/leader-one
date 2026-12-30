@@ -1,7 +1,7 @@
 // Mailer's screens: one email or one reply on the work side, its pages, and its part of Settings.
 // What a person typed or opened lives in S, not in the page, so drawing again never loses it.
 
-export const S = { typed: {}, saving: {}, timers: {}, mail: {}, replies: {}, open: {}, q: { write: '', sent: '' }, settings: {}, api: null };
+export const S = { typed: {}, saving: {}, timers: {}, mail: {}, replies: {}, q: { write: '', sent: '' }, settings: {}, api: null };
 const busy = new Set(); // one change for one email or reply at a time, also through a redraw
 const API = '/api/mailer/';
 const IST = 19_800_000, DAY = 86_400_000;
@@ -59,10 +59,10 @@ function claudeHtml(P, c, edit, open) {
 }
 
 export function emailHtml(m, st, env) {
-  const P = env.parts, { esc, btn, field } = P, c = m.customer ?? {}, f = fields(m), edit = m.state === 'draft', H = env.inView ? 'h3' : 'h2';
+  const P = env.parts, { esc, btn, field } = P, c = m.customer ?? {}, f = fields(m), edit = m.state === 'draft';
   const open = st.open ?? new Set(), name = c.name || m.to || 'Deleted customer';
-  let h = env.inView ? `<div class="fl">${btn('Back to the list', { a: 'list' })}</div>` : '';
-  h += `<${H} tabindex="-1">${edit ? 'Email to' : 'Email for'} ${esc(name)}</${H}>`;
+  let h = '';
+  h += `<h2 tabindex="-1">${edit ? 'Email to' : 'Email for'} ${esc(name)}</h2>`;
   h += `<p>${m.brand ? `For ${esc(m.brand)}. ` : ''}${place(c) ? `${esc(place(c))}. ` : ''}${c.id != null ? `<a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a>` : ''}</p>`;
   h += `<p class="s">Rating: ${esc(stars(c) || 'Not checked')}. Website: ${c.website ? out(P, c.website, 'Open website') : 'none saved'}.${c.mapsUrl ? ` ${out(P, c.mapsUrl, 'Open Google Maps')}` : ''}${c.phone ? ` Phone: ${esc(c.phone)}` : ''}</p>`;
   if (c.seen) h += `<p class="s">Our automatic check found: ${esc(c.seen)}. It can be wrong, so open the website before you mention any of this.</p>`;
@@ -133,10 +133,10 @@ export function greenOne(j, st) {
 }
 
 export function replyHtml(j, st, env) {
-  const P = env.parts, { esc, btn, field } = P, c = j.customer ?? {}, H = env.inView ? 'h3' : 'h2', stopped = j.label === 'stop', onWay = going(j);
+  const P = env.parts, { esc, btn, field } = P, c = j.customer ?? {}, stopped = j.label === 'stop', onWay = going(j);
   const open = st.open ?? new Set(), green = greenOne(j, st), body = st.body ?? j.draft ?? '';
-  let h = env.inView ? `<div class="fl">${btn('Back to the list', { a: 'list' })}</div>` : '';
-  h += `<${H} tabindex="-1">Reply from ${esc(c.name || j.from)}</${H}>`;
+  let h = '';
+  h += `<h2 tabindex="-1">Reply from ${esc(c.name || j.from)}</h2>`;
   h += `<p>${j.brand ? `About ${esc(j.brand)}. ` : ''}${place(c) ? `${esc(place(c))}. ` : ''}${c.id != null ? `<a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a>` : ''}</p>`;
   h += `<p class="s">${esc(j.from)}, ${esc(at(P, j.at))}.${c.website ? ` ${out(P, c.website, 'Open website')}` : ''}${c.mapsUrl ? ` ${out(P, c.mapsUrl, 'Open Google Maps')}` : ''}${c.phone ? ` Phone: ${esc(c.phone)}` : ''}</p>`;
   if (j.test) h += P.msg('info', 'This is a test.', 'Your answer comes to the owner, and nothing changes for the business.');
@@ -180,14 +180,16 @@ const NONE = {
 export function rowsHtml(P, list, rows, q = '') {
   if (!rows.length) return q ? P.empty('done', 'Nothing found', 'Try another name or area.') : P.empty('hello', ...NONE[list]);
   return rows.map(r => {
+    const thing = o => P.row({ href: `/mailer/${list}/${encodeURIComponent(r.ref ?? r.id)}`, mark: list === 'done' || r.type === 'reply' ? 'Reply' : r.type === 'mail' ? '' : P.nth(r.number), current: false, ...o });
+    // no email yet, so it has no address: its key can hold a name
     if (list === 'write') return P.row({ a: 'open', v: r.key, title: r.name, line: [place(r), stars(r), r.email].filter(Boolean).join(', ') });
     if (list === 'waiting') {
       const words = r.state === 'sending' ? 'Sending now' : r.state === 'unsure' ? 'Check Gmail to see if it was sent' : r.holds ? `Waiting: ${r.holds}${ahead(P, r)}` : 'Leaves within a minute or two';
-      return P.row({ a: 'open', v: r.ref, title: r.name || r.to, line: `${words}. ${r.subject}` });
+      return thing({ title: r.name || r.to, line: `${words}. ${r.subject}` });
     }
-    if (list === 'sent') return P.row({ a: 'open', v: r.ref, title: r.name || r.to, line: `${r.test ? 'Test, sent to the owner. ' : ''}${r.subject}`, time: r.sentAt ? P.day(r.sentAt) : '' });
+    if (list === 'sent') return thing({ title: r.name || r.to, line: `${r.test ? 'Test, sent to the owner. ' : ''}${r.subject}`, time: r.sentAt ? P.day(r.sentAt) : '' });
     const label = LABELS.find(([v]) => v === r.label)?.[1] ?? (r.label === 'auto' ? 'Automatic reply' : '');
-    return P.row({ a: 'open', v: r.id, title: r.name || r.from, line: [r.test && 'Test', label, r.start || r.subject].filter(Boolean).join('. '), time: P.day(r.at) });
+    return thing({ title: r.name || r.from, line: [r.test && 'Test', label, r.start || r.subject].filter(Boolean).join('. '), time: P.day(r.at) });
   }).join('');
 }
 
@@ -268,7 +270,7 @@ function email(el, m, ctx, o) {
   S.api = ctx.api;
   let asked = 0, timer;
   const focus = sel => el.querySelector(sel)?.focus();
-  const draw = () => { el.innerHTML = emailHtml(m, st, { parts: P, status: o.status, inView: o.inView }); };
+  const draw = () => { el.innerHTML = emailHtml(m, st, { parts: P, status: o.status }); };
   const preview = async () => {
     const n = ++asked, r = await ctx.api(refUrl(ref, 'preview'), { body: fields(m).body });
     if (n !== asked || !el.isConnected) return; // a newer one was asked for
@@ -336,7 +338,6 @@ function email(el, m, ctx, o) {
     const t = e.target.closest('[data-a]');
     if (!t) return;
     const { a, v } = t.dataset;
-    if (a === 'list') { await keep(); return o.back(); }
     if (a === 'preview') return preview();
     if (a === 'alt') return use({ subject: m.claude.alternate });
     if (a === 'version') { const { subject, body } = m.claude.versions[v]; return use({ subject, body }); }
@@ -368,7 +369,7 @@ function reply(el, j, ctx, o) {
   const P = ctx.parts, id = j.id, key = 'r' + id, url = `${API}replies/${encodeURIComponent(id)}/`;
   let st = (S.replies[id] ??= {});
   const focus = sel => el.querySelector(sel)?.focus();
-  const env = () => ({ parts: P, tools: ctx.tools, now: Date.now(), inView: o.inView });
+  const env = () => ({ parts: P, tools: ctx.tools, now: Date.now() });
   const draw = () => { el.innerHTML = replyHtml(j, st, env()); };
   const text = () => st.body ?? j.draft ?? '';
   const put = body => { st.body = body; draw(); focus('#ml-answer'); };
@@ -412,7 +413,6 @@ function reply(el, j, ctx, o) {
     const t = e.target.closest('[data-a]');
     if (!t) return;
     const { a, v } = t.dataset;
-    if (a === 'list') return o.back();
     if (a === 'send') {
       if (!text().trim()) return P.fieldError(el, 'ml-answer', 'Write your answer first.');
       return change(url + 'send', { body: text() }, true);
@@ -458,29 +458,21 @@ export async function work(el, job, ctx) {
 // ---------- the pages ----------
 const PLACEHOLDER = { write: 'Name, area or type', sent: 'Name or address' };
 
-async function listPage(name, el, ctx) {
-  el.dataset.kept = '';
-  const P = ctx.parts, again = () => listPage(name, el, ctx);
-  clear(el);
-  const chosen = S.open[name];
-  const open = async (v, focusBack) => {
-    const stop = P.waiting(el);
-    const data = name === 'write' && !chosen ? await ctx.api(API + 'write', { key: v })
-      : name === 'done' ? await ctx.api(`${API}jobs/reply-${encodeURIComponent(v)}/open`, {}) : await ctx.api(refUrl(v));
-    const status = data.kind === 'email' ? await ctx.api(API + 'status') : {};
-    stop();
-    if (!el.isConnected) return;
-    if (data.error) { S.open[name] = null; P.toast(data.error); return again(); }
-    const at2 = (S.open[name] = name === 'done' ? data.id : data.ref);
-    show(el, data, ctx, {
-      inView: true, status: status.error ? null : status,
-      leave: () => { S.open[name] = null; }, stay: () => { S.open[name] = at2; },
-      back: async () => { S.open[name] = null; await again(); ([...el.querySelectorAll('[data-a="open"]')].find(b => b.dataset.v === String(focusBack ?? at2)) ?? el.querySelector('#ml-q'))?.focus(); },
-    });
-    if (focusBack !== undefined) el.querySelector('h3')?.focus();
-  };
-  if (chosen) return open(chosen);
+async function openThing(name, el, id, ctx) {
+  const P = ctx.parts, stop = P.waiting(el);
+  let back;
+  const data = await (name === 'done' ? ctx.api(`${API}jobs/reply-${encodeURIComponent(id)}/open`, {}) : ctx.api(refUrl(id)));
+  const status = data.kind === 'email' ? await ctx.api(API + 'status') : {};
+  stop();
+  if (!el.isConnected) return;
+  if (data.error) return retry(el, P, data.error, () => openThing(name, el, id, ctx));
+  return show(el, data, ctx, { status: status.error ? null : status, leave: () => { back = ctx.instead(`/mailer/${name}`); }, stay: () => back?.() });
+}
 
+async function listPage(name, el, ctx, id) {
+  el.dataset.kept = '';
+  const P = ctx.parts;
+  if (id) return openThing(name, el, id, ctx);
   const searching = name === 'write' || name === 'sent';
   const bar = name === 'waiting' ? '<div id="ml-status"></div>' : searching ? P.field({ id: 'ml-q', label: 'Search', type: 'search', value: S.q[name], more: `placeholder="${PLACEHOLDER[name]}"` }) : '';
   el.innerHTML = `${bar}<div id="ml-rows"></div>`;
@@ -506,12 +498,17 @@ async function listPage(name, el, ctx) {
     clearTimeout(timer);
     timer = setTimeout(load, 250);
   };
-  el.onclick = e => {
+  el.onclick = async e => {
     const t = e.target.closest('[data-a]');
     if (!t) return;
     const { a, v } = t.dataset;
     if (a === 'again') return load();
-    if (a === 'open') return open(v, v);
+    if (a === 'open') { // makes the email, or finds the one that is there, and opens it
+      const at = globalThis.location?.pathname, r = await ctx.api(API + 'write', { key: v });
+      if (!el.isConnected || globalThis.location?.pathname !== at) return; // the person went on meanwhile
+      if (r.error) return P.toast(r.error);
+      return ctx.go(`/mailer/write/${r.ref}`);
+    }
     if (a === 'pause' || a === 'resume') return ctx.act(API + a, {});
   };
   await load();
@@ -585,7 +582,7 @@ async function settings(el, ctx) {
   };
 }
 
-const page = (id, name, line) => ({ id, name, line, show: (el, ctx) => listPage(id, el, ctx) });
+const page = (id, name, line) => ({ id, name, line, opens: true, show: (el, ctx, thing) => listPage(id, el, ctx, thing) });
 
 export default {
   band: ['email waits for you', 'emails wait for you'],

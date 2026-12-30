@@ -82,15 +82,15 @@ export function jobs(b, user) {
     const x = { id: `step-${step.id}`, type: step.type, customerId: step.customerId, brandId: step.brandId, title: step.name ?? '', line: step.line, note: step.note, dueAt: step.dueAt, when: step.when }, why = notOurs(b, step); if (step.type === 'invoice' && !owner) continue;
     if (why) { out.push({ ...x, line: x.line ?? 'Quote', reminder: true, why: `${why}, so this is a plain reminder.` }); continue; }
     const q = step.type === 'quote' ? ofStep(b, step.id) : rowOf(b, step.ref), at = q && whereIs(b, q);
-    if (step.type === 'invoice') { out.push({ ...x, line: x.line ?? 'Make the invoice in Papertrail' }); continue; }
+    if (step.type === 'invoice') { out.push({ ...x, mark: x.line ? 'Money' : 'Make', line: x.line ?? 'Make the invoice in Papertrail' }); continue; }
     if (step.type === 'quote_answer') {
       const m = lastMail(b, q), mail = m && m.state !== 'sent' ? mailState(b, m.email_id) : null; if (['waiting', 'sending'].includes(mail?.state)) continue; // on its way: there is nothing to do
-      out.push({ ...x, line: mail?.state === 'unsure' ? 'Was this email sent? Please check' : at.state === 'ran out' ? `Quote ${q.number} ran out. Ask, or make a new version` : mail?.error ? `It did not go: ${mail.error}` : x.line ?? 'Ask about the quote', ...(m?.by === 'claude' && m.state === 'draft' && at.state !== 'ran out' && { approve: true }) }); continue;
+      out.push({ ...x, mark: mail?.state === 'unsure' ? 'Check' : at.state !== 'ran out' && mail?.error ? 'Failed' : 'Ask', line: mail?.state === 'unsure' ? 'Was this email sent? Please check' : at.state === 'ran out' ? `Quote ${q.number} ran out. Ask, or make a new version` : mail?.error ? `It did not go: ${mail.error}` : x.line ?? 'Ask about the quote', ...(m?.by === 'claude' && m.state === 'draft' && at.state !== 'ran out' && { approve: true }) }); continue;
     }
-    if (!q || at.state === 'draft') out.push({ ...x, line: q?.look_first ? 'It came back with an old copy. Look in Papertrail first' : x.line ?? 'Write the quote' });
-    else if (at.state === 'asking') out.push({ ...x, line: owner ? 'The quote is ready' : 'The quote waits for the owner', ...(owner && { approve: true }) });
-    else if (at.state === 'unsure') out.push({ ...x, line: 'Was this email sent? Please check' });
-    else if (['approved', 'issued'].includes(at.state)) out.push({ ...x, line: at.error ? `It did not go: ${at.error}` : at.state === 'approved' ? (owner ? 'Approved. Make it in Papertrail' : 'Approved. The owner makes it in Papertrail') : q.look_first ? `Quote ${q.number}: look in the Sent folder first` : `Send quote ${q.number}` });
+    if (!q || at.state === 'draft') out.push({ ...x, mark: q?.look_first ? 'Check' : 'Write', line: q?.look_first ? 'It came back with an old copy. Look in Papertrail first' : x.line ?? 'Write the quote' });
+    else if (at.state === 'asking') out.push({ ...x, mark: owner ? 'Look' : 'Wait', line: owner ? 'The quote is ready' : 'The quote waits for the owner', ...(owner && { approve: true }) });
+    else if (at.state === 'unsure') out.push({ ...x, mark: 'Check', line: 'Was this email sent? Please check' });
+    else if (['approved', 'issued'].includes(at.state)) out.push({ ...x, mark: at.error ? 'Failed' : at.state === 'approved' ? (owner ? 'Make' : 'Wait') : q.look_first ? 'Check' : 'Send', line: at.error ? `It did not go: ${at.error}` : at.state === 'approved' ? (owner ? 'Approved. Make it in Papertrail' : 'Approved. The owner makes it in Papertrail') : q.look_first ? `Quote ${q.number}: look in the Sent folder first` : `Send quote ${q.number}` });
   }
   return out;
 }

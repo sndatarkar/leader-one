@@ -104,6 +104,9 @@ test('a call needs today or later, and the booking sentence is added', () => {
 test('empty lists, sending words and results say what is so', () => {
   for (const list of ['write', 'waiting', 'sent', 'done']) assert.match(rowsHtml(parts, list, []), /class="st"/);
   assert.match(rowsHtml(parts, 'write', [], 'zzz'), /Nothing found/);
+  assert.match(rowsHtml(parts, 'sent', [{ ref: 'm12', name: 'Sample Gym', to: 'a@example.com', subject: 'Hi', number: 2, type: 'followup', sentAt: 1 }]), /href="\/mailer\/sent\/m12"[^>]*><span class="mk">2nd</);
+  assert.match(rowsHtml(parts, 'done', [{ id: 9, name: 'Sample Gym', from: 'a@example.com', subject: 'Hi', at: 1 }]), /href="\/mailer\/done\/9"/);
+  assert.doesNotMatch(rowsHtml(parts, 'write', [{ key: 'maps/Sample Gym', name: 'Sample Gym' }]), /href=/, 'its key can hold a name, so it never stands in an address');
   assert.match(statusWords({ paused: true, pausedReason: 'Too many bounces.' }), /paused\. Too many/);
   assert.match(statusWords({ live: true, sent: 3, cap: 20 }), /3 of 20/);
   assert.match(resultsHtml(parts, { rows: [], enough: false, need: 100 }), /Nothing to count yet/);

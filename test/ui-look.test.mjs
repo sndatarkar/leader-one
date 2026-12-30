@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { TOOL_IDS } from '../base/ui/address.mjs';
 import { barHtml, menuHtml, pagesOf, startOf, tabsHtml } from '../base/ui/menu.mjs';
-import { DONE, band, own } from '../base/ui/parts.mjs';
+import { DONE, band, own, row } from '../base/ui/parts.mjs';
 import { WHAT } from '../base/history.mjs';
 import { bandLine, bandTitle, doneHtml, firstDue, lateLine, listHtml, neighbours, tilesHtml, total } from '../base/ui/today.mjs';
 
@@ -40,9 +40,21 @@ test('a tool gives its four colours', () => {
 // ---------- the count and the words of the band ----------
 const job = (id, group, more = {}) => ({ id, group, tool: 'mailer', title: id, ...more });
 
+test('a score of 0 stands in the row, because it was scored', () => {
+  assert.match(row({ href: '/x', mark: 0, title: 'Sample' }), /class="mk">0</);
+  for (const mark of ['', null, undefined]) assert.doesNotMatch(row({ href: '/x', mark, title: 'Sample' }), /class="mk"/);
+});
+
 test('a row that stands for 12 counts as 12, everywhere', () => {
   assert.equal(total([job('a', 'late'), job('b', 'approve', { count: 12 }), job('c', 'today', { count: 'x' }), job('d', 'today', { count: -3 })]), 15);
   assert.match(listHtml([job('b', 'approve', { count: 12 })], undefined, 'mailer', 0), /Waiting for your approval <span class="n">12</);
+});
+
+test('on the page of a tool a row says in one short word what it is, and on Today it has the face of its tool', () => {
+  const jobs = [job('a', 'today', { mark: 'Reply' }), job('b', 'today', { mark: '<b>longer than six' }), job('c', 'today')], here = listHtml(jobs, undefined, 'mailer', 0);
+  assert.match(here, /<span class="mk">Reply<\/span>/); assert.match(here, /<span class="mk">&lt;b&gt;lon<\/span>/);
+  assert.equal(here.match(/class="mk"/g).length, 2, 'no word: no box'); assert.doesNotMatch(here, /class="mod"/);
+  const all = listHtml(jobs, undefined, 'today', 0); assert.equal(all.match(/class="mod"/g).length, 3); assert.doesNotMatch(all, /class="mk"/);
 });
 
 test('the band says how many, and never "nothing" when it does not know', () => {

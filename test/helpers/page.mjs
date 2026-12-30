@@ -9,7 +9,7 @@ import { findBrowser } from '../../base/browser.mjs';
 export const exe = findBrowser();
 const KEYS = { Escape: 27, Enter: 13, Tab: 9 };
 
-export async function openPage(url, { cookie, width = 1366, height = 768 } = {}) {
+export async function openPage(url, { cookie, width = 1366, height = 768, moving = false, first = '' } = {}) { // moving: with the effects, which are off for the other tests. first: code that runs before the page's own
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'socket-page-')), waiting = new Map(), errors = [];
   const child = spawn(exe, ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-gpu', '--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true });
   const [, , , to, from] = child.stdio; let n = 0, rest = '';
@@ -43,6 +43,7 @@ export async function openPage(url, { cookie, width = 1366, height = 768 } = {})
       const code = KEYS[key] ?? key.toUpperCase().charCodeAt(0), text = key.length === 1 ? key : undefined;
       await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key.length === 1 && /\d/.test(key) ? 'Digit' + key : key, windowsVirtualKeyCode: code, text }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key, windowsVirtualKeyCode: code });
     },
+    still: (on) => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] }),
     type: (text) => send('Input.insertText', { text }),
     size: (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }),
     go: (to) => send('Page.navigate', { url: to }),
@@ -50,7 +51,9 @@ export async function openPage(url, { cookie, width = 1366, height = 768 } = {})
     async stop() { const gone = new Promise(r => child.once('exit', r)); child.kill(); await Promise.race([gone, new Promise(r => setTimeout(r, 5000))]); child.unref(); to.destroy(); from.destroy(); /* Windows can keep a closed browser half alive for minutes */ await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 60, retryDelay: 250 }).catch(() => {}); },
   };
   await page.size(width, height);
+  if (!moving) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   if (cookie) { const [name, ...value] = cookie.split('='); await send('Network.setCookie', { name, value: value.join('='), url: new URL(url).origin }); }
+  if (first) await send('Page.addScriptToEvaluateOnNewDocument', { source: first });
   await page.go(url);
   return page;
 }

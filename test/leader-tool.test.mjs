@@ -6,6 +6,7 @@ import { block } from '../base/dnc.mjs';
 import { newFinds } from '../base/old-work.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
 import { stateOf, workOf } from '../tools/leader/db.mjs';
+import { findCode } from '../tools/leader/rules.mjs';
 import { listEmails, openDraft } from '../tools/mailer/drafts.mjs';
 import { followupsDue } from '../tools/mailer/followups.mjs';
 import { approve, canSend } from '../tools/mailer/queue.mjs';
@@ -27,7 +28,7 @@ test('new to check: best first, 50 at a time, without the ones that are kept, hi
   const w = office(); for (let i = 0; i < 55; i++) w.find({ key: `ChIJ/${i}`, tw_score: i }); w.find({ tw_score: 99, outreach_status: 'contacted' }); w.find({ tw_score: 98, notes: 'Spoke to them' });
   const no = w.find({ tw_score: 97, email: 'no@blocked.example' }); block(w.b, w.add({ email: 'no@blocked.example' }).id, 'They asked', w.owner);
   let r = await w.get('new'); assert.equal(r.total, 55); assert.equal(r.rows.length, 50); assert.equal(r.rows[0].key, 'ChIJ/54'); assert.ok(!r.rows.some(x => x.key === no));
-  assert.deepEqual(Object.keys(r.rows[0]).sort(), ['area', 'customerId', 'email', 'gaps', 'grade', 'key', 'kind', 'name', 'never', 'notFit', 'priority', 'rating', 'reviews', 'status']); assert.equal(r.rows[0].email, true, 'only that there is one');
+  assert.deepEqual(Object.keys(r.rows[0]).sort(), ['area', 'customerId', 'email', 'gaps', 'grade', 'key', 'kind', 'name', 'never', 'notFit', 'priority', 'rating', 'reviews', 'score', 'status']); assert.equal(r.rows[0].score, 54); assert.equal(r.rows[0].email, true, 'only that there is one');
   assert.equal((await w.post(`${at('ChIJ/54')}/no`)).ok, true); r = await w.get('new'); assert.equal(r.total, 54); assert.equal(r.rows[0].key, 'ChIJ/53'); assert.equal(r.rows.at(-1).key, 'ChIJ/4', 'the next one came in');
   assert.equal(w.tools.today(w.gita).length, 0, 'never in Today'); assert.equal((await w.get('counts')).toCheck, 54);
 });
@@ -93,6 +94,11 @@ test('every filter, sorting and pages', async () => {
   assert.equal((await w.get(at(w.find({ website: 'javascript:alert(1)', maps_url: 'data:x', booking_link: 'ftp://x', whatsapp: 'https://evil.example/x', phone: '' })))).whatsapp, null);
 });
 
+test('a find is found by the short code of its address', async () => {
+  const w = office(), key = w.find({ key: 'maps/Sample Dental|1 Sample Road', name: 'Sample Dental' }); w.find({ key: 'customer:9', name: 'By hand' });
+  assert.equal((await w.get('find/' + findCode(key))).key, key); assert.equal((await w.get('find/' + findCode(key), w.gita)).name, 'Sample Dental');
+  for (const no of ['zzz', findCode('customer:9')]) assert.match((await w.get('find/' + no)).error, /Can't find that business/);
+});
 test('a team member may find and decide, and never score, see backlinks or export', async () => {
   const w = office(); for (const [m, p] of [['GET', 'leader/backlinks'], ['POST', 'leader/score'], ['POST', 'leader/backlinks/add'], ['POST', 'leader/backlinks/look'], ['POST', 'leader/backlinks/clear']]) assert.equal((await w.call(m, p)).code, 403, p);
   for (const p of ['new', 'finds', 'counts', 'form', 'searches', 'repeats', 'work']) assert.equal((await w.get(p)).code, undefined, p);

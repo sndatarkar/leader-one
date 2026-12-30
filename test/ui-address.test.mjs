@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PAGES, TOOL_IDS, address, isPage, parse, settle, takes } from '../base/ui/address.mjs';
+import { PAGES, TOOL_IDS, address, inView, isPage, parse, settle, takes } from '../base/ui/address.mjs';
 
 const IDS = ['mailer', 'leader', 'poster'];
 test('an address is read part by part', () => {
@@ -19,6 +19,12 @@ test('an address is read part by part', () => {
   for (const same of ['#mailer/sent', 'mailer/sent', '/mailer/sent']) assert.deepEqual(parse(same), { page: 'mailer', sub: 'sent' });
   for (const sub of ['reply-214', 'a/b', 'a b', '%', 'नाव?#']) assert.deepEqual(parse(address('mailer', sub)), { page: 'mailer', sub });
   assert.equal(address('today'), '/today');
+  assert.equal(address('mailer', 'sent', 'm12'), '/mailer/sent/m12');
+  assert.deepEqual(parse('/mailer/sent/m12'), { page: 'mailer', sub: 'sent/m12' });
+});
+test('a thing on a page of a tool belongs to that page', () => {
+  const sent = { id: 'sent', opens: true }, works = { id: 'works' };
+  for (const [view, sub, want] of [[sent, 'sent', true], [sent, 'sent/m12', true], [sent, 'sentence', false], [sent, 'done/m12', false], [sent, '', false], [works, 'works', true], [works, 'works/3', false]]) assert.equal(inView(view, sub), want, sub);
 });
 test('only our own pages count as pages', () => {
   for (const yes of ['/', '/today', '/setup', '/mailer', '/mailer/', '/mailer/sent', '/leader/a%2Fb', '/settings/brands', '/mailer/a..b', '/mailer/.a']) assert.equal(isPage(yes, IDS), true, yes);

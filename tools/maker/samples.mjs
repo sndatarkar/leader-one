@@ -77,10 +77,10 @@ export function jobs(b, user) {
   for (const step of open) {
     const x = { id: `step-${step.id}`, type: 'sample', customerId: step.customerId, brandId: step.brandId, title: step.name ?? '', line: step.line ?? 'Make a sample', note: step.note, dueAt: step.dueAt, when: step.when }, no = notOurs(b, step), s = !no && ofStep(b, step.id), at = s && whereIs(b, s);
     if (no) out.push({ ...x, reminder: true, why: `${no}, so this is a plain reminder.` });
-    else if (!s) out.push(x);
-    else if (at.state === 'unsure') out.push({ ...x, line: 'Was this email sent? Please check' });
-    else if (at.state === 'approved') out.push({ ...x, line: 'Approved. Send the two pictures' });
-    else if (['draft', 'skipped'].includes(at.state)) out.push({ ...x, ...(at.error && { line: `It did not go: ${at.error}` }), ...(wordsOf(s).by === 'claude' && { approve: true }) }); // on its way: there is nothing to do
+    else if (!s) out.push({ ...x, mark: 'Make' });
+    else if (at.state === 'unsure') out.push({ ...x, mark: 'Check', line: 'Was this email sent? Please check' });
+    else if (at.state === 'approved') out.push({ ...x, mark: 'Send', line: 'Approved. Send the two pictures' });
+    else if (['draft', 'skipped'].includes(at.state)) out.push({ ...x, mark: at.error ? 'Failed' : wordsOf(s).by === 'claude' ? 'Look' : 'Make', ...(at.error && { line: `It did not go: ${at.error}` }), ...(wordsOf(s).by === 'claude' && { approve: true }) }); // on its way: there is nothing to do
   }
   return out;
 }

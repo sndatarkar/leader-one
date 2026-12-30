@@ -1,11 +1,12 @@
 // The page of a tool: its band, its own jobs from Today's list, and its pages
 import { band, btn, msg } from './parts.mjs';
+import { inView } from './address.mjs';
 import { startOf, tabsHtml } from './menu.mjs';
 import { bandLine, bandTitle, board } from './today.mjs';
 
 // The words in the browser's tab: the page of the tool, or only the tool. Never a customer
 export function tabName(name, views, sub, owner) {
-  const view = views?.find(v => v.id === sub && (owner || !v.owner));
+  const view = views?.find(v => inView(v, sub) && (owner || !v.owner));
   return view ? `${view.name}, ${name}` : name;
 }
 
