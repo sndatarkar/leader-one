@@ -14,7 +14,8 @@ test('a thing on a page of a tool has its own address, and the page beside it st
     const site = db.prepare(`INSERT INTO prospects (website,url,imported_by,imported_at) VALUES (?,?,1,1)`); for (const n of ['one', 'two', 'three']) site.run(`sample-${n}.example`, `https://sample-${n}.example/`);
     db.prepare(`INSERT OR IGNORE INTO tool_access (tool,user_id) VALUES ('prospector',1)`).run();
   });
-  const p = await openPage(app.base + '/mailer/sent', { cookie: as }); t.after(() => p.stop());
+  const p = await openPage(app.base + '/mailer/sent', { cookie: as, first: `const real = window.setInterval, send = window.fetch; window.setInterval = (fn, ms) => { if (ms === 60000) window.minute = fn; return real(fn, ms); };
+    window.fetch = async (url, o) => { const w = window.wire; if (w && String(url).includes(w.at)) { if (w.off) { window.wire = null; throw new Error('off'); } await new Promise(r => setTimeout(r, w.slow)); if (w.no) return Response.json({ error: 'Not now' }); } return send(url, o); };` }); t.after(() => p.stop());
   const name = () => p.run('document.querySelector(".pane h2")?.textContent'), path = () => p.run('location.pathname');
   const near = () => p.run('["#pane-back", "#pane-next"].map(x => document.querySelector(x).getAttribute("href"))'), rows = () => p.run('[...document.querySelectorAll(".view a.row")].map(x => x.getAttribute("href"))');
   const heading = () => p.until('document.querySelector(".pane h2") && document.activeElement === document.querySelector(".pane h2")');
@@ -69,6 +70,29 @@ test('a thing on a page of a tool has its own address, and the page beside it st
   await t.test('after Maybe the next website opens', async () => {
     await p.go(app.base + '/prospector/all'); await p.until('document.querySelectorAll(".view a.row").length === 3'); const [one, two] = await rows();
     await p.click('.view a.row'); await heading(); assert.equal(await path(), one); await p.click('.pane [data-a="decide"][data-v="maybe"]'); await p.until(`location.pathname === "${two}"`); await heading();
+  });
+
+  await t.test('the look each minute leaves the details where they were scrolled to', async () => {
+    await p.size(1366, 500); await p.go(app.base + all[0]); await heading(); await p.until('document.querySelector(".pane .work").scrollHeight > document.querySelector(".pane .work").clientHeight + 80'); await p.run('document.querySelector(".pane .work").scrollTop = 60; document.activeElement.blur()');
+    await p.run('minute()'); assert.equal(await p.run('document.querySelector(".pane .work").scrollTop'), 60); await p.size(1366, 768);
+  });
+
+  await t.test('one that did not load says so, and after Try again only the thing stands there', async () => {
+    await p.go(app.base + '/mailer/sent'); await p.until('document.querySelectorAll(".view a.row").length === 40'); await p.run('window.wire = { at: "/emails/m", off: true }'); await p.click('.view a.row'); await heading(); assert.equal(await name(), 'This did not open');
+    await p.click('.pane [data-a="again"]'); await p.until('/^Email for/.test(document.querySelector(".pane h2")?.textContent)'); assert.equal(await p.run('document.querySelectorAll(".pane h2").length'), 1);
+  });
+
+  await t.test('an answer that comes after the person went on takes nobody back', async () => {
+    const wait = () => p.run('new Promise(r => setTimeout(r, 700))');
+    await p.go(app.base + '/mailer/write'); await p.until('document.querySelector(".view .row")'); await p.run('window.wire = { at: "mailer/write", slow: 400 }'); await p.click('.view .row'); await p.click('#menu a[href="/customers"]'); await wait(); assert.equal(await path(), '/customers');
+    await p.go(app.base + '/leader/all'); await p.until('document.querySelector(".view a.row")'); await p.click('.view a.row'); await heading(); await p.run('window.wire = { at: "/no", slow: 400, no: true }');
+    await p.click('.pane [data-a="no"]'); await p.click('#pane-shut'); await wait(); assert.deepEqual([await path(), await p.run('!!document.querySelector(".pane")')], ['/leader/all', false], 'refused after it was closed');
+    await p.run('window.wire = null');
+  });
+
+  await t.test('after Save the cursor is on the heading, not nowhere', async () => {
+    await p.go(app.base + '/leader/all'); await p.until('document.querySelector(".view a.row")'); await p.click('.view a.row'); await heading(); await p.run('document.querySelector("#ld-notes").focus()'); await p.type('Call after lunch');
+    await p.click('.pane form .btn'); await p.until('document.querySelector("#live").textContent.length > 3'); await heading();
   });
 
   await t.test('on a phone it covers the list, and Close goes back to it', async () => {

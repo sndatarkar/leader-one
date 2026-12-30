@@ -55,7 +55,7 @@ export function band({ tool, name, at, title, line, button = '', face = true, as
 // mark: one short word that says what it is, on a tool's own page. On Today and Customers the logo of the tool stands there
 export function row({ href, a, v, tool, mark, title, line, time, late, current }) {
   const cls = `class="row${late ? ' late' : ''}"${current ? ' aria-current="true"' : ''}${data(a, v)}`;
-  const inside = `${tool ? mod(tool) : mark ? `<span class="mk">${esc(String(mark).slice(0, 6))}</span>` : ''}<span class="g"><b class="cut">${esc(title)}</b>${line ? `<span class="s cut">${esc(line)}</span>` : ''}</span>${time ? `<time class="n">${esc(time)}</time>` : ''}${current === undefined ? '' : icon('Next')}`;
+  const inside = `${tool ? mod(tool) : String(mark ?? '') ? `<span class="mk">${esc(String(mark).slice(0, 6))}</span>` : ''}<span class="g"><b class="cut">${esc(title)}</b>${line ? `<span class="s cut">${esc(line)}</span>` : ''}</span>${time ? `<time class="n">${esc(time)}</time>` : ''}${current === undefined ? '' : icon('Next')}`;
   return href ? `<a ${cls}${link(href)}>${inside}</a>` : `<button type="button" ${cls}>${inside}</button>`;
 }
 export const nth = (n) => ['1st', '2nd', '3rd'][n - 1] ?? `${n}th`;

@@ -5,7 +5,7 @@ import { amounts, LIMITS, longDay, STATES, totalWrong } from './rules.mjs';
 const IST = 19_800_000, DAY = 86_400_000, API = '/api/quoter/', MB10 = 10 * 1024 * 1024;
 const SKIPS = [['not wanted', 'They don\'t want one'], ['someone else', 'Someone else does it'], ['other', 'Another reason']];
 const WHERE = { draft: 'Being written', asking: 'Waits for the owner', approved: 'Approved', issued: 'Not sent yet', waiting: 'On its way', sending: 'On its way', unsure: 'Please check', sent: 'Waits for an answer', 'ran out': 'Ran out', accepted: 'They said yes', declined: 'They said no', replaced: 'Replaced', skipped: 'Skipped' };
-const MARK = { draft: 'Draft', asking: 'Look', approved: 'Make', issued: 'Send', waiting: 'Going', sending: 'Going', unsure: 'Check', sent: 'Sent', 'ran out': 'Ended', accepted: 'Yes', declined: 'No', replaced: 'Old', skipped: 'No' };
+const MARK = { draft: 'Draft', asking: 'Look', approved: 'Make', issued: 'Send', waiting: 'Going', sending: 'Going', unsure: 'Check', sent: 'Sent', 'ran out': 'Ended', accepted: 'Yes', declined: 'No', replaced: 'Old', skipped: 'Closed' };
 const AGAIN = ['sent', 'ran out', 'declined', 'issued'];
 const PLACES = [['', 'Choose'], ...Object.values(STATES).sort().map(s => [s, s])];
 const WORDS = ['discount', 'state', 'gstin', 'address', 'subject', 'body'];
@@ -248,9 +248,10 @@ export function workHtml(j, st, env) {
 }
 
 // ---------- all quotes (pure) ----------
-export function listHtml(P, rows) {
+export function listHtml(P, rows, owner) {
+  const mark = s => (!owner && ['asking', 'approved'].includes(s) ? 'Wait' : MARK[s]); // for the team these wait for the owner
   if (!rows.length) return P.empty('hello', 'No quotes yet', 'Write one from a customer\'s page.');
-  return rows.map(r => `<a class="row" href="/quoter/quotes/${Number(r.id)}">${MARK[r.state] ? `<span class="mk">${MARK[r.state]}</span>` : ''}<span class="g"><b class="cut"${lang(r.name)}>${P.esc(r.name)}</b><span class="s">${P.esc(`${r.number ?? 'No number yet'}. ${r.totalPaise ? `${P.money(r.totalPaise)} with GST` : `${P.money(r.netPaise)} before GST`}. ${WHERE[r.state] ?? r.state}`)}</span></span><time class="n">${P.esc(P.day(r.at))}</time>${P.icon('Next')}</a>`).join('');
+  return rows.map(r => `<a class="row" href="/quoter/quotes/${Number(r.id)}">${mark(r.state) ? `<span class="mk">${mark(r.state)}</span>` : ''}<span class="g"><b class="cut"${lang(r.name)}>${P.esc(r.name)}</b><span class="s">${P.esc(`${r.number ?? 'No number yet'}. ${r.totalPaise ? `${P.money(r.totalPaise)} with GST` : `${P.money(r.netPaise)} before GST`}. ${WHERE[r.state] ?? r.state}`)}</span></span><time class="n">${P.esc(P.day(r.at))}</time>${P.icon('Next')}</a>`).join('');
 }
 export function quoteHtml(P, j) {
   const { esc, btn, day } = P;
@@ -532,7 +533,7 @@ async function quotes(el, ctx, id) {
   stop();
   if (!el.isConnected) return;
   const failed = r.error && !(id ? r.id : r.rows); // a quote's own "error" says its email did not go
-  el.innerHTML = failed ? P.wrong(r.error) : id ? quoteHtml(P, r) : listHtml(P, r.rows);
+  el.innerHTML = failed ? P.wrong(r.error) : id ? quoteHtml(P, r) : listHtml(P, r.rows, ctx.owner);
   el.onclick = async e => {
     const t = e.target.closest('[data-a]');
     if (!t || t.disabled) return;

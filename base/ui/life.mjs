@@ -17,7 +17,7 @@ const slide = (el, y, how) => el.animate([{ transform: `translateY(${y}px)` }, {
 // Where each row stands in its list, whatever is scrolled
 function places(main) {
   const page = main.querySelector('.page'), top = page && page.getBoundingClientRect().top - page.scrollTop - (page.querySelector('.list')?.scrollTop ?? 0);
-  return new Map([...page?.querySelectorAll('a.row[href]') ?? []].map(r => [r.getAttribute('href'), r.getBoundingClientRect().top - top]));
+  return new Map([...page?.querySelectorAll('a.row[href]') ?? []].map(r => [r.getAttribute('href'), { row: r, y: r.getBoundingClientRect().top - top }]));
 }
 const faceOf = main => main.querySelector('.band .face')?.innerHTML;
 
@@ -49,10 +49,8 @@ export function follow(main, was, { other, stand }) {
     }
     if (paged && !rowed && p.querySelector('a.row')) {
       rowed = true;
-      for (const [href, y] of places(main)) {
-        const from = was.rows.get(href), row = from !== undefined && Math.abs(from - y) > 1 && p.querySelector(`a.row[href="${CSS.escape(href)}"]`), at = row && row.getBoundingClientRect().top;
-        if (row && at > -100 && at < innerHeight) slide(row, from - y);
-      }
+      const moved = [...places(main)].map(([href, { row, y }]) => [row, was.rows.get(href)?.y - y, row.getBoundingClientRect().top]);
+      for (const [row, y, at] of moved) if (Math.abs(y) > 1 && at > -100 && at < innerHeight) slide(row, y);
     }
   };
   leave();

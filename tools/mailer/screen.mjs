@@ -504,7 +504,8 @@ async function listPage(name, el, ctx, id) {
     const { a, v } = t.dataset;
     if (a === 'again') return load();
     if (a === 'open') { // makes the email, or finds the one that is there, and opens it
-      const r = await ctx.api(API + 'write', { key: v });
+      const at = globalThis.location?.pathname, r = await ctx.api(API + 'write', { key: v });
+      if (!el.isConnected || globalThis.location?.pathname !== at) return; // the person went on meanwhile
       if (r.error) return P.toast(r.error);
       return ctx.go(`/mailer/write/${r.ref}`);
     }

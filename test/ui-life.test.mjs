@@ -96,5 +96,13 @@ test('a reply that comes in is said once, and it waits for typing and for Undo',
   await p.click('#live [data-t="open"]'); await p.until('location.pathname === "/mailer"'); await hush();
 
   const five = comes(5); await p.run('minute()'); await p.click('#live [data-t="open"]'); await p.until(`location.pathname === "/mailer/reply-${five}" && document.querySelector(".pane h2")`);
+
+  // one that the person opened before the look came
+  const six = comes(6); await p.click('#pane-shut'); await p.until('location.pathname === "/mailer" && !document.querySelector(".pane")'); await p.run('new Promise(r => setTimeout(r, 400))'); await p.click('#menu a[href="/caller"]'); await p.until('document.querySelector("main").dataset.page === "caller"'); await p.run('new Promise(r => setTimeout(r, 400))'); await p.click('#menu a[href="/mailer"]'); await p.until(`document.querySelector('.list [href="/mailer/reply-${six}"]')`);
+  await hush(); await p.click(`.list [href="/mailer/reply-${six}"]`); await p.until('document.activeElement?.tagName === "H2"'); await p.run('minute()'); assert.equal(await words(), '', 'they are reading it');
+
+  // and nothing else moves by itself, also when the open one was answered elsewhere
+  await p.run('new Promise(r => setTimeout(r, 400))'); await p.run('window.moves = 0; const was = Element.prototype.animate; Element.prototype.animate = function (...x) { moves++; return was.apply(this, x); }; 0');
+  app.open((db) => db.prepare('UPDATE replies SET handled_at=? WHERE id=?').run(Date.now(), six)); await p.run('minute()'); await p.until(`location.pathname !== "/mailer/reply-${six}" && document.querySelector(".pane h2")`); assert.equal(await p.run('moves'), 0);
   assert.deepEqual(p.errors, []);
 });

@@ -60,9 +60,10 @@ function go(at) {
 // The address becomes this one, without a step in the history and without a drawing. For an action that takes the open thing from its list: the drawing after it then shows this.
 // It gives back what puts the old address back when the action was refused, unless the person went on meanwhile
 function instead(at) {
-  const was = location.pathname;
+  const was = location.pathname, stands = () => $('#app .pane')?.dataset.job === was;
+  if (!stands()) return () => {}; // the person went on before the action began
   history.replaceState(null, '', at);
-  return () => { if (location.pathname === at) history.replaceState(null, '', was); };
+  return () => { if (location.pathname === at && stands()) history.replaceState(null, '', was); };
 }
 
 function arrive() { document.getElementById('ask').close(); route(); } // the browser's Back closes an open question
@@ -140,7 +141,7 @@ async function draw(moved, done) {
   const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '', inList = active?.closest?.('.list, .view') ? ROWS + ' ' : '', inWork = !!active?.closest?.('.work');
   left = '';
   const stood = before(old, done);
-  const places = same ? ['.page', '.list', '.work'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
+  const places = same ? ['.page', '.list', '.work:not(.view)'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
   const el = document.createElement('main');
   el.dataset.page = page;
   el.path = location.pathname;
@@ -158,7 +159,7 @@ async function draw(moved, done) {
   const other = () => moved || location.pathname !== from; // also after a result: the job is done and the next one is open, from its top
   const keep = () => places.forEach(([s, y]) => { const box = el.querySelector(s); if (box && (s === '.list' || (s === '.page' ? el.dataset.view === old.dataset.view : !other()))) box.scrollTop = y; });
   keep();
-  const stop = follow(el, stood, { other: !same || view !== viewAt(old.dataset.page, parse(old.path, ids()).sub), stand: keep });
+  const stop = follow(el, (moved || done) && stood, { other: !same || view !== viewAt(old.dataset.page, parse(old.path, ids()).sub), stand: keep }); // the look each minute moves nothing
   menu();
   title(page[0].toUpperCase() + page.slice(1));
   if (PAGES.includes(page)) el.dataset.view = page === 'today' || (page === 'customers' && /^\d+$/.test(sub)) ? '' : sub; // what is open beside a list is the same page
@@ -179,7 +180,7 @@ async function draw(moved, done) {
   if (other()) el.querySelector('.row[aria-current]')?.scrollIntoView({ block: 'nearest' }); // after Next, or a result, the open row may stand further down
   if (document.activeElement && document.activeElement !== document.body && (again || el.contains(document.activeElement))) return;
   if ($('dialog[open]')) return;
-  if (again) { if (key || other()) ((key && (el.querySelector(inList + key) ?? el.querySelector(key))) || (inWork || other() ? el.querySelector('.pane h2, .work h2') : null) || el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
+  if (again) { if (key || done || other()) ((key && (el.querySelector(inList + key) ?? el.querySelector(key))) || (inWork || done || other() ? el.querySelector('.pane h2, .work h2') : null) || el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
   const row = was && !el.querySelector('.pane') && el.querySelector(`${ROWS} [href="${CSS.escape(was)}"]`);
   if (row && row.checkVisibility()) return row.focus();
   (el.querySelector('.pane h2, .day.open .work h2') ?? el.querySelector('h1'))?.focus({ preventScroll: true });
@@ -203,6 +204,8 @@ const typing = () => document.activeElement?.matches?.('input, textarea, select,
 
 // Says which replies came since the last look. Undo is never pushed away: then they wait for the next look
 function sayReplies() {
+  const { page, sub } = parse(location.pathname, ids()), open = jobs.find(j => j.id === sub && ['today', j.tool].includes(page));
+  if (open) known.add(address(open.tool, open.id)); // they are reading it
   const came = $('#live [data-t="undo"]') ? [] : newReplies(jobs, known, ctx.brand), at = came.map(j => address(j.tool, j.id)), [one] = came;
   if (!one) return [];
   at.forEach(x => known.add(x));

@@ -73,7 +73,7 @@ export function read(b, key, user) {
     why: Array.isArray(why) ? why.map(String) : [], say: row.never ? '' : l.tw_pitch || '', notes: l.notes || '', foundAt: l.first_seen, seenAt: l.last_seen, search: job ? { id: job.id, name: json(job.params_json || '{}', {}).queries?.[0] ?? 'Search' } : null };
 }
 
-// The one with this short code in its address. ponytail: works out the code of every find, some milliseconds for ten thousand. A column when that gets slow
+// The one with this short code in its address. ponytail: works out the code of every find, about 0.1 seconds for ten thousand. A column when that gets slow
 export function byCode(b, code, user) {
   for (const { key } of b.db.prepare(`SELECT key FROM gmaps_leads WHERE ${FINDS}`).iterate()) if (findCode(key) === code) return read(b, key, user);
   return GONE;

@@ -273,6 +273,7 @@ test('later, and a job that is gone', async () => {
 test('all quotes: a row opens one, read only', async () => {
   const rows = [{ id: 4, name: 'Sample Gym', number: null, state: 'draft', totalPaise: null, netPaise: 500000, at: NOW }, { id: 3, name: long, number: 'S-1', state: 'ran out', totalPaise: 590000, netPaise: 500000, at: NOW }];
   assert.match(listHtml(parts, rows), /No number yet\. ₹5,000 before GST\. Being written[\s\S]*S-1\. ₹5,900 with GST\. Ran out/);
+  const asks = [{ ...rows[0], state: 'asking' }]; assert.match(listHtml(parts, asks, true), /class="mk">Look</); assert.match(listHtml(parts, asks), /class="mk">Wait</);
   assert.match(listHtml(parts, []), /No quotes yet[\s\S]*Write one from a customer&#39;s page\./);
   const got = [], done = [], went = [], el = { isConnected: true, dataset: {}, querySelector: () => null };
   const ctx = { parts: { ...parts, waiting: () => () => {} }, go: a => went.push(a), act: async (path, body) => { done.push([path, body]); return { ok: true, job: 'step-30' }; },

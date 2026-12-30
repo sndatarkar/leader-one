@@ -136,7 +136,7 @@ Small icons are plain rounded lines, 2.3 px, one colour. An icon has a word besi
 | The small message | It comes up. With Undo it has a line that runs out in 10 seconds | 0.22 |
 | A reply comes in | Its row has the tool's colour for a moment, and a message says so. Besides a loading shape, only this moves by itself | 1.6, once |
 
-Only place and see-through move, and colour for tints. The code is in `base/ui/life.mjs`, and a tool adds no movement of its own.
+The small message comes up for the keyboard too: nothing else tells that something was done. Only place and see-through move, and colour for tints. The code is in `base/ui/life.mjs`, and a tool adds no movement of its own.
 
 ## Keyboard and screen readers
 

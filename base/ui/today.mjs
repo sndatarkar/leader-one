@@ -193,7 +193,7 @@ async function drawPage(el, view, id, ctx, base, head) {
   shape(el); markOpen(page);
   const box = el.querySelector('.pane .work');
   await Promise.all([list?.(), allowed && drawView(box, view, ctx, id).then(() => {
-    if (!box.querySelector('h2')) box.firstElementChild?.insertAdjacentHTML('beforebegin', '<h2 tabindex="-1">This did not open</h2>');
+    if (!box.querySelector('h2')) box.firstElementChild?.insertAdjacentHTML('afterbegin', '<h2 tabindex="-1">This did not open</h2>');
   })]);
 }
 

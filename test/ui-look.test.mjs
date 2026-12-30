@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { TOOL_IDS } from '../base/ui/address.mjs';
 import { barHtml, menuHtml, pagesOf, startOf, tabsHtml } from '../base/ui/menu.mjs';
-import { DONE, band, own } from '../base/ui/parts.mjs';
+import { DONE, band, own, row } from '../base/ui/parts.mjs';
 import { WHAT } from '../base/history.mjs';
 import { bandLine, bandTitle, doneHtml, firstDue, lateLine, listHtml, neighbours, tilesHtml, total } from '../base/ui/today.mjs';
 
@@ -39,6 +39,11 @@ test('a tool gives its four colours', () => {
 
 // ---------- the count and the words of the band ----------
 const job = (id, group, more = {}) => ({ id, group, tool: 'mailer', title: id, ...more });
+
+test('a score of 0 stands in the row, because it was scored', () => {
+  assert.match(row({ href: '/x', mark: 0, title: 'Sample' }), /class="mk">0</);
+  for (const mark of ['', null, undefined]) assert.doesNotMatch(row({ href: '/x', mark, title: 'Sample' }), /class="mk"/);
+});
 
 test('a row that stands for 12 counts as 12, everywhere', () => {
   assert.equal(total([job('a', 'late'), job('b', 'approve', { count: 12 }), job('c', 'today', { count: 'x' }), job('d', 'today', { count: -3 })]), 15);

@@ -130,6 +130,6 @@ tick(words)                     // on the green button of the details that was p
 
 ## Before the pull request
 
-- [ ] All tests, and the scoring check.
-- [ ] Looked at in the browser: 1366 × 700 and a phone, light and dark, with Leader, Mailer and Today.
-- [ ] A fresh reviewer, and what they find is fixed or written down.
+- [x] All tests, and the scoring check.
+- [x] Looked at in the browser: 1366 × 700 and a phone, light and dark, with Leader, Mailer and Today.
+- [x] A fresh reviewer, and what they find is fixed or written down.
