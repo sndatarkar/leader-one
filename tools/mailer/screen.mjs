@@ -256,7 +256,7 @@ function keepOpen(el, st) {
   st.open ??= new Set();
   el.addEventListener?.('toggle', e => { const d = e.target.dataset?.d; if (d) e.target.open ? st.open.add(d) : st.open.delete(d); }, true);
 }
-const clear = el => { el.onclick = el.oninput = el.onchange = el.onsubmit = el.onfocusout = null; };
+const clear = el => { el.onclick = el.oninput = el.onchange = el.onsubmit = null; if (el.leave) el.leave = null; };
 
 function retry(el, P, error, again) {
   el.innerHTML = P.wrong(error);
@@ -330,7 +330,7 @@ function email(el, m, ctx, o) {
     const v = key === 'contactId' ? Number(value) : value;
     if (fields(m)[key] !== v) typed(key, v);
   };
-  el.onfocusout = () => { if (S.typed[ref]) keep(); };
+  P.onLeave(el, () => { if (S.typed[ref]) keep(); });
   el.onsubmit = e => e.preventDefault(); // Enter in a box must not send
   el.onclick = async e => {
     const t = e.target.closest('[data-a]');

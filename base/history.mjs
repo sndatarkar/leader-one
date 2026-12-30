@@ -37,6 +37,9 @@ export function of(b, customerId, user) {
   return [...own, ...oldHistory(b, rows.map(c => c.id))].sort((x, y) => y.at - x.at || (y.id ?? 0) - (x.id ?? 0));
 }
 
+// The day this history began. What is older was never counted here
+export const since = (b) => b.db.prepare('SELECT MIN(at) at FROM history').get().at;
+
 // How often each thing happened from one time up to another, and the money of it. Without tests and undone lines
 export function count(b, { from, to, brandId = null, user }) {
   const closed = JSON.stringify(closedTo(b.db, user));

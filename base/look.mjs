@@ -2,7 +2,7 @@
 // The answer of google() and of website() can go to numbers.save() as it is.
 import { auditHtml } from './audit.mjs';
 import { extract } from './contacts.mjs';
-import { group } from './customers.mjs';
+import { group, side } from './customers.mjs';
 import { fetchStatus, fetchText } from './fetch.mjs';
 import { dockerReady, runCell } from './google.mjs';
 import { readHtml } from './site.mjs';
@@ -15,7 +15,8 @@ export const webOf = (b) => ({ fetchText, fetchStatus, extract, readHtml, ...b.o
 export const googleOf = (b) => ({ ready: dockerReady, runCell, ...b.outside.google });
 
 const no = (why) => ({ error: `Not checked: ${why}` });
-const customer = (b, id) => { const rows = ask(b, 'SELECT 1 FROM customers WHERE id=?').get(Number(id) || 0) ? group(b, id) : []; return rows.length ? { ...rows[0], ids: rows.map(c => c.id), website: rows.map(c => c.website).find(Boolean), placeKey: rows.map(c => c.place_key).find(Boolean) } : null; };
+// Only the entries that are as open as this one: what Prospector knows about a joined entry stays in Prospector
+const customer = (b, id) => { const same = ask(b, 'SELECT 1 FROM customers WHERE id=?').get(Number(id) || 0) ? side(b, Number(id)) : [], rows = same.length ? group(b, id).filter(c => same.includes(c.id)) : []; return rows.length ? { ...rows[0], ids: rows.map(c => c.id), website: rows.map(c => c.website).find(Boolean), placeKey: rows.map(c => c.place_key).find(Boolean) } : null; };
 
 export async function google(b, customerId) {
   const c = customer(b, customerId); if (!c) return { error: "Can't find that customer." };

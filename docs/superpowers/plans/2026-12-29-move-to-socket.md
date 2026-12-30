@@ -130,7 +130,7 @@ Each design has the abilities, tables, routes, tests and "Finished when". Here i
 | 14 | **Reminder** | `base.health()` |
 | 15 | **Listener** | None. The idea step has been in the base since Wednesday. **For step 17:** the key of a link to X is `x:<the post's number>`, whichever name is in the link, so a post added by hand is never offered again |
 
-- [x] 6 Poster  - [x] 7 Caller  - [x] 8 Mailer  - [x] 9 Maker  - [x] 10 Leader  - [x] 11 Prospector  - [ ] 12 Quoter  - [ ] 13 Reporter  - [ ] 14 Reminder  - [ ] 15 Listener
+- [x] 6 Poster  - [x] 7 Caller  - [x] 8 Mailer  - [x] 9 Maker  - [x] 10 Leader  - [x] 11 Prospector  - [ ] 12 Quoter  - [x] 13 Reporter  - [ ] 14 Reminder  - [ ] 15 Listener
 
 ### Step 16. The whole thing once, Monday afternoon
 

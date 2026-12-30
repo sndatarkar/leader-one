@@ -28,6 +28,12 @@ export const chip = (text, kind = '', iconName) => `<span class="chip ${esc(kind
 export const msg = (kind, title, text, extraHtml = '') =>
   `<div class="msg ${esc(kind)}">${icon(MARK[kind] ?? 'Info')}<div class="g"><b>${esc(title)}</b>${esc(text)}</div>${extraHtml}</div>`;
 
+// fn runs when a person leaves a box inside el. Null takes it away. A browser has no el.onfocusout, so this is the way to say it
+export function onLeave(el, fn) {
+  if (el.leave === undefined) el.addEventListener?.('focusout', e => el.leave?.(e));
+  el.leave = fn;
+}
+
 // ---------- logos ----------
 const svg = (inside, size) => `<svg class="lg" viewBox="0 0 48 48" width="${Number(size)}" height="${Number(size)}" aria-hidden="true">${inside}</svg>`;
 const known = (tool) => Object.hasOwn(ART, tool);

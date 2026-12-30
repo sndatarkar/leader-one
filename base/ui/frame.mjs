@@ -211,6 +211,7 @@ async function boot() {
   }
   // the second click of a double click must not reach the button that has just taken the first one's place
   document.addEventListener('click', e => { if (e.detail > 1 && e.target.closest('button')) { e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener('keydown', e => { if (e.repeat && e.key === 'Enter' && e.target.closest('button, a')) e.preventDefault(); }, true); // Enter held on Save must not go on to press Approve
   document.addEventListener('click', e => { if (e.target.closest('nav [data-a="search"]')) search(); });
   document.addEventListener('change', e => { if (e.target.id === 'brand') ctx.setBrand(e.target.value); });
   document.addEventListener('keydown', e => {

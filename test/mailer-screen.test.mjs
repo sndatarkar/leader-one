@@ -172,7 +172,7 @@ test('warnings show a tick box, the typed words stay, and the tick is sent', asy
 test('typed words are saved when the person leaves the box', async () => {
   const { el, saves, type } = await open(mail({ type: 'mail', contacts: [{ id: 7, value: 'a@example.com', person: null }, { id: 8, value: 'b@example.com', person: 'Demo' }], contactId: 7 }));
   type('ml-contact', '8');
-  el.onfocusout();
+  el.leave();
   await S.saving.m12;
   assert.deepEqual(saves, [{ contactId: 8, subject: 'A sample subject', body: 'A sample message' }]);
   assert.equal(S.typed.m12, undefined);

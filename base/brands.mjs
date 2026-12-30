@@ -1,5 +1,6 @@
 // The brands. Some of it still lives in the settings of the older tools, and is read from there until those tools move.
 // So nothing has to be changed in two places. What a tool that moved needs to know about a brand is kept here.
+import fs from 'node:fs';
 import { settings as prospector } from './prospector-tables.mjs';
 
 export const RAJMUDRA = 1, MEETICULOUS = 2; // the brands of Mailer's and Prospector's old mailboxes
@@ -13,6 +14,8 @@ const read = (b, r) => ({ id: r.id, name: r.name, ...JSON.parse(r.profile_json),
 export function get(b, id) { const r = b.db.prepare('SELECT * FROM brands WHERE id=?').get(Number(id) || 0); return r ? read(b, r) : null; }
 // Only what is kept here, for a tool that asks often
 export function own(b, id) { const r = b.db.prepare('SELECT * FROM brands WHERE id=?').get(id); return r && { id: r.id, name: r.name, ...JSON.parse(r.profile_json) }; }
+// The logo as a picture inside a page we print. Null for one on a website, because a page loads nothing from outside: write the name then
+export function logo(b, id) { const at = own(b, id)?.logo; if (!at || /^https?:/i.test(at)) return null; try { return `data:image/png;base64,${fs.readFileSync(new URL(`../${at}`, import.meta.url)).toString('base64')}`; } catch { return null; } }
 // Poster's part: the facts, the rules, and what it needs for its posts
 export function setPosts(b, id, { facts, rules, posts }, user) {
   if (user?.role !== 'owner') return { error: 'Only the owner can change this.' };
