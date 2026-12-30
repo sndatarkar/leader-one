@@ -77,7 +77,7 @@ export function out(pane, box = pane.getBoundingClientRect()) {
 
 // ---------- the menu ----------
 let sliding; // the pill on its way. The menu is drawn again when the counts are there, and then it goes on from where it was
-const lines = nav => [...nav.querySelectorAll('.it, .su')].map(el => [`${el.classList[0]} ${(el.querySelector('a') ?? el).getAttribute('href')}`, el, el.getBoundingClientRect()]); // a tool and its first page have the same address
+const lines = nav => [...nav.querySelectorAll('.it, .su, h3')].map(el => [`${el.classList[0]} ${(el.querySelector('a') ?? el).getAttribute('href') ?? el.textContent}`, el, el.getBoundingClientRect()]); // a tool and its first page have the same address
 // The lines slide to their new places, and the white pill slides from the tool that was open to the one that is
 export function flip(nav, draw) {
   if (quiet()) return draw();
