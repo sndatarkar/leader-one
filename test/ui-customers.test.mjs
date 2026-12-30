@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterRows, furthest, isLate, rowHtml } from '../base/ui/customers.mjs';
-import { changed, lastCall, nextStage, pageHtml, safeUrl, suggested } from '../base/ui/customer.mjs';
+import { filterRows, furthest, rowHtml } from '../base/ui/customers.mjs';
+import { changed, isLate, lastCall, nextStage, pageHtml, safeUrl, suggested } from '../base/ui/customer.mjs';
 import { actions } from '../base/ui/find.mjs';
 
 const NOW = Date.parse('2026-12-29T12:00:00+05:30'), HOSTILE = '<img src=x onerror=alert(1)>';
@@ -47,8 +47,17 @@ test('the wire, the suggested step, the last phone talk and what changed', () =>
   assert.deepEqual(changed({ name: 'Demo', area: null }, { name: 'Demo ', area: '', phone: '', city: 'Demo City' }), { city: 'Demo City' });
 });
 
+test('a row says the last thing, how far they are and the next step, with the face of its tool', () => {
+  const c = { id: 7, name: 'Sample Clinic', area: 'Demo Peth', brands: { 1: 'interested' }, last: { what: 'call', at: NOW }, next: { type: 'quote', tool: 'quoter', when: 'day', dueAt: NOW } };
+  const html = rowHtml(c, { now: NOW, current: true });
+  for (const want of [/href="\/customers\/7"/, /aria-current="true"/, /Demo Peth\. Call, /, /Interested/, /Write quote, /, /var\(--quoter\)/, /class="lg/]) assert.match(html, want);
+  const none = rowHtml({ ...c, last: null, next: null, area: null }, { now: NOW });
+  assert.doesNotMatch(none, /class="lg|aria-current|undefined|null|Write quote/);
+  assert.doesNotMatch(rowHtml({ ...c, never: true, next: null }, { now: NOW }), /class="lg/);
+});
+
 test('a hostile name stays text, in a row and on the page', () => {
-  const row = rowHtml({ id: 1, name: HOSTILE, area: HOSTILE, brands: {}, next: { type: 'call', when: 'day', dueAt: NOW - 90_000_000 } }, 0, NOW);
+  const row = rowHtml({ id: 1, name: HOSTILE, area: HOSTILE, brands: {}, next: { type: 'call', tool: 'caller', when: 'day', dueAt: NOW - 90_000_000 } }, { now: NOW });
   assert.ok(!row.includes('<img') && row.includes('Late'));
   const page = pageHtml({
     customer: { id: 1, name: HOSTILE, kind: HOSTILE, website: 'javascript:alert(1)', notes: HOSTILE, never: true, facts: {}, brands: {}, contacts: [{ id: 2, kind: 'phone', value: HOSTILE, person: HOSTILE, wrong: false }] },
@@ -57,6 +66,7 @@ test('a hostile name stays text, in a row and on the page', () => {
   assert.ok(!page.includes('<img') && !page.includes('href="javascript'));
   assert.ok(!page.includes('data-a="step"') && !page.includes('data-a="allow"') && !page.includes('data-a="never"'));
   assert.ok(page.includes('Not checked'));
+  assert.deepEqual([page.match(/<h2/g).length, page.includes('<h1')], [1, false]); // the page behind it has the h1
 });
 
 test('a number in Hindi digits can be called, and someone who said no has no link at all', () => {
@@ -72,7 +82,7 @@ test('search offers a team member no settings but Look', () => {
 });
 
 test('with a brand chosen, the band counts the customers of that brand', async () => {
-  const { show } = await import('../base/ui/customers.mjs'), el = { isConnected: true, innerHTML: '', querySelector: () => null, classList: { toggle() {} } };
+  const { show } = await import('../base/ui/customers.mjs'), el = { isConnected: true, innerHTML: ' ', querySelector: () => null, classList: { toggle() {} } };
   const customers = [{ id: 1, name: 'Demo Shop', brands: { 1: 'new' } }, { id: 2, name: 'Sample Gym', brands: { 2: 'new' } }, { id: 3, name: 'Sample Salon', brands: { 1: 'new' } }];
   for (const [brand, want] of [[0, '3 customers'], [1, '2 customers'], [2, '1 customer'], [3, 'No customers yet']]) {
     await show(el, '', { brand, brands: [1, 2, 3].map(id => ({ id, name: `Brand ${id}` })), title() {}, api: async () => ({ customers, doubles: 0 }) });
@@ -81,7 +91,7 @@ test('with a brand chosen, the band counts the customers of that brand', async (
 });
 
 test('an answer that comes after the person moved on changes nothing, also not the tab', async () => {
-  for (const [page, sub] of [['customers', ''], ['customer', '3']]) {
+  for (const [page, sub] of [['customers', ''], ['customers', '3'], ['customers', 'doubles']]) {
     const { show } = await import(`../base/ui/${page}.mjs`), titles = [], el = { isConnected: true, innerHTML: 'as it was', querySelector: () => null };
     const ctx = { title: t => titles.push(t), api: async () => { el.isConnected = false; return { customer: { id: 3, name: 'Sample Clinic' }, customers: [] }; } };
     await show(el, sub, ctx); assert.deepEqual([titles, el.innerHTML], [[], 'as it was'], page);

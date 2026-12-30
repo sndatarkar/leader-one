@@ -25,6 +25,8 @@ export function baseRoutes(b, tools) {
       return { name: NAME, user: { id: user.id, name: user.name, role: user.role }, brands: b.brands.all().map(x => ({ id: x.id, name: x.name, city: x.city ?? '', quotes: !!x.quotes, languages: x.languages ?? [], calls: !!x.calls, quotes: !!x.quotes, customers: count(x.id) })), tools: tools.menu(user), doubles: b.customers.same(user).length };
     }),
     team('GET', '/today', ({ user }) => ({ now: b.now(), jobs: tools.today(user), notes: tools.notes(user) })),
+    // How often each thing happened today, for Today. Only numbers: no name, and no money
+    team('GET', '/done-today', ({ user, query }) => { const brandId = query.brand || null; return brandOk(brandId) ? { done: Object.fromEntries(Object.entries(b.history.count({ from: startOfIndiaDay(b.now()), to: b.now() + 1, brandId: brandId && Number(brandId), user })).map(([what, x]) => [what, x.n])) } : bad('Choose a brand.'); }),
 
     team('GET', '/customers', ({ user }) => ({ now: b.now(), customers: list(b, user), doubles: b.customers.same(user).length })),
     team('GET', '/customers/:id', ({ user, params }) => page(b, params.id, user, tools.able) ?? bad("Can't find that customer.")),

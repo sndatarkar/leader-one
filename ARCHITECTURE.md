@@ -154,7 +154,7 @@ export default {
 | `base.email.toOwner({ subject, text })`, `.stopOwner(id)` | To the address in the setting `owner.email`, or the one tests go to while there is none, and to nobody else. Needs no approval. It skips the pause, test mode, limits, sending hours, the check for new replies and the footer. Otherwise "email is broken" could never be told |
 | `tidyPdfs(b, tool, folder, kept)` in `base/email/files.mjs` | Deletes the PDFs of a tool that none of its rows and no email needs any more |
 | `base.history.since()` | The day the history began |
-| `base.history.count({ from, to, brandId, user })` | How many lines of each `what`, and the sum of `amount_paise`. Without tests and undone lines. Reporter's "Our week" uses only this |
+| `base.history.count({ from, to, brandId, user })` | How many lines of each `what`, and the sum of `amount_paise`. Without tests and undone lines. Reporter's "Our week" uses only this, and "Done today" on Today through `GET /api/base/done-today` |
 | `base.look.google(customerId)`, `base.look.website(customerId)` | Rating and reviews, or how the website does, now. "Not checked", with the reason, if it couldn't look |
 | `base.outside.web`, `base.outside.google` | Only in tests: stand-ins for the internet and for Docker |
 | `base.numbers.save(customerId, look)`, `.of(customerId, user)` | A client's numbers with their dates. The first ones are saved by `setStatus(…, 'client')` |

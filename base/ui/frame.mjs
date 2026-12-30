@@ -121,9 +121,9 @@ async function toolPage(el, id, sub) {
 async function draw(moved) {
   const old = $('#app main'), { page, sub } = parse(location.pathname, ids()), was = old?.querySelector('.pane')?.dataset.job ?? left;
   const same = old && old.dataset.page === page, again = !moved;
-  const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '', inWork = !!active?.closest?.('.work');
+  const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '', inList = active?.closest?.('.list') ? '.list ' : '', inWork = !!active?.closest?.('.work');
   left = '';
-  const places = same ? ['.page', '.list', '.work', '.cust'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
+  const places = same ? ['.page', '.list', '.work'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
   const el = document.createElement('main');
   el.dataset.page = page;
   if (same) { // what was there stays until the new drawing is ready, but never the details that were closed
@@ -140,10 +140,10 @@ async function draw(moved) {
   keep();
   menu();
   title(page[0].toUpperCase() + page.slice(1));
-  if (PAGES.includes(page)) el.dataset.view = page === 'today' ? '' : sub;
+  if (PAGES.includes(page)) el.dataset.view = page === 'today' || (page === 'customers' && /^\d+$/.test(sub)) ? '' : sub; // what is open beside a list is the same page
   if (page !== 'setup') counts();
   try {
-    if (PAGES.includes(page)) await (await import(`./${page === 'customers' && /^\d+$/.test(sub) ? 'customer' : page}.mjs`)).show(el, sub, ctx);
+    if (PAGES.includes(page)) await (await import(`./${page}.mjs`)).show(el, sub, ctx);
     else await toolPage(el, page, sub);
   } catch (e) {
     console.error(e);
@@ -156,7 +156,7 @@ async function draw(moved) {
   if (moved || location.pathname !== at) el.querySelector('.row[aria-current]')?.scrollIntoView({ block: 'nearest' }); // after Next, or a result, the open row may stand further down
   if (document.activeElement && document.activeElement !== document.body && (again || el.contains(document.activeElement))) return;
   if ($('dialog[open]')) return;
-  if (again) { if (key) (el.querySelector(key) ?? (inWork ? el.querySelector('.pane h2, .work h2') : null) ?? el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
+  if (again) { if (key) (el.querySelector(inList + key) ?? el.querySelector(key) ?? (inWork ? el.querySelector('.pane h2, .work h2') : null) ?? el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
   const row = was && !el.querySelector('.pane') && el.querySelector(`.list [href="${CSS.escape(was)}"]`);
   if (row && row.checkVisibility()) return row.focus();
   (el.querySelector('.pane h2, .day.open .work h2') ?? el.querySelector('h1'))?.focus({ preventScroll: true });

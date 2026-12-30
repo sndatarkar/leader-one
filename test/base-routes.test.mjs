@@ -32,6 +32,20 @@ test('both halves of one customer: the open one shows nothing of the private one
   assert.deepEqual([open[0].brands, all[0].brands], [{ 1: 'contacted' }, { 1: 'contacted', 2: 'client' }]); assert.doesNotMatch(JSON.stringify(await w.get(w.gita, `/customers/${id}`)), /me@yoga|"client","/);
 });
 
+test('done today: the day in India, without tests, undone work, or what this person may not see', async () => {
+  const w = await office(), midnight = Date.parse('2026-12-30T00:00:00+05:30'), key = w.lead({ name: 'Sample Yoga', outreach_status: 'contacted' }), p = w.prospect('secret-coach.example'); w.b.customers.fill();
+  const customerId = w.of('leader', key), secret = w.of('prospector', p), done = async (user, q = '') => (await w.get(user, '/done-today' + q)).done;
+  w.clock.t = midnight - 600_000; w.b.history.add({ customerId, brandId: RAJ, tool: 'mailer', what: 'email_sent' });
+  assert.deepEqual(await done(w.gita), { email_sent: 1 });
+  w.clock.t = midnight + 300_000; w.b.history.add({ customerId, brandId: RAJ, tool: 'caller', what: 'call', text: 'Talked' }); w.b.history.add({ customerId, brandId: RAJ, tool: 'mailer', what: 'email_sent', test: true });
+  w.b.history.add({ customerId: secret, brandId: MEET, tool: 'mailer', what: 'reply', said: 'Tell me more' });
+  w.clock.t += 300_000; const note = await w.post(w.gita, `/customers/${customerId}/note`, { text: 'Asked twice' });
+  assert.deepEqual([await done(w.gita), await done(w.ravi)], [{ call: 1, note: 1 }, { call: 1, note: 1, reply: 1 }]);
+  await w.post(w.gita, '/undo', { token: note.undo });
+  assert.deepEqual([await done(w.gita), await done(w.gita, `?brand=${RAJ}`), await done(w.ravi, `?brand=${MEET}`)], [{ call: 1 }, { call: 1 }, { reply: 1 }]);
+  assert.equal((await w.get(w.gita, '/done-today?brand=99')).code, 400); assert.equal((await w.get(w.gita, '/done-today')).code, 200);
+});
+
 test('adding: once, with a choice when several match, and never someone who said no', async () => {
   const w = await office(), d = { name: 'Demo Shop', phone: '90000 20001', brandId: RAJ }, r = await w.post(w.gita, '/customers', d); assert.deepEqual([r.code, r.ok, r.existed, r.said], [200, true, false, 'Customer added']);
   const again = await w.post(w.gita, '/customers', { ...d, name: 'Other name' }); assert.deepEqual([again.id, again.existed], [r.id, true]); assert.match(again.said, /^Demo Shop is here already/);

@@ -127,6 +127,17 @@ export const STEP = { call: 'Call', email: 'Write email', sample: 'Make sample',
 export const WHAT = { email_sent: 'Email sent', reply: 'They replied', call: 'Call', interested: 'Interested', sample_sent: 'Sample sent', quote_sent: 'Quote sent', quote_yes: 'Said yes to the quote', quote_no: 'Said no to the quote', paid: 'Paid', client: 'Became a client', lost: 'Lost', report_sent: 'Report sent', post: 'Post', online_reply: 'Reply online', talk: 'Talk', signup: 'Signed up', note: 'Note', never: 'Never contact' };
 // Bad news and notes have a plain icon, never a face
 const PLAIN = { never: 'Blocked', lost: 'Close', quote_no: 'Close', note: 'Note' };
+// What was done today: whose face, and the words for one and for several
+export const DONE = {
+  email_sent: ['mailer', 'email sent', 'emails sent'], reply: ['mailer', 'reply came in', 'replies came in'], call: ['caller', 'call', 'calls'], interested: ['caller', 'interested', 'interested'],
+  sample_sent: ['maker', 'sample sent', 'samples sent'], quote_sent: ['quoter', 'quote sent', 'quotes sent'], quote_yes: ['quoter', 'yes to a quote', 'said yes to a quote'], quote_no: ['', 'no to a quote', 'said no to a quote'],
+  paid: ['quoter', 'payment', 'payments'], client: ['reporter', 'new client', 'new clients'], lost: ['', 'lost', 'lost'], report_sent: ['reporter', 'report sent', 'reports sent'],
+  post: ['poster', 'post', 'posts'], online_reply: ['listener', 'reply online', 'replies online'], talk: ['listener', 'talk', 'talks'], signup: ['listener', 'signed up', 'signed up'], note: ['', 'note', 'notes'], never: ['', 'never to contact again', 'never to contact again'],
+};
+export const doneLine = (what, n) => {
+  const [tool, one, more] = Object.hasOwn(DONE, what) ? DONE[what] : ['', 'other thing', 'other things'];
+  return `<li>${tool ? mod(tool, 24) : `<span class="mod">${icon(PLAIN[what] ?? 'Done')}</span>`}<span class="n">${n.toLocaleString('en-IN')} ${n === 1 ? one : more}</span></li>`;
+};
 const LANG = { marathi: 'mr', hindi: 'hi', english: 'en' };
 
 export function historyLine(h, toolName) {

@@ -101,9 +101,9 @@ node server.mjs
 
 The app opens on the new page:
 
-- **Today** shows what needs you. Click a line to open it beside the list, and press `Esc` to close it.
+- **Today** shows what needs you. **Open the first one** starts with the most urgent. Click a coloured tile to see one tool's work, or a line to open it beside the list. Press `Esc` to close it. **Done today** counts what you got done.
 - **The menu** shows the pages of the tool you are in. The **+** beside its name starts something new, and the button at the top folds the menu to icons.
-- **Customers** lists everyone. **Search** (`Ctrl` + `K`) finds one quickly.
+- **Customers** lists everyone. Click a name to open them beside the list. The arrows go to the one before and after. **Search** (`Ctrl` + `K`) finds one quickly.
 - **Settings** has **People**, **Never contact**, **Backup**, **Brands** and **Tools**.
 
 The screens from before are still at <http://localhost:5178/old> for two weeks. **Back to Socket**, at the top of their menu, returns you.
