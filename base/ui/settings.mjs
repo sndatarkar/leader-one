@@ -1,8 +1,8 @@
 // Settings: the list on the left, one part on the right. A team member sees only Look.
-import { esc, mod, own, btn, chip, row, field, fieldError, waiting, wrong, ask, toast, day, time } from './parts.mjs';
+import { esc, mod, own, btn, chip, row, field, fieldError, waiting, wrong, ask, toast, day, time, money, paiseOf } from './parts.mjs';
 
 export const LANG = { en: 'English', hi: 'Hindi', mr: 'Marathi' };
-const PARTS = [['tools', 'Tools', 'Switch tools on and off'], ['brands', 'Brands', 'Names, cities and languages'], ['people', 'People', 'Who can sign in'], ['never', 'Never contact', 'People no tool may reach'], ['connect', 'Connections', 'Mailbox and X'], ['backup', 'Backup', 'Copies on this PC'], ['look', 'Look', 'Light, dark and sign out']];
+const PARTS = [['tools', 'Tools', 'Switch tools on and off'], ['brands', 'Brands', 'Names, cities, languages and prices'], ['people', 'People', 'Who can sign in'], ['never', 'Never contact', 'People no tool may reach'], ['connect', 'Connections', 'Mailbox and X'], ['backup', 'Backup', 'Copies on this PC'], ['look', 'Look', 'Light, dark and sign out']];
 
 // ---------- what is shown (pure) ----------
 // more: the tools' own parts, as [id, name, line, show]
@@ -55,7 +55,16 @@ export async function saveBrand(form, id, ctx) {
   ctx.menu();
   return true;
 }
-export const brandsHtml = (brands) => `<p class="s">Customers are shared by all brands.</p>${brands.map(b => `<form novalidate data-brand="${Number(b.id)}"><h3>${esc(b.name)}</h3><p class="s">${Number(b.customers) || 0} ${b.customers === 1 ? 'customer' : 'customers'}</p>${brandFields(b)}<button type="submit" class="btn">Save</button></form>`).join('')}<p><a class="lnk" href="#settings/mailer">Sender, services and writing samples are in Mailer</a></p>`;
+// A price list. Items are never deleted, so an old quote can still say what it was
+export function pricesHtml(brand, list) {
+  const row = (p) => `<div class="set"><div class="g"><b>${esc(p.name)}</b><span class="s">${money(p.pricePaise)}, GST ${Number(p.taxRate)}%${p.sac ? `, SAC ${esc(p.sac)}` : ''}</span></div>${btn('Change', { a: 'price', v: `${Number(brand.id)}:${p.id}`, more: `aria-label="Change ${esc(p.name)}"` })}</div>`;
+  const on = list.filter(p => p.on), off = list.filter(p => !p.on);
+  return `<h3>Prices of ${esc(brand.name)}</h3><p class="s">All prices are before GST. Quoter fills them in.</p>${on.map(row).join('') || '<p class="s">No items yet.</p>'}${off.length ? `<h4>Not in use</h4>${off.map(row).join('')}` : ''}<p style="margin:12px 0 22px">${btn('Add an item', { a: 'price', v: `${Number(brand.id)}:` })}</p>`;
+}
+export const priceFields = (p, taxes) => field({ id: 'price-name', label: 'What is it?', value: p.name, more: 'maxlength="120" autocomplete="off"' }) + field({ id: 'price-price', label: 'Price before GST, in rupees', value: p.pricePaise ? money(p.pricePaise).slice(1) : '', more: 'inputmode="decimal" autocomplete="off"' })
+  + field({ id: 'price-tax', label: 'GST', value: p.taxRate ?? '', options: [['', 'Choose'], ...taxes.map(t => [t, `${t}%`])] }) + field({ id: 'price-sac', label: 'SAC code, if you know it', value: p.sac, more: 'inputmode="numeric" autocomplete="off"' })
+  + (p.id ? `<label class="ck"><input type="checkbox" id="price-on"${p.on ? ' checked' : ''}><span>In use</span></label>` : '');
+export const brandsHtml = (brands) => `<p class="s">Customers are shared by all brands.</p>${brands.map(b => `<form novalidate data-brand="${Number(b.id)}"><h3>${esc(b.name)}</h3><p class="s">${Number(b.customers) || 0} ${b.customers === 1 ? 'customer' : 'customers'}</p>${brandFields(b)}<button type="submit" class="btn">Save</button></form>${b.quotes ? `<div id="prices-${Number(b.id)}"></div>` : ''}`).join('')}<p><a class="lnk" href="#settings/mailer">Sender, services and writing samples are in Mailer</a></p>`;
 
 export const roleName = (role) => role === 'owner' ? 'Owner' : 'Team member';
 export function peopleHtml(users, meId) {
@@ -133,7 +142,7 @@ export async function show(el, sub, ctx) {
   };
   async function draw() {
     if (part === 'tools') box.innerHTML = toolsHtml(ctx.tools);
-    else if (part === 'brands') box.innerHTML = brandsHtml(ctx.brands);
+    else if (part === 'brands') { box.innerHTML = brandsHtml(ctx.brands); await Promise.all(ctx.brands.filter(b => b.quotes).map(async b => showPrices(b, await ctx.api(`brands/${Number(b.id)}/prices`)))); }
     else if (part === 'connect') box.innerHTML = connectHtml(ctx.tools);
     else if (part === 'look') box.innerHTML = lookHtml(localStorage.getItem('theme'));
     else if (part === 'people') { const r = await load('/api/outreach/users'); if (r) { users = r.users; box.innerHTML = TEAM + peopleHtml(users, ctx.user.id) + addPersonHtml(); } }
@@ -141,9 +150,28 @@ export async function show(el, sub, ctx) {
     else if (part === 'backup') { data = await load('/api/backup'); if (data) box.innerHTML = backupHtml(data); }
   }
 
+  const lists = {}; // the price list of each brand, by its id
+  function showPrices(b, r) {
+    const at = root.querySelector(`#prices-${Number(b.id)}`);
+    if (!r.error) lists[b.id] = { taxes: lists[b.id]?.taxes, ...r };
+    if (at) at.innerHTML = r.error ? wrong(r.error) : pricesHtml(b, r.prices);
+  }
+  function price(v) {
+    const [brandId, id] = v.split(':'), b = ctx.brands.find(x => String(x.id) === brandId), { prices, taxes } = lists[brandId], p = prices.find(x => x.id === id) ?? { on: true };
+    ask({ title: p.id ? `Change ${p.name}` : 'Add an item', body: priceFields(p, taxes), yes: p.id ? 'Save' : 'Add', onYes: async (form) => {
+      const get = (x) => form.querySelector(`#price-${x}`).value, tax = get('tax'), boxes = ['name', 'price', 'tax', 'sac'];
+      const r = await ctx.api(`brands/${Number(b.id)}/prices`, { id: p.id, name: get('name'), pricePaise: paiseOf(get('price')), taxRate: tax === '' ? null : Number(tax), sac: get('sac'), on: p.id ? form.querySelector('#price-on').checked : true });
+      for (const x of boxes) fieldError(form, `price-${x}`, '');
+      if (r.error && !boxes.includes(r.box)) return r.error;
+      if (r.error) { fieldError(form, `price-${r.box}`, r.error); return true; }
+      showPrices(b, r); toast(p.id ? 'Saved' : 'Added');
+    } });
+  }
+
   const change = async (id, body) => ctx.api('/api/outreach/users/' + id, body);
   async function click(a, v) {
     if (a === 'again') return draw();
+    if (a === 'price') return price(v);
     if (a === 'signout') { await ctx.api('/api/logout', {}); location.href = '/'; return; }
     if (a === 'now') { const r = await ctx.api('/api/backup/now', {}); if (r.error) return toast(r.error); await draw(); return toast(r.first?.ok === false || r.second?.ok === false ? 'Backup problem. See the words on this page.' : 'Backed up'); }
     if (a === 'copy') { try { await navigator.clipboard.writeText(data.list[v].command); toast('Copied'); } catch { toast('Not copied. Select the command and copy it.'); } return; }

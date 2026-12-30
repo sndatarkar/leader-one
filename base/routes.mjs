@@ -22,7 +22,7 @@ export function baseRoutes(b, tools) {
   return [
     team('GET', '/start', ({ user }) => {
       const all = list(b, user), count = (id) => all.filter(c => c.brands[id]).length;
-      return { name: NAME, user: { id: user.id, name: user.name, role: user.role }, brands: b.brands.all().map(x => ({ id: x.id, name: x.name, city: x.city ?? '', languages: x.languages ?? [], calls: !!x.calls, quotes: !!x.quotes, customers: count(x.id) })), tools: tools.menu(user), doubles: b.customers.same(user).length };
+      return { name: NAME, user: { id: user.id, name: user.name, role: user.role }, brands: b.brands.all().map(x => ({ id: x.id, name: x.name, city: x.city ?? '', quotes: !!x.quotes, languages: x.languages ?? [], calls: !!x.calls, quotes: !!x.quotes, customers: count(x.id) })), tools: tools.menu(user), doubles: b.customers.same(user).length };
     }),
     team('GET', '/today', ({ user }) => ({ now: b.now(), jobs: tools.today(user), notes: tools.notes(user) })),
 
@@ -73,6 +73,8 @@ export function baseRoutes(b, tools) {
     team('POST', '/apart', ({ user, body }) => undoable(user, 'Saved as two customers', () => b.customers.apart(Number(body.a), Number(body.b), user))),
     team('POST', '/undo', ({ user, body }) => b.undo.back(body.token, user)),
 
+    owner('GET', '/brands/:id/prices', ({ params }) => b.brands.prices(params.id)),
+    owner('POST', '/brands/:id/prices', ({ user, params, body }) => b.brands.setPrice(params.id, body, user)),
     owner('POST', '/brands/:id', ({ user, params, body }) => b.brands.change(params.id, body, user)),
     owner('POST', '/tools/:id', ({ user, params, body }) => {
       if (typeof body.on !== 'boolean') return bad('Say on or off.'); const r = tools.switchTool(user, params.id, body.on);

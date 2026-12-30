@@ -92,6 +92,7 @@ export function ask({ title, body = '', yes, kind = 'go', no = 'Go back', onYes 
     try { said = await onYes?.(form); } catch { said = 'That did not work. Try again.'; }
     busy = false; go.disabled = false;
     if (form !== d.firstElementChild) return; // onYes opened another dialog
+    if (said === true) return; // said beside its box already
     if (said) { err.innerHTML = icon('Warning') + esc(said); err.hidden = false; } else d.close();
   };
   // The page may have been drawn again meanwhile: then the same button in it, or its title
@@ -158,4 +159,6 @@ export function toTime(date, time) {
   const t = Date.parse(`${date}T${time || '00:00'}:00+05:30`);
   return Number.isFinite(t) && india(t).toISOString().slice(0, 10) === date ? t : NaN;
 }
+// "20,000" or "₹1,499.50" as paise. Null when it is no amount
+export function paiseOf(text) { const m = String(text ?? '').trim().replace(/^₹\s*/, '').replace(/,/g, '').match(/^(\d{1,9})(?:\.(\d{1,2}))?$/); return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null; }
 export const money = (paise) => `${paise < 0 ? '-' : ''}₹${(Math.abs(paise) / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;

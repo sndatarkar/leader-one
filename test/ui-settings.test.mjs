@@ -1,7 +1,7 @@
 // The words and choices of Settings and first-time setup. No browser and no server.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { partsFor, partFor, toolRow, peopleHtml, neverHtml, backupLine, backupHtml, connectHtml, brandsHtml, toolParts } from '../base/ui/settings.mjs';
+import { partsFor, partFor, toolRow, peopleHtml, neverHtml, backupLine, backupHtml, connectHtml, brandsHtml, pricesHtml, priceFields, toolParts } from '../base/ui/settings.mjs';
 import { stepHtml, firstCustomers } from '../base/ui/setup.mjs';
 
 const BAD = '<img src=x onerror=alert(1)>', AT = Date.parse('2026-12-29T16:30:00+05:30');
@@ -56,7 +56,7 @@ test('backups are worded, with a failure never shown as success', () => {
 
 test('text from the server is never markup', () => {
   const html = neverHtml({ customers: [{ id: 3, name: BAD, area: BAD, at: AT, why: BAD }], others: [{ id: 4, value: BAD, reason: BAD, at: AT, fixed: true }] })
-    + brandsHtml([{ id: 1, name: BAD, city: BAD, languages: ['mr'], customers: 2 }])
+    + brandsHtml([{ id: 1, name: BAD, city: BAD, languages: ['mr'], customers: 2 }]) + pricesHtml({ id: 1, name: BAD }, [{ id: 'a', name: BAD, pricePaise: 5, taxRate: 18, sac: BAD, on: true }, { id: 'b', name: BAD, pricePaise: 5, taxRate: 18, sac: '', on: false }]) + priceFields({ id: 'a', name: BAD, sac: BAD, on: true }, [0])
     + backupHtml({ first: { ok: false, at: AT, message: BAD }, folder: BAD, list: [{ day: BAD, name: BAD, command: BAD }] })
     + toolRow({ id: 'leader', name: BAD, job: BAD, on: true });
   assert.doesNotMatch(html, /<img/);
@@ -74,4 +74,11 @@ test('setup counts its steps and escapes the business', () => {
   const ctx = { name: 'Demo App', brands: [{ id: 1, name: BAD, city: '', languages: ['en'] }], tools: [] };
   for (const n of [1, 2, 3, 4]) assert.match(stepHtml(n, ctx), new RegExp(`Step ${n} of 4`));
   assert.doesNotMatch(stepHtml(1, ctx), /<img/);
+});
+
+test('the price list says that prices are before GST, and only a brand with quotes has one', () => {
+  const html = pricesHtml({ id: 1, name: 'Sample' }, [{ id: 'a', name: 'Website', pricePaise: 2000000, taxRate: 18, sac: '998314', on: true }, { id: 'b', name: 'Old one', pricePaise: 150, taxRate: 0, sac: '', on: false }]);
+  assert.match(html, /before GST/); assert.match(html, /₹20,000, GST 18%, SAC 998314/); assert.match(html, /Not in use[\s\S]*Old one[\s\S]*₹1\.50, GST 0%</); assert.match(html, /data-v="1:"/);
+  assert.match(priceFields({ id: 'a', name: 'X', pricePaise: 2000050, taxRate: 0, on: false }, [0, 18]), /value="20,000\.50"[\s\S]*value="0" selected/);
+  const b = brandsHtml([{ id: 1, name: 'A', quotes: true, languages: [] }, { id: 2, name: 'B', languages: [] }]); assert.match(b, /id="prices-1"/); assert.doesNotMatch(b, /id="prices-2"/);
 });

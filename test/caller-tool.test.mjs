@@ -21,9 +21,10 @@ function office(only = found) {
 }
 const all = (w) => JSON.stringify(['next_actions', 'history WHERE undone_at IS NULL', 'calls WHERE undone_at IS NULL', 'customers', 'customer_contacts', 'customer_brands', 'dnc'].map(t => w.db.prepare(`SELECT * FROM ${t} ORDER BY id`.replace(/(FROM (?:customer_brands|dnc)) ORDER BY id/, '$1 ORDER BY rowid')).all()));
 
-test('Interested hands on to a tool that is not built yet as a plain reminder in Today, at once', async () => {
+test('Interested hands on to Quoter at once, and while Quoter is off as a plain reminder in Today', async () => {
   const w = office(), id = w.person(), step = w.call(id), [code, r] = await w.save(step, { result: 'interested', next: 'quote', note: 'Price for five pages' }); assert.equal(code, 200, r.error); assert.equal(r.said, 'Interested saved. Write quote is next');
-  const j = w.tools.today(w.gita).find(x => x.type === 'quote'); assert.equal(j.reminder, true); assert.equal(j.tool, 'quoter'); assert.equal(j.customerId, id); assert.equal(j.line, 'Interested on the phone'); assert.equal(j.note, 'Price for five pages'); assert.ok(j.dueAt <= w.clock.t);
+  const quote = () => w.tools.today(w.gita).find(x => x.type === 'quote'), open = quote(); assert.equal(open.reminder, undefined); assert.equal(open.line, 'Interested on the phone'); w.tools.switchTool(w.owner, 'quoter', false);
+  const j = quote(); assert.equal(j.reminder, true); assert.equal(j.tool, 'quoter'); assert.equal(j.customerId, id); assert.equal(j.line, 'Interested on the phone'); assert.equal(j.note, 'Price for five pages'); assert.ok(j.dueAt <= w.clock.t);
   assert.deepEqual(w.jobs(), []); assert.equal(w.status(id).status, 'interested'); assert.ok(w.status(id).emailsStopped); assert.deepEqual(w.lines(id), ['Interested. Price for five pages']); assert.deepEqual(w.said, []);
 });
 test('what each result does to the list, the status and the emails', async () => {
