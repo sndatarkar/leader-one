@@ -109,9 +109,9 @@ flip(nav, draw)                 // the pill and the lines of the menu
 tick(words)                     // on the green button of the details that was pressed. Resolves when it is drawn
 ```
 
-- [ ] **Step 1: Tests,** in the browser with movement on. A click slides the details in, a key does not, and with reduced motion neither does. The closed details are gone from `#app` at once and their copy has no id. The green button says the app's words before the next job opens, and an error draws no tick. Rows move up after a yes and not at the minute. The small message has its line only with Undo.
-- [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Write it. Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** "Show what changed".
+- [x] **Step 1: Tests,** in the browser with movement on. A click slides the details in, a key does not, and with reduced motion neither does. The closed details are gone from `#app` at once and their copy has no id. The green button says the app's words before the next job opens, and an error draws no tick. Rows move up after a yes and not at the minute. The small message has its line only with Undo.
+- [x] **Step 2: Run.** Expected: FAIL. **Step 3: Write it. Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** "Show what changed".
 
 ### Task 5: A reply came
 
@@ -119,14 +119,14 @@ tick(words)                     // on the green button of the details that was p
 
 **Produces:** `newReplies(jobs, known, brand)`: due jobs of `type: 'reply'` that are not in `known`. `known` is what stood there when the page was opened, plus what was said since. "A reply came", or "2 replies came", with Open. Not while someone types, a question is open, or Undo stands there: then it is said a minute later.
 
-- [ ] **Step 1: Tests.** An answer to a test, another brand and a question are out. In the browser: a reply that arrives after opening is said once; one that was there is not.
-- [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Write it. Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** "Say when a reply comes in".
+- [x] **Step 1: Tests.** An answer to a test, another brand and a question are out. In the browser: a reply that arrives after opening is said once; one that was there is not.
+- [x] **Step 2: Run.** Expected: FAIL. **Step 3: Write it. Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** "Say when a reply comes in".
 
 ### Task 6: The words
 
-- [ ] DESIGN.md (movement, the row, the logo on rows), PRODUCT.md, ARCHITECTURE.md (`mark`, `opens`, `show(el, ctx, id)`, `ctx.instead`, `life.mjs`), README.md, the moving plan.
-- [ ] Commit "Write down how it moves".
+- [x] DESIGN.md (movement, the row, the logo on rows), PRODUCT.md, ARCHITECTURE.md (`mark`, `opens`, `show(el, ctx, id)`, `ctx.instead`, `life.mjs`), README.md, the moving plan.
+- [x] Commit "Write down how it moves".
 
 ## Before the pull request
 

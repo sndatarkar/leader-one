@@ -125,7 +125,18 @@ One version of each, in `base/ui/`. A tool never makes its own.
 
 Small icons are plain rounded lines, 2.3 px, one colour. An icon has a word beside it, except Close, Previous, Next, Full page, Search, Fold, More, and the + in the menu. Those say their name as a tip and to a screen reader.
 
-**Movement:** only to answer a click, 0.12 to 0.2 seconds. Nothing moves by itself, except a loading shape. "Reduce motion" turns all of it off.
+**Movement** shows what changed, and nobody waits for it. It answers a click. What the keyboard opens is there at once, and "Reduce motion" turns all of it off.
+
+| When | What moves | Seconds |
+|---|---|---|
+| Another page, another tool | The page comes up 6 px, the pill and the lines of the menu slide | 0.14 and 0.2 |
+| The details open or close | They slide from the right. What slides out is a still copy, the real ones are gone at once | 0.26 |
+| Yes | A tick and the app's own words on the green button, only once the app has said yes | 0.24 |
+| After it | The other rows move up, and the next job comes in | 0.2 |
+| The small message | It comes up. With Undo it has a line that runs out in 10 seconds | 0.22 |
+| A reply comes in | Its row has the tool's colour for a moment, and a message says so. Besides a loading shape, only this moves by itself | 1.6, once |
+
+Only place and see-through move, and colour for tints. The code is in `base/ui/life.mjs`, and a tool adds no movement of its own.
 
 ## Keyboard and screen readers
 
