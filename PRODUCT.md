@@ -56,11 +56,11 @@ The menu on the left is always the same: Search, Today, Customers, the four grou
 3. Today
 4. Later (folded)
 
-New finds stay in Leader, under "New to check". They never fill Today.
+At the top it says how many things wait and how many are late, with a button that opens the first one, and a tile for each tool that has work. Beside the list stands what was done today, counted from the history. New finds stay in Leader, under "New to check". They never fill Today.
 
 **A tool's page** has a band that says what waits and holds one action, then only that tool's jobs. Its other pages, such as "Done lately", stand under its name in the menu. The same job looks the same in Today and in its tool.
 
-**A customer's page** holds how far they have come, the next job, everything every tool did for them, and their details.
+**A customer** opens beside the list of customers, and one button makes them the full page. They show how far they have come, the next job, everything every tool did for them, and their details.
 
 **Search** (Ctrl K) finds customers, tools, settings and actions. "Write quote" from a tool uses the same box to choose a customer.
 

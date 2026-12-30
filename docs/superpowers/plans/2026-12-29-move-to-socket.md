@@ -156,8 +156,8 @@ Not building, but using. 5 to 18 January: each tool on real work, faults fixed w
 [Its design](../specs/2026-12-30-new-look-design.md) was approved by the owner on 30 December 2026. Four steps, one pull request each.
 
 - [x] 1. [Addresses](2026-12-30-new-look-1-addresses.md): `/mailer/sent` in place of `/#mailer/sent`
-- [ ] 2. [The frame](2026-12-30-new-look-2-frame.md): the menu, the band and the details
-- [ ] 3. Today and Customers
+- [x] 2. [The frame](2026-12-30-new-look-2-frame.md): the menu, the band and the details
+- [ ] 3. [Today and Customers](2026-12-30-new-look-3-today.md)
 - [ ] 4. The effects, and the things on a tool's own pages
 
 ## Tuesday 19 January: step 17, Listener looks on X itself

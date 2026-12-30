@@ -38,11 +38,11 @@
 
 **Produces:** `GET /api/base/done-today?brand=1` → `{ done: { email_sent: 2, call: 1 } }`, for the team. `brand` is optional; one that is not there gives an error.
 
-- [ ] **Step 1: The test.** At 00:10 in India: a line from 23:50 the day before is out, one from 00:05 is in. A test line and an undone line are out. A line that Mailer wrote about a customer of Prospector is out for someone without access, and in for the owner who has it. The brand limits it. `brand=99` answers 400.
-- [ ] **Step 2: Run** `node --test test/base-routes.test.mjs`. Expected: FAIL, no such route.
-- [ ] **Step 3: Write it** with `history.count({ from: startOfIndiaDay(b.now()), to: b.now() + 1, brandId, user })`. Only the numbers leave, never the money.
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** "Count what was done today".
+- [x] **Step 1: The test.** At 00:10 in India: a line from 23:50 the day before is out, one from 00:05 is in. A test line and an undone line are out. A line that Mailer wrote about a customer of Prospector is out for someone without access, and in for the owner who has it. The brand limits it. `brand=99` answers 400.
+- [x] **Step 2: Run** `node --test test/base-routes.test.mjs`. Expected: FAIL, no such route.
+- [x] **Step 3: Write it** with `history.count({ from: startOfIndiaDay(b.now()), to: b.now() + 1, brandId, user })`. Only the numbers leave, never the money.
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** "Count what was done today".
 
 ### Task 2: Today
 
@@ -60,11 +60,11 @@ DONE                               // parts.mjs: what → [tool or '', one, more
 
 The band's button is "Open the first one" and is a link. `board` takes `spec.aside`, HTML or a promise of it, and puts it beside the list: `<div class="beside"><section class="card list">…</section><section class="card did">…</section></div>`. Under 760 px of page width it stands under the list.
 
-- [ ] **Step 1: Tests:** `DONE` has every word of `WHAT` in `base/history.mjs`; 1 and 2 of a thing; `never` and `lost` without a face; nothing done → "Nothing yet"; an error says it did not load and never "Nothing yet"; the line about Prospector and Leader for both, one and none; a tile for a row of 12 says 12, the same as the menu; no tile for a tool that is off; the first due job is the late one.
-- [ ] **Step 2: Run** `node --test test/ui-look.test.mjs`. Expected: FAIL, no `tilesHtml`.
-- [ ] **Step 3: Write it.**
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** "Show on Today what waits in each tool, and what was done".
+- [x] **Step 1: Tests:** `DONE` has every word of `WHAT` in `base/history.mjs`; 1 and 2 of a thing; `never` and `lost` without a face; nothing done → "Nothing yet"; an error says it did not load and never "Nothing yet"; the line about Prospector and Leader for both, one and none; a tile for a row of 12 says 12, the same as the menu; no tile for a tool that is off; the first due job is the late one.
+- [x] **Step 2: Run** `node --test test/ui-look.test.mjs`. Expected: FAIL, no `tilesHtml`.
+- [x] **Step 3: Write it.**
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** "Show on Today what waits in each tool, and what was done".
 
 ### Task 3: A customer beside the list
 
@@ -79,16 +79,16 @@ rowHtml(c, { brand, now, current })                         // customers.mjs: na
 drawCustomer(box, data, ctx)                                // customer.mjs: fills the details
 ```
 
-- [ ] **Step 1: Tests.** In `ui-customers`: a row has the words of the next step, "Late", the face of its tool, and no face without a next step; a hostile name stays text; the open row is `aria-current`; the page of a customer has one `h2` and no `h1`; an answer that comes too late changes nothing. In `ui-pane`, on the real app: a click opens the customer at 540 px with the cursor on the `h2`, the list keeps its place; the full page shows two columns and 540 px shows one; typing in the list's box keeps the customer open and changes Next; Esc in that box does nothing; a customer who is gone says so.
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Write it.** `.cust` is the container its parts look at. The table becomes rows of the same kind as in every list.
-- [ ] **Step 4: Run** `node --test test/ui-*.test.mjs test/*-screen.test.mjs`. Expected: PASS.
-- [ ] **Step 5: Commit** "Open a customer beside the list".
+- [x] **Step 1: Tests.** In `ui-customers`: a row has the words of the next step, "Late", the face of its tool, and no face without a next step; a hostile name stays text; the open row is `aria-current`; the page of a customer has one `h2` and no `h1`; an answer that comes too late changes nothing. In `ui-pane`, on the real app: a click opens the customer at 540 px with the cursor on the `h2`, the list keeps its place; the full page shows two columns and 540 px shows one; typing in the list's box keeps the customer open and changes Next; Esc in that box does nothing; a customer who is gone says so.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Write it.** `.cust` is the container its parts look at. The table becomes rows of the same kind as in every list.
+- [x] **Step 4: Run** `node --test test/ui-*.test.mjs test/*-screen.test.mjs`. Expected: PASS.
+- [x] **Step 5: Commit** "Open a customer beside the list".
 
 ### Task 4: The files that say how it is
 
-- [ ] DESIGN.md (Customers is no longer full width; tiles; Done today), PRODUCT.md where it describes Today and one customer, README where it says how to use them, the moving plan.
-- [ ] **Commit** "Write down Today and Customers".
+- [x] DESIGN.md (Customers is no longer full width; tiles; Done today), PRODUCT.md where it describes Today and one customer, README where it says how to use them, the moving plan.
+- [x] **Commit** "Write down Today and Customers".
 
 ## Before the pull request
 

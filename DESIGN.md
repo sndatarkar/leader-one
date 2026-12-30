@@ -96,7 +96,9 @@ from the others at 24 px. The owner approves it.
 - **The page has a band, then its list.** A row opens the details at the right, 540 px wide. One button makes them the full page. Nothing is open when a page opens.
 - **The menu** has 14 px words, 18 px logos and rows of 30 px. The open tool is a white pill with its pages right under it, and a + for its main action. It folds to icons of 58 px. Settings, the person and the brand are always in view; when the rest doesn't fit, it scrolls. On 1366 × 700 that is only so with Mailer open.
 - **One number everywhere:** the menu, the band and Today count what is due the same way. A row for 12 emails counts as 12.
+- **Today has a tile for each tool with due work,** in its colour, with its face and its number, and "Done today" beside the list, or under it on a narrow page.
 - Only Settings keeps its list and one part side by side, under a low band.
+- **What stands in the details follows the width of the details,** not of the window: one column at 540 px, two on the full page.
 - From 821 to 1100 px the details lie over the list. **Under 820 px** there is a bar at the bottom (Today, Customers, Tools, Search), the pages of a tool are tabs, and the details fill the screen above the bar.
 - A tool may add one other view to its list side, if its job needs it. Poster keeps its calendar.
 
@@ -109,7 +111,7 @@ One version of each, in `base/ui/`. A tool never makes its own.
 | **Band** | The tool's name, one sentence with the real number, one plain line, the main action in white, and the face. "Nothing waits here" only when that is known; else "The list did not load", without a face |
 | **Details** | Face, name, time, Previous, Next, Full page and Close stay in view. One `h2`: the customer or the thing. Where a job has one set of buttons at its end, they stay in view too (`.acts.stay`). Closed work is gone at once |
 | **Main button** | One in each work area. It says exactly what happens: "Call 90000 10001", not "Submit" |
-| **Row** | Face, name, one short line, time. Late rows have red words, not a red box |
+| **Row** | Face, name, one short line, time. Late rows have red words, not a red box. A customer's row also says how far they are, and its face is the tool that has their next step |
 | **Approval** | Exactly what the customer will see, then Approve, Change, Skip, Move to later, in that order |
 | **Next steps** | From the base, never written by a tool |
 | **History line** | Tool face, what happened, day, and the customer's own words if there are any |
