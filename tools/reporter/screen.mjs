@@ -426,6 +426,7 @@ async function settings(el, ctx) {
 }
 
 export default {
+  band: ['report to look at', 'reports to look at'],
   start: { name: 'Make a report', choose: 'customer', step: 'report' },
   views: [
     { id: 'clients', name: 'Clients', line: 'Who gets a report, and when', show: clients },

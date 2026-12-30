@@ -503,6 +503,7 @@ async function settings(el, ctx) {
 }
 
 export default {
+  band: ['post waits for you', 'posts wait for you'],
   start: { name: 'Write post', owner: true, run: ctx => ctx.go('poster/write') },
   views: [
     { id: 'calendar', name: 'Calendar', line: 'This week, and what needs you', show: calendar },

@@ -7,6 +7,16 @@ const isFolded = j => j.group === 'folded';
 const isNew = j => j.group === 'new'; // rows a tool shows on its own page only, never in Today
 export const brandJobs = (jobs, brand, keep) => jobs.filter(j => !brand || !j.brandId || Number(j.brandId) === brand || j.id === keep);
 
+// A row that stands for several, such as "12 emails to read", counts as 12. The menu, the band and Today all count this way
+export const total = jobs => jobs.reduce((n, j) => n + (Number(j.count) > 0 ? Number(j.count) : 1), 0);
+
+// The sentence of the band and the line under it. words: what one is called, and several
+export const bandTitle = ({ n, words, none = 'Nothing waits here', failed }) => (failed ? 'The list did not load' : n ? `${n.toLocaleString('en-IN')} ${words[n === 1 ? 0 : 1]}` : none);
+export function bandLine({ note, job = '', folded = 0 }) {
+  if (!folded) return note || job;
+  return `${note ? note.replace(/\.$/, '') + '. ' : ''}${folded} more ${folded === 1 ? 'stands' : 'stand'} folded below`;
+}
+
 const LABEL = { late: 'Late', approve: 'Waiting for your approval', today: 'Today', new: 'New to check', later: 'Later' };
 // The groups of the list in order. Folded jobs are gathered under their own words
 export function groupJobs(jobs) {
@@ -18,6 +28,12 @@ export function groupJobs(jobs) {
     g.jobs.push(j);
   }
   return out.filter(g => g.jobs.length);
+}
+
+// The jobs before and after this one, in the order the list shows them
+export function neighbours(jobs, id) {
+  const ids = groupJobs(jobs).flatMap(g => g.jobs).map(j => j.id), at = ids.indexOf(id);
+  return at < 0 ? ['', ''] : [ids[at - 1] ?? '', ids[at + 1] ?? ''];
 }
 
 // After the job `id` is dealt with: the next one still due below it, else the first one due. folded: then the same among the folded ones
@@ -52,7 +68,7 @@ const opened = new Set(); // folded groups the person opened
 export function listHtml(jobs, cur, base, now, totals = {}) {
   const one = j => row({ href: address(base, j.id), tool: j.tool, title: j.title, line: lineOf(j), time: j.dueAt ? when(j.dueAt, j.when, now) : j.time, late: j.group === 'late', current: cur?.id === j.id });
   return groupJobs(jobs).map(g => {
-    const rows = g.jobs.map(one).join(''), head = `${esc(g.label)} <span class="n">${totals[g.key] ?? g.jobs.length}</span>`;
+    const rows = g.jobs.map(one).join(''), head = `${esc(g.label)} <span class="n">${totals[g.key] ?? total(g.jobs)}</span>`;
     if (!g.folded) return `<h2 class="${g.key === 'late' ? 'lt' : ''}">${head}</h2>${rows}`;
     const open = opened.has(g.label) || g.jobs.some(j => j.id === cur?.id);
     return `<details data-g="${esc(g.label)}"${open ? ' open' : ''}><summary>${head}</summary>${rows}</details>`;

@@ -768,6 +768,7 @@ async function settings(el, ctx) {
 }
 
 export default {
+  band: ['person to check', 'people to check'],
   start: { name: 'Bring a list', run: ctx => ctx.go('/prospector/bring') },
   views: [{ id: 'all', name: 'All websites', line: 'Every website, with filters', show: allPage }, { id: 'emails', name: 'Emails', line: 'To do, later, finished', show: emailsPage },
     { id: 'bring', name: 'Bring a list', line: 'A Semrush export', show: bringPage }, { id: 'settings', name: 'Settings', hidden: true, show: settings }],

@@ -394,6 +394,7 @@ async function settings(el, ctx) {
 }
 
 export default {
+  band: ['sample to look at', 'samples to look at'],
   start: { name: 'Make a sample', choose: 'customer', step: 'sample' },
   views: [{ id: 'samples', name: 'Samples', line: 'What you made, and what was sent', show: samples }],
   work,

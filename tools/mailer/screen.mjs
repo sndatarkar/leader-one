@@ -588,6 +588,7 @@ async function settings(el, ctx) {
 const page = (id, name, line) => ({ id, name, line, show: (el, ctx) => listPage(id, el, ctx) });
 
 export default {
+  band: ['email waits for you', 'emails wait for you'],
   start: { name: 'Write email', choose: 'customer', step: 'email' },
   views: [page('write', 'To write', 'Businesses with no email yet'), page('waiting', 'Waiting to send', 'Approved, not gone yet'), page('sent', 'Sent', 'What has left'),
     page('done', 'Answered', 'Replies you dealt with'), { id: 'works', name: 'What works', line: 'Which emails get replies', show: works }],

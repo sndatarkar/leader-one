@@ -576,6 +576,7 @@ async function settings(el, ctx) {
 }
 
 export default {
+  band: ['quote to look at', 'quotes to look at'],
   start: { name: 'Write a quote', choose: 'customer', step: 'quote' },
   views: [{ id: 'quotes', name: 'All quotes', line: 'Every quote, and what came of it', show: quotes }],
   work,

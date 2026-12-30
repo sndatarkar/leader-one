@@ -457,6 +457,7 @@ async function bringPage(el, ctx) {
 }
 
 export default {
+  band: ['find to check', 'finds to check'],
   start: { name: 'Find businesses', run: ctx => ctx.go('/leader/find') },
   views: [{ id: 'all', name: 'All finds', line: 'Every business, with filters', show: allPage }, { id: 'searches', name: 'Searches', line: 'Progress, repeats, contact details', show: searchesPage },
     { id: 'bring', name: 'Bring a list', line: 'Backlink exports and saved lists', owner: true, show: bringPage }, { id: 'find', name: 'Find businesses', hidden: true, show: findPage }],

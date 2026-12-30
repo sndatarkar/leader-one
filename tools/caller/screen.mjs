@@ -281,6 +281,7 @@ async function settings(el, ctx) {
 }
 
 export default {
+  band: ['call to make', 'calls to make'],
   start: { name: 'Call', choose: 'customer', step: 'call' },
   views: [{ id: 'done', name: 'Done lately', line: 'Your last calls, and how many', show: done }],
   work,

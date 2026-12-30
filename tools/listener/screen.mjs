@@ -560,6 +560,7 @@ async function settings(el, ctx) {
 }
 
 export default {
+  band: ['question to answer', 'questions to answer'],
   start: { name: 'Add a question', run: ctx => ctx.go('listener/new') },
   views: [{ id: 'new', name: 'Add a question', line: 'One you found online', show: addPage }, { id: 'problems', name: 'Problems', line: 'What people keep asking for', show: problemsPage },
     { id: 'asked', name: 'All questions', line: 'What came of each one', show: askedPage }],
