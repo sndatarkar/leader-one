@@ -90,6 +90,15 @@ test('the details of a call, by mouse, by keyboard and on a phone', { skip: exe 
     await p.size(1366, 768); assert.equal(await p.run('getComputedStyle(document.querySelector("#live")).bottom'), '24px'); await p.click('#pane-shut'); await p.until('!document.querySelector(".pane")');
   });
 
+  await t.test('on Today the cursor stays on the first row when the page draws itself again, also though the band has a button with the same address', async () => {
+    await p.go(app.base + '/today'); await p.until('document.querySelector(".list .row") && document.querySelector(".band .btn")');
+    assert.equal(await p.run('document.querySelector(".list .row").getAttribute("href") === document.querySelector(".band .btn").getAttribute("href")'), true);
+    for (const css of ['.list .row', '.band .btn']) {
+      await p.run(`(() => { document.querySelector("main").old = 1; document.querySelector(${JSON.stringify(css)}).focus(); document.querySelector("#brand").dispatchEvent(new Event("change", { bubbles: true })); })()`);
+      await p.until('!document.querySelector("main").old && document.querySelector(".list .row")'); await settled(); assert.equal(await p.run(`document.activeElement === document.querySelector(${JSON.stringify(css)})`), true, css);
+    }
+  });
+
   await t.test('a phone: the bar, the menu, and back to the list after a result', async () => {
     await p.size(375, 740); await p.go(app.base + '/caller'); await p.until('document.querySelectorAll(".list .row").length >= 3');
     assert.equal(await p.run('document.documentElement.scrollWidth'), 375); assert.equal(await p.run('document.querySelector("#menu").checkVisibility()'), false);
@@ -135,6 +144,15 @@ test('a customer opens beside the list, and typing in the list leaves them open'
     assert.deepEqual([await name(), await near()], ['Demo Bakery', [null, null]]);
     await p.click('.list .row'); await heading(); assert.equal(await name(), 'Example Salon');
     await p.key('Escape'); await p.until(`document.activeElement.getAttribute("href") === "/customers/${ids['Example Salon']}"`); assert.equal(await p.run('document.querySelector("#cq").value'), 'salon');
+  });
+
+  await t.test('letters typed while a customer is still loading are kept', async () => {
+    await p.go(app.base + '/customers'); await p.until('document.querySelectorAll(".list .row").length === 34'); await p.run('document.querySelector("#cq").focus()'); await p.type('shop'); await p.until('document.querySelectorAll(".list .row").length === 30');
+    await p.run('(() => { const real = window.fetch; window.fetch = async (u, o) => { if (/customers/.test(u)) await new Promise(r => setTimeout(r, 700)); return real(u, o); }; })()');
+    await p.click('.list .row'); await p.until('location.pathname !== "/customers"'); await new Promise(r => setTimeout(r, 100)); assert.equal(await p.run('document.querySelector("#cq").value'), 'shop');
+    await p.click('#cq'); await p.type(' 25'); await p.until('document.querySelector(".pane h2")');
+    assert.deepEqual(await p.run('[document.querySelector("#cq").value, document.activeElement.id, document.querySelectorAll(".list .row").length]'), ['shop 25', 'cq', 1]);
+    await p.type('9'); assert.equal(await p.run('document.querySelector("#cq").value'), 'shop 259', 'the cursor stands behind the last letter');
   });
 
   await t.test('someone who is gone says so, and the list still works', async () => {

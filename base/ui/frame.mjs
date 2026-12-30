@@ -121,7 +121,7 @@ async function toolPage(el, id, sub) {
 async function draw(moved) {
   const old = $('#app main'), { page, sub } = parse(location.pathname, ids()), was = old?.querySelector('.pane')?.dataset.job ?? left;
   const same = old && old.dataset.page === page, again = !moved;
-  const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '', inWork = !!active?.closest?.('.work');
+  const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '', inList = active?.closest?.('.list') ? '.list ' : '', inWork = !!active?.closest?.('.work');
   left = '';
   const places = same ? ['.page', '.list', '.work'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
   const el = document.createElement('main');
@@ -156,7 +156,7 @@ async function draw(moved) {
   if (moved || location.pathname !== at) el.querySelector('.row[aria-current]')?.scrollIntoView({ block: 'nearest' }); // after Next, or a result, the open row may stand further down
   if (document.activeElement && document.activeElement !== document.body && (again || el.contains(document.activeElement))) return;
   if ($('dialog[open]')) return;
-  if (again) { if (key) (el.querySelector(key) ?? (inWork ? el.querySelector('.pane h2, .work h2') : null) ?? el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
+  if (again) { if (key) (el.querySelector(inList + key) ?? el.querySelector(key) ?? (inWork ? el.querySelector('.pane h2, .work h2') : null) ?? el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
   const row = was && !el.querySelector('.pane') && el.querySelector(`.list [href="${CSS.escape(was)}"]`);
   if (row && row.checkVisibility()) return row.focus();
   (el.querySelector('.pane h2, .day.open .work h2') ?? el.querySelector('h1'))?.focus({ preventScroll: true });

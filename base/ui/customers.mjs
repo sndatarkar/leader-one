@@ -37,6 +37,9 @@ const at = (c) => (c ? `/customers/${Number(c.id)}` : '');
 
 export async function show(el, sub, ctx) {
   el.onclick = el.oninput = null;
+  const boxes = [['#cq', 'q'], ['#cs', 'status']].map(([css, k]) => [el.querySelector(css), k]).filter(([box]) => box);
+  for (const [box, k] of boxes) box.value = seen[k];
+  if (boxes.length) el.oninput = (e) => { const k = boxes.find(([box]) => box === e.target)?.[1]; if (k) seen[k] = e.target.value; }; // the old drawing stands until the answer is there, and letters typed meanwhile count
   if (sub === 'doubles') return showDoubles(el, ctx);
   const id = /^\d+$/.test(sub) ? Number(sub) : 0, stop = el.innerHTML ? () => {} : waiting(el);
   const [data, one] = await Promise.all([ctx.api('customers'), id ? ctx.api(`customers/${id}`) : null]);
@@ -45,6 +48,7 @@ export async function show(el, sub, ctx) {
   ctx.title(id ? one.customer?.name ?? 'Customer' : 'Customers');
   const all = data.customers ?? [], find = () => filterRows(all, { ...seen, brand: ctx.brand }), here = (c) => c.id === id || one?.customer?.ids?.includes(c.id);
   let rows = find();
+  const typing = boxes.some(([box, k]) => k === 'q' && box === document.activeElement);
   const near = () => { const i = rows.findIndex(here); return i < 0 ? ['', ''] : [at(rows[i - 1]), at(rows[i + 1])]; };
   seen.shown = Math.max(seen.shown, Math.ceil((rows.findIndex(here) + 1) / 100) * 100); // whoever is open stands in the list, also after Next
 
@@ -67,6 +71,7 @@ export async function show(el, sub, ctx) {
       : empty('hello', 'Nothing found', 'Try other words or another status.', btn('Show all', { a: 'all' }));
   };
   list();
+  if (typing) { const box = el.querySelector('#cq'); box?.focus({ preventScroll: true }); box?.setSelectionRange(seen.q.length, seen.q.length); }
   const again = () => {
     seen.shown = 100; rows = find(); list();
     const box = el.querySelector('.near'); if (box) box.innerHTML = nearHtml(...near());

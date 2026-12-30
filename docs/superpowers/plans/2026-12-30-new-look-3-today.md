@@ -92,6 +92,6 @@ drawCustomer(box, data, ctx)                                // customer.mjs: fil
 
 ## Before the pull request
 
-- [ ] All tests in two halves, and the scoring check: no failure.
-- [ ] In the browser: "Before a screen is finished" in DESIGN.md for Today, Customers and one customer.
-- [ ] One fresh reviewer (Opus) on the whole branch. What is important gets fixed with a test that failed first.
+- [x] All tests in two halves, and the scoring check: no failure.
+- [x] In the browser: "Before a screen is finished" in DESIGN.md for Today, Customers and one customer.
+- [x] One fresh reviewer (Opus) on the whole branch. What is important gets fixed with a test that failed first.
