@@ -14,11 +14,8 @@ Status: **the owner decided the week on 29 December 2026,** instead of eleven we
 |---|---|---|
 | **Tue 29 Dec** | Every design written. Steps 2 and 3: numbered changes, plug-ins | This file, [step 2](2026-12-29-step-2-numbered-changes.md) and [step 3](2026-12-29-step-3-base-and-name.md) |
 | **Wed 30 Dec** | **The base:** customers, brands, the new frame | Steps 4 and 5 below |
-| **Thu 31 Dec** | **Poster** and **Caller** | [Old tools](../specs/2026-12-29-old-tools-design.md), [Caller](../specs/2026-12-29-caller-design.md) |
-| **Fri 1 Jan** | **Mailer** with the one email sender, and **Maker** | [Old tools](../specs/2026-12-29-old-tools-design.md), [Maker](../specs/2026-12-29-maker-design.md) |
-| **Sat 2 Jan** | **Leader** and **Prospector** | [Old tools](../specs/2026-12-29-old-tools-design.md) |
-| **Sun 3 Jan** | **Quoter** and **Reporter** | [Quoter](../specs/2026-12-29-quoter-design.md), [Reporter](../specs/2026-12-29-reporter-design.md) |
-| **Mon 4 Jan** | **Reminder** and **Listener**. Then the whole thing once, from a find to a report | [Listener](../specs/2026-12-29-listener-design.md), [Reminder](../specs/2026-12-29-reminder-design.md) |
+| **Wed 30 Dec** | The owner changed the pace: the ten tools in two days instead of five. **Poster**, **Caller**, **Mailer**, **Maker**, **Leader**, **Prospector**, and then **Reporter**, **Listener**, **Quoter**, **Reminder**, one at a time, each with its own review and pull request | [Old tools](../specs/2026-12-29-old-tools-design.md), [Caller](../specs/2026-12-29-caller-design.md), [Maker](../specs/2026-12-29-maker-design.md), [Reporter](../specs/2026-12-29-reporter-design.md), [Listener](../specs/2026-12-29-listener-design.md), [Quoter](../specs/2026-12-29-quoter-design.md), [Reminder](../specs/2026-12-29-reminder-design.md) |
+| **Then** | The whole thing once, from a find to a report, on the practice app. One backup and one restart after it | Step 16 below |
 
 **Why this order.** Poster first, because it is a real tool we know well and touches no customer: if the base is wrong, we see it. Caller beside it is the first new tool.
 Mailer before Maker, Quoter and Reporter, because they send through it. Leader before Reporter, because Reporter uses its Google and website checks. Reminder on the last day, because it watches the other nine.
@@ -127,13 +124,13 @@ Each design has the abilities, tables, routes, tests and "Finished when". Here i
 | 8 | **Mailer** | `base/email/` and `emails_out`, `toOwner`, one mailbox for each brand, one reader. How a business is described to Claude |
 | 9 | **Maker** | `base/browser.mjs`: pictures and PDF. **The one exception to "only the first session works in the base":** nobody else touches this file |
 | 10 | **Leader** | `base/look.mjs`: Google and website checks for one customer. `extract` and `fetchText` leave `server.mjs`, before Prospector starts |
-| 11 | **Prospector** | None. Its list joins the one email sender |
+| 11 | **Prospector** | `base/email/boxes.mjs`: one sender for two mailboxes, each with its own pause, limits and inbox |
 | 12 | **Quoter** | Prices in Settings, Brands. Its own pull request in Papertrail, **merged first** |
 | 13 | **Reporter** | None. It uses `base.look`, `base.numbers` and `base.browser` |
 | 14 | **Reminder** | `base.health()` |
 | 15 | **Listener** | None. The idea step has been in the base since Wednesday. **For step 17:** the key of a link to X is `x:<the post's number>`, whichever name is in the link, so a post added by hand is never offered again |
 
-- [x] 6 Poster  - [x] 7 Caller  - [x] 8 Mailer  - [x] 9 Maker  - [x] 10 Leader  - [ ] 11 Prospector  - [ ] 12 Quoter  - [ ] 13 Reporter  - [ ] 14 Reminder  - [ ] 15 Listener
+- [x] 6 Poster  - [x] 7 Caller  - [x] 8 Mailer  - [x] 9 Maker  - [x] 10 Leader  - [x] 11 Prospector  - [ ] 12 Quoter  - [ ] 13 Reporter  - [ ] 14 Reminder  - [ ] 15 Listener
 
 ### Step 16. The whole thing once, Monday afternoon
 

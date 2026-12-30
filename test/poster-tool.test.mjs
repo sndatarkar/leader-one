@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { OLD_ACTIONS } from '../base/old-tools.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
 import { CHECK_RULES, RULES, TOOLS } from '../tools/poster/claude.mjs';
 import { BRAND, settings } from '../tools/poster/db.mjs';
@@ -17,7 +16,7 @@ import { startApp } from './helpers/server.mjs';
 
 const found = (await allTools()).found.filter(f => f.id === 'poster'), MIN = 60_000, DAY = 86_400_000;
 function office(outside = {}) {
-  const w = makeOffice(), said = [], tools = makeTools({ O: w.O, found, now: w.clock.now, taken: OLD_ACTIONS, outside, log: (...a) => said.push(a.join(' ')) }); let n = 0;
+  const w = makeOffice(), said = [], tools = makeTools({ O: w.O, found, now: w.clock.now, outside, log: (...a) => said.push(a.join(' ')) }); let n = 0;
   const ask = async (as, method, p, body = {}) => { const r = await tools.answer(as, method, new URL('http://localhost/api/poster' + p), async () => JSON.stringify(body)); return [r.code, r.data]; };
   const row = (id, t = 'poster_posts') => { const r = w.db.prepare(`SELECT * FROM ${t} WHERE id=?`).get(id); return r && { ...r }; };
   const draft = (d = {}) => addDraft(w.O, { voice: 'founder', lane: 'planned', kind: 'joke', text: `A sample joke, number ${++n}`, ...d }, { now: w.clock.t }).id;

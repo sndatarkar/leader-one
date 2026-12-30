@@ -15,10 +15,12 @@ import { addDnc, isDnc } from '../base/dnc.mjs';
 import { canSend } from '../outreach/queue.mjs';
 import { due } from '../tools/poster/posts.mjs';
 import { makeWorker } from '../outreach/worker.mjs';
-import { makeSender } from '../prospects/send.mjs';
+import { boxOf } from '../base/email/boxes.mjs';
+import { makeSender } from '../base/email/sender.mjs';
+import { sendList } from '../tools/prospector/send.mjs';
 import { makeCommunity, switchCommunity } from '../tools/poster/community.mjs';
 import { makeX } from '../tools/poster/x.mjs';
-import { block, forget } from '../prospects/remove.mjs';
+import { block, forget } from '../base/prospects.mjs';
 import { fakeX } from './helpers/fake-x.mjs';
 import { listBackups, restoreBackup } from '../outreach/restore.mjs';
 
@@ -77,7 +79,7 @@ test('the real senders send everything from a copied backup, and nothing from a 
   const send = async (O) => {
     const out = [], had = x.posts.length, box = (name) => ({ ready: true, domain: 'us.example', address: 'me@us.example', async send(m) { out.push(`${name} ${m.to}`); }, async findSent() { return false; } });
     const o = { O, now: () => NOW, random: () => 0, resolver: { resolveMx: async () => [{ exchange: 'mx.example', priority: 1 }], resolve4: async () => [], resolve6: async () => [] } };
-    for (let i = 0; i < 3; i++) { for (const make of [() => makeWorker({ ...o, mailer: box('Mailer') }), () => makeSender({ ...o, mailer: box('Prospects') })]) await make().tick(); O.setSetting('nextSendAt', 0); O.setSetting('prospectNextSend', 0); }
+    for (let i = 0; i < 3; i++) { for (const make of [() => makeWorker({ ...o, mailer: box('Mailer') }), () => makeSender({ ...o, O: boxOf(O, 'prospector'), lists: () => [sendList(O)], mailer: box('Prospects') })]) await make().tick(); O.setSetting('nextSendAt', 0); O.setSetting('prospectNextSend', 0); }
     await xApp(O).run(); await makeCommunity({ O, secret: () => 'k'.repeat(40), now: () => NOW, send: async () => { out.push('community'); return new Response('{"ok":true,"url":"https://meeticulous.com/community/p/x"}', { status: 201 }); } }).run();
     return [...new Set([...out.map(l => l.split(' ')[0]), ...x.posts.slice(had).map(() => 'X')])].sort();
   };

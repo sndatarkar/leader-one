@@ -19,7 +19,7 @@ const since = (db) => { for (const t of TOOLS) if (t.id !== 'base') for (const c
 // what the numbered changes of the base add: its own tables, and triggers that watch older ones
 const ALL = new Set(TOOLS.flatMap(t => t.changes.map(c => `${t.id} ${c.n}`))).size, names = (db) => db.prepare('SELECT name FROM sqlite_master').all().map(r => r.name);
 const OURS = (() => { const db = openDb(':memory:'); runChanges(db, TOOLS.filter(t => t.id !== 'base')); const before = new Set(names(db)); runChanges(db, TOOLS); return new Set(names(db).filter(n => !before.has(n))); })();
-// Everything that decides what a database accepts, but for the base's own history_id in Mailer's tables. The order of columns is left out: a column added later is last
+// Everything that decides what a database accepts, but for the base's own history_id and email_id in Mailer's tables. The order of columns is left out: a column added later is last
 function layout(db) {
   const one = (s) => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').replace(/ ?([(),]) ?/g, '$1').trim(), out = {};
   const checks = (sql) => { const found = []; for (const m of sql.matchAll(/CHECK ?\(/g)) { let i = m.index + m[0].length, deep = 1; while (deep) { if (sql[i] === '(') deep++; if (sql[i] === ')') deep--; i++; } found.push(sql.slice(m.index, i)); } return found.sort(); };
@@ -27,7 +27,7 @@ function layout(db) {
     if (type !== 'table') { out[name] = one(sql).replaceAll('"', ''); continue; }
     const rows = (pragma) => db.prepare(`SELECT * FROM ${pragma}('${name}')`).all();
     out[name] = { checks: checks(one(sql)), again: /AUTOINCREMENT/.test(sql), nocase: (sql.match(/COLLATE NOCASE/g) || []).length,
-      columns: rows('pragma_table_info').filter(c => c.name !== 'history_id').map(c => [c.name, c.type, c.notnull, c.dflt_value, c.pk].join('|')).sort(),
+      columns: rows('pragma_table_info').filter(c => !(c.name === 'history_id' || (name === 'replies' && c.name === 'email_id'))).map(c => [c.name, c.type, c.notnull, c.dflt_value, c.pk].join('|')).sort(),
       unique: rows('pragma_index_list').map(i => [i.origin, i.unique, i.partial, db.prepare(`SELECT group_concat(name) n FROM pragma_index_info('${i.name}')`).get().n].join('|')).sort(),
       links: rows('pragma_foreign_key_list').map(f => [f.from, f.table, f.to, f.on_delete].join('|')).sort() };
   }

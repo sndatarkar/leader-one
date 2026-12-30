@@ -1,7 +1,7 @@
 // tools/mailer/followups.mjs — emails 2 to 4: when each is due, and what ends them.
 import { addWorkingDays } from '../../base/policy.mjs';
 import { findCheck } from '../../base/dnc.mjs';
-import { findsOf, haltedLeads } from '../../base/old-work.mjs';
+import { findsOf, haltedLeads, TO_RAJMUDRA } from '../../base/old-work.mjs';
 import { sendingState } from './queue.mjs';
 
 // working days after the email before it
@@ -13,7 +13,7 @@ export const numberOf = (kind) => STEPS.find(s => s.kind === kind)?.number ?? 1;
 export function followupsDue(O, now = O.now()) {
   const { db } = O, { live } = sendingState(O), test = live ? 0 : 1, out = [], halted = haltedLeads(O), isBlocked = findCheck(O);
   const firsts = db.prepare(`SELECT * FROM messages m WHERE id IN (SELECT MAX(id) FROM messages WHERE kind='first' AND status='sent' AND test=?1 GROUP BY lead_key)
-    AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.lead_key=m.lead_key AND r.label IS NOT 'auto' AND r.test<=?1)`).all(test), finds = findsOf(O, firsts.map(m => m.lead_key));
+    AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.lead_key=m.lead_key AND r.label IS NOT 'auto' AND r.test<=?1 AND ${TO_RAJMUDRA})`).all(test), finds = findsOf(O, firsts.map(m => m.lead_key));
   const later = db.prepare(`SELECT * FROM messages WHERE lead_key=? AND kind LIKE 'followup%' AND id>? AND (status<>'sent' OR test=?) ORDER BY id`);
   for (const first of firsts) {
     const l = finds.get(first.lead_key); if (!l || !['new', 'drafted', 'contacted'].includes(l.outreach_status || 'new') || halted.has(l.key)) continue;

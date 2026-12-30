@@ -16,7 +16,7 @@ test('addresses', () => {
 test('old addresses', () => {
   assert.equal(oldAddress('#dashboard'), '#today');
   assert.equal(oldAddress('#people'), '#settings/people');
-  assert.equal(oldAddress('#prospects-import'), '/old#prospects-import');
+  assert.equal(oldAddress('#prospects-import'), '#prospector/bring');
   assert.equal(oldAddress('#poster-week'), '#poster/calendar');
   assert.equal(oldAddress('#poster-posted'), '#poster/results');
   assert.equal(oldAddress('#poster-settings'), '#settings/poster');

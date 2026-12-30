@@ -1,7 +1,8 @@
-// prospects/db.mjs — Prospects' tables in leads.db. The do-not-contact list is Mailer's, shared.
+// Prospects' tables in leads.db. The do-not-contact list is Mailer's, shared.
 // SQLite has no access rules of its own, so triggers refuse what must never happen, whoever asks.
-import { addColumns } from '../base/changes.mjs';
-import { STARTERS } from './starters.mjs';
+import { addColumns } from './changes.mjs';
+import { STARTERS } from './prospector-starters.mjs';
+export { together } from './together.mjs';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS prospects (
@@ -76,7 +77,3 @@ export const one = (O, id) => O.db.prepare('SELECT * FROM prospects WHERE id=?')
 export const findingsOf = (O, id) => O.db.prepare('SELECT kind, value, page_url, quote FROM prospect_findings WHERE prospect_id=? ORDER BY id').all(id);
 // Who did what to whom. Never the details themselves.
 export const log = (O, user, action, id, detail) => O.log({ userId: user?.id ?? null, action: 'prospect ' + action, leadKey: id ? 'prospect:' + id : null, detail });
-export function together(O, work) {
-  O.db.exec('BEGIN IMMEDIATE');
-  try { const r = work(); O.db.exec('COMMIT'); return r; } catch (e) { if (O.db.isTransaction) O.db.exec('ROLLBACK'); throw e; }
-}

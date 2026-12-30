@@ -2,13 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld } from './helpers/outreach.mjs';
-import { importRows } from '../prospects/import.mjs';
-import { decide, detail, forget, list } from '../prospects/review.mjs';
-import { expire, makeFinder, saveDetails } from '../prospects/contacts.mjs';
-import { Stop } from '../prospects/reader.mjs';
+import { importRows } from '../tools/prospector/import.mjs';
+import { decide, detail, forget, list } from '../tools/prospector/review.mjs';
+import { makeFinder, saveDetails } from '../tools/prospector/contacts.mjs';
+import { expire } from '../base/prospects.mjs';
+import { Stop } from '../base/reader.mjs';
 import { addDnc, isDnc, removeDnc } from '../base/dnc.mjs';
-import { createTemplate, copyEmail, approveEmail, draftEmail, markSent, reply } from '../prospects/emails.mjs';
-import { change } from '../prospects/db.mjs';
+import { createTemplate, copyEmail, approveEmail, draftEmail, markSent, reply } from '../tools/prospector/emails.mjs';
+import { change } from '../base/prospector-tables.mjs';
 
 const ASHA = { id: 1, role: 'owner' }, GITA = { id: 2, role: 'gtm_engineer' }, DAY = 86400_000;
 const HOME = '<body><p>Old address home@asha.example</p><a href="/contact">Contact</a><a href="/about">About</a><footer>hello@asha.example, call 98765 43210</footer></body>';

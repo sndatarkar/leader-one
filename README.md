@@ -105,7 +105,7 @@ The app opens on the new page:
 - **Customers** lists everyone. **Search** (`Ctrl` + `K`) finds one quickly.
 - **Settings** has **People**, **Never contact**, **Backup**, **Brands** and **Tools**.
 
-The older tools open from the menu as before, on <http://localhost:5178/old>. **Back to Socket**, at the top of their menu, returns you.
+The screens from before are still at <http://localhost:5178/old> for two weeks. **Back to Socket**, at the top of their menu, returns you.
 
 > [!IMPORTANT]
 > Keep the terminal window open while you use the app. To stop the app, click that window and press `Ctrl` + `C`.
@@ -146,7 +146,7 @@ It makes the app's folder private to your Windows account and starts Socket when
 | Approve, move and stop posts, change Poster settings | ✅ | – |
 | Change Caller's settings: target, hours and words | ✅ | – |
 | Export, re-grade, backlinks, backups, people | ✅ | – |
-| Prospects | Only if given access | Only if given access |
+| Prospector | Only if given access | Only if given access |
 
 Forgot a password? The owner sets a new one under **Settings**, then **People**. If the owner is locked out, stop the app and run this in its folder, with your own username:
 
@@ -329,7 +329,7 @@ What needs you is in **Today**, and on Mailer's own page: replies first, then em
 
 **"Our automatic check found"** is what the app saw on their website by itself. It can be wrong, so open the website before you mention it.
 
-Mailer sends from one mailbox. An email step for Meeticulous shows in **Today** as a plain reminder, because Mailer can't send from that mailbox yet. So does a step for somebody only Prospector knows: write to them from Prospector.
+Each brand has its own mailbox. An email for Meeticulous leaves from [its mailbox](#connect-the-meeticulous-mailbox), and an answer to it shows in Mailer with the brand's name. A step for somebody only Prospector knows is a plain reminder: write to them from Prospector.
 
 ### Follow-ups
 
@@ -513,19 +513,25 @@ Maker shows a business what its website could look like, as two pictures: one on
 
 ---
 
-## 🎯 Find Calendly users with Prospects
+## 🎯 Find Calendly users with Prospector
 
-Prospects finds independent professionals in India who use Calendly and could use Meeticulous. It helps you prepare one personal email at a time. A person approves every email. You can copy it into your own mailbox, or [connect a mailbox](#connect-the-meeticulous-mailbox) and send it from the app.
+Prospector finds independent professionals in India who use Calendly and could use Meeticulous. It helps you prepare one personal email at a time. A person approves every email. You can copy it into your own mailbox, or [connect a mailbox](#connect-the-meeticulous-mailbox) and send it from the app.
 
-1. **Give access.** The owner opens **Settings**, then **People**, and clicks **Give access** next to each person who may use Prospects, themselves included. Nobody else sees it.
-2. **Import.** In Semrush, export **Backlinks** or **Referring Domains** for `calendly.com` as Excel or CSV. In **Prospects > Import**, choose the file, check the columns, read what will be added, and click **Import**. If you have both exports, import Backlinks first, because a website is imported only once. A list made by hand works too, with its decisions, reasons and groups.
+1. **Give access.** The owner opens **Settings**, then **People**, and clicks **Give access** next to each person who may use Prospector, themselves included. Nobody else sees it.
+2. **Bring a list.** In Semrush, export **Backlinks** or **Referring Domains** for `calendly.com` as Excel or CSV. In **Prospector**, click **Bring a list**, choose the file, check the columns, read what will be added, and click **Import**. If you have both exports, import Backlinks first, because a website is imported only once. A list made by hand works too, with its decisions, reasons and groups.
 3. **Wait for the checks.** The app reads each website's homepage and up to five more pages, one request every five seconds, about 400 websites an hour. It follows the website's rules for programs and stops when a website says no. Those are marked **Check by hand**.
-4. **Review.** Each website shows what was found, with the words and the page they came from. Nothing found means **Unknown**. Choose **Fits**, **Maybe**, **Not a fit** or **Do not contact**, and a group.
+4. **Decide.** New websites stand in the list. Each shows what was found, with the words and the page they came from. Nothing found means **Unknown**. Choose **Fits**, **Maybe**, **Not a fit** or **Do not contact**, and a group.
 5. **Find the email.** After **Fits**, click **Find published email**. The app looks only at the website's contact page, about page and footer. You choose the right address.
 6. **Write.** Fill in the first name, then [let Claude write it](#let-claude-write-the-prospect-emails), or choose a template and click **Write draft**. Edit it, then **Approve**, **Copy email**, send it from your mailbox, and click **Mark as sent**. With a connected mailbox, click **Send** instead.
 7. **Say what they answered.** **They replied** ends the emails. **They said no** blocks them for good and deletes their details.
 
-Fill in who the emails come from in **Prospects > Settings** first. The templates are there too.
+**Undo** stands on the screen for 10 seconds, also after **Send**. Do not contact and Delete can't be undone, so the app asks first.
+
+**All websites** has the search and the filters, and pauses the website checks. **Emails** shows what is to do, what is due later, and what is finished.
+
+Fill in who the emails come from in **Settings > Prospector** first. The templates are there too. A team member with access opens the same page from **Emails**.
+
+**The old Prospects screen** is still at `/old#prospects` for two weeks. Both show the same people.
 
 ### Let Claude write the prospect emails
 
@@ -540,29 +546,29 @@ Nobody should get the same email, so each person has a **pitch**, chosen from wh
 | Payment by hand | The payment comes with the booking |
 | Not enough to tell | No guessing. The email asks how they work |
 
-You can choose another pitch for a person in **Review**. Claude then reads the website, picks one true thing only a visitor would know, and writes three short versions: that detail, one question about how they work, then what Meeticulous changes. The first email has 40 to 75 words. The best one becomes a draft, with the words it rests on beside it. It also writes emails 2 and 3 when they are due, and learns from what you change.
+You can choose another pitch when you decide. Claude then reads the website, picks one true thing only a visitor would know, and writes three short versions: that detail, one question about how they work, then what Meeticulous changes. The first email has 40 to 75 words. The best one becomes a draft, with the words it rests on beside it. It also writes emails 2 and 3 when they are due, and learns from what you change.
 
 Socket refuses an email that quotes something not on the website, repeats a sentence from someone else's email, states which Calendly plan they have as a fact, makes up something you did, suggests that Calendly can't take payments, or gives a price to someone whose pitch isn't about price. Claude gets the website's text, your notes and your writing samples from **Settings > Mailer**. It never gets the person's name from your records, their email address or phone number, and it can't approve or send.
 
 ### Connect the Meeticulous mailbox
 
-It is separate from Mailer: its own mailbox, replies, pause and switch. It starts in **test mode**, where every email comes to you.
+Everything about Meeticulous leaves from this mailbox, also the emails, samples and quotes of other tools. It has its own replies, pause and switch, apart from Mailer's. It starts in **test mode**, where every email comes to you.
 
 1. Turn on 2-Step Verification for the mailbox, then create an [app password](https://myaccount.google.com/apppasswords).
 2. In `.env`, enter the mailbox after `MEET_SMTP_USER=` and the app password after `MEET_SMTP_PASS=`.
-3. In **Prospects > Settings**, add an address for test emails, from another inbox. Click **Check connection**.
+3. In **Settings > Prospector**, add an address for test emails, from another inbox. Click **Check connection**.
 4. Approve an email and click **Send me a test**. Answer it from the other inbox. The reply shows with that person within 5 minutes.
 5. When everything works, the owner can click **Turn on real sending**. Google's rules don't allow "unsolicited commercial mail", so ask Google Workspace support first and keep their answer.
 
-Real emails leave one at a time, Monday to Saturday, 10 AM to 6 PM, within the limits below. The app reads all mail, spam and the bin every 5 minutes, because you may archive a reply before it looks. It never marks, moves or deletes mail, and keeps only mail from people you wrote to. Any reply ends the emails. Someone who clearly asks to stop is blocked, and their details are deleted.
+Real emails leave one at a time, Monday to Saturday, 10 AM to 6 PM, within the limits below. The app reads all mail, spam and the bin every 5 minutes, because you may archive a reply before it looks. It never marks, moves or deletes mail, and keeps only mail from people you wrote to. A reply to an email that another tool sent for Meeticulous opens in **Mailer**. Any reply ends the emails. Someone who clearly asks to stop is blocked, and their details are deleted.
 
 ### Limits and privacy
 
-**Limits:** 20 new people a day. Three emails for a person in group A or B, two in C or D, 3 and then 7 working days apart.
+**Limits:** 20 new people a day from this mailbox, whichever tool writes. Three emails for a person in group A or B, two in C or D, 3 and then 7 working days apart.
 
-**Privacy:** contact details are deleted after six months without a reply, or at once with **Delete this person**. Only the website and a coded copy of the address stay, so nobody writes to them again. Backups keep deleted details until the last 7 daily copies are replaced. Every view, copy, edit and deletion is listed in **Prospects > Settings**.
+**Privacy:** contact details are deleted after six months without a reply, or at once with **Delete this person**. Only the website and a coded copy of the address stay, so nobody writes to them again. Backups keep deleted details until the last 7 daily copies are replaced. Every view, copy, edit and deletion is listed in **Settings > Prospector**.
 
-Mailer and Prospects share one do-not-contact list. An entry made in Prospects can't be taken off it. When an email bounces, only that address is stopped, not everyone at the same website. A business whose website is on the list gets no email either, whatever its address is.
+All tools share one do-not-contact list. An entry made in Prospector can't be taken off it. When an email bounces, only that address is stopped, not everyone at the same website. A business whose website is on the list gets no email either, whatever its address is.
 
 Don't load these files in **Leader > Bring a list**. That screen collects emails and phone numbers straight away.
 

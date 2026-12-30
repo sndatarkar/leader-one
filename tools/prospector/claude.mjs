@@ -1,15 +1,15 @@
-// prospects/claude.mjs — what the Claude app may do in Prospects: see who is ready, read one website, save a draft.
+// What the Claude app may do in Prospects: see who is ready, read one website, save a draft.
 // It never gets a name, an email address or a phone number, and has no way to approve or send. The same idea as
-// outreach/claude.mjs, for one-to-one emails to people who use Calendly.
-import { flat, GUESS, GUILT, HARSH, noise, obj, QUOTED, SIGN_OFF, UNSEEN, UNSEEN_SAYS } from '../outreach/claude.mjs';
-import { textOf } from '../outreach/site.mjs';
-import { findingsOf, log, one } from './db.mjs';
+// tools/mailer/claude.mjs, for one-to-one emails to people who use Calendly.
+import { flat, GUESS, GUILT, HARSH, noise, obj, QUOTED, SIGN_OFF, UNSEEN, UNSEEN_SAYS } from '../../base/writing.mjs';
+import { textOf } from '../../base/site.mjs';
+import { findingsOf, log, one } from '../../base/prospector-tables.mjs';
 import { emailsOf, gapIn, saveClaudeDraft, sequence, stopped } from './emails.mjs';
-import { hideDetails } from './findings.mjs';
+import { hideDetails } from '../../base/details.mjs';
 import { FACTS, PITCHES, pitchOf, PRICES } from './pitch.mjs';
-import { linkedPages, openHome, siteOf, Stop } from './reader.mjs';
-import { contactOf } from './remove.mjs';
-import { NAME as APP } from '../base/name.mjs';
+import { linkedPages, openHome, siteOf, Stop } from '../../base/reader.mjs';
+import { contactOf } from '../../base/prospects.mjs';
+import { NAME as APP } from '../../base/name.mjs';
 
 const NAME = '{{first_name}}', WORDS = { 1: [40, 75], 2: [30, 65], 3: [12, 45] }, PAGES = 3, LITTLE = 150, PAGE_CHARS = 5000;
 
@@ -69,7 +69,7 @@ const MADE_UP = /\bI(?:['’]ve| have)?(?: \w+ly| also| even| just)? (?:tried|bo
 const CANT_PAY = /calendly[^.?!\n]*\b(?:can['’]?t|cannot|can not|does(?:n['’]t| not)|won['’]t|no|never|without|lacks?)\b[^.?!\n]*\b(?:pa(?:y|ys|id|yments?)|UPI)\b/i, PAID = /\bpa(?:y|ys|id|ying|yments?)\b/i, THEY_PAY = /calendly|\byou(?:['’]re| are)?(?: \w+ly| already)* pay/i, ADDS = /\badd(?:s|ed|ing)?\b/i;
 const sentences = (b) => flat(b).split(/(?<=[.?])\s+/).filter(x => x.split(' ').length >= 7);
 
-export function makeProspectTools({ O, reader, now = Date.now }) {
+export function makeProspectTools({ O, reader, now = O.now }) {
   const seen = new Map(); // what was read since the Claude app started, to check emails against
   // names never leave: in anything a person wrote, the name goes back to its field
   const mask = (text, id) => { const name = contactOf(O, id)?.first_name; return hideDetails(name ? String(text).replaceAll(name, NAME) : text); };

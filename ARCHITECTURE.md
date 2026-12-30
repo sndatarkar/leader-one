@@ -23,8 +23,9 @@ base/
   tools.mjs             finds the tool folders, checks and loads them
   changes.mjs           numbered database changes
   routes.mjs, list.mjs  the addresses of the frame, /api/base/...
-  old-tools.mjs         the tools from before Socket, until each moves to tools/
-  old-today.mjs         what those want done today. It goes away with them
+  old-tools.mjs         the first database changes of the tools from before Socket, which others need
+  people.mjs            the names of the people who use the app, and who did what
+  prospects.mjs         what Prospector must do in one step with the base: block, delete, the six months
   access.mjs            who may open a tool
   customers.mjs  dnc.mjs  history.mjs  next.mjs  numbers.mjs  brands.mjs  undo.mjs  busy.mjs  today.mjs
   old-work.mjs          reads and fills from the old tools' tables. It goes away when they have moved
@@ -223,7 +224,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - **Test mode belongs to the mailbox, and every list obeys it.** A test goes to the owner's test address and changes nothing else: not the quote or sample, not the status, no history that counts. When the mode changes, what waits goes back to a draft.
 - **What is in `emails_out`, or an approved quote without a number, goes back to a person** one working day after it could first have left, for example after going back a version and forward again. `messages`, `prospect_outbox` and posts keep today's rules, because they may wait for days on purpose.
 - **"Was this email sent?" is asked once, by the tool whose email it is.** Maker asks about its samples. Mailer asks about everything else that has no screen for it yet.
-- **One first email for each address, whichever list it is in.** `emails_out.first` marks it, and a trigger on `messages` and on `emails_out` refuses a second real one. Any real email that leaves sets the status to `contacted`, so an older version doesn't write to them as if new.
+- **One first email for each address, whichever list it is in.** `emails_out.first` marks it, and a trigger on `messages` and on `emails_out` refuses a second real one. Prospector's first emails stay in `prospect_outbox`: each side looks at the other before it sends. Any real email that leaves sets the status to `contacted`, so an older version doesn't write to them as if new.
 - "Sending" is saved **before** it is sent. If the answer never comes, the state is "not sure", and a person looks. It is never sent again by itself.
 - Anything that leaves the PC waits 10 seconds first, for Undo.
 - Follow today's `outreach/worker.mjs`. It checks, saves and never retries blindly like this already. Only the 10-second wait is new.

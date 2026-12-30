@@ -3,13 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld } from './helpers/outreach.mjs';
-import { change } from '../prospects/db.mjs';
-import { importRows } from '../prospects/import.mjs';
-import { decide, detail } from '../prospects/review.mjs';
-import { approveEmail, copyEmail, markSent, saveEmail } from '../prospects/emails.mjs';
-import { makeProspectTools } from '../prospects/claude.mjs';
-import { pitchOf } from '../prospects/pitch.mjs';
-import { Stop } from '../prospects/reader.mjs';
+import { change } from '../base/prospector-tables.mjs';
+import { importRows } from '../tools/prospector/import.mjs';
+import { decide, detail } from '../tools/prospector/review.mjs';
+import { approveEmail, copyEmail, markSent, saveEmail } from '../tools/prospector/emails.mjs';
+import { makeProspectTools } from '../tools/prospector/claude.mjs';
+import { pitchOf } from '../tools/prospector/pitch.mjs';
+import { Stop } from '../base/reader.mjs';
 import { addDnc } from '../base/dnc.mjs';
 
 const U = { id: 1, role: 'owner' }, DAY = 86400_000;

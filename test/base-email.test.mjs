@@ -67,8 +67,8 @@ test('changed after the yes: nothing leaves, and a person sees why', async () =>
   for (const [what, change] of [['a wrong address', (w, id) => w.b.customers.wrongContact(w.contact(id), w.gita)], ['emails stopped', (w, id) => w.b.customers.stopEmails(id, 1, 'They asked', w.gita)], ['lost', (w, id) => w.b.customers.setStatus(id, 1, 'lost', w.gita)], ['blocked', (w, id) => w.b.dnc.block(id, 'Asked us', w.gita)],
     ['another address', (w, id) => w.db.prepare(`UPDATE customer_contacts SET value='new@sample.example', same='new@sample.example' WHERE id=?`).run(w.contact(id))]]) { const w = mailOffice(), id = w.person(), r = w.queue(id); w.clock.add(1000); change(w, id); w.clock.add(MIN); await w.go(2); assert.equal(w.box.out.length, 0, what); assert.equal(w.mail(r.id).state, 'back', what); assert.ok(w.mail(r.id).error, what); }
 });
-test('refused at once: another mailbox, a gap to fill in, an address of somebody else, nobody who said yes', () => {
-  const w = mailOffice(), id = w.person(); assert.match(w.queue(id, { brandId: MEET }).error, /mailbox/); assert.match(w.queue(id, { body: 'Hello [name]' }).error, /\[name\]/); assert.ok(w.queue(id, { contactId: w.contact(w.person()) }).error); assert.ok(w.queue(id, { approvedBy: null }).error); assert.equal(w.count('emails_out'), 0);
+test('refused at once: no such brand, a gap to fill in, an address of somebody else, nobody who said yes', () => {
+  const w = mailOffice(), id = w.person(); assert.match(w.queue(id, { brandId: 99 }).error, /brand/); assert.match(w.queue(id, { body: 'Hello [name]' }).error, /\[name\]/); assert.ok(w.queue(id, { contactId: w.contact(w.person()) }).error); assert.ok(w.queue(id, { approvedBy: null }).error); assert.equal(w.count('emails_out'), 0);
 });
 test('the words of an approved email can not change, and SQL can not send one to somebody else or without a yes', () => {
   const w = mailOffice(), id = w.person(), r = w.queue(id); for (const sql of [`body='Other'`, `to_email='x@sample.example'`, `approved_by=3`]) assert.throws(() => w.db.exec(`UPDATE emails_out SET ${sql} WHERE id=${r.id}`), /not changed/, sql);

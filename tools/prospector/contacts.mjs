@@ -1,12 +1,11 @@
-// prospects/contacts.mjs — one person's published email address, found on their own website and confirmed by a reviewer.
-import { isDnc } from '../base/dnc.mjs';
-import { dropHidden } from '../outreach/site.mjs';
-import { isUsableEmail } from '../outreach/policy.mjs';
-import { htmlToText } from '../outreach/text.mjs';
-import { log, one, together } from './db.mjs';
-import { linkedPages, openHome, siteOf, Stop } from './reader.mjs';
-import { contactOf } from './remove.mjs';
-export { expire } from './remove.mjs';
+// One person's published email address, found on their own website and confirmed by a reviewer.
+import { isDnc } from '../../base/dnc.mjs';
+import { dropHidden } from '../../base/site.mjs';
+import { isUsableEmail } from '../../base/policy.mjs';
+import { htmlToText } from '../../base/text.mjs';
+import { log, one, together } from '../../base/prospector-tables.mjs';
+import { linkedPages, openHome, siteOf, Stop } from '../../base/reader.mjs';
+import { contactOf } from '../../base/prospects.mjs';
 
 const HOUR = 3600_000, WHERE = { contact: 'Contact page', about: 'About page', footer: 'Footer' };
 const EMAIL = /[a-z0-9_%+-]{1,64}(?:\.[a-z0-9_%+-]{1,64}){0,5}@(?:[a-z0-9-]{1,63}\.){1,5}[a-z]{2,24}/gi;
@@ -23,7 +22,7 @@ export function emailsIn(html) {
 
 const may = (O, p) => !p ? "Can't find that website." : isDnc(O, { domain: p.website }) ? 'This website is on the do-not-contact list.' : p.ended === 'expired' ? 'Six months passed without a reply, so this person is not written to again.' : p.decision !== 'fits' ? 'Choose "Fits" first. An email is looked for only after that.' : '';
 
-export function makeFinder({ O, reader, now = Date.now }) {
+export function makeFinder({ O, reader, now = O.now }) {
   const offered = new Map(); let busy = false; // what was found stays in memory until a person confirms it
   async function look(p) {
     const site = siteOf(p), parts = []; let note;

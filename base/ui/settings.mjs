@@ -16,7 +16,7 @@ export function partFor(sub, owner, more = []) {
 
 // One screen that does not load has no part, and the rest of Settings still opens
 export async function toolParts(tools, load = id => import(`/tools/${encodeURIComponent(id)}/screen.mjs`)) {
-  const all = await Promise.all(tools.filter(t => t.on && !t.old).map(async t => {
+  const all = await Promise.all(tools.filter(t => t.on).map(async t => {
     try {
       const s = (await load(t.id)).default.settings;
       return s && [t.id, t.name, s.line, s.show];
@@ -26,10 +26,9 @@ export async function toolParts(tools, load = id => import(`/tools/${encodeURICo
 }
 
 export function toolRow(t) {
-  const note = t.old ? '<span class="s">Works as before. It can be switched off once it has moved.</span>' : '';
   const why = t.why ? `<span class="s">Couldn't start. Restart the app. If it happens again, send the reason below to whoever set it up.</span><details><summary>Reason</summary>${esc(t.why)}</details>` : '';
-  const sw = t.old ? '' : `<label class="tog"><input type="checkbox" role="switch" data-tool="${esc(t.id)}" aria-label="${esc(t.name)}" ${t.on ? 'checked' : ''}></label>`;
-  return `<div class="set" style="${own(t.id)}">${mod(t.id, 32, !t.on)}<div><b>${esc(t.name)}</b><span class="s">${esc(t.job)}</span>${note}${why}</div>${sw}</div>`;
+  const sw = `<label class="tog"><input type="checkbox" role="switch" data-tool="${esc(t.id)}" aria-label="${esc(t.name)}" ${t.on ? 'checked' : ''}></label>`;
+  return `<div class="set" style="${own(t.id)}">${mod(t.id, 32, !t.on)}<div><b>${esc(t.name)}</b><span class="s">${esc(t.job)}</span>${why}</div>${sw}</div>`;
 }
 export const toolsHtml = (tools) => `<p class="s">Switching a tool off keeps everything it saved. Its open steps stay in Today as plain reminders.</p>${tools.map(toolRow).join('')}`;
 
@@ -77,11 +76,9 @@ export function neverHtml({ customers = [], others = [] }) {
 }
 
 export function connectHtml(tools) {
-  const poster = tools.some(t => t.id === 'poster' && t.old === false) ? '#settings/poster' : '/old#poster-settings';
-  const mailer = tools.some(t => t.id === 'mailer' && t.old === false) ? '#settings/mailer' : '/old#mail-settings';
-  const c = [['Mailbox', 'Mailer sends from your own address.', mailer], ['X', 'Poster needs this to post.', poster]];
-  if (tools.some(t => t.id === 'prospector')) c.push(['Prospector\'s mailbox', 'Prospector sends from its own address.', '/old#prospects-settings']);
-  return `<p class="s">These settings move here when their tool moves.</p>${c.map(([n, s, href]) => `<div class="set"><div><b>${n}</b><span class="s">${s}</span></div>${btn('Open settings', { href, more: `aria-label="Open settings for ${n}"` })}</div>`).join('')}`;
+  const c = [['Mailbox', 'Mailer sends from your own address.', '#settings/mailer'], ['X', 'Poster needs this to post.', '#settings/poster']];
+  if (tools.some(t => t.id === 'prospector')) c.push(['Prospector\'s mailbox', 'Prospector sends from its own address.', '#settings/prospector']);
+  return c.map(([n, s, href]) => `<div class="set"><div><b>${n}</b><span class="s">${s}</span></div>${btn('Open settings', { href, more: `aria-label="Open settings for ${n}"` })}</div>`).join('');
 }
 
 export const stamp = (ts) => `${day(ts)}, ${time(ts)}`;

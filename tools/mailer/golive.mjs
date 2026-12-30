@@ -25,10 +25,10 @@ export async function checklist(O, { mailer, now = O.now }) {
 
 // An email approved in one mode must never go out in the other, so all of them need a new approval.
 const turn = (O, change) => together(O, () => {
-  if (isLeaving(O) || O.db.prepare(`SELECT 1 FROM messages WHERE status='sending'`).get()) return LEAVING;
+  if (isLeaving(O, 'mailer') || O.db.prepare(`SELECT 1 FROM messages WHERE status='sending'`).get()) return LEAVING;
   O.db.prepare(`UPDATE replies SET handled_at=NULL WHERE message_id IN (SELECT in_reply_to FROM messages WHERE status='approved' AND kind='reply')`).run();
   const mine = O.db.prepare(`UPDATE messages SET status='draft', approved_by=NULL, approved_at=NULL, attempts=0, next_try_at=NULL, error=NULL WHERE status='approved'`).run().changes;
-  const returned = Number(mine) + allBack(O, 'Real sending was switched, so it needs a new yes.');
+  const returned = Number(mine) + allBack(O, 'Real sending was switched, so it needs a new yes.', 'mailer');
   setSending(O, change); return { ok: true, returned };
 });
 

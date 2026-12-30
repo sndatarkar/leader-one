@@ -26,14 +26,14 @@ export function jobs(b, user) {
 
   const mails = b.db.prepare(`SELECT id, lead_key, kind, to_email, subject, status, error, test FROM messages WHERE status='draft' AND kind IN ('first','followup1','followup2','followup3')
     OR (status IN ('failed','unsure') AND kind<>'whatsapp' AND (test=0 OR approved_at>?1)) OR (status='cancelled' AND kind<>'whatsapp' AND approved_at>?1) ORDER BY id`).all(now - 14 * DAY);
-  const replies = b.db.prepare(`SELECT id, lead_key, from_email, body, received_at, test FROM replies WHERE handled_at IS NULL AND label NOT IN ('auto','stop') ORDER BY received_at`).all();
+  const replies = b.db.prepare(`SELECT id, lead_key, from_email, body, received_at, test, email_id FROM replies WHERE handled_at IS NULL AND label NOT IN ('auto','stop') ORDER BY received_at`).all();
   const due = followupsDue(b, now).filter(f => !live || f.due_at < startOfIndiaDay(now) + DAY), finds = findsOf(b, [...mails, ...replies, ...due].map(x => x.lead_key));
   // the customer or the find, or null: someone who said no waits for nothing
   const who = (key, email) => {
     const id = bySource(b, 'leader', String(key)), rows = id ? visible(b, id, user) : [], l = finds.get(key);
     return rows.some(c => c.never_at) || ['never', 'notfit'].includes(halted.get(key)) || isBlocked({ ...l, email }) ? null : { customerId: rows[0]?.id ?? null, brandId: RAJMUDRA, title: rows[0]?.name ?? l?.name ?? email };
   };
-  for (const r of replies) { const c = who(r.lead_key, r.from_email); if (c) out.push({ id: `reply-${r.id}`, type: 'reply', ...c, line: 'They replied', said: String(r.body ?? '').slice(0, 2000), dueAt: r.received_at, when: 'day', ...(r.test && { folded: 'Answers to your tests' }) }); }
+  for (const r of replies) { const c = who(r.lead_key, r.from_email); if (c) out.push({ id: `reply-${r.id}`, type: 'reply', ...c, brandId: b.email.answers(r)?.brand_id ?? RAJMUDRA, line: 'They replied', said: String(r.body ?? '').slice(0, 2000), dueAt: r.received_at, when: 'day', ...(r.test && { folded: 'Answers to your tests' }) }); }
 
   const first = b.db.prepare(`SELECT MAX(id) id FROM messages WHERE lead_key=? AND kind='first' AND status='sent' AND test=?`); let shown = 0;
   for (const m of mails) {

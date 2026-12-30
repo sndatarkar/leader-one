@@ -1,10 +1,11 @@
-// prospects/check.mjs — the background job that reads each imported website once and saves what it found.
+// The background job that reads each imported website once and saves what it found.
 import dns from 'node:dns/promises';
-import { isDnc } from '../base/dnc.mjs';
-import { change, log, one, settings, together } from './db.mjs';
-import { textOf } from '../outreach/site.mjs';
-import { cityOf, cleanPage, findings } from './findings.mjs';
-import { linkedPages, openHome, siteOf, Stop } from './reader.mjs';
+import { isDnc } from '../../base/dnc.mjs';
+import { change, log, one, settings, together } from '../../base/prospector-tables.mjs';
+import { textOf } from '../../base/site.mjs';
+import { cleanPage } from '../../base/details.mjs';
+import { cityOf, findings } from './findings.mjs';
+import { linkedPages, openHome, siteOf, Stop } from '../../base/reader.mjs';
 
 const DAY = 86400_000, KEEP = 30 * DAY, LANES = 5, LITTLE = 200; // characters
 const WAITING = `check_status='waiting' AND decision NOT IN ('no','blocked')`;
@@ -14,8 +15,8 @@ export const checksState = (O) => ({ on: settings(O).checks, waiting: O.db.prepa
 export function setChecks(O, on, user) { change(O, { checks: !!on }); log(O, user, on ? 'checks resumed' : 'checks paused'); return { ok: true }; }
 
 const waitFor = (p) => (p.check_code === 'down' ? DAY : KEEP);
-export const mayRecheck = (p, now = Date.now()) => p.check_status !== 'waiting' && !['no', 'blocked'].includes(p.decision) && now - p.checked_at >= waitFor(p);
-export function recheck(O, id, user, now = Date.now()) {
+export const mayRecheck = (p, now = O.now()) => p.check_status !== 'waiting' && !['no', 'blocked'].includes(p.decision) && now - p.checked_at >= waitFor(p);
+export function recheck(O, id, user, now = O.now()) {
   const p = one(O, id); if (!p) return { error: "Can't find that website." };
   if (p.check_status === 'waiting') return { error: 'This website is already waiting to be checked.' };
   if (['no', 'blocked'].includes(p.decision)) return { error: 'This website is marked as not a fit, so it is not checked.' };
@@ -48,7 +49,7 @@ function save(O, id, { pages, found, stop }, at) {
 
 const canReachInternet = async () => { try { await dns.lookup('meeticulous.com'); return true; } catch { return false; } };
 
-export function makeChecker({ O, reader, online = canReachInternet, now = Date.now, lanes = LANES, report = console.error }) {
+export function makeChecker({ O, reader, online = canReachInternet, now = O.now, lanes = LANES, report = console.error }) {
   const next = O.db.prepare(`SELECT id, website FROM prospects WHERE ${WAITING} ORDER BY decision='maybe' DESC, id`);
   async function once() {
     if (!settings(O).checks || !next.get() || !await online()) return;

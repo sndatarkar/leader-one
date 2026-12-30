@@ -102,7 +102,7 @@ kbd{font:400 13px 'Host Grotesk',sans-serif;min-width:20px;height:20px;border-ra
 .work .bk{display:none}.work>.f{margin-top:18px}.work .in{max-width:460px}.work textarea.in{max-width:600px}.work h3+.f{margin-top:0}.work .st{background:var(--sheet);align-self:stretch}.work>p+form.po,.work>details+form.po{margin-top:16px}
 .know{display:grid;gap:8px;margin:0 0 24px}.know li{display:flex;gap:10px}.know li:before{content:'';width:6px;height:6px;border-radius:50%;background:var(--ink);margin-top:8px;flex:none}
 .res{display:grid;grid-template-columns:1fr 1fr;gap:8px}.res .no{color:var(--late)}.res .btn{justify-content:space-between;font-weight:400;padding:4px 10px 4px 14px}
-.say{background:var(--bubble);border-radius:16px 16px 16px 6px;padding:12px 16px;box-shadow:0 0 0 1px var(--line);max-width:460px}.fl+.say,.work .s+.msg{margin-top:12px}.say p{font-size:16px;white-space:pre-line}.say small{color:var(--soft);display:block;margin-top:3px}
+.say{background:var(--bubble);border-radius:16px 16px 16px 6px;padding:12px 16px;box-shadow:0 0 0 1px var(--line);max-width:460px}.fl+.say,.f>.say+.fl,.f>.fl+.s,.work .s+.msg{margin-top:12px}.say p{font-size:16px;white-space:pre-line}.say small{color:var(--soft);display:block;margin-top:3px}
 .paper{background:var(--sheet);border:1px solid var(--line);border-radius:16px;padding:20px 24px;max-width:620px}.paper p{font-size:16px;line-height:1.65;white-space:pre-line;max-width:66ch}.paper b{font-weight:600}.paper .big{font-size:19px;letter-spacing:-.015em;display:block;margin-bottom:6px}.paper .cap{margin-top:10px;font-size:14px;color:var(--soft)}
 
 /* one customer */

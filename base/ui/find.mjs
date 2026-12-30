@@ -49,7 +49,7 @@ export function openFind(ctx, choose) {
     if (!r || r.off) return;
     went = true; d.close(); d.remove();
     if (r.kind === 'customer') { if (choose) choose.pick(r.c); else ctx.go(`#customers/${Number(r.c.id)}`); }
-    else if (r.kind === 'tool') { ctx.go(r.tool.old ? r.tool.href : '#' + r.tool.id); }
+    else if (r.kind === 'tool') { ctx.go('#' + r.tool.id); }
     else if (r.kind === 'step') openFind(ctx, { title: r.title, pick: (c) => openStep(ctx, c.id, r.type) });
     else if (r.kind === 'settings') ctx.go('#settings/' + r.id);
     else addCustomer(ctx, r.name ?? '');

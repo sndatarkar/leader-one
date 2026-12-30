@@ -1,7 +1,7 @@
-// prospects/letter.mjs — the Meeticulous email: a small wordmark, plain left-aligned text, the signature, and the
+// The Meeticulous email: a small wordmark, plain left-aligned text, the signature, and the
 // address with a way out. The same simple letter and signature as Rajmudra Media's, in Meeticulous colours.
-import { emailParts, composeBody } from '../outreach/policy.mjs';
-import { linked, lines, POPPINS, row, signatureHtml, TABLE } from '../outreach/letter.mjs';
+import { emailParts, composeBody } from '../policy.mjs';
+import { linked, lines, POPPINS, row, signatureHtml, TABLE } from './letter.mjs';
 
 // from Meeticulous's design system: maroon, rose, pink, blush. Its marigold is kept for open time slots.
 const INK = '#2B0A14', SOFT = '#6B524F', MAROON = '#960D32', CREAM = '#FBF5F3', LINE = '#EBDCD9';

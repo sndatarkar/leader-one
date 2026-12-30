@@ -1,9 +1,10 @@
 // What the app reads from a website, and what it must never keep. Every website and person here is invented.
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { emailsIn, footerOf } from '../prospects/contacts.mjs';
-import { linkedPages } from '../prospects/reader.mjs';
-import { cityOf, findings, hideDetails, suggests } from '../prospects/findings.mjs';
+import { emailsIn, footerOf } from '../tools/prospector/contacts.mjs';
+import { linkedPages } from '../base/reader.mjs';
+import { hideDetails } from '../base/details.mjs';
+import { cityOf, findings, suggests } from '../tools/prospector/findings.mjs';
 
 const page = (body, url = 'https://asha.example/') => ({ url, html: `<html><head><title>Asha</title></head><body>${body}</body></html>` });
 const kinds = (list) => list.map(f => `${f.kind}:${f.value}`), of = (html, kind) => findings([page(html)]).filter(f => f.kind === kind);

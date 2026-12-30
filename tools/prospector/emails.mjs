@@ -1,13 +1,16 @@
-// prospects/emails.mjs — templates, one draft at a time, and the limits. Nothing here sends: a person copies the
+// Templates, one draft at a time, and the limits. Nothing here sends: a person copies the
 // approved email, sends it from their own mailbox and marks it as sent.
-import { isDnc } from '../base/dnc.mjs';
-import { prospectHalt } from '../base/old-work.mjs';
-import { addWorkingDays, startOfIndiaDay } from '../outreach/policy.mjs';
-import { log, one, settings, together } from './db.mjs';
-import { composeLetter } from './letter.mjs';
-import { block, contactOf } from './remove.mjs';
+import { isDnc } from '../../base/dnc.mjs';
+import { prospectHalt } from '../../base/old-work.mjs';
+import { addWorkingDays } from '../../base/policy.mjs';
+import { log, one, settings, together } from '../../base/prospector-tables.mjs';
+import { composeLetter } from '../../base/email/meeticulous.mjs';
+import { firstLeft } from '../../base/email/out.mjs';
+import { answered, block, contactOf } from '../../base/prospects.mjs';
+import { addNew, CAP, newToday } from '../../base/email/limits.mjs';
 
-export const CAP = 20, FIELDS = ['first_name', 'service', 'price', 'payment_step', 'website', 'city'];
+export { CAP, newToday };
+export const FIELDS = ['first_name', 'service', 'price', 'payment_step', 'website', 'city'];
 const WAITS = [3, 7], MOST = { A: 3, B: 3, C: 2, D: 2 }; // working days before emails 2 and 3; emails for one person
 const FIELD = /\{\{\s*(\w+)\s*\}\}/g, GAP = /\{\{[^\n]{0,60}|\}\}|\[[^\][\n]*\]/;
 const tidy = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim(), oneLine = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
@@ -36,17 +39,20 @@ export function deleteTemplate(O, id, user) { if (!O.db.prepare('DELETE FROM pro
 // ---------- where a person stands ----------
 export const emailsOf = (O, id) => O.db.prepare('SELECT * FROM prospect_emails WHERE prospect_id=? ORDER BY number').all(id);
 // state: none (no address yet), write, draft, approved, queued, unsure, wait, done, answer (a reply waits), replied, bounced, expired
-export function sequence(O, p, now = Date.now()) {
+export function sequence(O, p, now = O.now()) {
   const all = emailsOf(O, p.id), sent = all.filter(e => e.status === 'sent'), open = all.find(e => e.status !== 'sent') ?? null, max = MOST[p.grp] ?? 3, number = sent.length + 1;
   const due_at = sent.length && number <= max ? addWorkingDays(sent.at(-1).sent_at, WAITS[sent.length - 1]) : null, early = due_at !== null && now < due_at;
   const asks = O.db.prepare(`SELECT 1 FROM prospect_replies WHERE prospect_id=? AND handled_at IS NULL AND label<>'auto' AND test=0`).get(p.id), going = open && O.db.prepare('SELECT state FROM prospect_outbox WHERE email_id=? AND test=0 ORDER BY id DESC').get(open.id)?.state;
-  const state = asks ? 'answer' : p.ended ?? (p.bounced_at ? 'bounced' : going === 'unsure' ? 'unsure' : ['queued', 'sending'].includes(going) ? 'queued' : number > max ? 'done' : !contactOf(O, p.id) ? 'none' : early ? 'wait' : open ? open.status : 'write');
-  return { state, sent: sent.length, max, number, due_at, open_id: open?.id ?? null };
+  // someone blocked, lost, or already talked to elsewhere gets no more emails, whatever is written here
+  const halt = prospectHalt(O, p.id), over = halt && ['wait', 'write', 'draft', 'approved'];
+  const here = asks ? 'answer' : p.ended ?? (p.bounced_at ? 'bounced' : going === 'unsure' ? 'unsure' : ['queued', 'sending'].includes(going) ? 'queued' : number > max ? 'done' : !contactOf(O, p.id) ? 'none' : early ? 'wait' : open ? open.status : 'write');
+  const twice = !halt && !open?.copied_at && written(O, p, number) && ['write', 'draft', 'approved'].includes(here), state = halt === 'never' ? 'blocked' : twice || (over && over.includes(here)) ? 'halted' : here;
+  return { state, why: state === 'halted' ? HALT[halt ?? 'written'].error : null, sent: sent.length, max, number, due_at, open_id: open?.id ?? null };
 }
-// from the log, so deleting a person doesn't free up a place
-export const newToday = (O, now) => O.db.prepare(`SELECT COUNT(*) n FROM activity WHERE action='prospect new person' AND ts>=?`).get(startOfIndiaDay(now)).n;
 
-const HALT = { never: BLOCKED, stopped: { error: 'Emails to this customer were stopped.' }, lost: { error: 'This customer is marked Lost.' }, talked: { error: 'You are already talking with this customer, so no more emails go out.' } };
+// One first email for each address, whichever list it is in
+const written = (O, p, number) => { const c = number === 1 && contactOf(O, p.id); return !!c && firstLeft(O, c.email); };
+const HALT = { never: BLOCKED, written: { error: 'This address already got a first email from another tool.' }, stopped: { error: 'Emails to this customer were stopped.' }, lost: { error: 'This customer is marked Lost.' }, talked: { error: 'You are already talking with this customer, so no more emails go out.' } };
 export function stopped(O, p, now) { // why no more emails may go to this person
   const c = p && contactOf(O, p.id); if (!p) return { error: "Can't find that website." };
   if (isDnc(O, { email: c?.email, domain: p.website })) return BLOCKED;
@@ -55,7 +61,7 @@ export function stopped(O, p, now) { // why no more emails may go to this person
   const halt = prospectHalt(O, p.id); if (halt) return HALT[halt];
   if (p.bounced_at) return { error: 'The email address does not work: a message to it came back.' };
   if (!p.grp) return { error: 'Choose a group first. It sets how many emails this person may get.' };
-  const s = sequence(O, p, now); return s.number > s.max ? { error: `At most ${s.max} emails for someone in group ${p.grp}.` } : null;
+  const s = sequence(O, p, now); return s.number > s.max ? { error: `At most ${s.max} emails for someone in group ${p.grp}.` } : written(O, p, s.number) ? HALT.written : null;
 }
 
 // ---------- one email ----------
@@ -64,7 +70,7 @@ export const senderReady = (O) => { const s = settings(O); return [s.senderName,
 export const going = (O, m) => !!O.db.prepare(`SELECT 1 FROM prospect_outbox WHERE email_id=? AND state IN ('queued','sending','unsure')`).get(m.id);
 const GOING = { error: 'This email is waiting to be sent by the app. Take it back first.' };
 export const mail = (O, id) => O.db.prepare('SELECT * FROM prospect_emails WHERE id=?').get(Number(id) || 0);
-export function draftEmail(O, id, templateId, user, now = Date.now()) {
+export function draftEmail(O, id, templateId, user, now = O.now()) {
   const p = one(O, id), no = stopped(O, p, now); if (no) return no;
   const s = sequence(O, p, now), t = O.db.prepare('SELECT * FROM prospect_templates WHERE id=?').get(Number(templateId) || 0); if (!t) return { error: 'Choose a template.' };
   if (t.number !== s.number) return { error: `This template is for email ${t.number}. The next one for this person is email ${s.number}.` };
@@ -93,7 +99,7 @@ export function saveEmail(O, id, b, user) {
   const subject = oneLine(b?.subject), body = tidy(b?.body); if (subject.length > 300 || body.length > 10_000) return { error: 'This is too long.' };
   if (subject !== m.subject || body !== m.body) O.db.prepare('UPDATE prospect_emails SET subject=?, body=?, edited=1 WHERE id=?').run(subject, body, m.id); if (subject !== m.subject || body !== m.body) log(O, user, 'email edited', m.prospect_id, { number: m.number }); return { ok: true };
 }
-export function approveEmail(O, id, user, now = Date.now()) {
+export function approveEmail(O, id, user, now = O.now()) {
   const m = mail(O, id); if (m?.status !== 'draft') return GONE; const no = stopped(O, one(O, m.prospect_id), now); if (no) return no;
   if (!m.subject || !m.body) return { error: 'Add a subject and a message first.' }; const gap = gapIn(`${m.subject}\n${m.body}`); if (gap) return { error: `Fill in or remove ${gap} first.` };
   O.db.prepare(`UPDATE prospect_emails SET status='approved', approved_by=?, approved_at=? WHERE id=?`).run(user.id, now, m.id); log(O, user, 'email approved', m.prospect_id, { number: m.number }); return { ok: true };
@@ -103,36 +109,42 @@ export function backToDraft(O, id, user) {
   O.db.prepare(`UPDATE prospect_emails SET status='draft', approved_by=NULL, approved_at=NULL WHERE id=?`).run(m.id); log(O, user, 'email back to draft', m.prospect_id, { number: m.number }); return { ok: true };
 }
 // The only way an email leaves the app, so the limits are checked here
-export function copyEmail(O, id, user, now = Date.now()) {
+export function copyEmail(O, id, user, now = O.now()) {
   const m = mail(O, id); if (!m || m.status === 'sent') return { error: 'This email was already sent.' }; if (m.status !== 'approved') return { error: 'Approve the email first.' }; if (going(O, m)) return GOING;
   const p = one(O, m.prospect_id), no = stopped(O, p, now); if (no) return no; const s = sequence(O, p, now);
   if (s.due_at && now < s.due_at) return { error: `Not due yet. The next email is due on ${new Date(s.due_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}.` };
   if (!senderReady(O)) return { error: 'Fill in who the emails come from in Settings first.' };
   const fresh = m.number === 1 && !m.copied_at; if (fresh && newToday(O, now) >= CAP) return { error: `You have written to ${CAP} new people today. Carry on tomorrow.` };
-  together(O, () => { O.db.prepare('UPDATE prospect_emails SET copied_at=COALESCE(copied_at,?) WHERE id=?').run(now, m.id); if (fresh) O.log({ userId: user.id, action: 'prospect new person' }); log(O, user, 'email copied', p.id, { number: m.number }); });
+  together(O, () => { O.db.prepare('UPDATE prospect_emails SET copied_at=COALESCE(copied_at,?) WHERE id=?').run(now, m.id); if (fresh) addNew(O, user); log(O, user, 'email copied', p.id, { number: m.number }); });
   return { to: contactOf(O, p.id).email, subject: m.subject, ...letter(O, m.body) };
 }
 export function letter(O, body) { const s = settings(O); return composeLetter(String(body ?? '').slice(0, 10_000), { senderName: s.senderName, legalName: s.business, address: s.address, signature: s.signature }); }
-export function markSent(O, id, user, now = Date.now()) {
+export function markSent(O, id, user, now = O.now()) {
   const m = mail(O, id); if (m?.status !== 'approved') return { error: 'This email is not waiting to be sent.' }; if (going(O, m)) return GOING; if (!m.copied_at) return { error: 'Copy the email first, then send it.' };
   O.db.prepare(`UPDATE prospect_emails SET status='sent', sent_by=?, sent_at=? WHERE id=?`).run(user.id, now, m.id); log(O, user, 'email marked as sent', m.prospect_id, { number: m.number }); return { ok: true };
 }
 
-export function reply(O, id, said, user, now = Date.now()) {
+export function reply(O, id, said, user, now = O.now()) {
   const p = one(O, id); if (!p) return { error: "Can't find that website." }; if (!['replied', 'no', 'undo'].includes(said)) return { error: 'Say what they answered.' };
   if (said === 'undo') { if (!O.db.prepare(`UPDATE prospects SET ended=NULL, ended_at=NULL WHERE id=? AND ended='replied'`).run(p.id).changes) return { error: 'There is no reply to take back.' }; log(O, user, 'reply taken back', p.id); return { ok: true }; }
   if (said === 'no') return block(O, p.id, user, now, 'Said no');
-  if (!O.db.prepare('SELECT 1 FROM prospect_emails WHERE prospect_id=? AND copied_at IS NOT NULL').get(p.id)) return { error: 'You have not written to this person yet.' };
-  together(O, () => { O.db.prepare(`DELETE FROM prospect_emails WHERE prospect_id=? AND status<>'sent' AND copied_at IS NULL`).run(p.id); O.db.prepare(`UPDATE prospects SET ended='replied', ended_at=? WHERE id=?`).run(now, p.id); log(O, user, 'replied', p.id); });
-  return { ok: true };
+  return answered(O, p.id, user, now);
+}
+
+// What a reply in the mailbox means, said by a person
+export function labelReply(O, id, label, user, now = O.now()) {
+  const r = O.db.prepare('SELECT * FROM prospect_replies WHERE id=?').get(Number(id) || 0); if (!r) return { error: "Can't find that reply." };
+  if (!['interested', 'later', 'no'].includes(label)) return { error: 'Say what they meant.' };
+  if (label === 'no' && !r.test) return block(O, r.prospect_id, user, now, 'Said no');
+  O.db.prepare('UPDATE prospect_replies SET label=?, handled_at=? WHERE id=?').run(label, now, r.id); log(O, user, 'reply marked', r.prospect_id, { label }); return { ok: true };
 }
 
 // ---------- the list ----------
-const TABS = { now: ['answer', 'unsure', 'write', 'draft', 'approved'], later: ['wait', 'queued'], done: ['replied', 'done', 'bounced', 'expired'] };
+const TABS = { now: ['answer', 'unsure', 'write', 'draft', 'approved'], later: ['wait', 'queued'], done: ['replied', 'halted', 'done', 'bounced', 'expired'] };
 // For Today: the people whose email waits for a yes, or may not have arrived. Without those who said no
-export const emailsWaiting = (O, now = Date.now()) => O.db.prepare(`SELECT * FROM prospects WHERE decision='fits' AND id IN (SELECT prospect_id FROM prospect_emails WHERE status='draft'
-  UNION SELECT e.prospect_id FROM prospect_outbox o JOIN prospect_emails e ON e.id=o.email_id WHERE o.state='unsure' AND o.test=0)`).all().filter(p => prospectHalt(O, p.id) !== 'never').map(p => sequence(O, p, now).state);
-export function emailList(O, tab, now = Date.now()) {
+export const emailsWaiting = (O, now = O.now()) => O.db.prepare(`SELECT * FROM prospects WHERE decision='fits' AND id IN (SELECT prospect_id FROM prospect_emails WHERE status='draft'
+  UNION SELECT e.prospect_id FROM prospect_outbox o JOIN prospect_emails e ON e.id=o.email_id WHERE o.state='unsure' AND o.test=0)`).all().map(p => sequence(O, p, now).state);
+export function emailList(O, tab, now = O.now()) {
   if (!Object.hasOwn(TABS, tab)) return null;
   const all = O.db.prepare(`SELECT * FROM prospects WHERE decision='fits' ORDER BY id`).all().map(p => ({ id: p.id, website: p.website, group: p.grp, ...sequence(O, p, now) }));
   const counts = Object.fromEntries(Object.entries(TABS).map(([t, states]) => [t, all.filter(r => states.includes(r.state)).length]));

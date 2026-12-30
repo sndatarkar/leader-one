@@ -2,11 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld, upgrade } from './helpers/outreach.mjs';
-import { change } from '../prospects/db.mjs';
-import { importRows } from '../prospects/import.mjs';
-import { decide, detail, forget } from '../prospects/review.mjs';
+import { change } from '../base/prospector-tables.mjs';
+import { importRows } from '../tools/prospector/import.mjs';
+import { decide, detail, forget } from '../tools/prospector/review.mjs';
 import { addDnc, isDnc } from '../base/dnc.mjs';
-import { approveEmail, backToDraft, copyEmail, createTemplate, deleteTemplate, draftEmail, emailList, letter, markSent, reply, saveEmail, saveTemplate, templates } from '../prospects/emails.mjs';
+import { approveEmail, backToDraft, copyEmail, createTemplate, deleteTemplate, draftEmail, emailList, letter, markSent, reply, saveEmail, saveTemplate, templates } from '../tools/prospector/emails.mjs';
 import { htmlToText } from '../outreach/text.mjs';
 
 const U = { id: 1, role: 'owner' }, DAY = 86400_000, DETAILS = { first_name: 'Asha', service: 'career coaching', price: '₹1,500', payment_step: 'they send a screenshot' };

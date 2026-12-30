@@ -92,7 +92,7 @@ test('without an email address: approve, send by hand, say so. Undo works for bo
   const r = await w.yes(s, { byHand: true }); assert.equal(r.said, 'Approved. Now send the two pictures'); assert.equal(w.makerJobs()[0].line, 'Approved. Send the two pictures'); assert.equal((await w.get(`/jobs/${s.step}`)).state, 'approved'); assert.ok((await w.get(`/samples/${s.id}/laptop`)).src);
   const was = JSON.stringify([w.row(s.id), w.b.next.open({ user: w.gita }), w.b.customers.get(id, w.gita)]), t = await w.post(`/samples/${s.id}/sent-by-hand`); assert.equal(t.said, 'Saved as sent'); assert.equal(w.row(s.id).how, 'by hand'); assert.equal(w.b.customers.get(id, w.gita).brands[RAJ].status, 'contacted'); assert.equal((await w.post(`/samples/${s.id}/sent-by-hand`)).code, 400);
   assert.equal(w.undo(t).ok, true); assert.equal(JSON.stringify([w.row(s.id), w.b.next.open({ user: w.gita }), w.b.customers.get(id, w.gita)]), was); assert.equal(w.b.history.of(id, w.gita).some(h => h.what === 'sample_sent'), false); assert.equal(w.count('emails_out'), 0);
-  const other = await w.seenOne(w.gym({ name: 'Example Coach' }), { brandId: MEET }); assert.equal(other.byHand, true); assert.match(other.why, /no mailbox here/);
+  w.db.exec(`UPDATE brands SET profile_json=json_remove(profile_json,'$.mailbox') WHERE id=2`); const other = await w.seenOne(w.gym({ name: 'Example Coach' }), { brandId: MEET }); assert.equal(other.byHand, true); assert.match(other.why, /no mailbox here/);
 });
 
 test('a changed word clears the approval: through the screen, the route and SQL', async () => {

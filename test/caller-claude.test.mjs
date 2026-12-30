@@ -1,7 +1,6 @@
 // What Claude may see and save for a call: never a number or an address, only stored facts, and nothing pushy in three languages.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OLD_ACTIONS } from '../base/old-tools.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
 import { makeOffice, RAJ } from './helpers/base.mjs';
 
@@ -9,7 +8,7 @@ const { found } = await allTools(), DAY = 86_400_000;
 const GOOD = { say_mr: 'नमस्कार, मी राजमुद्रा कडून बोलत आहे.\nतुम्ही वेबसाइटबद्दल विचारलं होतं, आत्ता बोलायला वेळ आहे का?', say_hi: 'नमस्ते, हम राजमुद्रा से बात कर रहे हैं।\nआपने वेबसाइट के बारे में पूछा था, क्या अभी बात कर सकते हैं?', say_en: 'Hello, this is Rajmudra.\nYou asked about a website. Is this a good time to talk?',
   whatsapp: 'नमस्कार, आमच्याशी बोलल्याबद्दल धन्यवाद. वेबसाइटची माहिती इथे पाठवत आहोत.', language: 'mr', facts_used: [] };
 function office() {
-  const w = makeOffice(), tools = makeTools({ O: w.O, found, now: w.clock.now, taken: OLD_ACTIONS, log: () => {} }), b = tools.base; let n = 0;
+  const w = makeOffice(), tools = makeTools({ O: w.O, found, now: w.clock.now, log: () => {} }), b = tools.base; let n = 0;
   const call = (d = {}, step = {}) => { n++; const { id } = w.add({ name: `Sample Clinic ${n}`, phone: `90000 ${20000 + n}`, email: `hello@sample${n}.example.com`, ...d }); return { id, step: b.next.add({ type: 'call', customerId: id, brandId: RAJ, dueAt: w.clock.t + n, when: 'day', fill: { why: 'They asked about a website' }, user: w.owner, ...step }).id }; };
   const list = (a) => tools.claude.call('calls_to_prepare', a), save = (id, d = {}) => tools.claude.call('save_call_notes', { id, ...GOOD, ...d });
   const job = async (step) => (await tools.answer(w.gita, 'GET', new URL(`http://localhost/api/caller/jobs/${step}`), async () => '')).data;

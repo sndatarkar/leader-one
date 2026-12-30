@@ -2,14 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { OLD_ACTIONS } from '../base/old-tools.mjs';
 import { allTools, findTools, changeTools, makeTools } from '../base/tools.mjs';
 import { makeOffice, MEET, RAJ } from './helpers/base.mjs';
 
 const DAY = 86_400_000, DIR = fileURLToPath(new URL('./fixtures/tools', import.meta.url));
 async function office(found = []) {
   const w = makeOffice(); if (found.length) changeTools(w.db, found, { log: () => {} });
-  const tools = makeTools({ O: w.O, found, now: w.clock.now, taken: OLD_ACTIONS, log: () => {} });
+  const tools = makeTools({ O: w.O, found, now: w.clock.now, log: () => {} });
   const ask = async (user, method, p, body = {}) => { const r = await tools.answer(user, method, new URL('/api/base' + p, 'http://localhost'), async () => JSON.stringify(body)); return { code: r.code, ...r.data }; };
   return { ...w, tools, get: (user, p) => ask(user, 'GET', p), post: (user, p, body) => ask(user, 'POST', p, body) };
 }
@@ -87,13 +86,13 @@ test('possible doubles: joined or kept apart by a person', async () => {
   await w.post(w.gita, '/apart', { a: x, b: y }); assert.equal((await w.get(w.gita, '/doubles')).pairs.length, 0); assert.equal((await w.get(w.gita, '/customers')).customers.length, 2); assert.equal((await w.post(w.gita, '/join', { keep: x, other: 'z' })).code, 400);
 });
 
-test('brands and tools: the owner only, and an older tool says why it has no switch', async () => {
+test('brands and tools: the owner only, and a tool that is broken says why', async () => {
   const w = await office(await findTools(DIR)); assert.equal((await w.post(w.gita, `/brands/${RAJ}`, { name: 'X', languages: ['en'] })).code, 403); assert.equal((await w.post(w.gita, '/tools/adder', { on: false })).code, 403);
   const before = w.b.brands.get(RAJ); assert.equal((await w.post(w.owner, `/brands/${RAJ}`, { name: '<b>Sample Studio</b>', city: 'Nagpur', languages: ['mr', 'en'] })).said, 'Saved'); const now = w.b.brands.get(RAJ); assert.deepEqual([now.name, now.city, now.languages, now.calls, now.quotes], ['<b>Sample Studio</b>', 'Nagpur', ['en', 'mr'], before.calls, before.quotes]);
   for (const d of [{ name: '', languages: ['en'] }, { name: 'X', languages: [] }, { name: 'X', languages: ['fr'] }, { name: 'X' }]) assert.equal((await w.post(w.owner, `/brands/${RAJ}`, d)).code, 400);
-  const menu = async (u) => (await w.get(u, '/start')).tools, ids = (l) => l.map(t => t.id); assert.ok(!ids(await menu(w.gita)).includes('prospector')); assert.ok(ids(await menu(w.owner)).includes('prospector'));
+  const menu = async (u) => (await w.get(u, '/start')).tools, ids = (l) => l.map(t => t.id);
   const broken = (l) => l.find(t => t.id === 'breaker'); assert.ok(broken(await menu(w.owner)).why); assert.equal(broken(await menu(w.gita)), undefined, 'a tool that never loaded says nothing about who may open it');
-  assert.equal((await w.post(w.owner, '/tools/adder', { on: false })).said, 'Adder is off'); assert.equal((await menu(w.owner)).find(t => t.id === 'adder').on, false); assert.match((await w.post(w.owner, '/tools/prospector', { on: false })).error, /once it has moved/); assert.equal((await w.post(w.owner, '/tools/base', { on: false })).code, 400); assert.equal((await w.post(w.owner, '/tools/adder', {})).code, 400);
+  assert.equal((await w.post(w.owner, '/tools/adder', { on: false })).said, 'Adder is off'); assert.equal((await menu(w.owner)).find(t => t.id === 'adder').on, false); assert.equal((await w.post(w.owner, '/tools/nothing', { on: false })).code, 400); assert.equal((await w.post(w.owner, '/tools/base', { on: false })).code, 400); assert.equal((await w.post(w.owner, '/tools/adder', {})).code, 400);
 });
 
 test('500 customers are listed quickly', async () => {

@@ -1,6 +1,5 @@
 // Mailer and the base's sender on an empty database: an invented mailbox, a clock you can move, and nothing that reaches the internet.
 import { allTools, makeTools } from '../../base/tools.mjs';
-import { OLD_ACTIONS } from '../../base/old-tools.mjs';
 import { makeOffice, RAJ } from './base.mjs';
 
 const { found } = await allTools(), MIN = 60_000;
@@ -15,7 +14,7 @@ export function mailOffice({ live = true, only = found.filter(f => f.id === 'mai
     async check() { const ok = { ok: true, detail: 'Fine.' }; return { smtp: ok, imap: ok, spf: ok, dkim: ok, dmarc: ok }; } };
   const resolver = { resolveMx: async () => [{ exchange: 'mx.example', priority: 1 }], resolve4: async () => [], resolve6: async () => [] };
   // the app, started: again after a pulled plug
-  const start = () => { const tools = makeTools({ O: w.O, found: only, now: w.clock.now, taken: OLD_ACTIONS, outside: { mailer: box, resolver, readSite: async () => '', ...outside }, log: (...a) => said.push(a.join(' ')) }); return { tools, b: tools.base }; };
+  const start = () => { const tools = makeTools({ O: w.O, found: only, now: w.clock.now, outside: { mailer: box, resolver, readSite: async () => '', ...outside }, log: (...a) => said.push(a.join(' ')) }); return { tools, b: tools.base }; };
   const { b, tools } = start(); w.O.setSetting('sending', { live, liveSince: live ? MONDAY : null, testAddress: 'owner@media.example' }); w.O.setSetting('identity', IDENTITY); w.O.setSetting('inbox', { lastOkAt: MONDAY });
   const ask = async (as, method, p, body = {}) => { const r = await tools.answer(as, method, new URL('http://localhost/api/mailer' + p), async () => JSON.stringify(body)); return { code: r.code, ...r.data }; };
   const get = (p, as = w.gita) => ask(as, 'GET', p), post = (p, body, as = w.gita) => ask(as, 'POST', p, body), undo = (r, as = w.gita) => b.undo.back(r.undo, as);

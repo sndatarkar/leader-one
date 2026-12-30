@@ -1,8 +1,11 @@
 // base/email/inbox.mjs — finds replies, opt-outs and bounces among new mail. Anything else is not kept.
 import crypto from 'node:crypto';
 import { addDnc } from '../dnc.mjs';
+import { RAJMUDRA } from '../brands.mjs';
+import { moveStatus } from '../customers.mjs';
 import { findKey, findOf, leadStatus } from '../old-work.mjs';
 import { together } from '../together.mjs';
+import { inBox } from './boxes.mjs';
 import { bounced } from './limits.mjs';
 
 const MAX_BODY = 20_000, MAX_BATCHES = 20;
@@ -48,16 +51,19 @@ export function isStop(text) {
 // ---------- one email ----------
 const NOTHING = { matched: false, leadKey: null, label: null };
 // Every list that leaves from this mailbox. An answer to any of them becomes a reply in Mailer
-const LISTS = [['messages', `sent_at IS NOT NULL AND status IN ('sending','sent','unsure','failed')`], ['emails_out', `sent_at IS NOT NULL AND state IN ('sending','sent','unsure','failed') AND tool<>'reminder'`]];
+const listsOf = (O) => [...(O.box ? [] : [['messages', `sent_at IS NOT NULL AND status IN ('sending','sent','unsure','failed')`]]), ['emails_out', `sent_at IS NOT NULL AND state IN ('sending','sent','unsure','failed') AND tool<>'reminder' AND ${inBox(O.box)}`]];
+// Whether an email answers, by its number, one that a tool handed over
+export const answersOut = (O, m) => (m.ids || []).some(id => O.db.prepare(`SELECT 1 FROM emails_out WHERE message_id=? AND ${inBox(O.box)}`).get(id));
 
 export function processIncoming(O, m, { now = O.now(), self = '' } = {}) {
   const { db } = O, from = String(m.from || '').toLowerCase();
   // the newest one that fits, from whichever list
-  const newest = (where, value) => LISTS.map(([table, left]) => { const r = db.prepare(`SELECT * FROM ${table} WHERE ${where} AND ${left} ORDER BY sent_at DESC, id DESC LIMIT 1`).get(value); return r && { ...r, table }; }).filter(Boolean).sort((a, b) => b.sent_at - a.sent_at)[0] ?? null;
+  const newest = (where, value) => listsOf(O).map(([table, left]) => { const r = db.prepare(`SELECT * FROM ${table} WHERE ${where} AND ${left} ORDER BY sent_at DESC, id DESC LIMIT 1`).get(value); return r && { ...r, table }; }).filter(Boolean).sort((a, b) => b.sent_at - a.sent_at)[0] ?? null;
   const byId = () => { for (const id of m.ids || []) { const r = newest('message_id=?', id); if (r) return r; } return null; };
   const byAddress = (a) => a && newest('to_email=? AND test=0', a);
 
   const keyOf = (sent) => sent.lead_key ?? findKey(O, sent.customer_id);
+  const brandId = (sent) => sent.brand_id ?? RAJMUDRA;
 
   if (m.bounce) {
     const sent = byId() || byAddress(m.bounce.to); if (!sent) return NOTHING;
@@ -79,13 +85,14 @@ export function processIncoming(O, m, { now = O.now(), self = '' } = {}) {
   const said = stripQuoted(m.text), subject = String(m.subject || '').replace(/^((re|fwd?):\s*)+/i, '');
   const label = m.auto || /^(no-?reply|do-?not-?reply|mailer-daemon|postmaster)([+.@-]|$)/.test(from) ? 'auto' : isStop(said || subject) ? 'stop' : 'unsure';
   together(O, () => {
-    db.prepare(`INSERT INTO replies (lead_key,message_id,in_reply_to,from_email,subject,body,received_at,label,label_source,test) VALUES (?,?,?,?,?,?,?,?,'code',?)`)
-      .run(key, id, m.ids?.[0] || null, from, String(m.subject || '').slice(0, 500), (said || String(m.text || '').trim()).slice(0, MAX_BODY), m.receivedAt ?? now, label, sent.test);
+    db.prepare(`INSERT INTO replies (lead_key,message_id,in_reply_to,from_email,subject,body,received_at,label,label_source,test,email_id) VALUES (?,?,?,?,?,?,?,?,'code',?,?)`)
+      .run(key, id, m.ids?.[0] || null, from, String(m.subject || '').slice(0, 500), (said || String(m.text || '').trim()).slice(0, MAX_BODY), m.receivedAt ?? now, label, sent.test, sent.table === 'emails_out' ? sent.id : null);
     if (!sent.test && label !== 'auto') {
       const lead = findOf(O, key);
       if (label === 'stop') for (const who of [{ email: sent.to_email, phone: lead?.phone }, { email: from }, { email: lead?.email }]) if (who.email) addDnc(O, { ...who, reason: 'Asked us to stop', now });
-      db.prepare(`UPDATE messages SET status='cancelled', error='they replied' WHERE lead_key=? AND kind IN ('followup1','followup2','followup3') AND status IN ('draft','manual','approved')`).run(key);
-      if (label !== 'stop' || lead?.outreach_status !== 'lost') leadStatus({ ...O, now: () => now }, key, 'replied', { tool: 'mailer' }); // someone lost who writes again counts, but not with a "stop"
+      if (brandId(sent) !== RAJMUDRA) moveStatus({ ...O, now: () => now }, sent.customer_id, brandId(sent), 'replied', { tool: 'mailer' }); // Rajmudra's emails to them are another talk
+      else db.prepare(`UPDATE messages SET status='cancelled', error='they replied' WHERE lead_key=? AND kind IN ('followup1','followup2','followup3') AND status IN ('draft','manual','approved')`).run(key);
+      if (brandId(sent) === RAJMUDRA && (label !== 'stop' || lead?.outreach_status !== 'lost')) leadStatus({ ...O, now: () => now }, key, 'replied', { tool: 'mailer' }); // someone lost who writes again counts, but not with a "stop"
     }
     O.log({ action: sent.test ? 'test reply received' : 'reply received', leadKey: key, detail: { label } });
   });
@@ -94,12 +101,12 @@ export function processIncoming(O, m, { now = O.now(), self = '' } = {}) {
 
 // ---------- the whole inbox ----------
 // lastOkAt moves only when everything was read. Sending stops when it is over 15 minutes old.
-// key and take: another mailbox keeps its own place, and does something else with each email
-export async function pollInbox({ O, mailer, now = O.now, key = 'inbox', take = processIncoming }) {
-  const save = (change) => O.setSetting(key, { ...O.getSetting(key, {}), ...change }), started = now();
+// take: what to do with each email
+export async function pollInbox({ O, mailer, now = O.now, take = processIncoming }) {
+  const save = (change) => O.setSetting('inbox', { ...O.getSetting('inbox', {}), ...change }), started = now();
   try {
     for (let i = 0; i < MAX_BATCHES; i++) {
-      const { messages, state, more } = await mailer.fetchNew(O.getSetting(key)?.state);
+      const { messages, state, more } = await mailer.fetchNew(O.getSetting('inbox')?.state);
       for (const m of messages) {
         if (m.unreadable) O.log({ action: 'an email could not be read' });
         else take(O, m, { now: now(), self: mailer.address });
