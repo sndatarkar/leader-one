@@ -111,7 +111,7 @@ One version of each, in `base/ui/`. A tool never makes its own.
 | **Band** | The tool's name, one sentence with the real number, one plain line, the main action in white, and the face. "Nothing waits here" only when that is known; else "The list did not load", without a face |
 | **Details** | Face, name, time, Previous, Next, Full page and Close stay in view. One `h2`: the customer or the thing. Where a job has one set of buttons at its end, they stay in view too (`.acts.stay`). Closed work is gone at once |
 | **Main button** | One in each work area. It says exactly what happens: "Call 90000 10001", not "Submit" |
-| **Row** | Face, name, one short line, time. Late rows have red words, not a red box. A customer's row also says how far they are, and its face is the tool that has their next step |
+| **Row** | Face, name, one short line, time. The face stands only where rows of several tools stand together. On a tool's own page a short word or a number stands there, such as "Reply", "2nd", 82 or 3:00. Late rows have red words, not a red box. A customer's row also says how far they are, and its face is the tool that has their next step |
 | **Approval** | Exactly what the customer will see, then Approve, Change, Skip, Move to later, in that order |
 | **Next steps** | From the base, never written by a tool |
 | **History line** | Tool face, what happened, day, and the customer's own words if there are any |
