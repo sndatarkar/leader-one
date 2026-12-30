@@ -49,6 +49,26 @@ export function get(b, id, user) {
 }
 const said = (b, ids, brand, what) => !!ask(b, `SELECT 1 FROM history WHERE customer_id IN ${IN} AND brand_id=? AND test=0 AND undone_at IS NULL AND ${what} LIMIT 1`).get(json(ids), brand);
 
+// Everyone who is a client now, once for each brand, and since when. since is null for a client from before the history
+// The first day they were a client without having left since, also when two entries were joined. lostAt: when they last left.
+// A status that was put right within a week was a mistake: it neither starts nor ends anything
+const WEEK = 7 * 86_400_000;
+function clientSince(b, ids, brand) {
+  const all = ask(b, `SELECT customer_id who, what, at, undone_at FROM history WHERE customer_id IN ${IN} AND brand_id=? AND what IN ('client','lost') ORDER BY at, id`).all(json(ids), brand);
+  const over = (l) => l.undone_at ?? all.find(x => x.what === 'client' && x.at >= l.at)?.at; // a loss ends when it is taken back, or when they are a client again
+  const lines = all.filter(l => (l.what === 'lost' ? !(over(l) - l.at <= WEEK) : l.undone_at == null || all.some(x => x.what === 'client' && x.at >= l.undone_at && x.at - l.undone_at < WEEK))), yes = lines.filter(l => l.what === 'client');
+  const stayed = yes.filter(l => !lines.slice(lines.indexOf(l) + 1).some(x => x.what === 'lost' && (x.who === l.who || x.who === ids[0]))); // the main entry speaks for all of them
+  return { since: (stayed[0] ?? yes.at(-1))?.at ?? null, lostAt: lines.findLast(l => l.what === 'lost')?.at ?? null };
+}
+export function clients(b, user) {
+  const out = new Map();
+  for (const l of ask(b, `SELECT customer_id id, brand_id brand FROM customer_brands WHERE status='client'`).all()) {
+    const rows = visible(b, l.id, user), main = rows[0], ids = idsOf(rows), key = `${main?.id} ${l.brand}`; if (!main || out.has(key) || rows.some(r => r.never_at) || statusOf(b, ids, l.brand) !== 'client') continue;
+    out.set(key, { id: main.id, name: main.name, brandId: l.brand, ...clientSince(b, ids, l.brand) });
+  }
+  return [...out.values()].sort((x, y) => x.name.localeCompare(y.name) || x.brandId - y.brandId);
+}
+
 // For Search, and for choosing a customer
 export function find(b, text, user, limit = 20) {
   const q = tidy(text, 100), closed = json(closedTo(b.db, user)); if (q.length < 2) return [];

@@ -140,10 +140,13 @@ export default {
 | `base.next.done(id, how, user)`, `.move(id, dueAt, when, user)`, `.get(id, user)`, `.open({ tool, user })` | Close, move, read, list. A step that comes back is a new one, so each result belongs to exactly one step |
 | `base.outside` | What the app itself holds: the keys, X's callback address, and `finishX`, which Poster sets so `/x-callback` can hand it the sign-in |
 | `base.brands.own(id)`, `.setPosts(id, { facts, rules, posts }, user)` | What Poster needs of the brand, and saving it (owner) |
+| `base.customers.clients(user)` | Everyone who is a client now, for each brand, and since when. Null for a client from before the history |
+| `base.brands.logo(id)` | The logo as a picture inside a page we print, or null when it is on a website |
 | `base.brands.get(id)` | Name, colours, languages, voice, sender, prices, connections |
 | `base.busy(kind, fn)` | One lock for heavy work. Up to two Leader searches share it, as today. A check or a picture needs it alone, and its screen says "Waits for the search" |
 | `base.email.queue({ tool, ref, customerId, contactId, brandId, subject, body, files, inReplyTo, approvedBy })` | Sends through the brand's mailbox. The one place that sends email. The same `tool` and `ref` is never sent twice |
 | `base.email.toOwner({ subject, text })` | To the address in the setting `owner.email`, and to nobody else. Needs no approval. It skips the pause, test mode, limits, sending hours, the check for new replies and the footer. Otherwise "email is broken" could never be told |
+| `base.history.since()` | The day the history began |
 | `base.history.count({ from, to, brandId, user })` | How many lines of each `what`, and the sum of `amount_paise`. Without tests and undone lines. Reporter's "Our week" uses only this |
 | `base.look.google(customerId)`, `base.look.website(customerId)` | Rating and reviews, or how the website does, now. "Not checked", with the reason, if it couldn't look |
 | `base.outside.web`, `base.outside.google` | Only in tests: stand-ins for the internet and for Docker |

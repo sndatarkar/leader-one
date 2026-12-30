@@ -513,6 +513,26 @@ Maker shows a business what its website could look like, as two pictures: one on
 
 ---
 
+## 📊 Show clients what changed with Reporter
+
+Once a month, Reporter prepares one page for each client: what you did, what their numbers were, and what comes next. **Chrome or Edge has to be on the PC,** because it makes the PDF.
+
+1. The first report comes by itself, a month after someone became a client. For a client from before that, open **Reporter**, then **Clients**, and click **Start reports**.
+2. Open the report. Write **What we did** and **What comes next**. Last month's promise stands beside it.
+3. Look at the numbers. Reporter looks up the Google rating, the reviews and the website. What it could not look up says "Not checked". Then click **Look again**, or type the number yourself. Google needs Docker.
+4. Under **Other numbers** you can add up to six of your own, such as bookings. They come back next month.
+5. Click **Approve**. The page goes as a PDF by email, after 10 seconds in which you can click **Undo**. Only the owner approves.
+
+**No email address?** Approve it, save the PDF, send it yourself, then click **I sent it**.
+
+**A number that fell** stands in the report too. A report that hides it is worth nothing to the client.
+
+**Let Claude write the words.** In a new Claude chat, ask: *Write my reports in Socket.* Claude only offers words. You choose them, and you approve.
+
+**Our week** shows the owner what the business did this week, last week and the four weeks before. It waits in Today from Saturday until you press **Done**.
+
+---
+
 ## 🎯 Find Calendly users with Prospector
 
 Prospector finds independent professionals in India who use Calendly and could use Meeticulous. It helps you prepare one personal email at a time. A person approves every email. You can copy it into your own mailbox, or [connect a mailbox](#connect-the-meeticulous-mailbox) and send it from the app.

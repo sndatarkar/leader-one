@@ -43,7 +43,7 @@ export async function checkRules(dir) {
     if (rules && /\bfetch\s*\(|\.prepare\s*\(|\.exec\s*\(\s*['"`][A-Z]/.test(code)) say('rules are plain functions: no database and no internet');
     if (!screen && /\bconsole\.(log|info|debug)\b|\bprocess\.(stdout|exit)\b/.test(code)) say("it may stop or break Claude's connection. Use console.error, and never process.exit");
     if (/\bcreateRequire\b|\bimport\s*\(\s*[^'"`\s]/.test(code)) say('it hides what it loads');
-    for (const [, , sql] of code.matchAll(/(['"`])((?:\\.|(?!\1)[\s\S])*)\1/g)) {
+    for (const [, , sql] of code.matchAll(/(['"`])((?:\\[\s\S]|(?!\1)[^\\])*)\1/g)) {
       if (/^\s*(begin|commit|rollback|savepoint)\b/i.test(sql)) say('it starts or ends "all or nothing" by itself. Use base.together()');
       if (/^\s*(select|insert|update|delete|with|create|alter|drop|replace)\b/i.test(sql)) for (const t of tablesIn(sql)) if (owner.has(t) && owner.get(t) !== f.id) say(`it uses ${t}, which belongs to ${owner.get(t)}`);
     }
