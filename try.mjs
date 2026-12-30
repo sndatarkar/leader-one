@@ -7,6 +7,7 @@ import { classifyWeb } from './base/web-kind.mjs';
 import { startApp } from './test/helpers/server.mjs';
 import { gradeLead } from './tools/leader/grade.mjs';
 import { gradeTimewheel } from './tools/leader/grade-timewheel.mjs';
+import { NAME } from './base/name.mjs';
 import { dayStart } from './tools/listener/rules.mjs';
 import { monthKey, weekStart } from './tools/reporter/rules.mjs';
 
@@ -177,6 +178,15 @@ function leaderWork(db) {
   const link = (domain, type, anchor, d) => put('sources', { key: type === 'website' ? domain : `https://${domain}/demo`, source_url: `https://${domain}/demo`, domain, type, links_to: 'https://tool.example/', anchor, ascore: 30, emails: '', phones: '', socials: '', status: 'pending', ...d });
   link('demo-blog.example', 'website', 'the best booking tools', { name: 'Demo Blog', emails: 'asha@demo-blog.example', phones: '9000010401', status: 'ok', ascore: 48 }); link('sample-agency.example', 'website', 'book a call', { status: 'no_contact' }); link('example-gone.example', 'website', 'pricing', { status: 'error' }); link('demo-new.example', 'website', 'booking page', {});
 }
+// Reminder: what it sent before, and a fault it told
+function reminderWork(db) {
+  const now = Date.now(), put = (days, kind, subject, text, state) => { const at = now - days * DAY, id = db.prepare(`INSERT INTO emails_out (tool,ref,subject,body,state,leave_at,sent_at) VALUES ('reminder',?,?,?,?,?,?)`).run(`demo-${days}-${kind}`, subject, text, state, at, at).lastInsertRowid;
+    db.prepare('INSERT INTO reminder_messages (day,kind,subject,text,state,email_id,made_at,until) VALUES (?,?,?,?,?,?,?,?)').run(new Date(at + 19_800_000).toISOString().slice(0, 10), kind, subject, text, 'given', id, at, at); };
+  put(2, 'evening', `${NAME}: nothing waits for you`, 'Nothing waits for you.', 'sent');
+  put(1, 'evening', `${NAME} needs you: 4 things`, 'Late: 1 call (Demo Gym).\nWaiting for your approval: 2 emails.\nNot working: Google Maps search. Open Docker.', 'sent');
+  db.prepare('INSERT INTO reminder_faults (id,name,told_on) VALUES (?,?,?)').run('docker', 'Google Maps search', new Date(now - DAY + 19_800_000).toISOString().slice(0, 10));
+}
+
 // Listener: a question in every state, places with each rule and one without, and a problem asked often enough to be a job
 function listenerWork(db) {
   const put = (table, row) => Number(db.prepare(`INSERT INTO ${table} (${Object.keys(row)}) VALUES (${Object.keys(row).map(() => '?')})`).run(...Object.values(row)).lastInsertRowid);
@@ -345,6 +355,7 @@ function fillRest(db) {
   quoterWork(db);
   leaderWork(db);
   listenerWork(db);
+  reminderWork(db);
 }
 
 const app = await startApp({ seed: fill, port: PORT, env: { PRACTICE: '1' } }).catch(e => { console.error(/already running/.test(e.message) ? `Port ${PORT} is taken. Is the practice app open already?` : e.message); process.exit(1); });

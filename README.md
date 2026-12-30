@@ -576,6 +576,20 @@ People ask online for what you sell. Listener remembers what you found, helps yo
 
 ---
 
+## ⏰ Hear what waits for you with Reminder
+
+Reminder writes **one short email to you each evening at 6:30**. It says what is late, what waits for your approval, what is still open, what comes tomorrow, and what doesn't work. If nothing waits, it says so. It goes only to you, never to a customer.
+
+1. In **Settings**, then **Reminder**, save your email address. Until you do, it uses the address that your tests go to.
+2. Open **Reminder** to see tonight's message as it will be sent. **Send me one now** sends it at once.
+3. If something has a time before noon, a second, shorter message comes at 9 in the morning. You can switch it off.
+
+It holds no phone numbers, prices or customer's words, because an email can be read by others. Look in Socket for those. If the PC was off at 6:30, the message goes when it is on again, until 11 in the evening.
+
+**Something stopped working?** You hear it once a day, with what to do, and once more when it works again. In Settings you choose which ones you want to hear about. If this PC is off, no message comes at all.
+
+---
+
 ## 🎯 Find Calendly users with Prospector
 
 Prospector finds independent professionals in India who use Calendly and could use Meeticulous. It helps you prepare one personal email at a time. A person approves every email. You can copy it into your own mailbox, or [connect a mailbox](#connect-the-meeticulous-mailbox) and send it from the app.

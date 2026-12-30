@@ -1,5 +1,6 @@
 // Mailer: first emails, follow-ups and answers. What the parts of a tool are: ARCHITECTURE.md, "A tool describes itself".
 // The mailbox, the limits and the sending itself are the base's, base/email/, because every tool shares them.
+import { sendingHealth } from '../../base/health.mjs';
 import { readSite } from '../../base/site.mjs';
 import { makeClaudeTools } from './claude.mjs';
 import { changes, restored, saveSettings, showSettings } from './db.mjs';
@@ -20,6 +21,7 @@ export default {
     return {
       today: (user) => jobs(b, user),
       note: () => countLine(b),
+      health: () => sendingHealth(b, 'mailer', 'sending-mailer', 'Mailer', b.db.prepare(`SELECT approved_at at, kind<>'reply' cold FROM messages WHERE status='approved' AND kind<>'whatsapp'`).all(), b.db.prepare(`SELECT MAX(sent_at) at FROM messages WHERE kind NOT IN ('reply','whatsapp')`).get().at ?? 0),
       routes: [
         team('POST', '/jobs/:id/open', ({ user, params }) => openJob(b, params.id, user)),
         team('POST', '/write', ({ user, body }) => { const r = openDraft(b, body.key, user); return r.error ? r : read(b, `m${r.id}`, user); }),

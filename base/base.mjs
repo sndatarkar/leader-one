@@ -1,11 +1,12 @@
 // What every tool gets when it starts. It begins with today's O, so older code keeps working. What each call does is in
-// ARCHITECTURE.md, "What the base gives a tool". Health is added by the step that first needs it.
+// ARCHITECTURE.md, "What the base gives a tool". Today and health come from makeTools.
 import * as brands from './brands.mjs';
 import { makeBrowser } from './browser.mjs';
 import * as busy from './busy.mjs';
 import * as customers from './customers.mjs';
 import * as dnc from './dnc.mjs';
 import { makeEmail } from './email/email.mjs';
+import { ownerEmail } from './email/out.mjs';
 import * as history from './history.mjs';
 import * as look from './look.mjs';
 import * as next from './next.mjs';
@@ -32,7 +33,8 @@ export function makeBase(O, now = Date.now, outside = {}) {
     undo: calls(undo, 'around', 'back'),
     busy: Object.assign((kind, fn) => busy.busy(b, kind, fn), { running: () => busy.running(b) }),
     owner: {
-      email: () => b.getSetting('owner.email', ''),
+      person: () => O.db.prepare(`SELECT id, name, role, active, prospects FROM users WHERE role='owner' AND active=1 ORDER BY id LIMIT 1`).get() ?? null,
+      email: () => ownerEmail(b),
       setEmail(email, user) {
         if (user?.role !== 'owner') return { error: 'Only the owner can change this.' };
         if (!isUsableEmail(sameEmail(email))) return { error: "This email address can't be used." };
@@ -40,7 +42,7 @@ export function makeBase(O, now = Date.now, outside = {}) {
       },
     },
     hidePeople,
-    today: () => [], // makeTools puts the real one here, because only it knows the tools
+    today: () => [], health: async () => [], // makeTools puts the real ones here, because only it knows the tools
   });
   return Object.assign(b, { email: makeEmail(b), browser: b.outside.browser ?? makeBrowser(b) });
 }

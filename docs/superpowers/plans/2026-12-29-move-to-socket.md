@@ -130,19 +130,21 @@ Each design has the abilities, tables, routes, tests and "Finished when". Here i
 | 14 | **Reminder** | `base.health()` |
 | 15 | **Listener** | None. The idea step has been in the base since Wednesday. **For step 17:** the key of a link to X is `x:<the post's number>`, whichever name is in the link, so a post added by hand is never offered again |
 
-- [x] 6 Poster  - [x] 7 Caller  - [x] 8 Mailer  - [x] 9 Maker  - [x] 10 Leader  - [x] 11 Prospector  - [x] 12 Quoter  - [x] 13 Reporter  - [ ] 14 Reminder  - [x] 15 Listener
+- [x] 6 Poster  - [x] 7 Caller  - [x] 8 Mailer  - [x] 9 Maker  - [x] 10 Leader  - [x] 11 Prospector  - [x] 12 Quoter  - [x] 13 Reporter  - [x] 14 Reminder  - [x] 15 Listener
 
 ### Step 16. The whole thing once, Monday afternoon
 
 On the practice app, by hand, with invented customers:
 
-- [ ] A find is kept, gets an email, replies, is called, gets a sample and a quote, says yes, and gets a report. **Nothing is typed twice**
-- [ ] The same customer presses Never contact at each of those points. Every open job goes, in every tool
-- [ ] An online question gets a reply and becomes an idea in Poster
-- [ ] The evening message says exactly what Today says
-- [ ] Each tool is switched off, one at a time. The other nine work
-- [ ] The app is stopped in the middle of an email, a post and a quote. Nothing leaves twice
-- [ ] A backup from Friday is restored. Nothing is sent
+- [x] A find is kept, gets an email, replies, is called, gets a sample and a quote, says yes, and gets a report. **Nothing is typed twice**
+- [x] The same customer presses Never contact at each of those points. Every open job goes, in every tool
+- [x] An online question gets a reply and becomes an idea in Poster
+- [x] The evening message says exactly what Today says
+- [x] Each tool is switched off, one at a time. The other nine work
+- [x] The app is stopped in the middle of an email, a post and a quote. Nothing leaves twice
+- [x] A backup from Friday is restored. Nothing is sent
+
+Done on 30 December. `test/journey.test.mjs` walks the first, second, fourth and fifth line each time the tests run. The last two are in the tests of email, Poster, Quoter and the restore. By hand, on the practice app: a find up to the filled-in quote, Never contact, the idea for Poster, and what a team member sees. No real email or X post was part of it.
 
 ## The two weeks after
 

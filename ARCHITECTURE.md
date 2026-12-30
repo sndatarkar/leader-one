@@ -60,7 +60,7 @@ export default {
   takes: ['call'],                      // kinds of next step other tools may hand to it
   offer(customer, brand) {},            // optional: false hides the step. { ask, choices } asks a question first. The answer goes into fill
   changes: [{ n: 1, name: 'calls', up(db) { /* create its tables */ } }],
-  restored(db, { from, getSetting, setSetting }) {},   // optional: 'npm run restore' calls it. Makes everything approved or waiting in its own tables a draft again, turns its senders off, and returns how many went back
+  restored(db, { from, now, getSetting, setSetting }) {},   // optional: 'npm run restore' calls it. Makes everything approved or waiting in its own tables a draft again, turns its senders off, and returns how many went back
   start(base) {                         // called once, after the changes. Returns the working parts
     return {
       today(user) { return [/* jobs */]; },
@@ -82,6 +82,7 @@ export default {
 - `run` for a change returns `{ ok: true, said: 'Email approved', undo, next }`. `undo` comes from the base; `next` is a job in another tool, if one was made.
 - A tool that fails to load, or whose change breaks, is shown in Settings as "couldn't start". The others run.
 - A tool that is off isn't started: only its description is read. Its changes still run, so its data stays readable.
+- `health()` may be added by a tool with a connection of its own. It gives rows like those of `base.health()`, and nothing for what is switched off. Poster gives X and the community. Mailer and Prospector give a line when their own approved emails can't leave (`sendingHealth` in `base/health.mjs`).
 - `history(customerId)` may be added for an old tool whose past work isn't in the shared history yet. New tools never need it.
 - `allTools()` gives the base, the old tools and `tools/`. The app, the restore, `reset-password` and the tests all use it, so none misses a change when a tool moves. If a change of the base breaks, the app stops. If a tool's breaks, only that tool does.
 
@@ -90,7 +91,8 @@ export default {
 ```js
 { id: 'step-12', type: 'call', customerId: 7, brandId: 1, title: 'Demo Hair Lounge', line: 'You promised to call',
   dueAt: 1798453800000, when: 'at', approve: false,      // when: 'at', 'after', 'by' or 'day'
-  order: 0, folded: '' }                                 // optional: lower comes first among equals. Words here fold it away under them
+  order: 0, folded: '',                                  // optional: lower comes first among equals. Words here fold it away under them
+  idle: true }                                           // optional: nobody has to do it, such as an old test. Reminder leaves it out. It tells about everything else, folded or not
 ```
 
 The base sorts them by group, then time, then `order`. A job is **late** once its day has passed. A promised exact time (`at`) is late 15 minutes after it **(my call)**. `approve: true` puts it under "Waiting for your approval".
@@ -105,6 +107,7 @@ export default {
   start: { name: 'Call', step: 'call' },                                  // the action at the top right: choose a customer, then the small window for that step.
                                                                           // Or choose: 'customer' with pick(customer, ctx). Or only run(ctx)
   settings: { line: 'What is in it', show(el, ctx) {} },   // optional: its own part in Settings, for the owner
+  noJobs: true,          // optional: it never has jobs, so its page doesn't say that nothing waits
   views: [{ id: 'calendar', name: 'Calendar', line: '...', show(el, ctx) {} }],   // optional: a page of its own at #poster/calendar. hidden: opens by its address only. owner: true for the owner's
 };
 // ctx: api(path, body), act(path, body), parts, user, brand, go(address)
@@ -146,8 +149,8 @@ export default {
 | `base.brands.get(id)` | Name, colours, languages, voice, sender, prices, connections |
 | `base.busy(kind, fn)` | One lock for heavy work. Up to two Leader searches share it, as today. A check or a picture needs it alone, and its screen says "Waits for the search" |
 | `base.email.queue({ tool, ref, customerId, contactId, brandId, subject, body, files, inReplyTo, approvedBy })` | Sends through the brand's mailbox. The one place that sends email. The same `tool` and `ref` is never sent twice |
+| `base.email.toOwner({ subject, text })`, `.stopOwner(id)` | To the address in the setting `owner.email`, or the one tests go to while there is none, and to nobody else. Needs no approval. It skips the pause, test mode, limits, sending hours, the check for new replies and the footer. Otherwise "email is broken" could never be told |
 | `tidyPdfs(b, tool, folder, kept)` in `base/email/files.mjs` | Deletes the PDFs of a tool that none of its rows and no email needs any more |
-| `base.email.toOwner({ subject, text })` | To the address in the setting `owner.email`, and to nobody else. Needs no approval. It skips the pause, test mode, limits, sending hours, the check for new replies and the footer. Otherwise "email is broken" could never be told |
 | `base.history.since()` | The day the history began |
 | `base.history.count({ from, to, brandId, user })` | How many lines of each `what`, and the sum of `amount_paise`. Without tests and undone lines. Reporter's "Our week" uses only this |
 | `base.look.google(customerId)`, `base.look.website(customerId)` | Rating and reviews, or how the website does, now. "Not checked", with the reason, if it couldn't look |
@@ -155,7 +158,8 @@ export default {
 | `base.numbers.save(customerId, look)`, `.of(customerId, user)` | A client's numbers with their dates. The first ones are saved by `setStatus(…, 'client')` |
 | `base.browser.pictures(html, sizes)`, `base.browser.pdf(html)` | Makes PNG files or a PDF. The page can load nothing from outside. One at a time |
 | `base.today(user)` | Every open job of every tool, as this person sees Today |
-| `base.health()` | For each connection and background job: works, broken or not checked, since when, and what to do |
+| `base.health()` | For each connection and background job that is in use: works, broken or not checked, since when, and what to do. A look that fails says "not checked" |
+| `base.owner.person()` | The owner as a user, for a tool that writes to the owner by itself |
 | `base.undo.around(user, fn, putBack)` | Runs `fn`, all or nothing, and gives an `undo` token for `base.undo.back(token, user)`. Every base call inside it has noted what was there before, and Undo puts exactly that back. `putBack` does the same for the tool's own rows. The person who did it can undo it for 10 seconds, whatever their role. Refused, with a reason, if someone changed the same thing since |
 | `base.hidePeople(text)` | Takes out phone numbers and addresses, also in Marathi and Hindi digits. For everything given to Claude |
 

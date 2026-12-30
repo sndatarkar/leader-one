@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mayOpen, NAMED } from './access.mjs';
 import { makeBase } from './base.mjs';
 import { pending, runChanges } from './changes.mjs';
+import { health } from './health.mjs';
 import { NAME } from './name.mjs';
 import { TOOLS as OLD } from './old-tools.mjs';
 import { baseRoutes } from './routes.mjs';
@@ -15,7 +16,7 @@ export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)),
 const ORDER = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder']; // in the menu
 const GROUPS = ['find', 'talk', 'sell', 'keep'], ACCESS = ['team', 'owner', 'named'], NEEDS = ['mailbox', 'docker', 'chrome', 'papertrail', 'x'], METHODS = ['GET', 'POST', 'DELETE'];
 const TAKEN = ['base', 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset']; // ids in use, and addresses that server.mjs answers
-const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'history', 'routes', 'jobs', 'claude'];
+const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'history', 'health', 'routes', 'jobs', 'claude'];
 const text = (s) => typeof s === 'string' && s.trim() !== '', fn = (f) => typeof f === 'function', words = (a) => Array.isArray(a) && a.every(text), object = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const BASE = OLD.find(t => t.id === 'base');
 const reason = (e) => { try { return String(e?.message || e || '').slice(0, 300) || 'unknown problem'; } catch { return 'unknown problem'; } }; // a tool can throw anything
@@ -44,7 +45,7 @@ function checkParts(p) {
   if (typeof p?.then === 'function') { p.then(null, () => {}); return 'start() must finish at once'; } // a failure nobody waits for would stop the app
   if (!object(p)) return 'start() must return its parts';
   const extra = Object.keys(p).find(k => !PARTS.includes(k)); if (extra) return `"${extra}" is not a part of a tool`;
-  if (!fn(p.today)) return 'today() is missing'; for (const k of ['note', 'history']) if (p[k] !== undefined && !fn(p[k])) return `${k} must be a function`;
+  if (!fn(p.today)) return 'today() is missing'; for (const k of ['note', 'history', 'health']) if (p[k] !== undefined && !fn(p[k])) return `${k} must be a function`;
   for (const k of ['routes', 'jobs', 'claude']) if (!Array.isArray(p[k])) return `${k} must be a list`;
   for (const r of p.routes) {
     if (!METHODS.includes(r?.method) || !/^(\/:?[A-Za-z0-9-]+)+$/.test(r.path) || !fn(r.run)) return `a route needs a method, a path and run() (${r?.method} ${r?.path})`;
@@ -82,6 +83,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   const isOn = (id) => !O.getSetting('toolsOff', []).includes(id); // asked each time: the app and Claude's connection are two programs
   const all = found.map(f => ({ ...f, parts: null })); for (const f of found) if (f.tool?.access === 'named') NAMED.add(f.id);
   base.today = today;
+  base.health = () => health(base, all.map(t => ({ id: t.id, name: t.name, why: t.why, on: isOn(t.id), needs: t.tool?.needs ?? [], parts: parts(t) })), base.owner.person());
   const broken = (t, why) => { t.why = why; t.parts = null; log(`${t.name} couldn't start: ${why}`); return null; };
 
   // Work a tool began in the database and never finished. Left open, everything saved after it by anyone would be lost

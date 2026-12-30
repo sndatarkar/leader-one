@@ -12,7 +12,7 @@ export function jobs(b, user) {
     jobs.push({ id: `reply-${r.prospect_id}-${r.id}`, type: 'reply', customerId: rows[0]?.id ?? null, brandId: MEETICULOUS, title: rows[0]?.name ?? r.website, line: 'They replied', said: String(r.body ?? '').slice(0, 2000), dueAt: r.received_at, when: 'day' });
   }
   const states = emailsWaiting(b, now), count = (state) => states.filter(s => s === state).length, drafts = count('draft'), wrong = count('unsure'), all = { type: 'email', customerId: null, brandId: MEETICULOUS, dueAt: now, when: 'day' };
-  if (drafts) jobs.push({ ...all, id: 'drafts', title: many(drafts, 'email to read', 'emails to read'), line: 'They go out only if you approve', approve: true });
-  if (wrong) jobs.push({ ...all, id: 'problems', title: many(wrong, 'email needs a look', 'emails need a look'), line: "It isn't sure that they arrived" });
+  if (drafts) jobs.push({ ...all, id: 'drafts', count: drafts, title: many(drafts, 'email to read', 'emails to read'), line: 'They go out only if you approve', approve: true });
+  if (wrong) jobs.push({ ...all, id: 'problems', count: wrong, title: many(wrong, 'email needs a look', 'emails need a look'), line: "It isn't sure that they arrived" });
   return jobs;
 }

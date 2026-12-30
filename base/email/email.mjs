@@ -23,7 +23,7 @@ export function keepUp(b) {
 }
 
 export function makeEmail(b) {
-  const calls = Object.fromEntries(['queue', 'toOwner', 'takeBack', 'allBack', 'settle', 'read', 'rows', 'answers'].map(n => [n, (...a) => out[n](b, ...a)]));
+  const calls = Object.fromEntries(['queue', 'toOwner', 'stopOwner', 'takeBack', 'allBack', 'settle', 'read', 'rows', 'answers'].map(n => [n, (...a) => out[n](b, ...a)]));
   const boxes = Object.fromEntries(BOXES.map(name => [name, makeBox(b, name)]));
   return { ...calls, ...boxes.mailer, box: (name) => boxes[name],
     may: (m, now) => out.may(boxOf(b, boxOfBrand(b, m.brand_id)), m, now),
