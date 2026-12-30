@@ -153,6 +153,7 @@ async function draw(moved) {
   }
   if (!el.isConnected) return;
   keep();
+  if (moved || location.pathname !== at) el.querySelector('.row[aria-current]')?.scrollIntoView({ block: 'nearest' }); // after Next, or a result, the open row may stand further down
   if (document.activeElement && document.activeElement !== document.body && (again || el.contains(document.activeElement))) return;
   if ($('dialog[open]')) return;
   if (again) { if (key) (el.querySelector(key) ?? (inWork ? el.querySelector('.pane h2, .work h2') : null) ?? el.querySelector('h1'))?.focus({ preventScroll: true }); return; }

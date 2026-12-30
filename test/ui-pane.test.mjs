@@ -68,6 +68,13 @@ test('the details of a call, by mouse, by keyboard and on a phone', { skip: exe 
     await p.run('history.back()'); await p.until('!document.querySelector(".pane")'); assert.equal(await p.run('location.pathname'), '/caller');
   });
 
+  await t.test('Next brings the open row into view', async () => {
+    await p.size(1366, 360); await p.click('.list .row'); await p.until('document.activeElement.tagName === "H2"');
+    for (let i = 0; i < 2; i++) { const at = await p.run('location.pathname'); await p.click('#pane-next'); await p.until(`location.pathname !== ${JSON.stringify(at)} && document.activeElement === document.querySelector(".pane h2")`); }
+    assert.ok(await p.run('(() => { const r = document.querySelector(".list .row[aria-current]").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()'));
+    await p.size(1366, 768); await p.click('#pane-shut'); await p.until('!document.querySelector(".pane")');
+  });
+
   await t.test('a phone: the bar, the menu, and back to the list after a result', async () => {
     await p.size(375, 740); await p.go(app.base + '/caller'); await p.until('document.querySelectorAll(".list .row").length >= 3');
     assert.equal(await p.run('document.documentElement.scrollWidth'), 375); assert.equal(await p.run('document.querySelector("#menu").checkVisibility()'), false);

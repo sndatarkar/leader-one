@@ -53,11 +53,11 @@
 
 **Produces:** `own(tool)` → `--c:var(--mailer);--cw:var(--mailer-w);--b:var(--mailer-b);--bi:var(--mailer-i)`. It knows `socket` too. In `:root` every tool and `socket` has `--x`, `--x-w`, `--x-b`, `--x-i`, with the values of the table. `--mix` is `#ffffff`, in dark `#0d201a`. `--tint` is 15% of `--c` in `--mix`, `--ground` 9%.
 
-- [ ] **Step 1: The test.** It reads `style.css`, takes the values of the light and the dark block, and for all eleven asserts a contrast of at least 4.5: words on white (dark: `--sheet`), words on the tint, `-i` on `-b`, `--soft` on the tint and on 20% of `--c` in `--sheet` (the open row), `--late` on that same row. One more assertion: the two dark blocks (`[data-theme=dark]` and `prefers-color-scheme`) hold the same values.
-- [ ] **Step 2: Run it.** `node --test test/ui-look.test.mjs`. Expected: FAIL, `--socket-w` is not there.
-- [ ] **Step 3: Write the colours.** `nav` leaves the rule for logos on a dark ground, because the menu is light now; `.toast` stays in it.
-- [ ] **Step 4: Run it.** Expected: PASS.
-- [ ] **Step 5: Commit** "Give each tool words and a ground in its own colour".
+- [x] **Step 1: The test.** It reads `style.css`, takes the values of the light and the dark block, and for all eleven asserts a contrast of at least 4.5: words on white (dark: `--sheet`), words on the tint, `-i` on `-b`, `--soft` on the tint and on 20% of `--c` in `--sheet` (the open row), `--late` on that same row. One more assertion: the two dark blocks (`[data-theme=dark]` and `prefers-color-scheme`) hold the same values.
+- [x] **Step 2: Run it.** `node --test test/ui-look.test.mjs`. Expected: FAIL, `--socket-w` is not there.
+- [x] **Step 3: Write the colours.** `nav` leaves the rule for logos on a dark ground, because the menu is light now; `.toast` stays in it.
+- [x] **Step 4: Run it.** Expected: PASS.
+- [x] **Step 5: Commit** "Give each tool words and a ground in its own colour".
 
 ### Task 2: One count, and the words of the band
 
@@ -73,11 +73,11 @@ neighbours(jobs, id)                         // [before, after] ids in the order
 band({ tool, name, at, title, line, button, face, asleep, low }) // parts.mjs. face false: no face. low: only the name
 ```
 
-- [ ] **Step 1: Tests:** each line above, 0, 1, 12 and failed; `count` that is no number counts as 1; the headings in `listHtml` count the same way; every tool without `noJobs` gives exactly the two words of the design's table; `band` escapes its text, and has one `h1` that starts with the tool's name for a screen reader (`.sr`).
-- [ ] **Step 2: Run.** Expected: FAIL, `total` is not exported.
-- [ ] **Step 3: Write them.**
-- [ ] **Step 4: Run** `node --test test/ui-*.test.mjs test/*-screen.test.mjs`. Expected: PASS.
-- [ ] **Step 5: Commit** "Count what a row stands for, and say it in words".
+- [x] **Step 1: Tests:** each line above, 0, 1, 12 and failed; `count` that is no number counts as 1; the headings in `listHtml` count the same way; every tool without `noJobs` gives exactly the two words of the design's table; `band` escapes its text, and has one `h1` that starts with the tool's name for a screen reader (`.sr`).
+- [x] **Step 2: Run.** Expected: FAIL, `total` is not exported.
+- [x] **Step 3: Write them.**
+- [x] **Step 4: Run** `node --test test/ui-*.test.mjs test/*-screen.test.mjs`. Expected: PASS.
+- [x] **Step 5: Commit** "Count what a row stands for, and say it in words".
 
 ### Task 3: The menu
 
@@ -90,17 +90,18 @@ band({ tool, name, at, title, line, button, face, asleep, low }) // parts.mjs. f
 ```js
 pagesOf(id, screen, owner)      // [{ id: '', name: 'To do', href: '/mailer' }, { id: 'sent', name: 'Sent', href: '/mailer/sent' }]. noJobs: no 'To do', and its first page has id '' and href '/reminder'
 startOf(screen, owner)          // its start, or undefined when this person may not
-menuHtml(s) , tabsHtml(s) , barHtml(s)   // s: { name, user, owner, brands, brand, tools, jobs, screens, page, sub, folded, open }
+menuHtml(s) , barHtml(s)         // s: { name, user, owner, brands, brand, tools, jobs, screens, page, sub, folded, open }
+tabsHtml(id, name, screen, sub, owner)
 runStart(start, ctx)            // tool.mjs, moved out of its click listener
 ```
 
 In the menu: `[data-a="start"][data-v="mailer"]` is the +, `#fold` folds, `#brand` is the brand. In the bar: `#tools` opens the menu. The frame keeps `screens`, filled by importing the screen of every tool that is on; one that fails is left out.
 
-- [ ] **Step 1: Tests:** the pages of Mailer for the owner and a team member, without hidden ones; only the open tool shows them; "To do" is the current one while a job is open; Reminder's one page; the + has the action's name and is missing for a team member in Poster; a tool that is off is not there; a row for 12 makes the menu say 12; a tool whose screen did not load is still a link; folded: every link keeps its name and gets it as a tip; names are escaped.
-- [ ] **Step 2: Run.** Expected: FAIL, no `menu.mjs`.
-- [ ] **Step 3: Write it,** and use it in the frame. `localStorage.fold` is `1` or missing.
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** "Put a tool's pages and its main action in the menu".
+- [x] **Step 1: Tests:** the pages of Mailer for the owner and a team member, without hidden ones; only the open tool shows them; "To do" is the current one while a job is open; Reminder's one page; the + has the action's name and is missing for a team member in Poster; a tool that is off is not there; a row for 12 makes the menu say 12; a tool whose screen did not load is still a link; folded: every link keeps its name and gets it as a tip; names are escaped.
+- [x] **Step 2: Run.** Expected: FAIL, no `menu.mjs`.
+- [x] **Step 3: Write it,** and use it in the frame. `localStorage.fold` is `1` or missing.
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** "Put a tool's pages and its main action in the menu".
 
 ### Task 4: The page, the band and the details
 
@@ -117,11 +118,11 @@ The HTML of a page:
 
 A page of a tool stands in `<section class="card work view">` in place of the list. Settings: `.page` with a low band, then its `.day` as today. Customers: `.page` with a band ("Customers", how many, Add a customer), then what it shows today. One customer keeps its page until step 3.
 
-- [ ] **Step 1: Tests** in `ui-frame.test.mjs`: nothing is open without an address; the next job after an action, and none on a phone; `viewFor` gives only the page that is named, or the first one of a tool with `noJobs`. In each tool's screen test that names it: no `lockup` in the work, and one `h2`.
-- [ ] **Step 2: Run.** Expected: FAIL, the first job opens by itself.
-- [ ] **Step 3: Write it.** The back link in the work goes away, because the details have Close. `full` lives in `today.mjs` and ends when the details close. Mailer's, Listener's and Prospector's last buttons of a job get `.acts.stay`; buttons inside a page (`inView`) don't.
-- [ ] **Step 4: Run** `node --test test/ui-*.test.mjs test/*-screen.test.mjs test/*-tool*.test.mjs`. Expected: PASS.
-- [ ] **Step 5: Commit** "Open the work beside the list, under a band that says what waits".
+- [x] **Step 1: Tests** in `ui-frame.test.mjs`: nothing is open without an address; the next job after an action, and none on a phone; `viewFor` gives only the page that is named, or the first one of a tool with `noJobs`. In each tool's screen test that names it: no `lockup` in the work, and one `h2`.
+- [x] **Step 2: Run.** Expected: FAIL, the first job opens by itself.
+- [x] **Step 3: Write it.** The back link in the work goes away, because the details have Close. `full` lives in `today.mjs` and ends when the details close. Mailer's, Listener's and Prospector's last buttons of a job get `.acts.stay`; buttons inside a page (`inView`) don't.
+- [x] **Step 4: Run** `node --test test/ui-*.test.mjs test/*-screen.test.mjs test/*-tool*.test.mjs`. Expected: PASS.
+- [x] **Step 5: Commit** "Open the work beside the list, under a band that says what waits".
 
 ### Task 5: Keys, focus and the phone, in a real browser
 
@@ -129,7 +130,7 @@ A page of a tool stands in `<section class="card work view">` in place of the li
 
 **Produces:** `openPage(url, { cookie, width, height })` in `test/helpers/page.mjs`: starts the browser that `findBrowser()` finds, without a window, and gives `{ run(js), key(name), click(selector), until(js), size(w, h), stop() }`. The addresses it may reach are only `127.0.0.1`. The tests are skipped where there is no Chrome or Edge.
 
-- [ ] **Step 1: Tests,** on `startApp` with two invented customers and a call for each, added through the routes:
+- [x] **Step 1: Tests,** on `startApp` with two invented customers and a call for each, added through the routes:
   1. `/caller`: nothing is open; the band says "2 calls to make", the menu 2.
   2. A click on the first row: the address ends in its job, the cursor is on the one `h2` of the details.
   3. Type a note, press Full page, fold the menu: the same box is still there with its words. `Full page` again: 540 px wide.
@@ -137,19 +138,19 @@ A page of a tool stands in `<section class="card work view">` in place of the li
   5. The key `1` after that: the call is still open on the server. Again after Back.
   6. A result for the first call: the second opens, and Back does not lead to the first.
   7. 375 px wide: the page is not reachable while the details are open (`visibility`), the bar is there, `Tools` opens the menu and Esc closes it, a result leads back to the list.
-- [ ] **Step 2: Run.** Expected: FAIL in 4, 5 and 7.
-- [ ] **Step 3: Write the wiring.** Esc is left alone when it was used (`defaultPrevented`), when a dialog is open, and when someone types.
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** "Close the details with Esc, and give the phone its bar".
+- [x] **Step 2: Run.** Expected: FAIL in 4, 5 and 7.
+- [x] **Step 3: Write the wiring.** Esc is left alone when it was used (`defaultPrevented`), when a dialog is open, and when someone types.
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** "Close the details with Esc, and give the phone its bar".
 
 ### Task 6: The files that say how it is
 
-- [ ] **Step 1:** DESIGN.md: every line of the design's table that is not about effects, the new colours, the new picture of the page, and the new parts (Band, Details). ARCHITECTURE.md: `band` where a screen's parts are listed. PRODUCT.md and README: only where they describe the menu, the list or the details.
-- [ ] **Step 2:** The moving plan: step 1 ticked, this plan linked.
-- [ ] **Step 3: Commit** "Write down the new frame".
+- [x] **Step 1:** DESIGN.md: every line of the design's table that is not about effects, the new colours, the new picture of the page, and the new parts (Band, Details). ARCHITECTURE.md: `band` where a screen's parts are listed. PRODUCT.md and README: only where they describe the menu, the list or the details.
+- [x] **Step 2:** The moving plan: step 1 ticked, this plan linked.
+- [x] **Step 3: Commit** "Write down the new frame".
 
 ## Before the pull request
 
-- [ ] All tests in two halves, and the scoring check: no failure.
-- [ ] In the browser, on the practice app: "Before a screen is finished" in DESIGN.md for each of the ten tools, Today, Customers, Settings and set-up; 1366 × 700 with each tool open (only Mailer may scroll in the middle), 900, 1920 and 375 px; light and dark; by mouse and by keyboard.
+- [x] All tests in two halves, and the scoring check: no failure.
+- [x] In the browser, on the practice app: "Before a screen is finished" in DESIGN.md for each of the ten tools, Today, Customers, Settings and set-up; 1366 × 700 with each tool open (only Mailer may scroll in the middle), 900, 1920 and 375 px; light and dark; by mouse and by keyboard.
 - [ ] One fresh reviewer (Opus) on the whole branch. What is important gets fixed with a test that failed first.
