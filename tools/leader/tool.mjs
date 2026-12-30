@@ -13,6 +13,7 @@ export default {
       routes: [
         team('GET', '/new', ({ user }) => finds.newOnes(b, user)),
         team('GET', '/finds', ({ user, query }) => finds.finds(b, query, user)),
+        team('GET', '/find/:code', ({ user, params }) => finds.byCode(b, params.code, user)),
         team('GET', '/finds/:key', ({ user, params }) => finds.read(b, params.key, user)),
         team('POST', '/finds/:key/keep', ({ user, params, body }) => finds.keep(b, params.key, body, user)),
         team('POST', '/finds/:key/no', ({ user, params }) => finds.hide(b, params.key, user)),

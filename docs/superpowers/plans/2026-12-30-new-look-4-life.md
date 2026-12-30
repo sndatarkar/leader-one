@@ -71,9 +71,9 @@ ctx.instead(at)                       // the address becomes this one without a 
 
 - The page stays as it stands when only the thing changes: same boxes, same filters, same place. Previous, Next and the open row follow the rows that stand on the page.
 - Close, Esc and Back go to the page, and the cursor to the row.
-- [ ] **Step 1: Tests.** The address, the menu, the tabs and the title for `/mailer/sent/m12`. In the browser: open, reload, Back, Next, close, a filter while something is open, a thing that is gone.
-- [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Write it. Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** "Open a thing of a tool's own page in the details".
+- [x] **Step 1: Tests.** The address, the menu, the tabs and the title for `/mailer/sent/m12`. In the browser: open, reload, Back, Next, close, a filter while something is open, a thing that is gone.
+- [x] **Step 2: Run.** Expected: FAIL. **Step 3: Write it. Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** "Open a thing of a tool's own page in the details".
 
 ### Task 3: The five tools
 
@@ -89,9 +89,9 @@ ctx.instead(at)                       // the address becomes this one without a 
 
 - New: `GET /api/leader/find/:code`, for the team, answers as `/finds/:key`. The code is `findCode` of the key.
 - The "Back to" buttons, `S.open`, `S.asked`, `S.quote` and `.ld-split` go away.
-- [ ] **Step 1: Tests.** `/find/:code` gives the find, says "Can't find that business" for another code and for `customer:`; a team member may. No address holds a name. Each `show(el, ctx, id)` draws one `h2`.
-- [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Write it. Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** "Give finds, websites, emails, questions and quotes their own address".
+- [x] **Step 1: Tests.** `/find/:code` gives the find, says "Can't find that business" for another code and for `customer:`; a team member may. No address holds a name. Each `show(el, ctx, id)` draws one `h2`.
+- [x] **Step 2: Run.** Expected: FAIL. **Step 3: Write it. Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** "Give finds, websites, emails, questions and quotes their own address".
 
 ### Task 4: The effects
 

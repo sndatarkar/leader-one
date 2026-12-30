@@ -38,6 +38,7 @@ test('a tool\'s own views', () => {
   assert.equal(open('money', false, false), 'money'); // named: the page then refuses it
   assert.equal(open('', true), 'calendar', 'a tool that never has work opens its first page');
   assert.equal(viewFor([views[1]], '', false, true), undefined);
+  assert.equal(viewFor([{ id: 'sent', opens: true }], 'sent/m12', true)?.id, 'sent');
 });
 
 test('move to later takes only a day after today, in India', () => {
@@ -52,5 +53,6 @@ test('the tab says where you are', () => {
   const views = [{ id: 'sent', name: 'Sent' }, { id: 'money', name: 'Money', owner: true }];
   assert.deepEqual(['', 'sent', 'reply-214', 'money'].map(sub => tabName('Mailer', views, sub, false)), ['Mailer', 'Sent, Mailer', 'Mailer', 'Mailer']);
   assert.equal(tabName('Mailer', views, 'money', true), 'Money, Mailer');
+  assert.equal(tabName('Mailer', [{ id: 'sent', name: 'Sent', opens: true }], 'sent/m12', true), 'Sent, Mailer');
   assert.equal(tabName('Mailer', undefined, '', true), 'Mailer');
 });

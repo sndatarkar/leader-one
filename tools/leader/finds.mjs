@@ -11,6 +11,7 @@ import { stands } from '../../base/undo.mjs';
 import { classifyWeb } from '../../base/web-kind.mjs';
 import { websiteOf } from '../../base/website.mjs';
 import { isOff, stateOf, work } from './db.mjs';
+import { findCode } from './rules.mjs';
 import { gradeAll, isUngraded, regradeAll } from './regrade.mjs';
 
 const PAGE = 50, GONE = { error: "Can't find that business." };
@@ -70,6 +71,12 @@ export function read(b, key, user) {
   const row = shaper(b, user)(l), kind = classifyWeb(l.website), job = l.job_id && stateOf(b).q.getJob.get(l.job_id), why = json(l.grade_json || '{}', {}).reasons ?? json(l.score_reasons_json || '[]', []);
   return { ...row, email: l.email || '', address: l.address || '', phone: l.phone || '', whatsapp: row.never ? null : whatsappOf(l), website: web(l.website), webKind: kind.kind, webName: kind.platform || '', mapsUrl: web(l.maps_url), booking: web(l.booking_link), hasBooking: l.has_booking || 'UNKNOWN',
     why: Array.isArray(why) ? why.map(String) : [], say: row.never ? '' : l.tw_pitch || '', notes: l.notes || '', foundAt: l.first_seen, seenAt: l.last_seen, search: job ? { id: job.id, name: json(job.params_json || '{}', {}).queries?.[0] ?? 'Search' } : null };
+}
+
+// The one with this short code in its address. ponytail: works out the code of every find, some milliseconds for ten thousand. A column when that gets slow
+export function byCode(b, code, user) {
+  for (const { key } of b.db.prepare(`SELECT key FROM gmaps_leads WHERE ${FINDS}`).iterate()) if (findCode(key) === code) return read(b, key, user);
+  return GONE;
 }
 
 // ---------- what a person decides ----------

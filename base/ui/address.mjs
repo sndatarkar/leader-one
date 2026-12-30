@@ -5,7 +5,9 @@ export const PAGES = ['today', 'customers', 'settings', 'setup'];
 // The addresses from before Socket: /#leads
 const MOVED = { dashboard: '/today', people: '/settings/people', 'poster-week': '/poster/calendar', 'poster-posted': '/poster/results', 'poster-settings': '/settings/poster', emails: '/mailer', replies: '/mailer', 'mail-settings': '/settings/mailer', leads: '/leader/all', scrape: '/leader/searches', backlinks: '/leader/bring', prospects: '/prospector', 'prospects-emails': '/prospector/emails', 'prospects-import': '/prospector/bring', 'prospects-settings': '/settings/prospector' };
 
-export const address = (page, sub = '') => `/${page}${sub ? '/' + encodeURIComponent(sub) : ''}`;
+export const address = (page, sub = '', id = '') => `/${page}${sub ? '/' + encodeURIComponent(sub) : ''}${id === '' ? '' : '/' + encodeURIComponent(id)}`;
+// Is this the page of a tool, or a thing on it, such as /mailer/sent/m12? view: { id, opens }
+export const inView = (view, sub) => view.id === sub || (!!view.opens && sub.startsWith(view.id + '/'));
 
 const decode = (part) => { try { return decodeURIComponent(part); } catch { return part; } }; // what can't be read is kept as typed
 // Split first, then decode, because a part can hold a slash. An address nobody knows is Today

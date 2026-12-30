@@ -3,7 +3,7 @@
 import { CHECKS, COLS, DECISIONS, DETAILS, GROUPS, LABELS, SIGNS, WHY, example, greenOne, importBody, importLabel, mailLine, many, num, readGrid, rowLine, siteJob, stepWords, visibleSheets } from './rules.mjs';
 
 const API = '/api/prospector/';
-export const S = { typed: {}, saving: {}, found: {}, copied: {}, tpl: {}, folds: new Set(), stay: null, later: 0, open: null, f: {}, shown: 100, rows: [], tab: 'now', step: {}, bring: null, settings: {}, templates: {}, timer: 0 };
+export const S = { typed: {}, saving: {}, found: {}, copied: {}, tpl: {}, folds: new Set(), stay: null, later: 0, f: {}, shown: 100, tab: 'now', step: {}, bring: null, settings: {}, templates: {}, timer: 0 };
 const busy = new Set(); // one change for one person at a time, also through a redraw
 
 const web = u => /^https?:\/\//i.test(u ?? '');
@@ -20,20 +20,20 @@ function retry(el, P, error, again) {
 }
 
 // ---------- one person (pure) ----------
-function findingsHtml(P, d, sub) {
+function findingsHtml(P, d) {
   const { esc } = P;
   const sign = ([k, words]) => {
     const f = d.findings[k] ?? [];
     return `<div class="f"><p><b>${words}:</b> ${f.length ? esc([...new Set(f.map(x => x.value))].join(', ')) : '<span class="s">Unknown</span>'}</p>${f.map(x => `<div class="say"><p${lang(x.quote)}>${esc(x.quote)}</p><small>${out(P, x.page_url, 'Open page')}</small></div>`).join('')}</div>`;
   };
-  return `<${sub}>What the website shows</${sub}>${d.target_url ? `<p class="f"><b>Links to, says Semrush:</b> ${out(P, d.target_url)}</p>` : ''}${entries(SIGNS).map(sign).join('')}`;
+  return `<h3>What the website shows</h3>${d.target_url ? `<p class="f"><b>Links to, says Semrush:</b> ${out(P, d.target_url)}</p>` : ''}${entries(SIGNS).map(sign).join('')}`;
 }
 
-function decideHtml(P, d, typed, green, sub) {
+function decideHtml(P, d, typed, green) {
   const { esc, btn, field } = P;
   const v = { group: d.group ?? '', pitch: d.pitch.chosen ? d.pitch.key : '', city: d.city ?? '', note: d.note ?? '', ...typed };
   const found = d.pitch.options.find(o => o[0] === d.pitch.found)?.[1] ?? '';
-  return `<${sub}>Your decision</${sub}><form novalidate class="po" data-f="decide">`
+  return `<h3>Your decision</h3><form novalidate class="po" data-f="decide">`
     + field({ id: 'pr-group', label: 'Group', value: v.group, options: [['', 'Not chosen'], ...entries(GROUPS).map(([k, w]) => [k, `${k}: ${w}`])], help: d.suggestedGroup && !d.group ? `Payment by hand was found, so this may be group ${d.suggestedGroup}.` : undefined })
     + field({ id: 'pr-pitch', label: 'Pitch', value: v.pitch, options: [['', `Automatic: ${found}`], ...d.pitch.options], help: d.pitch.why })
     + field({ id: 'pr-city', label: 'City', value: v.city, more: 'maxlength="60"' })
@@ -48,11 +48,11 @@ function goingHtml(P, g, green) {
   return '';
 }
 
-function repliesHtml(P, d, st, env, green, sub) {
+function repliesHtml(P, d, st, env, green) {
   const { esc, btn, field } = P, blocked = d.decision === 'blocked', halted = d.sequence.state === 'halted';
   let greenUsed = false;
   const list = [...d.replies].sort((a, b) => (b.id === env.first) - (a.id === env.first));
-  return `<${sub}>Replies</${sub}>` + list.map(r => {
+  return `<h3>Replies</h3>` + list.map(r => {
     const a = d.answers.findLast(x => x.reply_id === r.id), ask = !blocked && !r.handled_at && !['auto', 'stop'].includes(r.label), can = d.mail.ready && (d.mail.live ? !r.test : !!r.test);
     let h = `<div class="f"><p class="s">${esc(r.from_email)}, ${esc(at(P, r.received_at))}</p><div class="fl">${r.test ? P.chip('Test') : ''}${Object.hasOwn(LABELS, r.label) ? P.chip(LABELS[r.label], r.label === 'interested' ? 'ok' : r.label === 'stop' ? 'late' : '') : ''}</div><div class="say"><p${lang(r.body)}>${esc(r.body)}</p></div>`;
     if (ask) h += `<div class="fl" role="group" aria-label="What did they mean">${['interested', 'later', 'no'].map(k => btn(LABELS[k], { a: 'label', v: `${r.id}:${k}` })).join('')}</div>`;
@@ -76,10 +76,10 @@ function claudeHtml(P, d, open, folded) {
 }
 
 // contact details and the emails, only after "Fits"
-function contactHtml(P, d, st, env, green, sub) {
+function contactHtml(P, d, st, env, green) {
   const { esc, btn, field } = P, s = d.sequence, c = d.contact, open = d.emails.find(e => e.id === s.open_id), sent = d.emails.filter(e => e.status === 'sent'), halted = s.state === 'halted';
   const folded = k => (env.folds?.has(`${d.id}:${k}`) ? ' open' : ''), go = k => (green === k ? 'go' : '');
-  let h = `<${sub}>Contact details</${sub}>`;
+  let h = `<h3>Contact details</h3>`;
   if (c) {
     h += `<dl><div><dt>Email</dt><dd>${esc(c.email)}</dd></div><div><dt>Found on</dt><dd>${out(P, c.source_url, String(c.source_url ?? '').replace(/^https?:\/\//, ''))}</dd></div><div><dt>Confirmed</dt><dd>${esc(c.confirmed_by)}, ${esc(P.day(c.found_at))}</dd></div></dl>`;
     const v = { ...c, ...st.details };
@@ -97,7 +97,7 @@ function contactHtml(P, d, st, env, green, sub) {
   // an email that waits to be read or sent comes before the details it was made from
   const details = h, order = email => (open ? email + details : details + email);
   h = '';
-  h += `<${sub}>Email${s.max ? ` (${Number(s.sent)} of ${Number(s.max)} sent)` : ''}</${sub}>`;
+  h += `<h3>Email${s.max ? ` (${Number(s.sent)} of ${Number(s.max)} sent)` : ''}</h3>`;
   h += sent.map(e => `<details data-d="s${e.number}"${folded('s' + e.number)}><summary>Email ${Number(e.number)}, sent ${esc(P.day(e.sent_at))}</summary>${e.body ? `<p><b>${esc(e.subject)}</b></p><div class="say"><p${lang(e.body)}>${esc(e.body)}</p></div>` : '<p class="s">The text was deleted.</p>'}</details>`).join('');
   if (halted) return order(h);
   if (s.state === 'replied') h += `<p>They replied, so no more emails go out.</p><div class="fl">${btn('That was a mistake', { a: 'said', v: 'undo' })}</div>`;
@@ -129,7 +129,7 @@ function contactHtml(P, d, st, env, green, sub) {
       if (cp) h += `<dl><div><dt>To</dt><dd>${esc(cp.to)} ${btn('Copy', { a: 'copytext', v: cp.to, kind: 'quiet', more: 'aria-label="Copy the address"' })}</dd></div><div><dt>Subject</dt><dd>${esc(cp.subject)} ${btn('Copy', { a: 'copytext', v: cp.subject, kind: 'quiet', more: 'aria-label="Copy the subject"' })}</dd></div></dl>`;
       h += `<div class="acts stay">${d.mail.ready && !open.copied_at ? btn(d.mail.live ? 'Send' : 'Send me a test', { a: 'send', kind: go('send') }) : ''}${btn('Copy email', { a: 'copy', kind: go('copy') })}${btn('Mark as sent', { a: 'sent', kind: go('sent') })}${open.copied_at ? '' : btn('Back to draft', { a: 'back' })}</div><p class="s">Once copied, it counts as written. Make later changes in your mailbox.</p>`;
     }
-    if (open) h += `<${sub}>How it will look</${sub}><iframe class="paper" id="pr-frame" title="How the email will look" sandbox="" width="100%" height="380"></iframe>`;
+    if (open) h += `<h3>How it will look</h3><iframe class="paper" id="pr-frame" title="How the email will look" sandbox="" width="100%" height="380"></iframe>`;
     if (open?.status === 'draft') h += `<div class="acts stay">${btn('Approve', { a: 'approve', kind: go('approve') })}</div>`;
     h += `<p class="s">${Number(d.today)} of ${Number(d.cap)} new people today.</p>`;
   }
@@ -137,23 +137,23 @@ function contactHtml(P, d, st, env, green, sub) {
   return order(h);
 }
 
-// env: now, name, templates, tpl, found, copied, folds, first (the reply to show first), inView
+// env: now, name, templates, tpl, found, copied, folds, first (the reply to show first)
 export function personHtml(P, d, st = {}, env = {}) {
-  const { esc, btn } = P, H = env.inView ? 'h3' : 'h2', sub = env.inView ? 'h4' : 'h3', green = greenOne(d), c = d.check, blocked = d.decision === 'blocked', fits = d.decision === 'fits';
-  let h = `<div class="ld-find po">${env.inView ? `<div class="fl ld-bk">${btn('Back to all websites', { a: 'list' })}</div>` : ''}<${H} tabindex="-1">${out(P, d.url, d.website)}</${H}>`;
+  const { esc, btn } = P, green = greenOne(d), c = d.check, blocked = d.decision === 'blocked', fits = d.decision === 'fits';
+  let h = `<div class="ld-find po"><h2 tabindex="-1">${out(P, d.url, d.website)}</h2>`;
   h += `<p class="s">${esc([DECISIONS[d.decision], d.group && `Group ${d.group}`, d.city, d.reviewer && `Reviewed by ${d.reviewer}`].filter(Boolean).join(', '))}</p>`;
   if (blocked) h += P.msg('late', 'Do not contact', 'This person is never written to again.');
   const check = c.status === 'waiting' ? (['no', 'blocked'].includes(d.decision) ? 'Not checked, because it is not a fit.' : 'Waiting to be checked.') : c.status === 'by_hand' ? `Check by hand. ${c.note ?? ''}` : `Checked on ${P.day(c.at)}.`;
   h += `${c.status === 'by_hand' ? P.msg('warn', check, '') : `<p>${esc(check)}</p>`}${c.again && !blocked ? `<div class="fl">${btn('Check again', { a: 'recheck' })}</div>` : ''}`;
   if (d.suggested && d.decision === 'new') h += P.msg('info', 'This looks like a fit.', 'Calendly, prices in rupees and signs of India were all found. Read the proof, then decide.');
-  const replies = d.replies.length ? repliesHtml(P, d, st, env, green, sub) : '';
+  const replies = d.replies.length ? repliesHtml(P, d, st, env, green) : '';
   if (env.first) h += replies;
-  if (fits) h += contactHtml(P, d, st, env, green, sub);
+  if (fits) h += contactHtml(P, d, st, env, green);
   if (!env.first) h += replies;
-  h += findingsHtml(P, d, sub);
-  if (!blocked) h += decideHtml(P, d, st.decide, green, sub);
-  if (!fits && !blocked) h += `<${sub}>Contact details</${sub}><p class="s">Choose Fits first. Only then is a published email looked for.</p>`;
-  h += `<${sub}>Delete</${sub}><p class="s">Removes everything about this person. A coded copy of their email and the website stay, so nobody writes to them again. Backups keep the details for up to 7 more days of use.</p><div class="fl">${btn('Delete this person', { a: 'delete' })}</div>`;
+  h += findingsHtml(P, d);
+  if (!blocked) h += decideHtml(P, d, st.decide, green);
+  if (!fits && !blocked) h += `<h3>Contact details</h3><p class="s">Choose Fits first. Only then is a published email looked for.</p>`;
+  h += `<h3>Delete</h3><p class="s">Removes everything about this person. A coded copy of their email and the website stay, so nobody writes to them again. Backups keep the details for up to 7 more days of use.</p><div class="fl">${btn('Delete this person', { a: 'delete' })}</div>`;
   return h + '</div>';
 }
 
@@ -184,9 +184,9 @@ if (typeof window !== 'undefined') window.addEventListener('beforeunload', e => 
 
 const copyText = async (P, v) => { try { await navigator.clipboard.writeText(v); P.toast('Copied'); } catch { P.toast('It was not copied. Mark the words and copy them.'); } };
 
-// Draws one person into el and answers their buttons. o: inView, first, still(id), back(), leave(), stay()
+// Draws one person into el and answers their buttons. o: first, approved(d), leave(choice), stay()
 export async function openPerson(el, id, ctx, o = {}) {
-  const P = ctx.parts, gone = () => !el.isConnected || (o.still && !o.still(id));
+  const P = ctx.parts, gone = () => !el.isConnected;
   const stop = P.waiting(el), d = await ctx.api(API + 'people/' + encodeURIComponent(id));
   stop();
   if (gone()) return;
@@ -214,7 +214,7 @@ export async function openPerson(el, id, ctx, o = {}) {
     frame.srcdoc = r.html.replace('margin:0;padding:0;', 'margin:0;padding:0 20px;');
   };
   const draw = () => {
-    el.innerHTML = personHtml(P, d, st, { inView: o.inView, first: o.first, now: Date.now(), name: ctx.name, templates, tpl: S.tpl[d.id], found: S.found[d.id], copied: S.copied[d.id], folds: S.folds });
+    el.innerHTML = personHtml(P, d, st, { first: o.first, now: Date.now(), name: ctx.name, templates, tpl: S.tpl[d.id], found: S.found[d.id], copied: S.copied[d.id], folds: S.folds });
     preview();
   };
 
@@ -284,7 +284,6 @@ export async function openPerson(el, id, ctx, o = {}) {
     const t = e.target.closest('[data-a]');
     if (!t || t.disabled) return;
     const { a, v } = t.dataset, m = open();
-    if (a === 'list') { await kept(); return o.back?.(); }
     if (a === 'copytext') return copyText(P, v);
     if (a === 'decide') return decide(v);
     if (a === 'version') {
@@ -427,7 +426,7 @@ export async function work(el, job, ctx) {
 }
 
 // ---------- all websites ----------
-export const rowsHtml = (P, rows, open, filtered) => (rows.length ? rows.map(r => P.row({ a: 'open', v: r.id, title: r.website, line: rowLine(r), current: r.id === open })).join('')
+export const rowsHtml = (P, rows, filtered) => (rows.length ? rows.map(r => P.row({ href: `/prospector/all/${Number(r.id)}`, mark: r.group, title: r.website, line: rowLine(r), current: false })).join('')
   : P.empty('hello', filtered ? 'No websites match' : 'No websites yet', filtered ? 'Try fewer filters.' : 'Bring a Semrush export to start.', filtered ? '' : P.btn('Bring a list', { href: '/prospector/bring' })));
 
 export function filtersHtml(P, f, j = {}) {
@@ -442,14 +441,25 @@ export const findQuery = (f, offset = 0) => {
   return q.size ? '?' + q : '';
 };
 
-async function allPage(el, ctx) {
+// One person, opened from a page. After Maybe or Not a fit the next one opens; another end of it goes back to the page
+function onPage(page, el, id, ctx) {
+  const list = `/prospector/${page}`;
+  let back;
+  return openPerson(el, id, ctx, {
+    leave: choice => { back = ctx.instead(((choice === 'maybe' || choice === 'no') && el.closest('.pane')?.querySelector('#pane-next')?.getAttribute('href')) || list); },
+    stay: () => back?.(),
+  });
+}
+
+async function allPage(el, ctx, id) {
   const P = ctx.parts, { btn } = P;
   el.dataset.kept = '';
-  el.innerHTML = `<div class="po ld"><form novalidate id="pr-filters">${filtersHtml(P, S.f)}</form><div class="fl"><p class="s" role="status" id="pr-count"></p><span id="pr-checks"></span></div><div class="ld-split${S.open ? ' open' : ''}"><div class="ld-rows"><div id="pr-rows"></div><div id="pr-more" class="fl"></div></div><div class="ld-detail" id="pr-detail"></div></div></div>`;
+  if (id) return onPage('all', el, id, ctx);
+  el.innerHTML = `<div class="po ld"><form novalidate id="pr-filters">${filtersHtml(P, S.f)}</form><div class="fl"><p class="s" role="status" id="pr-count"></p><span id="pr-checks"></span></div><div id="pr-rows"></div><div id="pr-more" class="fl"></div></div>`;
   const q = sel => el.querySelector(sel);
   let asked = 0, timer, poll, rows = [], total = 0, checks = { on: true, waiting: 0 };
   const paint = () => {
-    q('#pr-rows').innerHTML = rowsHtml(P, rows, S.open, !!findQuery(S.f));
+    q('#pr-rows').innerHTML = rowsHtml(P, rows, !!findQuery(S.f));
     q('#pr-more').innerHTML = rows.length < total ? btn('Show more', { a: 'more' }) : '';
   };
   const load = async (more, quiet) => {
@@ -463,7 +473,7 @@ async function allPage(el, ctx) {
       got = [...got, ...r.rows];
     } while (r.rows.length && got.length < Math.min(S.shown, r.total));
     stop();
-    S.rows = rows = got; total = r.total; checks = r.checks;
+    rows = got; total = r.total; checks = r.checks;
     // only the choices change, so what someone is typing stays
     const fresh = document.createElement('div');
     fresh.innerHTML = filtersHtml(P, S.f, r);
@@ -476,20 +486,6 @@ async function allPage(el, ctx) {
     paint();
     if (checks.on && checks.waiting && rows.length <= 100) poll = setTimeout(() => el.isConnected && load(false, true), 20_000);
   };
-  const detail = () => {
-    const box = document.createElement('div');
-    q('#pr-detail').replaceChildren(box);
-    q('.ld-split').classList.toggle('open', !!S.open);
-    if (!S.open) return Promise.resolve();
-    const id = S.open;
-    return openPerson(box, id, ctx, {
-      inView: true, still: x => S.open === x,
-      back: () => { S.open = null; paint(); detail(); [...el.querySelectorAll('[data-a="open"]')].find(b => Number(b.dataset.v) === id)?.focus(); },
-      // after Maybe or Not a fit the next one opens
-      leave: choice => { const i = S.rows.findIndex(x => x.id === id); S.open = choice === 'maybe' || choice === 'no' ? S.rows[i + 1]?.id ?? id : null; },
-      stay: () => { S.open = id; },
-    });
-  };
   q('#pr-filters').onsubmit = e => e.preventDefault();
   q('#pr-filters').oninput = q('#pr-filters').onchange = e => {
     const id = e.target.id;
@@ -500,13 +496,7 @@ async function allPage(el, ctx) {
     clearTimeout(timer);
     timer = setTimeout(load, key === 'q' ? 250 : 0);
   };
-  q('.ld-rows').onclick = async e => {
-    const t = e.target.closest('[data-a]');
-    if (!t) return;
-    const { a, v } = t.dataset;
-    if (a === 'more') { const had = rows.length; S.shown = had + 100; await load(true); el.querySelectorAll('[data-a="open"]')[had]?.focus(); }
-    if (a === 'open') { S.open = Number(v); paint(); await detail(); q('#pr-detail h3')?.focus(); }
-  };
+  q('#pr-more').onclick = async e => { if (e.target.closest('[data-a="more"]')) { const had = rows.length; S.shown = had + 100; await load(true); el.querySelectorAll('a.row')[had]?.focus(); } };
   q('#pr-checks').onclick = async e => {
     const t = e.target.closest('[data-a="checks"]');
     if (!t || t.disabled) return;
@@ -514,7 +504,7 @@ async function allPage(el, ctx) {
     await ctx.act(API + 'checks', { on: !checks.on });
     t.disabled = false;
   };
-  await Promise.all([load(), detail()]);
+  await load();
 }
 
 // ---------- emails ----------
@@ -522,13 +512,14 @@ const TABS = { now: ['To do', 'Nothing to do now. People show here once you choo
 export function emailsHtml(P, j, m, tab, owner) {
   const { esc, btn } = P;
   const pause = !m.ready ? '' : !m.paused ? btn('Pause sending', { a: 'pause' }) : owner ? btn('Resume sending', { a: 'resume' }) : '<span class="s">Only the owner can resume sending.</span>';
-  const rows = j.rows.map(r => P.row({ a: 'open', v: r.id, title: r.website, line: `${r.group ? `Group ${r.group}` : 'Group not chosen'}. Email ${Math.min(r.number, r.max)} of ${r.max}. ${stepWords(r, P.day)}` })).join('');
+  const rows = j.rows.map(r => P.row({ href: `/prospector/emails/${Number(r.id)}`, mark: P.nth(Math.min(r.number, r.max)), current: false, title: r.website, line: `${r.group ? `Group ${r.group}` : 'Group not chosen'}. Email ${Math.min(r.number, r.max)} of ${r.max}. ${stepWords(r, P.day)}` })).join('');
   return `<p>${esc(j.today)} of ${esc(j.cap)} new people today</p>${m.paused || m.live ? P.msg('warn', mailLine(m), '') : `<p role="status">${esc(mailLine(m))}</p>`}${m.problem ? P.msg('late', 'The mailbox has a problem', m.problem) : ''}<div class="fl">${pause}${btn('Sending settings', { href: owner ? '/settings/prospector' : '/prospector/settings' })}</div>`
     + `<div class="fl" role="group" aria-label="Which emails">${entries(TABS).map(([k, [w]]) => btn(j.counts[k] ? `${w} ${j.counts[k]}` : w, { a: 'tab', v: k, more: `aria-pressed="${k === tab}"` })).join('')}</div>${rows || `<p class="s">${TABS[tab][1]}</p>`}`;
 }
-async function emailsPage(el, ctx) {
+async function emailsPage(el, ctx, id) {
   const P = ctx.parts;
   el.dataset.kept = '';
+  if (id) return onPage('emails', el, id, ctx);
   const tab = S.tab, stop = P.waiting(el), [j, m] = await Promise.all([ctx.api(API + 'emails?tab=' + tab), ctx.api(API + 'mail')]);
   stop();
   if (!el.isConnected || tab !== S.tab) return;
@@ -539,7 +530,6 @@ async function emailsPage(el, ctx) {
     if (!t || t.disabled) return;
     const { a, v } = t.dataset;
     if (a === 'tab') { S.tab = v; await emailsPage(el, ctx); el.querySelector(`[data-a="tab"][data-v="${v}"]`)?.focus(); }
-    if (a === 'open') { S.open = Number(v); ctx.go('/prospector/all'); }
     if (a === 'pause' || a === 'resume') { t.disabled = true; await ctx.act(API + 'mail/' + a, {}); t.disabled = false; }
   };
 }
@@ -638,7 +628,7 @@ async function bringPage(el, ctx) {
       t.disabled = true;
       const b = S.bring, r = await ctx.api(API + 'import', { file: b.file, rows: importBody(b.grid, b.col) });
       if (r.error) { t.disabled = false; return wrong(r.error); }
-      S.bring = null; S.f = {}; S.open = null;
+      S.bring = null; S.f = {};
       P.toast(r.added ? `Imported ${many(r.added, 'website')}` : 'Added to the do-not-contact list');
       ctx.go('/prospector');
     }
@@ -770,7 +760,7 @@ async function settings(el, ctx) {
 export default {
   band: ['person to check', 'people to check'],
   start: { name: 'Bring a list', run: ctx => ctx.go('/prospector/bring') },
-  views: [{ id: 'all', name: 'All websites', line: 'Every website, with filters', show: allPage }, { id: 'emails', name: 'Emails', line: 'To do, later, finished', show: emailsPage },
+  views: [{ id: 'all', name: 'All websites', line: 'Every website, with filters', opens: true, show: allPage }, { id: 'emails', name: 'Emails', line: 'To do, later, finished', opens: true, show: emailsPage },
     { id: 'bring', name: 'Bring a list', line: 'A Semrush export', show: bringPage }, { id: 'settings', name: 'Settings', hidden: true, show: settings }],
   list,
   work,

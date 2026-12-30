@@ -271,7 +271,6 @@ test('later, and a job that is gone', async () => {
 });
 
 test('all quotes: a row opens one, read only', async () => {
-  S.quote = null;
   const rows = [{ id: 4, name: 'Sample Gym', number: null, state: 'draft', totalPaise: null, netPaise: 500000, at: NOW }, { id: 3, name: long, number: 'S-1', state: 'ran out', totalPaise: 590000, netPaise: 500000, at: NOW }];
   assert.match(listHtml(parts, rows), /No number yet\. ₹5,000 before GST\. Being written[\s\S]*S-1\. ₹5,900 with GST\. Ran out/);
   assert.match(listHtml(parts, []), /No quotes yet[\s\S]*Write one from a customer&#39;s page\./);
@@ -279,15 +278,14 @@ test('all quotes: a row opens one, read only', async () => {
   const ctx = { parts: { ...parts, waiting: () => () => {} }, go: a => went.push(a), act: async (path, body) => { done.push([path, body]); return { ok: true, job: 'step-30' }; },
     api: async path => { got.push(path); return path.endsWith('/quotes') ? { rows } : sample({ ...sent, state: 'declined', answer: 'no', answeredAt: NOW, whyNot: 'Too high', error: 'x' }); } };
   await screen.views[0].show(el, ctx);
+  assert.match(el.innerHTML, /href="\/quoter\/quotes\/4"/);
   const click = (a, v) => el.onclick({ target: { closest: () => ({ dataset: { a, v } }) } });
-  await click('open', '4');
+  await screen.views[0].show(el, ctx, '4');
   assert.equal(got.at(-1), '/api/quoter/quotes/4');
-  assert.match(el.innerHTML, /Quote S-1 for Sample Gym[\s\S]*They said no on[\s\S]*Too high[\s\S]*Save the PDF[\s\S]*Make a new version/);
+  assert.match(el.innerHTML, /<h2 tabindex="-1">Quote S-1 for Sample Gym[\s\S]*They said no on[\s\S]*Too high[\s\S]*Save the PDF[\s\S]*Make a new version/);
   await click('newversion');
   assert.deepEqual(done, [['/api/quoter/quotes/4/new-version', {}]]);
   assert.deepEqual(went, ['quoter/step-30']);
-  await click('all');
-  assert.equal(S.quote, null);
 });
 
 test('settings, and what the tool says about itself', () => {

@@ -5,12 +5,13 @@ import { amounts, LIMITS, longDay, STATES, totalWrong } from './rules.mjs';
 const IST = 19_800_000, DAY = 86_400_000, API = '/api/quoter/', MB10 = 10 * 1024 * 1024;
 const SKIPS = [['not wanted', 'They don\'t want one'], ['someone else', 'Someone else does it'], ['other', 'Another reason']];
 const WHERE = { draft: 'Being written', asking: 'Waits for the owner', approved: 'Approved', issued: 'Not sent yet', waiting: 'On its way', sending: 'On its way', unsure: 'Please check', sent: 'Waits for an answer', 'ran out': 'Ran out', accepted: 'They said yes', declined: 'They said no', replaced: 'Replaced', skipped: 'Skipped' };
+const MARK = { draft: 'Draft', asking: 'Look', approved: 'Make', issued: 'Send', waiting: 'Going', sending: 'Going', unsure: 'Check', sent: 'Sent', 'ran out': 'Ended', accepted: 'Yes', declined: 'No', replaced: 'Old', skipped: 'No' };
 const AGAIN = ['sent', 'ran out', 'declined', 'issued'];
 const PLACES = [['', 'Choose'], ...Object.values(STATES).sort().map(s => [s, s])];
 const WORDS = ['discount', 'state', 'gstin', 'address', 'subject', 'body'];
 const UNSURE = 'Was this email sent? Please look in the Sent folder of the mailbox';
 
-export const S = { jobs: {}, quote: null, typed: null };
+export const S = { jobs: {}, typed: null };
 const busy = new Set(); // one change for one quote at a time, also through a redraw
 export const files = {
   save(href, name) { const a = document.createElement('a'); a.href = href; a.download = name; a.click(); },
@@ -249,12 +250,12 @@ export function workHtml(j, st, env) {
 // ---------- all quotes (pure) ----------
 export function listHtml(P, rows) {
   if (!rows.length) return P.empty('hello', 'No quotes yet', 'Write one from a customer\'s page.');
-  return rows.map(r => `<button type="button" class="row" data-a="open" data-v="${Number(r.id)}"><span class="g"><b class="cut"${lang(r.name)}>${P.esc(r.name)}</b><span class="s">${P.esc(`${r.number ?? 'No number yet'}. ${r.totalPaise ? `${P.money(r.totalPaise)} with GST` : `${P.money(r.netPaise)} before GST`}. ${WHERE[r.state] ?? r.state}`)}</span></span><time class="n">${P.esc(P.day(r.at))}</time></button>`).join('');
+  return rows.map(r => `<a class="row" href="/quoter/quotes/${Number(r.id)}">${MARK[r.state] ? `<span class="mk">${MARK[r.state]}</span>` : ''}<span class="g"><b class="cut"${lang(r.name)}>${P.esc(r.name)}</b><span class="s">${P.esc(`${r.number ?? 'No number yet'}. ${r.totalPaise ? `${P.money(r.totalPaise)} with GST` : `${P.money(r.netPaise)} before GST`}. ${WHERE[r.state] ?? r.state}`)}</span></span><time class="n">${P.esc(P.day(r.at))}</time>${P.icon('Next')}</a>`).join('');
 }
 export function quoteHtml(P, j) {
   const { esc, btn, day } = P;
   const answer = j.answer ? `<p>${j.answer === 'yes' ? 'They said yes' : 'They said no'} on ${esc(day(j.answeredAt))}.</p>${j.whyNot ? `<p class="s"${lang(j.whyNot)}>${esc(j.whyNot)}</p>` : ''}` : '';
-  return `<p>${btn('Back to all quotes', { a: 'all' })}</p><h3 tabindex="-1"${lang(j.customer.name)}>${esc(`${j.number ? `Quote ${j.number}` : 'Quote'} for ${j.customer.name}`)}</h3><p>${esc(j.brand.name)}. ${esc(WHERE[j.state] ?? j.state)}. <a class="lnk" href="/customers/${encodeURIComponent(j.customer.id)}">Open customer</a></p>`
+  return `<h2 tabindex="-1"${lang(j.customer.name)}>${esc(`${j.number ? `Quote ${j.number}` : 'Quote'} for ${j.customer.name}`)}</h2><p>${esc(j.brand.name)}. ${esc(WHERE[j.state] ?? j.state)}. <a class="lnk" href="/customers/${encodeURIComponent(j.customer.id)}">Open customer</a></p>`
     + `${j.totalPaise ? `<p><b>${P.money(j.totalPaise)} with GST</b></p>` : ''}${j.sentAt ? `<p class="s">Sent on ${esc(day(j.sentAt))}.</p>` : ''}${readSums(P, j)}${answer}`
     + acts((j.file ? btn('Save the PDF', { a: 'pdf' }) : '') + (AGAIN.includes(j.state) ? btn('Make a new version', { a: 'newversion' }) : ''));
 }
@@ -525,20 +526,18 @@ export async function work(el, job, ctx) {
 }
 
 // ---------- all quotes ----------
-async function quotes(el, ctx) {
+async function quotes(el, ctx, id) {
   el.dataset.kept = '';
-  const P = ctx.parts, id = S.quote, stop = P.waiting(el), r = await ctx.api(id ? `${API}quotes/${encodeURIComponent(id)}` : API + 'quotes');
+  const P = ctx.parts, stop = P.waiting(el), r = await ctx.api(id ? `${API}quotes/${encodeURIComponent(id)}` : API + 'quotes');
   stop();
   if (!el.isConnected) return;
   const failed = r.error && !(id ? r.id : r.rows); // a quote's own "error" says its email did not go
-  el.innerHTML = failed ? (id ? `<p>${P.btn('Back to all quotes', { a: 'all' })}</p>` : '') + P.wrong(r.error) : id ? quoteHtml(P, r) : listHtml(P, r.rows);
+  el.innerHTML = failed ? P.wrong(r.error) : id ? quoteHtml(P, r) : listHtml(P, r.rows);
   el.onclick = async e => {
     const t = e.target.closest('[data-a]');
     if (!t || t.disabled) return;
-    const { a, v } = t.dataset;
-    if (a === 'again') return quotes(el, ctx);
-    if (a === 'open') { S.quote = Number(v); await quotes(el, ctx); return el.querySelector('h3')?.focus(); }
-    if (a === 'all') { S.quote = null; await quotes(el, ctx); return el.querySelector(`[data-a="open"][data-v="${Number(id)}"]`)?.focus(); }
+    const { a } = t.dataset;
+    if (a === 'again') return quotes(el, ctx, id);
     if (a === 'pdf') return savePdf(P, ctx, id);
     if (a === 'newversion') {
       if (busy.has('view')) return;
@@ -578,7 +577,7 @@ async function settings(el, ctx) {
 export default {
   band: ['quote to look at', 'quotes to look at'],
   start: { name: 'Write a quote', choose: 'customer', step: 'quote' },
-  views: [{ id: 'quotes', name: 'All quotes', line: 'Every quote, and what came of it', show: quotes }],
+  views: [{ id: 'quotes', name: 'All quotes', line: 'Every quote, and what came of it', opens: true, show: quotes }],
   work,
   settings: { line: 'How long a quote is valid, and when to ask', show: settings },
 };

@@ -6,6 +6,7 @@ import { block } from '../base/dnc.mjs';
 import { newFinds } from '../base/old-work.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
 import { stateOf, workOf } from '../tools/leader/db.mjs';
+import { findCode } from '../tools/leader/rules.mjs';
 import { listEmails, openDraft } from '../tools/mailer/drafts.mjs';
 import { followupsDue } from '../tools/mailer/followups.mjs';
 import { approve, canSend } from '../tools/mailer/queue.mjs';
@@ -93,6 +94,11 @@ test('every filter, sorting and pages', async () => {
   assert.equal((await w.get(at(w.find({ website: 'javascript:alert(1)', maps_url: 'data:x', booking_link: 'ftp://x', whatsapp: 'https://evil.example/x', phone: '' })))).whatsapp, null);
 });
 
+test('a find is found by the short code of its address', async () => {
+  const w = office(), key = w.find({ key: 'maps/Sample Dental|1 Sample Road', name: 'Sample Dental' }); w.find({ key: 'customer:9', name: 'By hand' });
+  assert.equal((await w.get('find/' + findCode(key))).key, key); assert.equal((await w.get('find/' + findCode(key), w.gita)).name, 'Sample Dental');
+  for (const no of ['zzz', findCode('customer:9')]) assert.match((await w.get('find/' + no)).error, /Can't find that business/);
+});
 test('a team member may find and decide, and never score, see backlinks or export', async () => {
   const w = office(); for (const [m, p] of [['GET', 'leader/backlinks'], ['POST', 'leader/score'], ['POST', 'leader/backlinks/add'], ['POST', 'leader/backlinks/look'], ['POST', 'leader/backlinks/clear']]) assert.equal((await w.call(m, p)).code, 403, p);
   for (const p of ['new', 'finds', 'counts', 'form', 'searches', 'repeats', 'work']) assert.equal((await w.get(p)).code, undefined, p);

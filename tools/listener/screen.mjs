@@ -10,7 +10,7 @@ const NUMBERS = [['hour', 'Time to look, as an hour from 6 to 20'], ['days', 'Da
   ['times', 'Times a problem is asked before it is a job'], ['perDay', 'Replies in one day']];
 
 const fresh = () => ({ link: '', asked: '', place: '', placeTyped: false, brandId: '', wantsReply: true, count: false, problem: '', idea: false });
-export const S = { ui: {}, typed: {}, new: fresh(), settings: null, problem: null, asked: null };
+export const S = { ui: {}, typed: {}, new: fresh(), settings: null, problem: null };
 const busy = new Set(); // one change for one thing at a time, also through a redraw
 
 export const outside = {
@@ -37,13 +37,13 @@ export function checksFor(j, typed) {
 }
 const checkItems = (P, list) => list.map(c => `<li class="${c.kind}">${P.icon(CHECK_ICON[c.kind])}<span>${P.esc(c.text)}</span></li>`).join('');
 
-function mayHtml(P, j, st, sub) {
+function mayHtml(P, j, st) {
   const place = P.esc(j.place.name), choose = back => `<div class="acts">${CHOICES.map(([v, t]) => P.btn(t, { a: 'may', v })).join('')}${back ? P.btn('Go back', { a: 'back', v: 'may' }) : ''}</div>`;
   if (!j.place.may) {
     if (!j.may.place) return '<p class="s">The owner chooses this after reading the rules there.</p>';
-    return `<${sub}>May you name your business in ${place}?</${sub}><p class="s">This is your first question from there. Read its rules, then choose.</p>${choose(false)}`;
+    return `<h3>May you name your business in ${place}?</h3><p class="s">This is your first question from there. Read its rules, then choose.</p>${choose(false)}`;
   }
-  if (st.panel === 'may') return `<${sub}>May you name your business in ${place}?</${sub}>${choose(true)}`;
+  if (st.panel === 'may') return `<h3>May you name your business in ${place}?</h3>${choose(true)}`;
   return `<p class="s">${P.esc(MAY[j.place.may])}${j.may.place ? ` ${P.btn('Change', { a: 'change-may', kind: 'quiet', more: 'aria-label="Change what this place allows"' })}` : ''}</p>`;
 }
 
@@ -52,7 +52,7 @@ function laterForm(P, st, now) {
   return `<form novalidate class="f" data-f="later">${P.field({ id: 'ls-day', label: 'Move to which day?', type: 'date', value: st.date ?? first, more: `min="${first}" max="${india(now + KEEP * DAY)}"` })}<div class="fl">${P.btn('Save', { kind: 'go' })}${P.btn('Go back', { a: 'back', v: 'later' })}</div></form>`;
 }
 
-function replyHtml(P, j, st, env, sub) {
+function replyHtml(P, j, st, env) {
   const { esc, btn } = P, owner = j.may.copy;
   const notYours = '<p class="s">The owner posts the replies.</p>';
   if (j.state === 'copied') {
@@ -60,13 +60,13 @@ function replyHtml(P, j, st, env, sub) {
       ? `<textarea class="in" id="ls-copy" rows="7" aria-label="Your reply" readonly${lang(j.text)}>\n${esc(j.text)}</textarea><p role="status">Press Ctrl + C to copy</p>`
       : `<div class="paper"${lang(j.text)}><p>${esc(j.text)}</p></div>`;
     const said = j.fromBackup ? 'This came back from an old copy. Did you post a reply to this question since?' : st.manual ? 'Copy the reply. Paste it there and post it yourself.' : 'The reply is copied. Paste it there and post it yourself.';
-    if (!owner) return `<${sub}>Your reply</${sub}>${words}${notYours}`;
+    if (!owner) return `<h3>Your reply</h3>${words}${notYours}`;
     const open = st.blocked && web(j.link) ? btn('Open the question', { href: j.link, kind: 'go' }) : '';
-    return `<${sub}>Your reply</${sub}>${words}<p>${said}</p><div class="acts stay">${open}${btn('Yes, I posted it', { a: 'yes', kind: open ? '' : 'go' })}${btn('Not yet', { a: 'no' })}${j.fromBackup ? '' : btn('Copy it again', { a: 'recopy' })}</div>`;
+    return `<h3>Your reply</h3>${words}<p>${said}</p><div class="acts stay">${open}${btn('Yes, I posted it', { a: 'yes', kind: open ? '' : 'go' })}${btn('Not yet', { a: 'no' })}${j.fromBackup ? '' : btn('Copy it again', { a: 'recopy' })}</div>`;
   }
   const w = wordsOf(j, env.typed), { list, hasLink } = checksFor(j, env.typed), stop = list.find(c => c.kind === 'stop');
   const claude = j.claude && j.claude !== w.text ? `<p class="s" style="margin-top:12px">Claude wrote this</p><div class="say"><p${lang(j.claude)}>${esc(j.claude)}</p></div><div class="fl">${btn('Use this reply', { a: 'use' })}</div>` : '';
-  let h = `<${sub}><label for="ls-reply">Your reply</label></${sub}>`
+  let h = `<h3><label for="ls-reply">Your reply</label></h3>`
     + `<p class="hint" id="ls-hint"${w.text.trim() ? ' hidden' : ''}>Ask Claude to "answer my questions", or write it here: the answer first, then how to do it.</p>`
     + `<textarea class="in" id="ls-reply" rows="7" maxlength="${LIMITS.reply}" aria-describedby="ls-hint ls-saved"${lang(w.text)}>\n${esc(w.text)}</textarea>`
     + `<p class="s" id="ls-saved" role="status">${esc(st.saveError ?? '')}</p>${claude}`
@@ -79,9 +79,9 @@ function replyHtml(P, j, st, env, sub) {
   return h + (owner ? '' : notYours);
 }
 
-function moreHtml(P, j, st, sub) {
+function moreHtml(P, j, st) {
   const { esc, btn } = P;
-  let h = `<${sub}>What else should come of it?</${sub}>`;
+  let h = `<h3>What else should come of it?</h3>`;
   if (st.panel === 'problem') {
     h += `<form novalidate data-f="problem">${withError(P, P.field({ id: 'ls-problem', label: 'Name of the problem', value: st.name ?? j.problem?.name ?? '', more: 'list="ls-problems" autocomplete="off"' }), 'ls-problem', st.bad)}${datalist(P, 'ls-problems', j.problems)}<div class="fl">${btn('Save')}${btn('Go back', { a: 'back', v: 'problem' })}</div></form>`;
   } else if (j.problem) {
@@ -91,23 +91,23 @@ function moreHtml(P, j, st, sub) {
   return h + `<div class="fl" style="margin-top:12px">${btn('Give Poster the idea', { a: 'idea', more: j.problem ? '' : 'aria-describedby="ls-noidea" disabled' })}</div>${j.problem ? '' : '<p class="s" id="ls-noidea">Name the problem first. That is what Poster gets.</p>'}`;
 }
 
-function doneHtml(P, j, sub) {
+function doneHtml(P, j) {
   const { esc, btn } = P, posted = j.state === 'posted';
   const what = posted ? `You replied on ${P.day(j.postedAt)}.${j.result ? ` ${RESULTS[j.result]}.` : ''}`
     : j.why === 'skipped' ? `Skipped: ${SKIPS[j.skipReason] ?? 'Another reason'}.` : j.why === 'late' ? 'Too late' : 'Counted';
   return `<p style="margin-top:18px">${esc(what)}</p>${j.problem ? `<p class="s">Problem: <span${lang(j.problem.name)}>${esc(j.problem.name)}</span> (${Number(j.problem.count)})</p>` : ''}`
-    + (posted && j.text ? `<${sub}>Your reply</${sub}><div class="paper"${lang(j.text)}><p>${esc(j.text)}</p></div>` : '')
+    + (posted && j.text ? `<h3>Your reply</h3><div class="paper"${lang(j.text)}><p>${esc(j.text)}</p></div>` : '')
     + (posted ? '' : `<div class="acts">${btn('Put it back on the list', { a: 'again-list' })}</div>`);
 }
 
-// env: { now, typed, H } where H is the level of the question's heading
+// env: { now, typed }
 export function questionHtml(P, j, st, env) {
-  const { esc } = P, H = env.H ?? 'h2', sub = H === 'h2' ? 'h3' : 'h4', closed = j.state === 'posted' || j.state === 'closed';
+  const { esc } = P, closed = j.state === 'posted' || j.state === 'closed';
   const asked = j.askedGone ? '<p class="s">The words were deleted.</p>' : `<div class="say"><p${lang(j.asked)}>${esc(j.asked)}</p></div>`;
-  return `<${H} tabindex="-1"${lang(j.title)}>${esc(j.title)}</${H}><p class="s">${esc(j.place.name)}, added ${P.day(j.at, env.now)}. ${esc(j.brand.name)}</p><p>${out(P, j.link, 'Open the question')}</p>`
-    + (closed ? '' : mayHtml(P, j, st, sub))
-    + `<${sub} style="margin-top:22px">What they asked, in our words</${sub}>${asked}${errorLine(P, st.error)}`
-    + (closed ? doneHtml(P, j, sub) : replyHtml(P, j, st, env, sub) + moreHtml(P, j, st, sub));
+  return `<h2 tabindex="-1"${lang(j.title)}>${esc(j.title)}</h2><p class="s">${esc(j.place.name)}, added ${P.day(j.at, env.now)}. ${esc(j.brand.name)}</p><p>${out(P, j.link, 'Open the question')}</p>`
+    + (closed ? '' : mayHtml(P, j, st))
+    + `<h3 style="margin-top:22px">What they asked, in our words</h3>${asked}${errorLine(P, st.error)}`
+    + (closed ? doneHtml(P, j) : replyHtml(P, j, st, env) + moreHtml(P, j, st));
 }
 
 export function lookHtml(P, j, st, now) {
@@ -172,9 +172,10 @@ export function problemsHtml(P, d, open, detail) {
 const came = r => (r.state === 'posted' ? ['Posted', RESULTS[r.result]].filter(Boolean).join(', ')
   : r.state === 'closed' ? { skipped: 'Skipped', late: 'Too late', counted: 'Counted' }[r.why]
     : { write: 'Needs a reply', ready: 'Reply ready', copied: 'Copied, not posted yet' }[r.state]);
+const MARK = { write: 'Reply', ready: 'Ready', copied: 'Check', posted: 'Posted', closed: 'Closed' };
 export function askedHtml(P, rows) {
   if (!rows.length) return P.empty('hello', 'No questions yet', 'Questions you add are listed here.');
-  return rows.map(r => `<button type="button" class="row" data-a="open-question" data-v="${Number(r.id)}"><span class="g"><b class="cut"${lang(r.title)}>${P.esc(r.title)}</b><span class="s cut">${P.esc(`${r.place}. ${came(r) ?? ''}`)}</span></span><time class="n">${P.day(r.at)}</time></button>`).join('');
+  return rows.map(r => `<a class="row" href="/listener/asked/${Number(r.id)}"><span class="mk">${MARK[r.state] ?? ''}</span><span class="g"><b class="cut"${lang(r.title)}>${P.esc(r.title)}</b><span class="s cut">${P.esc(`${r.place}. ${came(r) ?? ''}`)}</span></span><time class="n">${P.day(r.at)}</time>${P.icon('Next')}</a>`).join('');
 }
 
 // ---------- settings (pure) ----------
@@ -198,18 +199,15 @@ function undoable(P, ctx, r, more = {}) {
 }
 
 // One thing to do: a job, or a question opened from All questions
-async function mount(el, ctx, url, o = {}) {
+async function mount(el, ctx, url) {
   el.dataset.kept = ''; // what was typed lives in S, so the list may be drawn again each minute
   const P = ctx.parts, stop = P.waiting(el);
   let j = await ctx.api(API + url);
   stop();
   if (!el.isConnected) return;
   if (j.error) {
-    el.innerHTML = (o.back ?? '') + P.wrong(j.error);
-    el.onclick = e => {
-      const a = e.target.closest('[data-a]')?.dataset.a;
-      if (a === 'again') mount(el, ctx, url, o); else if (a === 'all') o.onBack();
-    };
+    el.innerHTML = P.wrong(j.error);
+    el.onclick = e => { if (e.target.closest('[data-a="again"]')) mount(el, ctx, url); };
     return;
   }
   const kind = j.kind ?? 'question', id = kind === 'look' ? 'look' : `${kind}-${j.id}`;
@@ -219,8 +217,8 @@ async function mount(el, ctx, url, o = {}) {
   const draw = () => {
     const a = typeof document === 'undefined' ? null : document.activeElement, mine = a && el.contains?.(a);
     const key = !mine ? '' : a.id ? '#' + a.id : a.dataset?.a ? `[data-a="${a.dataset.a}"]${a.dataset.v === undefined ? '' : `[data-v="${a.dataset.v}"]`}` : '';
-    el.innerHTML = (o.back ?? '') + (kind === 'look' ? lookHtml(P, j, st(), Date.now()) : kind === 'problem' ? problemHtml(P, j, st()) : kind === 'result' ? resultHtml(P, j, st())
-      : questionHtml(P, j, st(), { now: Date.now(), typed: S.typed[j.id], H: o.H }));
+    el.innerHTML = kind === 'look' ? lookHtml(P, j, st(), Date.now()) : kind === 'problem' ? problemHtml(P, j, st()) : kind === 'result' ? resultHtml(P, j, st())
+      : questionHtml(P, j, st(), { now: Date.now(), typed: S.typed[j.id] });
     if (key) focus(key);
   };
 
@@ -314,7 +312,6 @@ async function mount(el, ctx, url, o = {}) {
     const t = e.target.closest('[data-a]');
     if (!t || t.disabled) return;
     const { a, v } = t.dataset;
-    if (a === 'all') return o.onBack();
     if (kind === 'look') {
       if (a === 'add') return ctx.go('listener/new');
       if (a === 'looked') return act(`${API}looked`, {});
@@ -400,7 +397,7 @@ async function addPage(el, ctx) {
   }
   const st = {}, focus = sel => el.querySelector(sel)?.focus();
   const draw = () => { el.innerHTML = newHtml(P, data, S.new, st); };
-  const show = id => { S.asked = id; return ctx.go('listener/asked'); };
+  const show = id => ctx.go(`listener/asked/${id}`);
   const brandId = () => (data.brands.length === 1 ? data.brands[0].id : Number(S.new.brandId) || null);
 
   async function send(path, body) {
@@ -483,30 +480,14 @@ async function problemsPage(el, ctx) {
 }
 
 // ---------- All questions ----------
-async function askedPage(el, ctx) {
+async function askedPage(el, ctx, id) {
   el.dataset.kept = '';
-  if (S.asked) {
-    const id = S.asked;
-    return mount(el, ctx, `questions/${encodeURIComponent(id)}`, {
-      H: 'h3', back: `<p>${ctx.parts.btn('Back to all questions', { a: 'all' })}</p>`,
-      onBack: async () => { S.asked = null; await askedPage(el, ctx); el.querySelector(`[data-a="open-question"][data-v="${id}"]`)?.focus(); },
-    });
-  }
-  if (el.leave) el.leave = null;
-  el.oninput = el.onchange = el.onsubmit = null;
+  if (id) return mount(el, ctx, `questions/${encodeURIComponent(id)}`);
   const P = ctx.parts, stop = P.waiting(el), r = await ctx.api(API + 'questions');
   stop();
   if (!el.isConnected) return;
   el.innerHTML = r.error ? P.wrong(r.error) : askedHtml(P, r.rows);
-  el.onclick = async e => {
-    const t = e.target.closest('[data-a]');
-    if (!t) return;
-    if (t.dataset.a === 'again') return askedPage(el, ctx);
-    if (t.dataset.a !== 'open-question') return;
-    S.asked = Number(t.dataset.v);
-    await askedPage(el, ctx);
-    el.querySelector('h3')?.focus();
-  };
+  el.onclick = e => { if (e.target.closest('[data-a="again"]')) askedPage(el, ctx); };
 }
 
 // ---------- settings ----------
@@ -564,7 +545,7 @@ export default {
   band: ['question to answer', 'questions to answer'],
   start: { name: 'Add a question', run: ctx => ctx.go('listener/new') },
   views: [{ id: 'new', name: 'Add a question', line: 'One you found online', show: addPage }, { id: 'problems', name: 'Problems', line: 'What people keep asking for', show: problemsPage },
-    { id: 'asked', name: 'All questions', line: 'What came of each one', show: askedPage }],
+    { id: 'asked', name: 'All questions', line: 'What came of each one', opens: true, show: askedPage }],
   work,
   settings: { line: 'Your searches, the time to look, and your names', show: settings },
 };

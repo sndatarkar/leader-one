@@ -1,6 +1,6 @@
 // Today: a band, the list, and the details of one job beside it. A tool's page is the same board with only its own jobs
 import { DONE, STEP, esc, band, btn, doneLine, icon, mod, row, own, empty, wrong, field, fieldError, msg, day, when, toTime } from './parts.mjs';
-import { address } from './address.mjs';
+import { address, inView } from './address.mjs';
 
 export const isDue = j => j.group === 'late' || j.group === 'approve' || j.group === 'today';
 const isFolded = j => j.group === 'folded';
@@ -75,7 +75,7 @@ const narrow = () => matchMedia('(max-width: 820px)').matches;
 // A tool's own pages. Hidden ones open by their address only
 export const viewRows = (views, owner) => views.filter(v => !v.hidden && (owner || !v.owner));
 // The page the address names. A tool that never has work of its own opens its first one
-export const viewFor = (views, sub, owner, noJobs) => views.find(v => v.id === sub) || (noJobs ? viewRows(views, owner)[0] : undefined);
+export const viewFor = (views, sub, owner, noJobs) => views.find(v => inView(v, sub)) || (noJobs ? viewRows(views, owner)[0] : undefined);
 
 let last = { base: '', id: '', brand: 0, jobs: [] };
 const opened = new Set(); // folded groups the person opened
@@ -163,12 +163,43 @@ async function drawWork(box, job, ctx, now) {
   }
 }
 
-async function drawView(box, view, ctx) {
+// The open thing among the rows that stand on the page: its row, and the ones before and after it
+function markOpen(page) {
+  const pane = page.closest('main')?.querySelector('.pane'), open = pane?.dataset.job, rows = [...page.querySelectorAll('.view a.row')], at = rows.findIndex(r => r.getAttribute('href') === open);
+  rows.forEach((r, i) => (i === at ? r.setAttribute('aria-current', 'true') : r.removeAttribute('aria-current')));
+  const near = pane?.querySelector('.near'), html = nearHtml(...[at - 1, at + 1].map(i => (at < 0 ? '' : rows[i]?.getAttribute('href') ?? '')));
+  if (near && near.was !== html) near.innerHTML = near.was = html;
+}
+
+// A page of a tool, and one of its things in the details. Going from one thing to the next draws only the details: the page keeps its rows, its filters and its place
+async function drawPage(el, view, id, ctx, base, head) {
+  let page = el.querySelector('.page'), list;
+  el.querySelector('.pane')?.remove();
+  if (page?.live !== view.id) {
+    el.innerHTML = `<div class="page">${head()}<section class="card work view" aria-label="${esc(view.name)}"></section></div>`;
+    page = el.querySelector('.page');
+    if (view.opens) {
+      page.live = view.id;
+      new MutationObserver(() => markOpen(page)).observe(page.querySelector('.view'), { childList: true, subtree: true });
+    }
+    list = () => drawView(page.querySelector('.view'), view, ctx);
+  }
+  const allowed = id && (!view.owner || ctx.owner);
+  if (allowed) el.insertAdjacentHTML('beforeend', paneShell({ tool: base, name: view.name, href: address(base, view.id, id), before: '', after: '' }));
+  else full = false;
+  shape(el); markOpen(page);
+  const box = el.querySelector('.pane .work');
+  await Promise.all([list?.(), allowed && drawView(box, view, ctx, id).then(() => {
+    if (!box.querySelector('h2')) box.firstElementChild?.insertAdjacentHTML('beforebegin', '<h2 tabindex="-1">This did not open</h2>');
+  })]);
+}
+
+async function drawView(box, view, ctx, id) {
   if (view.owner && !ctx.owner) { box.innerHTML = msg('warn', 'This page is not here.', 'Only the owner can open it.'); return; }
   const inner = document.createElement('div');
   box.append(inner);
   try {
-    await view.show(inner, ctx);
+    await view.show(inner, ctx, id);
   } catch (e) {
     console.error(e);
     inner.innerHTML = `<p role="alert">${esc(view.name)} did not open. Try again, or look in Settings.</p><div class="acts">${btn('Open Settings', { href: '/settings' })}</div>`;
@@ -176,11 +207,13 @@ async function drawView(box, view, ctx) {
 }
 
 // spec: base (the page's address), band({ n, folded, failed, view, data }) gives its HTML, tabs (HTML under it), filter, list (a tool's own rows, in the group "New to check": async, gives { jobs, total, error }),
-// aside(ctx): async, HTML that stands beside the list. views (a tool's own pages), noJobs (it has only those), after(jobs) below the rows, pick (after a job the next one may also be a new or a folded one)
+// aside(ctx): async, HTML that stands beside the list. views (a tool's own pages; with opens, show(el, ctx, id) draws one thing of the page, with one h2, and its rows are links to address(tool, page, id)), noJobs (it has only those), after(jobs) below the rows, pick (after a job the next one may also be a new or a folded one)
 export async function board(el, sub, ctx, spec) {
+  const at = viewFor(spec.views || [], sub, ctx.owner, spec.noJobs), thing = at?.opens ? sub.slice(at.id.length + 1) : '';
+  if (at?.opens && el.querySelector('.page')?.live === at.id) { el.dataset.view = at.id; return drawPage(el, at, thing, ctx, spec.base); }
   const [data, extra, aside = ''] = await Promise.all([ctx.api('today'), spec.list?.(ctx).catch(e => { console.error(e); return { error: 'The new ones did not load. Try again.' }; }), spec.aside?.(ctx)]);
   if (!el.isConnected) return;
-  const { base } = spec, now = data.now ??= Date.now(), small = narrow(), view = viewFor(spec.views || [], sub, ctx.owner, spec.noJobs);
+  const { base } = spec, now = data.now ??= Date.now(), small = narrow(), view = at;
   const mine = keep => [...brandJobs(data.jobs || [], ctx.brand, keep).filter(spec.filter || (() => true)), ...(extra?.jobs || [])];
   const jobs = mine(sub), counted = mine();
   const bandHtml = () => spec.band({
@@ -188,11 +221,9 @@ export async function board(el, sub, ctx, spec) {
   el.dataset.view = view?.id || '';
 
   if (view) {
-    if (sub && sub !== view.id) history.replaceState(null, '', address(base));
-    last.id = ''; full = false;
-    el.innerHTML = `<div class="page">${bandHtml()}<section class="card work view" aria-label="${esc(view.name)}"></section></div>`;
-    shape(el);
-    return drawView(el.querySelector('.work'), view, ctx);
+    if (sub && !inView(view, sub)) history.replaceState(null, '', address(base));
+    last.id = '';
+    return drawPage(el, view, thing, ctx, base, bandHtml);
   }
   if (data.error) {
     el.innerHTML = `<div class="page">${bandHtml()}<section class="card pad">${wrong(data.error)}</section></div>`;

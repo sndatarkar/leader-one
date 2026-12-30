@@ -1,6 +1,6 @@
 // The frame: the menu, the addresses, ctx, and keeping the person's place. Each page draws into its own <main>
 import * as parts from './parts.mjs';
-import { PAGES, TOOL_IDS, address, isPage, parse, settle, takes } from './address.mjs';
+import { PAGES, TOOL_IDS, address, inView, isPage, parse, settle, takes } from './address.mjs';
 import { barHtml, menuHtml, startOf } from './menu.mjs';
 import { closePane, toggleFull } from './today.mjs';
 
@@ -54,6 +54,14 @@ function go(at) {
   setTimeout(arrive); // after the code that asked for it, because some tools still tidy up
 }
 
+// The address becomes this one, without a step in the history and without a drawing. For an action that takes the open thing from its list: the drawing after it then shows this.
+// It gives back what puts the old address back when the action was refused, unless the person went on meanwhile
+function instead(at) {
+  const was = location.pathname;
+  history.replaceState(null, '', at);
+  return () => { if (location.pathname === at) history.replaceState(null, '', was); };
+}
+
 function arrive() { document.getElementById('ask').close(); route(); } // the browser's Back closes an open question
 
 function title(text) { document.title = text ? `${text} | ${ctx.name}` : ctx.name; }
@@ -92,7 +100,7 @@ function shut() {
   const main = $('#app main');
   left = main.querySelector('.pane').dataset.job;
   closePane(main);
-  go(address(main.dataset.page));
+  go(address(main.dataset.page, main.dataset.view)); // the page of a tool it was opened on, or the list
 }
 
 function keyOf(el) {
@@ -113,30 +121,35 @@ async function counts() {
   return true;
 }
 
+const viewAt = (page, sub) => screens[page]?.views?.find(v => inView(v, sub))?.id ?? '';
 async function toolPage(el, id, sub) {
   await (await import('./tool.mjs')).show(el, sub, ctx, id);
 }
 
+const ROWS = ':is(.list, .view)';
 // Every drawing gets a new <main>. An answer that comes after the person has moved on lands in one that is gone
 async function draw(moved) {
   const old = $('#app main'), { page, sub } = parse(location.pathname, ids()), was = old?.querySelector('.pane')?.dataset.job ?? left;
-  const same = old && old.dataset.page === page, again = !moved;
-  const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '', inList = active?.closest?.('.list') ? '.list ' : '', inWork = !!active?.closest?.('.work');
+  const same = old && old.dataset.page === page, again = !moved, view = viewAt(page, sub), from = old?.path;
+  const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '', inList = active?.closest?.('.list, .view') ? ROWS + ' ' : '', inWork = !!active?.closest?.('.work');
   left = '';
   const places = same ? ['.page', '.list', '.work'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
   const el = document.createElement('main');
   el.dataset.page = page;
+  el.path = location.pathname;
   if (same) { // what was there stays until the new drawing is ready, but never the details that were closed
-    el.innerHTML = old.innerHTML; el.className = old.className; el.dataset.view = old.dataset.view ?? '';
-    if (!sub) { el.querySelector('.pane')?.remove(); el.className = ''; }
+    const page = old.querySelector('.page'), pane = old.querySelector('.pane'), live = moved && view && page?.live === view;
+    if (live) { el.append(page); if (pane) el.append(pane.cloneNode(true)); } else el.innerHTML = old.innerHTML;
+    el.className = old.className; el.dataset.view = old.dataset.view ?? '';
+    if (!sub || sub === view || view !== el.dataset.view) { el.querySelector('.pane')?.remove(); el.classList.remove('open', 'full'); }
   }
   if (page === 'setup') el.style.gridColumn = '1 / -1';
   const app = $('#app');
   if (old) old.replaceWith(el); else app.append(el);
   if (page === 'setup') { $('#menu')?.remove(); $('#bar')?.remove(); app.className = ''; app.style.cssText = own('socket'); }
   else if (!$('#menu')) { el.insertAdjacentHTML('beforebegin', '<nav id="menu" aria-label="Menu"></nav>'); el.insertAdjacentHTML('afterend', '<nav id="bar" aria-label="Main pages"></nav>'); }
-  const at = location.pathname; // another one after the drawing: the job is done and the next one is open, from its top
-  const keep = () => places.forEach(([s, y]) => { const box = el.querySelector(s); if (box && (s === '.list' || (s === '.page' ? el.dataset.view === old.dataset.view : !(moved || location.pathname !== at)))) box.scrollTop = y; });
+  const other = () => moved || location.pathname !== from; // also after a result: the job is done and the next one is open, from its top
+  const keep = () => places.forEach(([s, y]) => { const box = el.querySelector(s); if (box && (s === '.list' || (s === '.page' ? el.dataset.view === old.dataset.view : !other()))) box.scrollTop = y; });
   keep();
   menu();
   title(page[0].toUpperCase() + page.slice(1));
@@ -151,13 +164,14 @@ async function draw(moved) {
     el.innerHTML = `<div class="page"><section class="card pad">${wrong('This page did not open.')}</section></div>`;
     el.querySelector('[data-a="again"]')?.addEventListener('click', () => draw(false));
   }
+  el.path = location.pathname;
   if (!el.isConnected) return;
   keep();
-  if (moved || location.pathname !== at) el.querySelector('.row[aria-current]')?.scrollIntoView({ block: 'nearest' }); // after Next, or a result, the open row may stand further down
+  if (other()) el.querySelector('.row[aria-current]')?.scrollIntoView({ block: 'nearest' }); // after Next, or a result, the open row may stand further down
   if (document.activeElement && document.activeElement !== document.body && (again || el.contains(document.activeElement))) return;
   if ($('dialog[open]')) return;
-  if (again) { if (key) (el.querySelector(inList + key) ?? el.querySelector(key) ?? (inWork ? el.querySelector('.pane h2, .work h2') : null) ?? el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
-  const row = was && !el.querySelector('.pane') && el.querySelector(`.list [href="${CSS.escape(was)}"]`);
+  if (again) { if (key || other()) ((key && (el.querySelector(inList + key) ?? el.querySelector(key))) || (inWork || other() ? el.querySelector('.pane h2, .work h2') : null) || el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
+  const row = was && !el.querySelector('.pane') && el.querySelector(`${ROWS} [href="${CSS.escape(was)}"]`);
   if (row && row.checkVisibility()) return row.focus();
   (el.querySelector('.pane h2, .day.open .work h2') ?? el.querySelector('h1'))?.focus({ preventScroll: true });
 }
@@ -208,7 +222,7 @@ async function load() {
 
 async function boot() {
   ctx = {
-    name: document.querySelector('meta[name="app"]').content, parts, api, act, go, menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
+    name: document.querySelector('meta[name="app"]').content, parts, api, act, go, instead, menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
     reload: async () => { const s = await load(); if (s.error) return toast(s.error); await refresh(); loadScreens(); },
     setBrand(id) {
       ctx.brand = Number(id) || 0;
