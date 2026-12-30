@@ -48,8 +48,8 @@ export async function show(el, sub, ctx) {
   const near = () => { const i = rows.findIndex(here); return i < 0 ? ['', ''] : [at(rows[i - 1]), at(rows[i + 1])]; };
   seen.shown = Math.max(seen.shown, Math.ceil((rows.findIndex(here) + 1) / 100) * 100); // whoever is open stands in the list, also after Next
 
-  const only = ctx.brand ? `${ctx.brands.find((b) => Number(b.id) === ctx.brand)?.name ?? ''} only` : '', add = btn('Add a customer', { a: 'add', icon: 'Add' }), n = Number(data.doubles?.length ?? data.doubles) || 0;
-  el.innerHTML = `<div class="page">${data.error ? top(FAILED) : top(all.length ? `${all.length.toLocaleString('en-IN')} ${all.length === 1 ? 'customer' : 'customers'}` : 'No customers yet', add, only)}${data.error ? `<section class="card pad">${wrong(data.error)}</section>` : `<section class="card list" aria-label="Customers">`
+  const only = ctx.brand ? `${ctx.brands.find((b) => Number(b.id) === ctx.brand)?.name ?? ''} only` : '', add = btn('Add a customer', { a: 'add', icon: 'Add' }), n = Number(data.doubles?.length ?? data.doubles) || 0, mine = filterRows(all, { brand: ctx.brand }).length;
+  el.innerHTML = `<div class="page">${data.error ? top(FAILED) : top(mine ? `${mine.toLocaleString('en-IN')} ${mine === 1 ? 'customer' : 'customers'}` : 'No customers yet', add, only)}${data.error ? `<section class="card pad">${wrong(data.error)}</section>` : `<section class="card list" aria-label="Customers">`
     + (n ? `<p class="note"><span>${n === 1 ? 'One customer may be here twice.' : `${n} customers may be here twice.`}</span><a class="lnk" href="/customers/doubles">Look at ${n === 1 ? 'it' : 'them'}</a></p>` : '')
     + (all.length ? `<div class="fr bar">${field({ id: 'cq', label: 'Find in this list', value: seen.q })}${field({ id: 'cs', label: 'Status', value: seen.status, options: STATUS })}</div><div id="cl"></div>`
       : empty('hello', 'Nothing here yet', 'Start with the people you want to reach.')) + '</section>'}</div>`;

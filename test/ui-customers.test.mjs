@@ -81,6 +81,15 @@ test('search offers a team member no settings but Look', () => {
   assert.equal(actions('quote', ctx)[0].type, 'quote');
 });
 
+test('with a brand chosen, the band counts the customers of that brand', async () => {
+  const { show } = await import('../base/ui/customers.mjs'), el = { isConnected: true, innerHTML: ' ', querySelector: () => null, classList: { toggle() {} } };
+  const customers = [{ id: 1, name: 'Demo Shop', brands: { 1: 'new' } }, { id: 2, name: 'Sample Gym', brands: { 2: 'new' } }, { id: 3, name: 'Sample Salon', brands: { 1: 'new' } }];
+  for (const [brand, want] of [[0, '3 customers'], [1, '2 customers'], [2, '1 customer'], [3, 'No customers yet']]) {
+    await show(el, '', { brand, brands: [1, 2, 3].map(id => ({ id, name: `Brand ${id}` })), title() {}, api: async () => ({ customers, doubles: 0 }) });
+    assert.ok(el.innerHTML.includes(`${want}</h1>`), `${brand}: ${el.innerHTML.slice(0, 300)}`);
+  }
+});
+
 test('an answer that comes after the person moved on changes nothing, also not the tab', async () => {
   for (const [page, sub] of [['customers', ''], ['customers', '3'], ['customers', 'doubles']]) {
     const { show } = await import(`../base/ui/${page}.mjs`), titles = [], el = { isConnected: true, innerHTML: 'as it was', querySelector: () => null };

@@ -75,6 +75,21 @@ test('the details of a call, by mouse, by keyboard and on a phone', { skip: exe 
     await p.size(1366, 768); await p.click('#pane-shut'); await p.until('!document.querySelector(".pane")');
   });
 
+  await t.test('the list fails while the details fill the page: the reason can be seen, and the call comes back as it was', async () => {
+    await p.click('.list .row'); await p.until('document.activeElement.tagName === "H2"'); await p.click('#pane-full');
+    await p.run('(() => { const real = window.fetch; window.fetch = (u, o) => (String(u).endsWith("/today") ? Promise.reject(new Error("off")) : real(u, o)); window.on = () => { window.fetch = real; }; })()');
+    await p.run('document.querySelector("#brand").dispatchEvent(new Event("change", { bubbles: true }))'); await p.until('document.querySelector("h1").textContent.includes("did not load")');
+    assert.equal(await p.run('document.querySelector("[data-a=again]").checkVisibility({ visibilityProperty: true })'), true);
+    await p.run('window.on()'); await p.click('[data-a=again]'); await p.until('document.querySelector(".pane h2")'); assert.ok(await p.run('document.querySelector(".pane").offsetWidth > 900'));
+    await p.click('#pane-shut'); await p.until('!document.querySelector(".pane")');
+  });
+
+  await t.test('in a half window the small message leaves the buttons of the details free', async () => {
+    await p.size(960, 700); await p.click('.list .row'); await p.until('document.activeElement.tagName === "H2"');
+    assert.equal(await p.run('getComputedStyle(document.querySelector("#live")).bottom'), '96px');
+    await p.size(1366, 768); assert.equal(await p.run('getComputedStyle(document.querySelector("#live")).bottom'), '24px'); await p.click('#pane-shut'); await p.until('!document.querySelector(".pane")');
+  });
+
   await t.test('a phone: the bar, the menu, and back to the list after a result', async () => {
     await p.size(375, 740); await p.go(app.base + '/caller'); await p.until('document.querySelectorAll(".list .row").length >= 3');
     assert.equal(await p.run('document.documentElement.scrollWidth'), 375); assert.equal(await p.run('document.querySelector("#menu").checkVisibility()'), false);
@@ -83,6 +98,7 @@ test('the details of a call, by mouse, by keyboard and on a phone', { skip: exe 
     await p.key('Escape'); assert.equal(await p.run('document.querySelector("#menu").checkVisibility()'), false); assert.equal(await cursor(), 'tools');
     await p.click('.list .row'); await p.until('document.activeElement.tagName === "H2"'); await settled();
     assert.deepEqual(await p.run('[document.querySelector(".pane").offsetWidth, document.querySelector(".list .row").checkVisibility({ visibilityProperty: true }), document.querySelector("#bar").checkVisibility()]'), [375, false, true]);
+    await p.click('#tools'); await p.key('6'); await settled(); assert.equal(await open(), 3, 'not while the menu covers the call'); await p.click('#tools');
     await p.key('6'); await p.until('!document.querySelector(".pane") && location.pathname === "/caller"'); assert.equal(await open(), 2);
   });
   assert.deepEqual(p.errors, []);

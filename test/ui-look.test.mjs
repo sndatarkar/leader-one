@@ -49,6 +49,7 @@ test('the band says how many, and never "nothing" when it does not know', () => 
   const words = ['email waits for you', 'emails wait for you'];
   assert.equal(bandTitle({ n: 1, words }), '1 email waits for you');
   assert.equal(bandTitle({ n: 1200, words }), '1,200 emails wait for you');
+  assert.equal(bandTitle({ n: 2 }), '2 things wait here'); // a tool without words of its own
   assert.equal(bandTitle({ n: 0, words }), 'Nothing waits here');
   assert.equal(bandTitle({ n: 0, words, none: 'Nothing waits for you' }), 'Nothing waits for you');
   assert.equal(bandTitle({ n: 0, words, failed: true }), 'The list did not load');

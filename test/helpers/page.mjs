@@ -47,7 +47,7 @@ export async function openPage(url, { cookie, width = 1366, height = 768 } = {})
     size: (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }),
     go: (to) => send('Page.navigate', { url: to }),
     async picture(file) { fs.writeFileSync(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); },
-    async stop() { const gone = new Promise(r => child.once('exit', r)); child.kill(); await gone; await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 60, retryDelay: 250 }).catch(() => {}); },
+    async stop() { const gone = new Promise(r => child.once('exit', r)); child.kill(); await Promise.race([gone, new Promise(r => setTimeout(r, 5000))]); child.unref(); to.destroy(); from.destroy(); /* Windows can keep a closed browser half alive for minutes */ await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 60, retryDelay: 250 }).catch(() => {}); },
   };
   await page.size(width, height);
   if (cookie) { const [name, ...value] = cookie.split('='); await send('Network.setCookie', { name, value: value.join('='), url: new URL(url).origin }); }
