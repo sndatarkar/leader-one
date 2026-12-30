@@ -1,5 +1,6 @@
 // Prospector: picks who to write to, one by one, and writes to them from the Meeticulous mailbox. What the parts of a tool
 // are: ARCHITECTURE.md, "A tool describes itself". The mailbox and the sending are the base's, base/email/.
+import { sendingHealth } from '../../base/health.mjs';
 import { settle } from '../../base/prospects.mjs';
 import { makeReader } from '../../base/reader.mjs';
 import { checksState, makeChecker, recheck, setChecks } from './check.mjs';
@@ -32,6 +33,7 @@ export default {
     return {
       today: (user) => jobs(b, user),
       note: () => countLine(b),
+      health: () => sendingHealth(b, 'prospector', 'sending-prospector', 'Prospector', b.db.prepare(`SELECT created_at at, reply_id IS NULL cold FROM prospect_outbox WHERE state='queued'`).all(), b.db.prepare('SELECT MAX(sent_at) at FROM prospect_outbox WHERE email_id IS NOT NULL').get().at ?? 0),
       routes: [
         team('GET', '/people', ({ query }) => ({ ...list(b, query), checks: checksState(b) })),
         team('GET', '/people/:id', ({ user, params }) => { const d = detail(b, params.id, user); return d ? { ...d, today: mails.newToday(b, b.now()), cap: mails.CAP, mail: mail() } : { error: "Can't find that website." }; }),

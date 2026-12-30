@@ -25,7 +25,7 @@ export async function show(el, sub, ctx, id) {
     style: ` style="${own(id)}"`,
     head: (now, today) => `<h1 tabindex="-1" aria-label="${esc(name)}">${lockup(id, 34)}</h1>${action('')}<p class="s">${esc(tool.job)}</p>${today.notes?.[id] ? `<p class="s">${esc(today.notes[id])}</p>` : ''}`,
     blank: () => '',
-    after: (jobs, blank, view) => (jobs.length || view ? '' : empty('done', `Nothing waiting in ${name}`, tool.job, action(jobs.some(isDue) ? '' : 'go'))),
+    after: (jobs, blank, view) => (jobs.length || view || screen.noJobs ? '' : empty('done', `Nothing waiting in ${name}`, tool.job, action(jobs.some(isDue) ? '' : 'go'))),
   });
   if (!el.isConnected) return;
   el.addEventListener('click', async e => {

@@ -1,6 +1,6 @@
 // Poster: plans and writes posts for X. What the parts of a tool are: ARCHITECTURE.md, "A tool describes itself".
 import { makePosterTools } from './claude.mjs';
-import { makeCommunity } from './community.mjs';
+import { community, makeCommunity } from './community.mjs';
 import { changes } from './db.mjs';
 import { waiting } from './posts.mjs';
 import { keepUp, posterRoutes } from './routes.mjs';
@@ -21,8 +21,13 @@ export default {
       today(user) {
         if (user.role !== 'owner') return [];
         const { check, wrong } = waiting(base, now()), job = { type: 'post', customerId: null, brandId: null, dueAt: now(), when: 'day' };
-        return [...(check ? [{ ...job, id: 'poster-posts', title: many(check, 'post to read', 'posts to read'), line: 'They go out only if you approve', approve: true }] : []),
-          ...(wrong ? [{ ...job, id: 'poster-problems', title: many(wrong, 'post needs a look', 'posts need a look'), line: "It didn't go out as planned" }] : [])];
+        return [...(check ? [{ ...job, id: 'poster-posts', count: check, title: many(check, 'post to read', 'posts to read'), line: 'They go out only if you approve', approve: true }] : []),
+          ...(wrong ? [{ ...job, id: 'poster-problems', count: wrong, title: many(wrong, 'post needs a look', 'posts need a look'), line: "It didn't go out as planned" }] : [])];
+      },
+      // only what is switched on
+      health() {
+        const line = (id, name, { on, problem }, fix) => (on ? [{ id, name, state: problem ? 'broken' : 'works', since: null, why: problem ?? null, fix: problem ? fix : null }] : []);
+        return [...line('x', 'X', base.getSetting('poster_x', {}), 'Look at X in the settings of Poster.'), ...line('community', 'Posts to the community', community(base), 'Look at the community in the settings of Poster.')];
       },
       routes: posterRoutes(base, { x, sender }),
       // Neither does anything until the owner switches it on

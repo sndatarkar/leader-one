@@ -50,11 +50,12 @@ export function makeSender({ O, lists, mailer, resolver = defaultResolver(), now
     catch (e) { if ((e.errcode & 255) !== 19) throw e; list.drop(m, /UNIQUE/.test(e.message) ? 'address already emailed' : e.message); return null; }
   }
 
+  // The pause stops everything but a message to the owner, so that one waits an hour before it tries a wrong password again
   async function deliver(list, m, mail) {
     try { await mailer.send({ ...mail, messageId: m.message_id }); }
     catch (e) {
       const error = String(e.message).slice(0, 200);
-      if (e.kind === 'auth') { list.again(m, { at: null, tries: m.attempts, error }); pause(O, { reason: `Couldn't sign in to the mailbox. Check ${O.box ? 'MEET_SMTP_PASS' : 'the email password'} in the .env file.`, now: now() }); }
+      if (e.kind === 'auth') { list.again(m, { at: m.owner ? now() + REFUSED_WAIT : null, tries: m.attempts, error }); pause(O, { reason: `Couldn't sign in to the mailbox. Check ${O.box ? 'MEET_SMTP_PASS' : 'the email password'} in the .env file.`, now: now() }); }
       else if (e.kind === 'rejected') { list.failed(m, 'The address was refused.'); if (list.bounced) list.bounced(m); else bounced(O, list.table, m, { now: now() }); }
       else if (e.kind !== 'temporary') await settle(list, m); // the connection dropped part-way
       else if (m.attempts < RETRY.length) list.again(m, { at: now() + RETRY[m.attempts], tries: m.attempts + 1, error });

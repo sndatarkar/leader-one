@@ -49,15 +49,18 @@ export function queue(b, { tool, ref, customerId, contactId, brandId, subject, b
     });
   } catch (e) { if (/UNIQUE/.test(e.message)) return { error: 'This is already on its way.' }; if ((e.errcode & 255) === 19) return { error: 'This customer is on the Never contact list.' }; throw e; }
 }
+// Until the owner saves an address, it is the one that tests go to
+export const ownerEmail = (b) => b.getSetting('owner.email', '') || b.getSetting('sending', {}).testAddress || '';
 // What the app tells its owner, such as "email is broken". The address comes from Settings when it leaves
 export function toOwner(b, { subject, text }) {
-  if (!isUsableEmail(b.getSetting('owner.email', ''))) return { error: 'Add your own email address in Settings first.' };
+  if (!isUsableEmail(ownerEmail(b))) return { error: 'Add your own email address in Settings first.' };
   const now = b.now(); return { ok: true, id: Number(b.db.prepare(`INSERT INTO emails_out (tool,ref,subject,body,leave_at) VALUES ('${OWNER}',?,?,?,?)`).run(crypto.randomUUID(), String(subject).slice(0, 300), String(text).slice(0, 10_000), now).lastInsertRowid) };
 }
 
 // ---------- back to a person ----------
 const back = (b, where, why, ...a) => Number(b.db.prepare(`UPDATE emails_out SET state='back', sent_at=NULL, error=? WHERE ${where}`).run(why, ...a).changes);
 export const takeBack = (b, id) => (back(b, `state='waiting' AND tool<>'${OWNER}' AND id=?`, null, Number(id) || 0) ? { ok: true } : { error: 'Too late to undo. This email has already left the queue.' });
+export const stopOwner = (b, id) => ({ ok: !!back(b, `state='waiting' AND tool='${OWNER}' AND id=?`, null, Number(id) || 0) }); // too late to be of use
 export const allBack = (b, why, box) => back(b, `state='waiting'${box ? ` AND ${inBox(box)}` : ''}`, why); // another mode of one mailbox, or an old backup: nothing goes by itself
 // a first email went to this address from this list. The database refuses a second one as well
 export const firstLeft = (b, email) => !!b.db.prepare(`SELECT 1 FROM emails_out WHERE to_email=? AND first=1 AND test=0 AND state IN ('sending','sent','unsure')`).get(sameEmail(email));
@@ -71,12 +74,13 @@ export function settle(b, id, wasSent, user) {
 // ---------- out ----------
 const wait = (reason, more) => ({ ok: false, final: false, reason, ...more }), never = (reason) => ({ ok: false, final: true, reason });
 const about = (b, m) => { const c = customerOf(b, m.customer_id, null), known = c?.brands[m.brand_id]; return { c, cold: !!known && !known.talked, first: !!known && !known.talked && !known.wrote }; };
+export const isCold = (b, m) => about(b, m).cold; // they never answered, so it waits for sending hours and its turn
 // Prospector's first email to this address left after the approval, by the app or by hand, so this one isn't a first any more
 const prospected = (b, m) => !!b.db.prepare(`SELECT 1 FROM prospect_emails e JOIN prospects p ON p.id=e.prospect_id LEFT JOIN prospect_contacts c ON c.prospect_id=p.id WHERE (c.email=? OR p.email_hash=?) AND e.number=1 AND e.copied_at>?`).get(m.to_email, hashOf(b, m.to_email), m.approved_at);
 // Emails were stopped, or they said no, after the approval. The customers it happened to
 const stopped = (b, m) => b.db.prepare(`SELECT customer_id id FROM customer_brands WHERE brand_id=? AND customer_id IN (SELECT value FROM json_each(?)) AND (emails_stopped_at>? OR (status='lost' AND changed_at>?))`).all(m.brand_id, JSON.stringify(group(b, m.customer_id).map(c => c.id)), m.approved_at, m.approved_at).map(r => r.id);
 export function may(b, m, now) {
-  if (m.owner) return isUsableEmail(b.getSetting('owner.email', '')) ? { ok: true } : never('there is no address for the owner in Settings');
+  if (m.owner) return isUsableEmail(ownerEmail(b)) ? { ok: true } : never('there is no address for the owner in Settings');
   const why = notReady(b, now); if (why) return wait(why);
   const { c, cold, first } = about(b, m), to = c && openEmails(b, c).find(x => x.same === m.to_email.toLowerCase()); // by address: joined customers can have it twice
   if (!c) return never('the customer no longer exists');
@@ -109,7 +113,7 @@ export function outList(b) {
     read: (id) => own(base.read(id)), stuck: () => b.db.prepare(`SELECT * FROM emails_out WHERE state='sending' AND ${mine}`).all().map(own),
     may: (m, now) => may(b, m, now), spaced: (m) => !m.owner && about(b, m).cold,
     mail(m) {
-      if (m.owner) return { to: b.getSetting('owner.email'), fromName: b.getSetting('identity', {}).senderName || brandsOf(b)[0]?.name, subject: m.subject, text: m.body };
+      if (m.owner) return { to: ownerEmail(b), fromName: b.getSetting('identity', {}).senderName || brandsOf(b)[0]?.name, subject: m.subject, text: m.body };
       const mail = outgoing(b, m); return { ...mail, attachments: [...mail.attachments, ...readFiles(dataDir(b), JSON.parse(m.files_json)).map(f => ({ filename: f.as, contentType: f.type, content: f.content }))] };
     },
     // what they are now, not when it was approved: another email may have left since
