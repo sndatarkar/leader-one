@@ -37,7 +37,8 @@ export function onLeave(el, fn) {
 // ---------- logos ----------
 const svg = (inside, size) => `<svg class="lg" viewBox="0 0 48 48" width="${Number(size)}" height="${Number(size)}" aria-hidden="true">${inside}</svg>`;
 const known = (tool) => Object.hasOwn(ART, tool);
-export const own = (tool) => (known(tool) ? `--c:var(--${tool});--cw:var(--${tool}-w,var(--${tool}))` : '--c:var(--soft);--cw:var(--soft)');
+// A tool's four colours: its logo, its words, a filled ground, and the words on that
+export const own = (tool) => (known(tool) || tool === 'socket' ? `--c:var(--${tool});--cw:var(--${tool}-w);--b:var(--${tool}-b);--bi:var(--${tool}-i)` : '--c:var(--soft);--cw:var(--soft);--b:var(--line);--bi:var(--ink)');
 export const socket = (size = 30, mood = 'hello') => svg(PLATE + (FACE[mood] ?? FACE.hello), size);
 // What the base itself did has Socket's face
 export const mod = (tool, size = 28, asleep) => `<span class="mod" style="${own(tool)}">${known(tool) ? svg(ART[tool](asleep), size) : socket(size)}</span>`;
