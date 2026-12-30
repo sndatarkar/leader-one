@@ -31,7 +31,7 @@ export function jobs(b, user) {
   // the customer or the find, or null: someone who said no waits for nothing
   const who = (key, email) => {
     const id = bySource(b, 'leader', String(key)), rows = id ? visible(b, id, user) : [], l = finds.get(key);
-    return rows.some(c => c.never_at) || halted.get(key) === 'never' || isDnc({ email, phone: l?.phone, domain: l?.website }) ? null : { customerId: rows[0]?.id ?? null, brandId: RAJMUDRA, title: rows[0]?.name ?? l?.name ?? email };
+    return rows.some(c => c.never_at) || ['never', 'notfit'].includes(halted.get(key)) || isDnc({ email, phone: l?.phone, domain: l?.website }) ? null : { customerId: rows[0]?.id ?? null, brandId: RAJMUDRA, title: rows[0]?.name ?? l?.name ?? email };
   };
   for (const r of replies) { const c = who(r.lead_key, r.from_email); if (c) out.push({ id: `reply-${r.id}`, type: 'reply', ...c, line: 'They replied', said: String(r.body ?? '').slice(0, 2000), dueAt: r.received_at, when: 'day', ...(r.test && { folded: 'Answers to your tests' }) }); }
 

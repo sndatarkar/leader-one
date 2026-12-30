@@ -79,9 +79,9 @@ test('jobs run when they are due, one run of each at a time, and one that fails 
 test('a tool that is described wrongly is not used, and the reason says what to put right', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tools-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); let n = 0;
   const why = async (over, id = 'demo' + ++n) => { const d = path.join(dir, String(++n)); fs.mkdirSync(path.join(d, id), { recursive: true }); fs.writeFileSync(path.join(d, id, 'tool.mjs'), `export default { id: '${id}', name: 'Demo', group: 'keep', job: 'Tries', access: 'team', needs: [], takes: [], changes: [], start: () => ({ today: () => [], routes: [], jobs: [], claude: [] }), ${over} };`); return (await findTools(d))[0].why; };
-  assert.equal(await why(''), null); assert.match(await why('', 'leader'), /in use/); assert.equal(await why('', 'mailer'), null); assert.match(await why('', 'login'), /in use/);
+  assert.equal(await why(''), null); assert.match(await why('', 'prospector'), /in use/); assert.equal(await why('', 'leader'), null); assert.equal(await why('', 'mailer'), null); assert.match(await why('', 'login'), /in use/);
   for (const [over, re] of [[`id: 'other'`, /name of its folder/], [`acces: 'team'`, /acces/], [`access: 'all'`, /access/], [`group: 'x'`, /group/], [`job: ''`, /name and a job/], [`needs: ['fax']`, /needs/], [`takes: 'call'`, /takes/], [`offer: 1`, /offer/], [`changes: [{ n: 2, name: 'a', up() {} }]`, /numbered/], [`start: 1`, /start/]]) assert.match(await why(over), re, over);
-  const own = new Set([...fs.readFileSync(path.join(ROOT, 'server.mjs'), 'utf8').matchAll(/['"]\/api\/([a-z]+)/g)].map(m => m[1])); assert.ok(own.size > 10); for (const id of own) assert.match(await why('', id), /in use/, `the app answers /api/${id} itself`);
+  const own = new Set([...['server.mjs', 'gmaps/routes.mjs'].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n').matchAll(/['"]\/api\/([a-z]+)/g)].map(m => m[1])); assert.ok(own.size > 10); for (const id of own) assert.match(await why('', id), /in use/, `the app answers /api/${id} itself`);
   assert.deepEqual(await findTools(path.join(dir, 'no such folder')), []);
 });
 test('parts that are not whole stop only that tool', async () => {

@@ -113,16 +113,16 @@ Today there are two loops that do the same: `outreach/worker.mjs` and `prospects
 
 **Keeps**
 
-- [ ] Find businesses: city, areas, kinds of business, most results, how long it will take, start, stop, start again after a crash, at most two at once, waits for Docker
-- [ ] Searches: progress, how much of the city is covered, and what they found
-- [ ] Repeat a search every so many hours: add, pause, turn on, delete
-- [ ] All finds with every filter of today: contact first, has email, no website, state, priority P1 to P3, grade A to D, what is missing, kind of website, kind of free page, from which search, and words. Sort by best match, reviews, rating, name
-- [ ] A find: facts, why it scored this way, what to say, call, WhatsApp, copy the text, status and note
-- [ ] Look for missing contact details, up to 500 at a time
-- [ ] Score all again, both scorings, and export CSV and JSON (owner)
-- [ ] The counts from today's Dashboard: who to contact, grades, most common kinds of business
-- [ ] **Backlinks:** drop lists, find contact details with live progress, export, clear all. Owner only, as today. It is under "Bring a list" here and not in Prospector, because its table and code are Leader's, and an owner without Prospector access may use it today **(my call)**
-- [ ] **Saved lists** at `/admin/lists`, with their CSV files (owner)
+- [x] Find businesses: city, areas, kinds of business, most results, how long it will take, start, stop, start again after a crash, at most two at once, waits for Docker
+- [x] Searches: progress, how much of the city is covered, and what they found
+- [x] Repeat a search every so many hours: add, pause, turn on, delete
+- [x] All finds with every filter of today: contact first, has email, no website, state, priority P1 to P3, grade A to D, what is missing, kind of website, kind of free page, from which search, and words. Sort by best match, reviews, rating, name
+- [x] A find: facts, why it scored this way, what to say, call, WhatsApp, copy the text, status and note
+- [x] Look for missing contact details, up to 500 at a time
+- [x] Score all again, both scorings, and export CSV and JSON (owner)
+- [x] The counts from today's Dashboard: who to contact, grades, most common kinds of business
+- [x] **Backlinks:** drop lists, find contact details with live progress, export, clear all. Owner only, as today. It is under "Bring a list" here and not in Prospector, because its table and code are Leader's, and an owner without Prospector access may use it today **(my call)**
+- [x] **Saved lists** at `/admin/lists`, with their CSV files (owner)
 
 **Keep** makes a customer through `base.customers.add`, then Mailer gets a first email if there is an address. **Not a fit** hides it. Undo works for both.
 A status set in the old screen still goes through the base.

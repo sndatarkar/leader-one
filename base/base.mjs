@@ -7,6 +7,7 @@ import * as customers from './customers.mjs';
 import * as dnc from './dnc.mjs';
 import { makeEmail } from './email/email.mjs';
 import * as history from './history.mjs';
+import * as look from './look.mjs';
 import * as next from './next.mjs';
 import * as numbers from './numbers.mjs';
 import { isUsableEmail } from './policy.mjs';
@@ -27,6 +28,7 @@ export function makeBase(O, now = Date.now, outside = {}) {
     next: calls(next, 'add', 'done', 'move', 'get', 'open'),
     brands: calls(brands, 'get', 'all', 'change', 'own', 'setPosts'),
     numbers: calls(numbers, 'save', 'of'),
+    look: calls(look, 'google', 'website'),
     undo: calls(undo, 'around', 'back'),
     busy: Object.assign((kind, fn) => busy.busy(b, kind, fn), { running: () => busy.running(b) }),
     owner: {

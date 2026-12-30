@@ -21,5 +21,4 @@ function prospector(b, user) {
   return jobs;
 }
 
-// Leader has none: new finds never fill Today. Mailer's stand in tools/mailer/today.mjs
 export const OLD_TODAY = { prospector };

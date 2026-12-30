@@ -210,3 +210,10 @@ main{border-radius:16px 16px 0 0;min-height:88vh}
 
 /* a number to dial */
 .dial{font-size:28px;font-weight:600;user-select:all}
+
+/* leader: the list of finds, and one beside it where there is room */
+.ld{container-type:inline-size;grid-template-columns:minmax(0,1fr)}.ld>*{min-width:0}.ld progress{width:100%;accent-color:var(--leader)}.ld summary{cursor:pointer;font-weight:600}.ld details>:not(summary){margin-top:10px}
+.ld-split{display:grid;gap:24px;grid-template-columns:minmax(0,1fr);align-items:start}.ld-split>*{min-width:0}.ld-split:not(.open) .ld-detail{display:none}.ld-find h2,.ld-find h3{overflow-wrap:anywhere}.ld-find .acts{margin-bottom:0}
+.ld-drop{width:100%;min-height:96px;flex-wrap:wrap}.ld-drop.hot{background:var(--pick)}
+@container(min-width:640px){.ld-split.open{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}.ld-split .ld-bk{display:none}}
+@container(max-width:639px){.ld-split.open .ld-rows,.ld:has(>.ld-split.open)>:not(.ld-split){display:none}}

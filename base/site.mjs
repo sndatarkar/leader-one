@@ -15,7 +15,8 @@ export const isPrivate = (ip) => !net.isIP(ip) || PRIVATE.check(ip, net.isIPv6(i
 const parse = (u, base) => { try { const x = new URL(u, base); return /^https?:$/.test(x.protocol) ? x : null; } catch { return null; } };
 const bare = (h) => h.replace(/^www\./, '');
 
-async function readHtml(start, { get, lookup }) {
+// One page, or null when it can't be read. It never opens a private address, also not after a redirect
+export async function readHtml(start, { get = fetch, lookup = dns.lookup } = {}) {
   const signal = AbortSignal.timeout(TIMEOUT); let url = start;
   try {
     for (let i = 0; i <= HOPS; i++) {

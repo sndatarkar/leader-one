@@ -101,7 +101,7 @@ export function link(b) {
   return n;
 }
 
-// { id, existed }, or { error, matches } when a person must choose. asNew: "none of these"
+// { id, existed }, or { error, matches } when a person must choose. Then customerId: the one they chose, or asNew: "none of these"
 export function add(b, d) {
   const { tool, user, brandId = null, asNew = false } = d; if (!tool) throw new Error('add() needs the tool it is for'); const closed = closedTo(b.db, user);
   if (closed.includes(tool)) return { error: 'You may not add people there.' };
@@ -111,7 +111,8 @@ export function add(b, d) {
   if (contacts.some(c => has(b, { [c.kind === 'email' ? 'email' : 'phone']: c.value })) || (site && has(b, { website: d.website }))) return NEVER;
   const own = d.placeKey && ask(b, 'SELECT * FROM customers WHERE place_key=?').get(d.placeKey);
   if (own && closed.includes(own.tool)) return { error: "Can't add this one." }; // can't happen today: only open entries have a place
-  const found = own ? [own] : asNew ? [] : matches(b, { site, contacts, placeKey: d.placeKey });
+  const chosen = d.customerId ? visible(b, d.customerId, user)[0] : null; if (d.customerId && !chosen) return { error: "Can't find that customer." };
+  const found = own ? [own] : chosen ? [chosen] : asNew ? [] : matches(b, { site, contacts, placeKey: d.placeKey });
   if (found.length > 1) return { error: 'More than one customer matches. Choose the right one.', matches: found.map(c => ({ id: c.id, name: c.name, area: c.area })) };
   const secret = NAMED.has(tool);
   return together(b, () => {

@@ -90,5 +90,5 @@ test('resetting a password never changes the structure either', (t) => {
   const r = spawnSync(process.execPath, ['outreach/reset-password.mjs', 'owner'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DB_FILE: file } }); assert.equal(r.status, 1); assert.match(r.stderr, /Start the app once first/); assert.deepEqual(shape(file), before);
 });
 test('a script that loads server.mjs gets an empty database, never the real one', (t) => {
-  const file = path.join(temp(), 'leads.db'); const r = spawnSync(process.execPath, ['-e', `import('./server.mjs').then(m => { console.log(typeof m.extract); process.exit(0); })`], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DB_FILE: file } }); assert.match(r.stdout, /function/, r.stderr); assert.equal(fs.existsSync(file), false);
+  const file = path.join(temp(), 'leads.db'); const r = spawnSync(process.execPath, ['-e', `import('./server.mjs').then(() => { console.log('loaded'); process.exit(0); })`], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DB_FILE: file } }); assert.match(r.stdout, /loaded/, r.stderr); assert.equal(fs.existsSync(file), false);
 });

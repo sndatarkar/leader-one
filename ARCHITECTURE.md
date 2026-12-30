@@ -100,6 +100,7 @@ The base sorts them by group, then time, then `order`. A job is **late** once it
 // tools/caller/screen.mjs
 export default {
   work(el, job, ctx) {},          // draw one job
+  list(ctx) {},                   // optional: fills the tool's list itself, as { jobs, total }. For finds, which never go to Today
   start: { name: 'Call', step: 'call' },                                  // the action at the top right: choose a customer, then the small window for that step.
                                                                           // Or choose: 'customer' with pick(customer, ctx). Or only run(ctx)
   settings: { line: 'What is in it', show(el, ctx) {} },   // optional: its own part in Settings, for the owner
@@ -144,6 +145,7 @@ export default {
 | `base.email.toOwner({ subject, text })` | To the address in the setting `owner.email`, and to nobody else. Needs no approval. It skips the pause, test mode, limits, sending hours, the check for new replies and the footer. Otherwise "email is broken" could never be told |
 | `base.history.count({ from, to, brandId, user })` | How many lines of each `what`, and the sum of `amount_paise`. Without tests and undone lines. Reporter's "Our week" uses only this |
 | `base.look.google(customerId)`, `base.look.website(customerId)` | Rating and reviews, or how the website does, now. "Not checked", with the reason, if it couldn't look |
+| `base.outside.web`, `base.outside.google` | Only in tests: stand-ins for the internet and for Docker |
 | `base.numbers.save(customerId, look)`, `.of(customerId, user)` | A client's numbers with their dates. The first ones are saved by `setStatus(…, 'client')` |
 | `base.browser.pictures(html, sizes)`, `base.browser.pdf(html)` | Makes PNG files or a PDF. The page can load nothing from outside. One at a time |
 | `base.today(user)` | Every open job of every tool, as this person sees Today |

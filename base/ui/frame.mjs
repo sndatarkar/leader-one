@@ -5,10 +5,10 @@ import { brandJobs, isDue } from './today.mjs';
 const { esc, icon, btn, mod, socket, toast, wrong } = parts;
 const TOOL_IDS = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder'];
 const PAGES = ['today', 'customers', 'settings', 'setup'];
-const OLD = ['leads', 'scrape', 'backlinks', 'prospects', 'prospects-emails', 'prospects-import', 'prospects-settings'];
+const OLD = ['prospects', 'prospects-emails', 'prospects-import', 'prospects-settings'];
 
 // Old addresses whose page has moved into this frame
-const MOVED = { dashboard: '#today', people: '#settings/people', 'poster-week': '#poster/calendar', 'poster-posted': '#poster/results', 'poster-settings': '#settings/poster', emails: '#mailer', replies: '#mailer', 'mail-settings': '#settings/mailer' };
+const MOVED = { dashboard: '#today', people: '#settings/people', 'poster-week': '#poster/calendar', 'poster-posted': '#poster/results', 'poster-settings': '#settings/poster', emails: '#mailer', replies: '#mailer', 'mail-settings': '#settings/mailer', leads: '#leader/all', scrape: '#leader/searches', backlinks: '#leader/bring' };
 
 export function oldAddress(hash) {
   const a = String(hash || '').replace(/^#/, '');

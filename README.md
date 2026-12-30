@@ -160,42 +160,55 @@ node outreach/reset-password.mjs your-username
 
 Start small, so you can see it work before running a big search.
 
-1. Open **Leader** from the menu. On the far left choose **Leader**, then **Search**. Leader, Mailer and Poster are the tools; the menu beside them shows the screens of the open one. Click the open tool again to hide that menu.
+1. Open **Leader** in the menu, then click **Find businesses**.
 2. Fill in the form:
 
    | Field | Try this first |
    |---|---|
    | **City** | `Nagpur` |
+   | **Areas** | `Dharampeth` |
+   | **Kinds of business** | `Dentist` |
    | **Most results for each search** | `10` |
-   | **Areas to search** | `Dharampeth` |
-   | **Types of business** | `Dentist` |
 
-3. Click **Start searching** and watch the progress. One search can take a few minutes.
-4. Open **Leads** to see the results, best first. Click a business for details.
-5. Click **Export CSV** to open the list in Excel or Google Sheets.
+3. Click **Find businesses** and watch the progress under **Searches**. One search can take a few minutes.
+   Docker Desktop must be open. If it isn't, the search waits and starts by itself once it is.
+4. Go back to **Leader**. The new ones are under **New to check**, best first.
+5. Look at each one and decide:
+   - **Keep** makes it a customer. If there is an email address, Mailer gets the first email to write.
+   - **Not a fit** hides it. You find it again under **All finds**, with the state **Not a fit**, and can put it back.
+   - **Undo** takes either back for 10 seconds.
 
-![Search screen](docs/images/scrape.png)
+![New to check in Leader](docs/images/leader.jpg)
 
-**Then go bigger.** Searches = areas × queries, so 20 areas × 3 queries = 60 searches, or about half an hour. You can stop at any time and press **Resume** on the Dashboard later; finished searches are not repeated.
+**Then go bigger.** Searches = areas × kinds of business, so 20 areas × 3 kinds = 60 searches, or about half an hour. The form says how long it will take. Two searches run at once, and the next ones wait. You can click **Stop** at any time and **Carry on** later; finished steps are not repeated, also after a restart.
+
+**Repeat a search.** Under **Leader > Searches**, a repeat runs again every so many hours while the app is running. You can pause it, turn it on again or delete it.
+
+**Contact details.** **Find contact details**, on the same page, visits the websites of finds without an email, up to 500 at a time.
 
 ---
 
 ## 📊 Read the results
 
-![Leads screen](docs/images/leads.png)
+**Leader > All finds** has every business, with filters, and the owner's **Download CSV** for Excel or Google Sheets. A download has what the filters show.
 
 | You see | It means |
 |---|---|
-| **Contact first** | The best leads. Start here (P1 in exports) |
-| **Contact next** | Good leads (P2 in exports) |
-| **Check by hand** | Weak match, or no way to reach them (P3 in exports) |
+| **Contact first** | The best ones. Start here (P1 in downloads) |
+| **Contact next** | Good ones (P2 in downloads) |
+| **Check by hand** | Weak match, or no way to reach them (P3 in downloads) |
 | **A to D** | How much help the business seems to need, and how able it is to pay. **A** is best |
-| **What's missing** | Gaps we found, such as no website or weak search setup |
-| **Not checked** | The app could not check (UNKNOWN in exports), which is *not* the same as "no" |
+| **What is missing** | Gaps we found, such as no website or weak search basics |
+| **Not checked** | The app could not check (UNKNOWN in downloads), which is *not* the same as "no" |
+| **Never contact** | On the do-not-contact list. It can't be kept, called or written to |
 
-The score looks for established businesses with a weak or missing website, search or social presence. Use the buttons above the list to see who to contact first, who has an email, or who has no website. **More filters** has the rest.
+The score looks for established businesses with a weak or missing website, search or social presence.
 
-Use the status and notes on each business to track who you contacted, who replied, and who said no. A business marked **Lost** gets no more emails or follow-ups. If it writes to you again, it becomes **Replied** by itself.
+Each business has a status and a note, to track who you contacted, who replied, and who said no. A business marked **Lost** gets no more emails or follow-ups. If it writes to you again, it becomes **Replied** by itself.
+
+**Bring a list** (owner). Drop a Semrush backlinks export there, and Leader looks for a contact at each website. Your saved lists are there too.
+
+The page from before is still at <http://localhost:5178/old>.
 
 ---
 
@@ -504,7 +517,7 @@ Maker shows a business what its website could look like, as two pictures: one on
 
 Prospects finds independent professionals in India who use Calendly and could use Meeticulous. It helps you prepare one personal email at a time. A person approves every email. You can copy it into your own mailbox, or [connect a mailbox](#connect-the-meeticulous-mailbox) and send it from the app.
 
-1. **Give access.** The owner opens **Leader**, then **People** at the foot of its menu, and clicks **Give access** next to each person who may use Prospects, themselves included. Nobody else sees it.
+1. **Give access.** The owner opens **Settings**, then **People**, and clicks **Give access** next to each person who may use Prospects, themselves included. Nobody else sees it.
 2. **Import.** In Semrush, export **Backlinks** or **Referring Domains** for `calendly.com` as Excel or CSV. In **Prospects > Import**, choose the file, check the columns, read what will be added, and click **Import**. If you have both exports, import Backlinks first, because a website is imported only once. A list made by hand works too, with its decisions, reasons and groups.
 3. **Wait for the checks.** The app reads each website's homepage and up to five more pages, one request every five seconds, about 400 websites an hour. It follows the website's rules for programs and stops when a website says no. Those are marked **Check by hand**.
 4. **Review.** Each website shows what was found, with the words and the page they came from. Nothing found means **Unknown**. Choose **Fits**, **Maybe**, **Not a fit** or **Do not contact**, and a group.
@@ -551,7 +564,7 @@ Real emails leave one at a time, Monday to Saturday, 10 AM to 6 PM, within the l
 
 Mailer and Prospects share one do-not-contact list. An entry made in Prospects can't be taken off it. When an email bounces, only that address is stopped, not everyone at the same website. A business whose website is on the list gets no email either, whatever its address is.
 
-Don't load these files in **Leader > Backlinks**. That screen collects emails and phone numbers straight away.
+Don't load these files in **Leader > Bring a list**. That screen collects emails and phone numbers straight away.
 
 ---
 

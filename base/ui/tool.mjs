@@ -21,6 +21,7 @@ export async function show(el, sub, ctx, id) {
     filter: j => j.tool === id,
     pick: true,
     views: screen.views,
+    list: screen.list,
     style: ` style="${own(id)}"`,
     head: (now, today) => `<h1 tabindex="-1" aria-label="${esc(name)}">${lockup(id, 34)}</h1>${action('')}<p class="s">${esc(tool.job)}</p>${today.notes?.[id] ? `<p class="s">${esc(today.notes[id])}</p>` : ''}`,
     blank: () => '',
