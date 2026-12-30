@@ -64,7 +64,7 @@ export function pricesHtml(brand, list) {
 export const priceFields = (p, taxes) => field({ id: 'price-name', label: 'What is it?', value: p.name, more: 'maxlength="120" autocomplete="off"' }) + field({ id: 'price-price', label: 'Price before GST, in rupees', value: p.pricePaise ? money(p.pricePaise).slice(1) : '', more: 'inputmode="decimal" autocomplete="off"' })
   + field({ id: 'price-tax', label: 'GST', value: p.taxRate ?? '', options: [['', 'Choose'], ...taxes.map(t => [t, `${t}%`])] }) + field({ id: 'price-sac', label: 'SAC code, if you know it', value: p.sac, more: 'inputmode="numeric" autocomplete="off"' })
   + (p.id ? `<label class="ck"><input type="checkbox" id="price-on"${p.on ? ' checked' : ''}><span>In use</span></label>` : '');
-export const brandsHtml = (brands) => `<p class="s">Customers are shared by all brands.</p>${brands.map(b => `<form novalidate data-brand="${Number(b.id)}"><h3>${esc(b.name)}</h3><p class="s">${Number(b.customers) || 0} ${b.customers === 1 ? 'customer' : 'customers'}</p>${brandFields(b)}<button type="submit" class="btn">Save</button></form>${b.quotes ? `<div id="prices-${Number(b.id)}"></div>` : ''}`).join('')}<p><a class="lnk" href="#settings/mailer">Sender, services and writing samples are in Mailer</a></p>`;
+export const brandsHtml = (brands) => `<p class="s">Customers are shared by all brands.</p>${brands.map(b => `<form novalidate data-brand="${Number(b.id)}"><h3>${esc(b.name)}</h3><p class="s">${Number(b.customers) || 0} ${b.customers === 1 ? 'customer' : 'customers'}</p>${brandFields(b)}<button type="submit" class="btn">Save</button></form>${b.quotes ? `<div id="prices-${Number(b.id)}"></div>` : ''}`).join('')}<p><a class="lnk" href="/settings/mailer">Sender, services and writing samples are in Mailer</a></p>`;
 
 export const roleName = (role) => role === 'owner' ? 'Owner' : 'Team member';
 export function peopleHtml(users, meId) {
@@ -79,14 +79,14 @@ const TEAM = '<p class="s">A team member can find, call, write, make samples, pr
 
 export function neverHtml({ customers = [], others = [] }) {
   const why = (t) => t ? ` ${esc(t)}` : '';
-  const c = customers.map(x => `<div class="set"><div><b><a class="lnk" href="#customers/${Number(x.id)}">${esc(x.name)}</a></b><span class="s">${x.area ? esc(x.area) + '. ' : ''}Since ${esc(day(x.at))}.${why(x.why)}</span></div>${btn('Allow again', { a: 'allow', v: Number(x.id), more: `aria-label="Allow ${esc(x.name)} again"` })}</div>`).join('');
+  const c = customers.map(x => `<div class="set"><div><b><a class="lnk" href="/customers/${Number(x.id)}">${esc(x.name)}</a></b><span class="s">${x.area ? esc(x.area) + '. ' : ''}Since ${esc(day(x.at))}.${why(x.why)}</span></div>${btn('Allow again', { a: 'allow', v: Number(x.id), more: `aria-label="Allow ${esc(x.name)} again"` })}</div>`).join('');
   const o = others.map(x => `<div class="set"><div><b>${esc(x.value)}</b><span class="s">Since ${esc(day(x.at))}.${why(x.reason)}${x.fixed ? ' This can\'t be taken off.' : ''}</span></div>${x.fixed ? '' : btn('Remove', { a: 'remove', v: Number(x.id), more: `aria-label="Remove ${esc(x.value)}"` })}</div>`).join('');
   return `<h3>Customers</h3>${c || '<p class="s">No customer is on this list. To add one, open the customer and choose Never contact.</p>'}<h3>Other numbers and addresses</h3>${o || '<p class="s">None.</p>'}<h3>Add a phone or an email</h3><form novalidate data-form="dnc">${field({ id: 'n-phone', label: 'Phone', type: 'tel' })}${field({ id: 'n-email', label: 'Email', type: 'email' })}${field({ id: 'n-why', label: 'Why' })}<p class="err" data-wrong role="alert" hidden></p><button type="submit" class="btn">Add to Never contact</button></form>`;
 }
 
 export function connectHtml(tools) {
-  const c = [['Mailbox', 'Mailer sends from your own address.', '#settings/mailer'], ['X', 'Poster needs this to post.', '#settings/poster']];
-  if (tools.some(t => t.id === 'prospector')) c.push(['Prospector\'s mailbox', 'Prospector sends from its own address.', '#settings/prospector']);
+  const c = [['Mailbox', 'Mailer sends from your own address.', '/settings/mailer'], ['X', 'Poster needs this to post.', '/settings/poster']];
+  if (tools.some(t => t.id === 'prospector')) c.push(['Prospector\'s mailbox', 'Prospector sends from its own address.', '/settings/prospector']);
   return c.map(([n, s, href]) => `<div class="set"><div><b>${n}</b><span class="s">${s}</span></div>${btn('Open settings', { href, more: `aria-label="Open settings for ${n}"` })}</div>`).join('');
 }
 
@@ -114,9 +114,9 @@ const showError = (form, text) => { const p = form.querySelector('[data-wrong]')
 export async function show(el, sub, ctx) {
   const more = await toolParts(ctx.tools);
   if (!el.isConnected) return;
-  const part = partFor(sub, ctx.owner, more), title = esc([...PARTS, ...more].find(p => p[0] === part)?.[1] || 'Settings');
-  ctx.title('Settings');
-  el.innerHTML = `<div class="day ${sub ? 'open' : ''}"><section class="list"><header><h1 tabindex="-1">Settings</h1></header>${partsFor(ctx.owner, more).map(([id, t, line]) => row({ href: '#settings/' + id, title: t, line, current: id === part })).join('')}</section><section class="work plain" aria-label="${title}">${btn('Back to the list', { href: '#settings', kind: 'bk' })}<h2 tabindex="-1">${title}</h2><div class="bod"></div></section></div>`;
+  const part = partFor(sub, ctx.owner, more), name = [...PARTS, ...more].find(p => p[0] === part)?.[1], title = esc(name || 'Settings');
+  ctx.title(sub && name ? `${name}, Settings` : 'Settings');
+  el.innerHTML = `<div class="day ${sub ? 'open' : ''}"><section class="list"><header><h1 tabindex="-1">Settings</h1></header>${partsFor(ctx.owner, more).map(([id, t, line]) => row({ href: '/settings/' + id, title: t, line, current: id === part })).join('')}</section><section class="work plain" aria-label="${title}">${btn('Back to the list', { href: '/settings', kind: 'bk' })}<h2 tabindex="-1">${title}</h2><div class="bod"></div></section></div>`;
   const root = el.firstElementChild, box = root.querySelector('.bod');
   if (!part) { box.innerHTML = '<p>Only the owner can open this.</p>'; return; }
   // a tool's part handles its own clicks and forms, so none of the listeners below may hear them

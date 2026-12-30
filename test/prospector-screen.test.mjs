@@ -118,11 +118,14 @@ test('the pages of the tool, and the board rows', async () => {
   assert.ok(screen.views.find(v => v.id === 'settings').hidden);
   assert.equal(findQuery({ q: ' demo ', check: 'done' }, 100), '?q=demo&check=done&offset=100');
   assert.equal(findQuery({}), '');
-  const ctx = { api: async () => ({ total: 120, rows: [{ id: 2, website: 'demo.example', check_status: 'done', signs: 3, decision: 'new' }] }) };
+  let sub = '';
+  const ctx = { here: () => ({ page: 'prospector', sub }), api: async () => ({ total: 120, rows: [{ id: 2, website: 'demo.example', check_status: 'done', signs: 3, decision: 'new' }] }) };
   S.stay = { id: 'site-1', tool: 'prospector', group: 'new', title: 'sample.example' };
   const r = await list(ctx);
   assert.equal(r.total, 120);
   assert.deepEqual(r.jobs.map(j => [j.id, j.group]), [['site-2', 'new'], ['site-1', 'folded']]);
+  sub = 'site-1'; assert.equal((await list(ctx)).jobs.length, 2, 'the open one stays');
+  sub = 'site-2'; assert.equal((await list(ctx)).jobs.length, 1, 'another one was opened'); assert.equal(S.stay, null);
   S.stay = null;
   assert.equal(typeof work, 'function');
 });

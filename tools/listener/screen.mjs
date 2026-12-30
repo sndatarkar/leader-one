@@ -113,7 +113,7 @@ export function lookHtml(P, j, st, now) {
   const { esc, btn } = P;
   let h = `<h2 tabindex="-1">Look for new questions</h2>${errorLine(P, st.error)}`;
   if (!j.searches.length) {
-    h += j.owner ? `<p>Save your first search in Settings</p><div class="fl">${btn('Open Settings', { href: '#settings/listener' })}</div>` : '<p>Ask the owner to save a search.</p>';
+    h += j.owner ? `<p>Save your first search in Settings</p><div class="fl">${btn('Open Settings', { href: '/settings/listener' })}</div>` : '<p>Ask the owner to save a search.</p>';
   } else {
     h += '<p class="s">Each search opens in your browser, newest first. Found a good one? Add it here.</p><h3 style="margin-top:22px">Your searches</h3>';
     h += j.searches.map(x => `<div class="set"><div class="g"><b>${esc(x.name)}</b><span class="s">${esc(x.brand)}. ${x.openedAt ? `Opened ${P.day(x.openedAt, now)}` : 'Not opened yet'}</span></div>${web(x.link) ? btn('Open search', { a: 'opened', v: x.id, href: x.link, more: `aria-label="Open search: ${esc(x.name)}"` }) : ''}</div>`).join('');

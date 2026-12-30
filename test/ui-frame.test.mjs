@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { viewRows, viewFor, isDue, brandJobs, groupJobs, nextJob, tomorrow, afterToday } from '../base/ui/today.mjs';
+import { tabName } from '../base/ui/tool.mjs';
 
 const j = (id, group, more = {}) => ({ id, group, ...more });
 const list = [j('a', 'late'), j('b', 'approve'), j('c', 'today'), j('d', 'later'), j('e', 'folded', { folded: 'Quiet ones' })];
@@ -45,4 +46,11 @@ test('move to later takes only a day after today, in India', () => {
   assert.equal(afterToday('2026-12-30', now), false);
   assert.equal(afterToday('2026-12-31', now), true);
   assert.equal(afterToday('', now), false);
+});
+
+test('the tab says where you are', () => {
+  const views = [{ id: 'sent', name: 'Sent' }, { id: 'money', name: 'Money', owner: true }];
+  assert.deepEqual(['', 'sent', 'reply-214', 'money'].map(sub => tabName('Mailer', views, sub, false)), ['Mailer', 'Sent, Mailer', 'Mailer', 'Mailer']);
+  assert.equal(tabName('Mailer', views, 'money', true), 'Money, Mailer');
+  assert.equal(tabName('Mailer', undefined, '', true), 'Mailer');
 });

@@ -1,7 +1,9 @@
 // The rules for addresses, used by the page and by the server
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { address, isPage, parse, settle, takes } from '../base/ui/address.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { PAGES, TOOL_IDS, address, isPage, parse, settle, takes } from '../base/ui/address.mjs';
 
 const IDS = ['mailer', 'leader', 'poster'];
 test('an address is read part by part', () => {
@@ -39,4 +41,16 @@ test('a plain click on our own link changes the page, and the rest is the browse
   assert.equal(takes({ button: 0, defaultPrevented: true }, link('/customers/3'), at, IDS), '');
   for (const l of [link('/old'), link('/api/gmaps/tw-export.csv'), link('/admin/lists'), link('https://example.com/mailer'), link('http://localhost:9999/mailer'), link('mailto:a@example.com'), link('/customers/3', { target: '_blank' }), link('/customers/3', { download: true })])
     assert.equal(takes(plain, l, at, IDS), '', l.href);
+});
+test('no link and no code goes by # any more', () => {
+  const root = path.join(import.meta.dirname, '..'), dirs = ['base/ui', ...fs.readdirSync(path.join(root, 'tools')).map(t => 'tools/' + t)];
+  const files = dirs.flatMap(d => fs.readdirSync(path.join(root, d)).filter(f => f.endsWith('.mjs')).map(f => `${d}/${f}`));
+  const names = [...PAGES, ...TOOL_IDS].join('|'), old = [new RegExp(`['"\`]#(${names})(?=['"\`/$])`), /href(=\\?|: ?)["'`]#(\$|['"`] ?\+)/, /go\(['"`]#/];
+  for (const s of ["href: '#settings/brands'", 'href="#${esc(t.id)}"', "href: '#' + at", "ctx.go('#' + r.tool.id)", 'here = `#customers/${id}`']) assert.ok(old.some(re => re.test(s)), 'the check itself: ' + s);
+  assert.ok(files.length > 25);
+  for (const f of files) {
+    const text = fs.readFileSync(path.join(root, f), 'utf8');
+    for (const re of old) assert.equal(text.match(re)?.[0], undefined, f);
+    if (f !== 'base/ui/frame.mjs') assert.doesNotMatch(text, /location\.hash|hashchange/, f);
+  }
 });

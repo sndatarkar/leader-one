@@ -60,7 +60,7 @@ test('the frame shows a tool\'s new ones in their own group, with the total, and
   assert.deepEqual(groupJobs(jobs).map(g => g.label), ['Today', 'New to check']);
   const html = listHtml(jobs, jobs[0], 'leader', 0, { new: 212 });
   assert.match(html, /New to check <span class="n">212<\/span>/);
-  assert.match(html, /href="#leader\/find-maps%2FSample%20Dental"/);
+  assert.match(html, /href="\/leader\/find-maps%2FSample%20Dental"/);
   assert.match(html, /4\.5 ★/);
   assert.equal(nextJob(jobs.slice(0, 2), jobs.slice(1, 2), jobs[0].id), 'find-b');
 });
@@ -98,7 +98,7 @@ test('never contact has no Keep, call, WhatsApp or copy; hidden has Put back; ke
   assert.match(hidden, /Put back/);
   assert.doesNotMatch(hidden, /data-a="keep"/);
   const kept = findHtml(parts, find({ customerId: 4 }));
-  assert.match(kept, /href="#customers\/4"/);
+  assert.match(kept, /href="\/customers\/4"/);
   assert.doesNotMatch(kept, /data-a="keep"|data-a="no"/);
 });
 

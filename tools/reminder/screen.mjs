@@ -10,14 +10,14 @@ const lang = t => (/[\u0900-\u097f]/.test(t ?? '') ? ' lang="mr"' : '');
 
 // ---------- what is shown (pure) ----------
 export function messageHtml(P, m, now) {
-  const { esc, btn } = P, day = P.when(m.next ?? now, 'day', now), settings = '<a class="lnk" href="#settings/reminder">Settings</a>', can = m.ready && m.address;
+  const { esc, btn } = P, day = P.when(m.next ?? now, 'day', now), settings = '<a class="lnk" href="/settings/reminder">Settings</a>', can = m.ready && m.address;
   const when = !m.on ? `Reminder doesn't send now. Switch it on in ${settings}.` : m.next ? `It leaves ${m.next <= now ? can ? 'in a minute' : 'as soon as it can be sent' : esc(`${/^\d/.test(day) ? `on ${day}` : day.toLowerCase()} at ${P.time(m.next)}`)}. What changes until then changes here, too.` : `No day is chosen in ${settings}.`;
   return `<p class="s">${m.address ? `Sent by email to ${esc(m.address)}, and to nobody else.` : 'Sent by email, only to you.'}</p>`
     + `<div class="paper" style="margin-top:18px"><b class="big">${esc(m.subject)}</b><p${lang(m.text)}>${esc(m.text)}</p></div><p class="s" style="margin-top:14px">${when}</p>`
-    + (m.address ? '' : P.msg('warn', 'It has no address yet', 'Save your email address to get this message.', btn('Add it', { href: '#settings/reminder' })))
-    + (m.ready ? '' : P.msg('warn', 'The mailbox is not connected', 'Nothing can be sent until it is.', btn('Open settings', { href: '#settings/connections' })))
+    + (m.address ? '' : P.msg('warn', 'It has no address yet', 'Save your email address to get this message.', btn('Add it', { href: '/settings/reminder' })))
+    + (m.ready ? '' : P.msg('warn', 'The mailbox is not connected', 'Nothing can be sent until it is.', btn('Open settings', { href: '/settings/connections' })))
     + `<div class="acts">${btn('Send me one now', { a: 'now', kind: 'go', more: can ? '' : 'disabled' })}</div>`
-    + (m.late.length ? `<h3 style="margin-top:26px">Late</h3>${m.late.map(j => P.row({ href: `#today/${encodeURIComponent(j.id)}`, tool: j.tool, title: j.title, line: j.line, time: P.when(j.dueAt, j.when, now), late: true })).join('')}` : '')
+    + (m.late.length ? `<h3 style="margin-top:26px">Late</h3>${m.late.map(j => P.row({ href: `/today/${encodeURIComponent(j.id)}`, tool: j.tool, title: j.title, line: j.line, time: P.when(j.dueAt, j.when, now), late: true })).join('')}` : '')
     + `<h3 style="margin-top:26px">Is everything working?</h3>${m.health.map(h => `<div class="set"><span class="g"><b>${esc(h.name)}</b>${h.why || h.fix ? `<span class="s">${esc([h.why, h.fix].filter(Boolean).join(' '))}</span>` : ''}</span>${P.chip(...(STATE[h.state] ?? STATE['not checked']))}</div>`).join('')}`
     + `<div class="fl" style="margin-top:12px">${btn('Look again', { a: 'look' })}</div>`
     + (m.sent.length ? `<h3 style="margin-top:26px">Sent before</h3>${m.sent.map(x => `<details data-d="${x.at}"${S.open.has(String(x.at)) ? ' open' : ''}><summary id="rm-sent-${x.at}" style="cursor:pointer;padding:8px 0">${esc(`${P.day(x.at, now)}, ${P.time(x.at)}. ${KIND[x.kind] ?? ''}. ${SENT[x.state] ?? 'Not checked'}`)}</summary><div class="paper"><b>${esc(x.subject)}</b><p${lang(x.text)}>${esc(x.text)}</p></div></details>`).join('')}` : '');

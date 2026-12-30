@@ -27,7 +27,7 @@ export function filterRows(list, { q = '', status = '', brand = 0 } = {}) {
 
 export function rowHtml(c, brand = 0, now = Date.now()) {
   const late = isLate(c.next, now), n = c.next;
-  return `<tr><td><a class="lnk" href="#customers/${Number(c.id)}">${esc(c.name)}</a></td><td>${esc(c.area ?? '')}</td><td>${statusChip(furthest(c.brands, brand), c.never)}</td>`
+  return `<tr><td><a class="lnk" href="/customers/${Number(c.id)}">${esc(c.name)}</a></td><td>${esc(c.area ?? '')}</td><td>${statusChip(furthest(c.brands, brand), c.never)}</td>`
     + `<td>${c.last ? `${esc(WHAT[c.last.what] ?? c.last.what)}, ${esc(day(c.last.at))}` : ''}</td>`
     + `<td class="${late ? 'lt' : ''}">${n ? `${late ? 'Late. ' : ''}${esc(STEP[n.type] ?? n.type)}, ${esc(when(n.dueAt, n.when, now))}` : ''}</td></tr>`;
 }
@@ -36,10 +36,10 @@ const seen = { q: '', status: '', shown: 100 }; // kept over a refresh
 
 export async function show(el, sub, ctx) {
   el.onclick = el.oninput = null;
-  const at = location.hash, stop = waiting(el), doubles = sub === 'doubles';
+  const at = location.pathname, stop = waiting(el), doubles = sub === 'doubles';
   const data = await ctx.api(doubles ? 'doubles' : 'customers');
   stop();
-  if (location.hash !== at) return;
+  if (location.pathname !== at) return;
   ctx.title(doubles ? 'Possible doubles' : 'Customers');
   if (data.error) {
     el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">Customers</h1>${wrong(data.error)}</div></div>`;
@@ -50,7 +50,7 @@ export async function show(el, sub, ctx) {
 
   const all = data.customers, add = btn('Add a customer', { a: 'add', icon: 'Add' }), n = Number(data.doubles?.length ?? data.doubles) || 0;
   el.innerHTML = `<div class="cust"><div class="pad"><header class="fl" style="justify-content:space-between;margin:0 0 18px"><h1 tabindex="-1">Customers <span class="s n">${all.length}</span></h1>${add}</header>`
-    + (n ? `<p class="fl" style="margin-bottom:18px">${icon('Warning')} ${n === 1 ? 'One customer may be here twice.' : `${n} customers may be here twice.`} <a class="lnk" href="#customers/doubles">Look at ${n === 1 ? 'it' : 'them'}</a></p>` : '')
+    + (n ? `<p class="fl" style="margin-bottom:18px">${icon('Warning')} ${n === 1 ? 'One customer may be here twice.' : `${n} customers may be here twice.`} <a class="lnk" href="/customers/doubles">Look at ${n === 1 ? 'it' : 'them'}</a></p>` : '')
     + (all.length ? `<div class="fl">${field({ id: 'cq', label: 'Find in this list', value: seen.q })}${field({ id: 'cs', label: 'Status', value: seen.status, options: STATUS })}</div><div id="cl"></div>`
       : empty('hello', 'No customers yet', 'Start with the people you want to reach.', add))
     + '</div></div>';
@@ -79,9 +79,9 @@ export async function show(el, sub, ctx) {
 }
 
 function showDoubles(el, pairs, ctx) {
-  el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">The same customer twice?</h1><p class="s"><a class="lnk" href="#customers">Back to Customers</a></p>`
+  el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">The same customer twice?</h1><p class="s"><a class="lnk" href="/customers">Back to Customers</a></p>`
     + (pairs.length ? pairs.map((p, i) => `<section class="fl" style="align-items:stretch;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:18px 0">`
-      + p.customers.map((c) => `<div style="flex:1 1 220px;min-width:0"><a class="lnk" href="#customers/${Number(c.id)}">${esc(c.name)}</a><p class="s">${esc(c.area ?? 'Area not checked')}</p></div>`).join('')
+      + p.customers.map((c) => `<div style="flex:1 1 220px;min-width:0"><a class="lnk" href="/customers/${Number(c.id)}">${esc(c.name)}</a><p class="s">${esc(c.area ?? 'Area not checked')}</p></div>`).join('')
       + `<div style="flex:1 0 100%">${chip('Same ' + p.why.map((w) => WHY[w] ?? w).join(' and '), 'warn', 'Info')}</div>${btn('Same customer', { a: 'join', v: i })}${btn('Different', { a: 'apart', v: i })}</section>`).join('')
       : empty('done', 'No doubles', 'Nothing here needs a look.', ''))
     + '</div></div>';

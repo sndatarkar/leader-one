@@ -56,7 +56,7 @@ export function findHtml(P, f, st = {}, o = {}) {
   const acts = [];
   if (f.notFit) acts.push(btn('Put back', { a: 'putback', kind: 'go' }));
   else if (!f.never && !f.customerId) acts.push(btn('Keep', { a: 'keep', kind: 'go' }));
-  if (f.customerId) acts.push(btn('Open customer', { href: '#customers/' + encodeURIComponent(f.customerId) }));
+  if (f.customerId) acts.push(btn('Open customer', { href: '/customers/' + encodeURIComponent(f.customerId) }));
   if (!f.notFit && !f.customerId) acts.push(btn('Not a fit', { a: 'no' }));
   if (!f.never && f.phone) acts.push(btn('Call ' + f.phone, { href: 'tel:' + String(f.phone).replace(/[^+\d]/g, '') }));
   if (!f.never && web(f.whatsapp)) acts.push(btn('WhatsApp', { href: f.whatsapp }));
@@ -137,7 +137,7 @@ export function countsHtml(P, c) {
     + `<details><summary>More counts</summary><h4>Who to contact</h4>${pairs(Object.entries(PRIO).map(([k, w]) => [w, c.priorities?.[k]]))}<h4>Grades</h4>${pairs(GRADES.map(g => ['Grade ' + g, c.grades?.[g]]))}<h4>Most common kinds of business</h4>${c.kinds?.length ? pairs(c.kinds.map(k => [k.name || 'Not known', k.n])) : '<p class="s">None yet.</p>'}</details>`;
 }
 export const rowsHtml = (P, rows, open, filtered) => (rows.length ? rows.map(r => P.row({ a: 'open', v: r.key, title: r.name, line: rowLine(r), time: r.rating ? `${r.rating} ★` : '', current: r.key === open })).join('')
-  : P.empty('hello', filtered ? 'No finds match' : 'No finds yet', filtered ? 'Try All, or fewer filters.' : 'Search for businesses to start.', filtered ? '' : P.btn('Find businesses', { href: '#leader/find' })));
+  : P.empty('hello', filtered ? 'No finds match' : 'No finds yet', filtered ? 'Try All, or fewer filters.' : 'Search for businesses to start.', filtered ? '' : P.btn('Find businesses', { href: '/leader/find' })));
 
 function filtersHtml(P, f, searches) {
   const s = (key, label, opts) => P.field({ id: 'ld-f-' + key, label, value: f[key] ?? '', options: opts });
@@ -282,7 +282,7 @@ async function findPage(el, ctx) {
   if (!el.isConnected) return;
   if (d.error) return retry(el, P, d.error, () => findPage(el, ctx));
   el.innerHTML = `<div class="po ld">${searchFormHtml(P, { ...formValues(d), ...S.form }, false, d.seconds)}</div>`;
-  wireSearchForm(el, ctx, false, d.seconds, () => ctx.go('#leader/searches'));
+  wireSearchForm(el, ctx, false, d.seconds, () => ctx.go('/leader/searches'));
 }
 
 // ---------- searches and repeats ----------
@@ -361,7 +361,7 @@ async function searchesPage(el, ctx) {
     if (a === 'again') { load(); loadRepeats(); }
     else if (a === 'start' || a === 'stop') ctx.act(`${API}searches/${encodeURIComponent(v)}/${a}`, {});
     else if (a === 'search') { S.search = String(S.search) === v ? null : Number(v); load(); }
-    else if (a === 'finds') { S.f = { search: v }; S.more = true; S.open = null; S.shown = 50; ctx.go('#leader/all'); }
+    else if (a === 'finds') { S.f = { search: v }; S.more = true; S.open = null; S.shown = 50; ctx.go('/leader/all'); }
     else if (a === 'on') ctx.act(`${API}repeats/${encodeURIComponent(v)}/on`, { on: !repeats.find(x => String(x.id) === v)?.on });
     else if (a === 'delete') ctx.act(`${API}repeats/${encodeURIComponent(v)}/delete`, {});
   });
@@ -457,7 +457,7 @@ async function bringPage(el, ctx) {
 }
 
 export default {
-  start: { name: 'Find businesses', run: ctx => ctx.go('#leader/find') },
+  start: { name: 'Find businesses', run: ctx => ctx.go('/leader/find') },
   views: [{ id: 'all', name: 'All finds', line: 'Every business, with filters', show: allPage }, { id: 'searches', name: 'Searches', line: 'Progress, repeats, contact details', show: searchesPage },
     { id: 'bring', name: 'Bring a list', line: 'Backlink exports and saved lists', owner: true, show: bringPage }, { id: 'find', name: 'Find businesses', hidden: true, show: findPage }],
   list,

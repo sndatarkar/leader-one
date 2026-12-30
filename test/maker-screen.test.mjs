@@ -19,7 +19,7 @@ test('the buttons of a draft are in the order of DESIGN, and the line under them
   assert.ok(sorted(order(out, ['Approve', 'Change', 'Skip', 'Move to later'])));
   assert.match(out, /Goes to hello@fitness\.example as two pictures\. Nothing is put online\./);
   assert.match(out, /Sample for Demo Fitness Club/);
-  assert.match(out, /Gym in Sadar\. <a class="lnk" href="#customers\/3">Open customer/);
+  assert.match(out, /Gym in Sadar\. <a class="lnk" href="\/customers\/3">Open customer/);
   assert.match(out, /id="mk-look-gym" value="gym" checked/);
   assert.match(out, /<div class="paper" lang="mr">/);
   assert.match(out, /alt="Phone picture of the sample website for Demo Fitness Club, Gym and classes look/);

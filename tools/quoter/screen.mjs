@@ -132,7 +132,7 @@ function draftParts(P, j, st) {
 
 function headHtml(P, j, title) {
   const { esc } = P;
-  return `${P.lockup('quoter', 36)}<h2 tabindex="-1"${lang(j.customer.name)}>${esc(title)}</h2><p>${esc(j.brand.name)}. <a class="lnk" href="#customers/${encodeURIComponent(j.customer.id)}">Open customer</a></p>`
+  return `${P.lockup('quoter', 36)}<h2 tabindex="-1"${lang(j.customer.name)}>${esc(title)}</h2><p>${esc(j.brand.name)}. <a class="lnk" href="/customers/${encodeURIComponent(j.customer.id)}">Open customer</a></p>`
     + [j.step?.line, j.step?.note].filter(Boolean).map(x => `<p class="s">${esc(x)}</p>`).join('');
 }
 function laterForm(P, st, now) {
@@ -152,10 +152,10 @@ function draftHtml(P, j, st, env) {
   if (j.error) h += P.msg('late', `It did not go: ${j.error}`, '');
   h += `<form novalidate class="po" data-f="words" style="margin-top:18px"><h3>Items</h3>`;
   h += j.lines.filter(l => l.gone).map(l => `<div class="msg warn">${P.icon('Warning')}<div class="g">${esc(`${l.name} isn't in the price list any more`)}</div>${btn('Take it out', { a: 'takegone', more: `aria-label="Take out ${esc(l.name)}"` })}</div>`).join('');
-  if (j.noPrices) h += `<p>There is no price list yet.</p>${j.may.approve ? `<div class="fl">${btn('Add prices', { href: '#settings/brands' })}</div>` : '<p class="s">Ask the owner to add prices.</p>'}`;
+  if (j.noPrices) h += `<p>There is no price list yet.</p>${j.may.approve ? `<div class="fl">${btn('Add prices', { href: '/settings/brands' })}</div>` : '<p class="s">Ask the owner to add prices.</p>'}`;
   h += j.prices.map(p => put('row-' + p.id)).join('') + put('own') + boxError('items');
   h += put('discount') + put('state') + put('gstin') + put('address') + put('sums');
-  if (j.terms) h += fold(st, 'terms', 'The terms', `<p style="white-space:pre-line"${lang(j.terms)}>${esc(j.terms)}</p>${j.may.approve ? '<p><a class="lnk" href="#settings/quoter">Change them in Settings</a></p>' : ''}`);
+  if (j.terms) h += fold(st, 'terms', 'The terms', `<p style="white-space:pre-line"${lang(j.terms)}>${esc(j.terms)}</p>${j.may.approve ? '<p><a class="lnk" href="/settings/quoter">Change them in Settings</a></p>' : ''}`);
   h += j.byHand ? `<p>${esc(j.why)}</p>` : fold(st, 'email', 'The email', toHtml(P, j, st) + put('subject') + put('body'));
   if (j.test && !j.byHand) h += P.msg('info', 'Test mode: this comes to you, not to the customer.', '');
   h += '</form>';
@@ -254,7 +254,7 @@ export function listHtml(P, rows) {
 export function quoteHtml(P, j) {
   const { esc, btn, day } = P;
   const answer = j.answer ? `<p>${j.answer === 'yes' ? 'They said yes' : 'They said no'} on ${esc(day(j.answeredAt))}.</p>${j.whyNot ? `<p class="s"${lang(j.whyNot)}>${esc(j.whyNot)}</p>` : ''}` : '';
-  return `<p>${btn('Back to all quotes', { a: 'all' })}</p><h3 tabindex="-1"${lang(j.customer.name)}>${esc(`${j.number ? `Quote ${j.number}` : 'Quote'} for ${j.customer.name}`)}</h3><p>${esc(j.brand.name)}. ${esc(WHERE[j.state] ?? j.state)}. <a class="lnk" href="#customers/${encodeURIComponent(j.customer.id)}">Open customer</a></p>`
+  return `<p>${btn('Back to all quotes', { a: 'all' })}</p><h3 tabindex="-1"${lang(j.customer.name)}>${esc(`${j.number ? `Quote ${j.number}` : 'Quote'} for ${j.customer.name}`)}</h3><p>${esc(j.brand.name)}. ${esc(WHERE[j.state] ?? j.state)}. <a class="lnk" href="/customers/${encodeURIComponent(j.customer.id)}">Open customer</a></p>`
     + `${j.totalPaise ? `<p><b>${P.money(j.totalPaise)} with GST</b></p>` : ''}${j.sentAt ? `<p class="s">Sent on ${esc(day(j.sentAt))}.</p>` : ''}${readSums(P, j)}${answer}`
     + acts((j.file ? btn('Save the PDF', { a: 'pdf' }) : '') + (AGAIN.includes(j.state) ? btn('Make a new version', { a: 'newversion' }) : ''));
 }
@@ -269,7 +269,7 @@ export function settingsHtml(P, s, typed) {
   const v = settingsValues(s, typed), n = 'inputmode="numeric"';
   return `<form novalidate>${P.field({ id: 'qt-days', label: 'A quote is valid for, in days', value: v.days, more: n })}${P.field({ id: 'qt-asks', label: 'Ask on these days after it left', value: v.asks })}${P.field({ id: 'qt-before', label: 'And this many days before it runs out', value: v.before, more: n })}`
     + v.brands.map(b => P.field({ id: `qt-terms-${Number(b.id)}`, label: `Terms for ${b.name}`, type: 'textarea', value: b.terms, more: `rows="4" maxlength="${LIMITS.terms}"${lang(b.terms)}` })).join('')
-    + `<p>Prices are in <a class="lnk" href="#settings/brands">Brands</a></p><p class="err" data-wrong role="alert" hidden></p>${P.btn('Save', { kind: 'go' })}</form>`;
+    + `<p>Prices are in <a class="lnk" href="/settings/brands">Brands</a></p><p class="err" data-wrong role="alert" hidden></p>${P.btn('Save', { kind: 'go' })}</form>`;
 }
 
 // ---------- one job: drawing and doing ----------

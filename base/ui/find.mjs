@@ -48,10 +48,10 @@ export function openFind(ctx, choose) {
   const pick = (r) => {
     if (!r || r.off) return;
     went = true; d.close(); d.remove();
-    if (r.kind === 'customer') { if (choose) choose.pick(r.c); else ctx.go(`#customers/${Number(r.c.id)}`); }
-    else if (r.kind === 'tool') { ctx.go('#' + r.tool.id); }
+    if (r.kind === 'customer') { if (choose) choose.pick(r.c); else ctx.go(`/customers/${Number(r.c.id)}`); }
+    else if (r.kind === 'tool') { ctx.go('/' + r.tool.id); }
     else if (r.kind === 'step') openFind(ctx, { title: r.title, pick: (c) => openStep(ctx, c.id, r.type) });
-    else if (r.kind === 'settings') ctx.go('#settings/' + r.id);
+    else if (r.kind === 'settings') ctx.go('/settings/' + r.id);
     else addCustomer(ctx, r.name ?? '');
   };
 
@@ -81,8 +81,8 @@ const ADD = [['name', 'Business name'], ['phone', 'Phone number'], ['email', 'Em
 async function send(ctx, body) {
   const r = await ctx.api('customers', body);
   if (r.error) return r;
-  const open = () => ctx.go(`#customers/${Number(r.id)}`);
-  toast(r.said ?? 'Customer added', r.undo ? { undo: async () => { const u = await ctx.api('undo', { token: r.undo }); toast(u.error ?? u.said ?? 'Undone'); if (!r.existed && !u.error) ctx.go('#customers'); return ctx.refresh(); } } : {});
+  const open = () => ctx.go(`/customers/${Number(r.id)}`);
+  toast(r.said ?? 'Customer added', r.undo ? { undo: async () => { const u = await ctx.api('undo', { token: r.undo }); toast(u.error ?? u.said ?? 'Undone'); if (!r.existed && !u.error) ctx.go('/customers'); return ctx.refresh(); } } : {});
   setTimeout(open, 0); // after the dialog has closed
   return r;
 }
@@ -93,7 +93,7 @@ function choose(ctx, body, matches) {
     body: field({ id: 'am', label: 'Which one is it?', options: [...matches.map((m) => [String(m.id), [m.name, m.area].filter(Boolean).join(', ')]), ['new', 'None of these']] }),
     onYes: async (form) => {
       const v = form.querySelector('#am').value;
-      if (v !== 'new') { setTimeout(() => ctx.go(`#customers/${Number(v)}`), 0); return; }
+      if (v !== 'new') { setTimeout(() => ctx.go(`/customers/${Number(v)}`), 0); return; }
       return (await send(ctx, { ...body, asNew: true })).error;
     },
   });

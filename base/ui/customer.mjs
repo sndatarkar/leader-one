@@ -158,7 +158,7 @@ export function pageHtml({ customer: c, history, steps, wire, can }, ctx, older 
     + (c.never ? msg('late', 'Never contact', 'No tool will call, email or remind them.', ctx.owner ? btn('Allow again', { a: 'allow' }) : '') : '')
     + `<ol class="wire" aria-label="How far this customer has come">${wire.map((s, i) => `<li class="${s.done ? '' : 'todo '}${i === next ? 'next' : ''} ${!s.done && i !== next ? 'no' : ''}" style="${own(s.tool)};--w:var(--${esc(s.tool)})">${mod(s.tool, 38, !s.done && i !== next)}<b>${esc(s.name)}</b><small class="n">${s.done && s.at ? esc(day(s.at)) : s.done ? 'Done' : s.skipped ? 'Skipped' : 'Not yet'}</small></li>`).join('')}</ol>`
     + `<div class="two"><section>`
-    + (job && !c.never ? `<h3>Next</h3>${row({ href: `#today/step-${job.id}`, tool: job.tool, title: STEP[job.type] ?? job.type, line: job.line ?? job.note, time: when(job.dueAt, job.when, now), late: isLate(job, now) })}` : '')
+    + (job && !c.never ? `<h3>Next</h3>${row({ href: `/today/step-${job.id}`, tool: job.tool, title: STEP[job.type] ?? job.type, line: job.line ?? job.note, time: when(job.dueAt, job.when, now), late: isLate(job, now) })}` : '')
     + `<h3>Last phone talk</h3><p>${call ? `<b>${esc(day(call.at))}</b>. ${esc([call.text, call.said].filter(Boolean).join('. ') || 'Nothing was written down.')}` : 'No phone talk yet.'}</p>`
     + `<h3>Everything so far</h3>${history.length ? history.slice(0, older).map((h) => historyLine(h, ctx.tools.find((t) => t.id === h.tool)?.name)).join('') : '<p class="s">Nothing yet.</p>'}`
     + (history.length > older ? `<p>${btn('Show older', { a: 'older' })}</p>` : '')
@@ -176,14 +176,14 @@ let shown = { id: null, n: 30 };
 
 export async function show(el, sub, ctx) {
   el.onclick = el.oninput = null;
-  const at = location.hash, stop = waiting(el), id = Number(sub) || 0;
+  const at = location.pathname, stop = waiting(el), id = Number(sub) || 0;
   if (shown.id !== id) shown = { id, n: 30 };
   const data = await ctx.api(`customers/${id}`);
   stop();
-  if (location.hash !== at) return;
+  if (location.pathname !== at) return;
   if (data.error) {
     ctx.title('Customer');
-    el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">Customer</h1>${wrong(data.error)}<p><a class="lnk" href="#customers">Back to Customers</a></p></div></div>`;
+    el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">Customer</h1>${wrong(data.error)}<p><a class="lnk" href="/customers">Back to Customers</a></p></div></div>`;
     el.onclick = (e) => { if (e.target.closest('[data-a="again"]')) show(el, sub, ctx); };
     return;
   }

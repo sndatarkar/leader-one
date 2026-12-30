@@ -40,7 +40,7 @@ test('a team member: asks, sees no terms link, no prices to add, and the own lin
   assert.match(asking, /The owner sees it in Today\./);
   assert.equal(mains(asking), 0);
   assert.match(html({ ...team, noPrices: true, prices: [], lines: [] }), /There is no price list yet\.[\s\S]*Ask the owner to add prices\./);
-  assert.match(html({ noPrices: true, prices: [], lines: [] }), /href="#settings\/brands">Add prices/);
+  assert.match(html({ noPrices: true, prices: [], lines: [] }), /href="\/settings\/brands">Add prices/);
   assert.match(html({ ...team, ...approved, text: null }), /The owner makes it in Papertrail\.[\s\S]*Before GST/);
   assert.doesNotMatch(html({ ...team, ...approved, text: null }), /data-a=/);
 });
@@ -292,7 +292,7 @@ test('all quotes: a row opens one, read only', async () => {
 
 test('settings, and what the tool says about itself', () => {
   const s = { days: 14, asks: [3, 7], before: 2, brands: [{ id: 1, name: 'Demo', terms: 'Half first.' }] };
-  assert.match(settingsHtml(parts, s), /value="3, 7"[\s\S]*Terms for Demo[\s\S]*Half first\.[\s\S]*Prices are in <a class="lnk" href="#settings\/brands">Brands/);
+  assert.match(settingsHtml(parts, s), /value="3, 7"[\s\S]*Terms for Demo[\s\S]*Half first\.[\s\S]*Prices are in <a class="lnk" href="\/settings\/brands">Brands/);
   assert.deepEqual(settingsBody(settingsValues(s, { asks: '2 5,9', before: '', 'terms-1': 'All first.' })), { days: 14, asks: [2, 5, 9], before: null, brands: [{ id: 1, terms: 'All first.' }] });
   assert.deepEqual(screen.start, { name: 'Write a quote', choose: 'customer', step: 'quote' });
   assert.deepEqual(screen.views.map(v => [v.id, v.name, v.line]), [['quotes', 'All quotes', 'Every quote, and what came of it']]);

@@ -1,5 +1,6 @@
 // Today: the list on the left, the job's work on the right. A tool's page is the same board with only its own jobs
 import { STEP, esc, btn, row, own, lockup, empty, wrong, field, fieldError, msg, day, when, toTime } from './parts.mjs';
+import { address } from './address.mjs';
 
 export const isDue = j => j.group === 'late' || j.group === 'approve' || j.group === 'today';
 const isFolded = j => j.group === 'folded';
@@ -37,7 +38,6 @@ export const afterToday = (date, now) => !!date && date > india(now);
 // A step without words of its own says what to do
 const lineOf = j => j.line || STEP[j.type] || '';
 const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
-const address = (base, id) => `#${base}${id ? '/' + encodeURIComponent(id) : ''}`;
 const narrow = () => matchMedia('(max-width: 820px)').matches;
 
 // A tool's own views, under its jobs. Hidden ones open by their address only
@@ -60,7 +60,7 @@ export function listHtml(jobs, cur, base, now, totals = {}) {
 }
 
 const toolName = (ctx, id) => ctx.tools.find(t => t.id === id)?.name || cap(id);
-const customerButton = job => (job.customerId ? btn('Open customer', { href: '#customers/' + encodeURIComponent(job.customerId) }) : '');
+const customerButton = job => (job.customerId ? btn('Open customer', { href: '/customers/' + encodeURIComponent(job.customerId) }) : '');
 const said = job => (job.said ? `<h3>What they said</h3><div class="say"><p>${esc(job.said)}</p></div>` : '');
 
 // Why a step is only a reminder: in the tool's own words, or else because the tool is off or not built
@@ -73,7 +73,7 @@ function moveForm(job, now) {
 
 // One job, drawn into the work side
 async function drawWork(box, job, ctx, base, now) {
-  const tool = toolName(ctx, job.tool), back = `<a class="btn bk" href="#${esc(base)}">Back to the list</a>`;
+  const tool = toolName(ctx, job.tool), back = `<a class="btn bk" href="/${esc(base)}">Back to the list</a>`;
   const head = `${back}${lockup(job.tool, 36)}<h2 tabindex="-1">${esc(job.title)}</h2>${lineOf(job) ? `<p>${esc(lineOf(job))}</p>` : ''}`;
 
   if (job.reminder) {
@@ -105,12 +105,12 @@ async function drawWork(box, job, ctx, base, now) {
     await screen.work(inner, job, ctx);
   } catch (e) {
     console.error(e);
-    inner.innerHTML = `<h2 tabindex="-1">${esc(job.title)}</h2><p role="alert">${esc(tool)} could not show this job. Try again, or look in Settings.</p><div class="acts">${btn('Open Settings', { href: '#settings' })}${customerButton(job)}</div>`;
+    inner.innerHTML = `<h2 tabindex="-1">${esc(job.title)}</h2><p role="alert">${esc(tool)} could not show this job. Try again, or look in Settings.</p><div class="acts">${btn('Open Settings', { href: '/settings' })}${customerButton(job)}</div>`;
   }
 }
 
 async function drawView(box, view, ctx, base) {
-  const back = `<a class="btn bk" href="#${esc(base)}">Back to the list</a>`;
+  const back = `<a class="btn bk" href="/${esc(base)}">Back to the list</a>`;
   if (view.owner && !ctx.owner) { box.innerHTML = back + msg('warn', 'This page is not here.', ''); return; }
   box.innerHTML = `${back}<h2 tabindex="-1">${esc(view.name)}</h2>`;
   const inner = document.createElement('div');
@@ -119,7 +119,7 @@ async function drawView(box, view, ctx, base) {
     await view.show(inner, ctx);
   } catch (e) {
     console.error(e);
-    inner.innerHTML = `<p role="alert">${esc(view.name)} did not open. Try again, or look in Settings.</p><div class="acts">${btn('Open Settings', { href: '#settings' })}</div>`;
+    inner.innerHTML = `<p role="alert">${esc(view.name)} did not open. Try again, or look in Settings.</p><div class="acts">${btn('Open Settings', { href: '/settings' })}</div>`;
   }
 }
 
@@ -169,7 +169,7 @@ export async function show(el, sub, ctx) {
     after: jobs => {
       if (jobs.some(isDue)) return '';
       const leader = ctx.tools.find(t => t.id === 'leader' && t.on);
-      const find = leader ? btn('Find businesses', { href: '#leader', kind: first ? 'go' : '' }) : '';
+      const find = leader ? btn('Find businesses', { href: '/leader', kind: first ? 'go' : '' }) : '';
       if (first && !jobs.length) return empty('hello', 'Nothing here yet', 'Start with the people you want to reach.', find + btn('Add a customer', { a: 'add', kind: leader ? '' : 'go' }));
       const next = jobs.filter(j => j.group === 'later').sort((a, b) => a.dueAt - b.dueAt)[0];
       return empty('done', 'All done for today', next ? `The next one is on ${day(next.dueAt)}.` : 'Nothing is waiting for you.', find);
