@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as parts from '../base/ui/parts.mjs';
 import { groupJobs, listHtml, nextJob } from '../base/ui/today.mjs';
-import { backlinkRows, downloadUrl, duration, estimate, findJob, findsQuery, gapLine, quickFilter, quickOf, searchProblems, workLine } from '../tools/leader/rules.mjs';
+import { backlinkRows, downloadUrl, duration, estimate, findCode, findJob, findsQuery, gapLine, quickFilter, quickOf, searchProblems, workLine } from '../tools/leader/rules.mjs';
 import screen, { S, backlinksHtml, countsHtml, findHtml, list, repeatsHtml, rowsHtml, searchesHtml, work } from '../tools/leader/screen.mjs';
 
 const row = (more = {}) => ({ key: 'maps/Sample Dental', name: 'Sample Dental', kind: 'Dentist', area: 'Sadar', rating: 4.5, reviews: 1200, grade: 'A', priority: 'P1', gaps: ['no_website', 'no_social', 'no_sitemap'], email: true, status: 'new', never: false, notFit: false, customerId: null, ...more });
@@ -31,7 +31,7 @@ test('gaps, progress and rows in words', () => {
   assert.equal(workLine('scoring', { on: false, done: 7, total: 7 }), 'Scored 7 finds.');
   assert.equal(workLine('scoring', null), '');
   const job = findJob(row());
-  assert.equal(job.id, 'find-maps/Sample Dental');
+  assert.equal(job.id, 'find-' + findCode('maps/Sample Dental'));
   assert.equal(job.group, 'new');
   assert.equal(job.line, 'Dentist in Sadar. No website, no social media and 1 more');
   assert.equal(findJob(row({ never: true, status: 'won' })).line.startsWith('Never contact'), true);
@@ -55,14 +55,21 @@ test('filters, quick filters and downloads', () => {
     '/api/gmaps/tw-export.json?tw_grade=B&tw_priority=P2&outreach=won&web_kind=own&web_group=social&job_id=3&email=1&shown=1');
 });
 
+test('the address of a find says nothing about the business', () => {
+  const keys = ['maps/Sample Dental', 'Sample Dental|1 Sample Road', 'https://maps.example/?cid=1', '', ...Array.from({ length: 5000 }, (_, i) => 'Demo Salon ' + i)];
+  const codes = keys.map(findCode); for (const c of codes) assert.match(c, /^[0-9a-z]{1,11}$/);
+  assert.equal(new Set(codes).size, keys.length); assert.equal(findCode(keys[0]), codes[0]);
+  const job = findJob(row()); assert.equal(job.key, 'maps/Sample Dental'); assert.equal(job.id, 'find-' + codes[0]);
+});
+
 test('the frame shows a tool\'s new ones in their own group, with the total, and goes on to the next', () => {
   const jobs = [findJob(row()), findJob(row({ key: 'b', name: 'Demo Salon' })), { id: 'step-1', tool: 'leader', group: 'today', title: 'Sample', dueAt: 0, when: 'day' }];
   assert.deepEqual(groupJobs(jobs).map(g => g.label), ['Today', 'New to check']);
   const html = listHtml(jobs, jobs[0], 'leader', 0, { new: 212 });
   assert.match(html, /New to check <span class="n">212<\/span>/);
-  assert.match(html, /href="\/leader\/find-maps%2FSample%20Dental"/);
+  assert.ok(html.includes(`href="/leader/${jobs[0].id}"`)); assert.doesNotMatch(html, /href="[^"]*Sample/);
   assert.match(html, /4\.5 ★/);
-  assert.equal(nextJob(jobs.slice(0, 2), jobs.slice(1, 2), jobs[0].id), 'find-b');
+  assert.equal(nextJob(jobs.slice(0, 2), jobs.slice(1, 2), jobs[0].id), jobs[1].id);
 });
 
 test('text from outside is escaped everywhere', () => {

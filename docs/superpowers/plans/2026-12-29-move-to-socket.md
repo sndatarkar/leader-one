@@ -151,6 +151,15 @@ Done on 30 December. `test/journey.test.mjs` walks the first, second, fourth and
 Not building, but using. 5 to 18 January: each tool on real work, faults fixed worst first, and the checklist in CLAUDE.md finished for each. Then the old screens, old fonts and unused files go, in one pull request, after a backup.
 "28 Days, 28 Websites" starts on 1 February with every tool already used for four weeks.
 
+### The new look
+
+[Its design](../specs/2026-12-30-new-look-design.md) was approved by the owner on 30 December 2026. Four steps, one pull request each.
+
+- [ ] 1. [Addresses](2026-12-30-new-look-1-addresses.md): `/mailer/sent` in place of `/#mailer/sent`
+- [ ] 2. The frame: the menu, the band and the details
+- [ ] 3. Today and Customers
+- [ ] 4. The effects, and the things on a tool's own pages
+
 ## Tuesday 19 January: step 17, Listener looks on X itself
 
 [Its design](../specs/2026-12-29-listener-x-design.md) was approved by the owner on 29 December 2026. One pull request. Its task list is written that morning, because the files it changes don't exist before 4 January.

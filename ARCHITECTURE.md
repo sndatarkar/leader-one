@@ -108,9 +108,10 @@ export default {
                                                                           // Or choose: 'customer' with pick(customer, ctx). Or only run(ctx)
   settings: { line: 'What is in it', show(el, ctx) {} },   // optional: its own part in Settings, for the owner
   noJobs: true,          // optional: it never has jobs, so its page doesn't say that nothing waits
-  views: [{ id: 'calendar', name: 'Calendar', line: '...', show(el, ctx) {} }],   // optional: a page of its own at #poster/calendar. hidden: opens by its address only. owner: true for the owner's
+  views: [{ id: 'calendar', name: 'Calendar', line: '...', show(el, ctx) {} }],   // optional: a page of its own at /poster/calendar. hidden: opens by its address only. owner: true for the owner's
 };
-// ctx: api(path, body), act(path, body), parts, user, brand, go(address)
+// ctx: api(path, body), act(path, body), parts, user, brand, go('/poster/calendar'), here() → { page, sub } of the address that stands there
+// Links are /customers/3, never #. The rules for addresses are in base/ui/address.mjs, for the page and the server
 // ctx.act sends a change, shows "said" with Undo, then opens the next job
 // The page is drawn again each minute, but not while a box or a form is on it. A screen that keeps what was typed outside the page
 // sets data-kept on its element, and is drawn again too

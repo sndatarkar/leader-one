@@ -102,5 +102,13 @@ export function rowLine(r) {
   const state = r.never ? 'Never contact' : r.notFit ? 'Not a fit' : r.customerId ? 'Customer' : r.status && r.status !== 'new' ? STATUS[r.status] ?? r.status : '';
   return [state, place(r), gapLine(r.gaps)].filter(Boolean).join('. ');
 }
+// A short code for a find's address. Its key can hold a Maps link, or a name and a street, and an address stays in the browser's history. This is cyrb53: the browser's own SHA can't answer at once
+export function findCode(key) {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (const c of String(key)) { const n = c.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
 // A row of /new as a job of the frame
-export const findJob = r => ({ id: 'find-' + r.key, key: r.key, tool: 'leader', group: 'new', title: r.name, line: rowLine(r), time: r.rating ? `${r.rating} ★` : '' });
+export const findJob = r => ({ id: 'find-' + findCode(r.key), key: r.key, tool: 'leader', group: 'new', title: r.name, line: rowLine(r), time: r.rating ? `${r.rating} ★` : '' });
