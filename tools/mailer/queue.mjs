@@ -1,6 +1,6 @@
 // Approving emails, and the checks each one must pass at the moment it leaves. The pause and the limits belong to the mailbox, in the base.
 import { isUsableEmail } from '../../base/policy.mjs';
-import { isDnc } from '../../base/dnc.mjs';
+import { findCheck } from '../../base/dnc.mjs';
 import { knownDomain } from '../../base/email/domains.mjs';
 import { bounced, notReady, overLimit, sendingState } from '../../base/email/limits.mjs';
 import { firstLeft } from '../../base/email/out.mjs';
@@ -13,7 +13,7 @@ export { INBOX_FRESH, pause, resume, sendingState, sentToday, setSending, todays
 const PREVIOUS = { followup1: 'first', followup2: 'followup1', followup3: 'followup2' };
 
 const message = (O, id) => O.db.prepare('SELECT * FROM messages WHERE id=?').get(Number(id) || 0);
-const blocked = (O, m, lead) => isDnc(O, { email: m.to_email, phone: lead?.phone, domain: lead?.website }) || haltedLeads(O, m.lead_key).get(m.lead_key) === 'never';
+const blocked = (O, m, lead) => findCheck(O)({ ...lead, email: m.to_email }) || haltedLeads(O, m.lead_key).get(m.lead_key) === 'never';
 
 // ---------- people ----------
 // wait: how long it stays here first, so that Undo still works

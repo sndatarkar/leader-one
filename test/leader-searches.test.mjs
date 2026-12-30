@@ -59,3 +59,7 @@ test('Docker closes in the middle: the step waits instead of failing, and goes o
 test('a clock that was put back does not hold a repeat for months', async () => {
   const w = office(); addRepeat(w.b, { name: 'Weekly', city: 'Demo City', areas: ['Sadar'], kinds: ['Dentist'], most: 10, hours: 2 }); await runDue(w.b); assert.equal(w.count('jobs'), 0); w.clock.add(-90 * 24 * 3600_000); await runDue(w.b); assert.equal(w.count('jobs'), 1); await runDue(w.b); assert.equal(w.count('jobs'), 1, 'once');
 });
+test('one business that cannot be read never stops the search', async () => {
+  const w = office(), said = console.error, told = []; console.error = (...a) => told.push(a.join(' ')); w.b.outside.web.fetchText = async (u) => { if (u.includes('odd')) throw new Error('odd page'); return null; };
+  try { const r = await w.go(); await w.answer([biz(1, { website: 'https://odd.example' }), biz(2, { website: 'https://demo2.example' })]); await w.until(() => !stateOf(w.b).running.size); assert.equal(await w.state(r.id), 'done'); assert.equal(w.db.prepare(`SELECT enrich_status s FROM gmaps_leads WHERE key='ChIJ2'`).get().s === 'pending', false); } finally { console.error = said; }
+});

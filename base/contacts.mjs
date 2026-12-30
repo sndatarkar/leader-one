@@ -3,7 +3,7 @@
 // detectors. Flags are YES | NO | UNKNOWN: never claim NO without evidence
 // (no website, or fetch failed => UNKNOWN, not NO).
 
-import { jsonLd } from './site.mjs';
+import { jsonLdThings } from './site.mjs';
 
 const BOOKING_HOSTS = ['calendly.com','cal.com','setmore.com','topmate.io','zcal.co','tidycal.com',
   'acuityscheduling.com','squareup.com/appointments','book.squareup.com','practo.com','zocdoc.com',
@@ -99,11 +99,9 @@ function extractIdentity(html) {
   let name = '', company = '';
   const og = html.match(/<meta[^<>]{1,500}property=["']og:site_name["'][^<>]{1,500}content=["']([^"']{1,80})["']/i);
   if (og) company = og[1].trim();
-  for (const data of jsonLd(html)) for (const node of Array.isArray(data) ? data : [data?.['@graph'] || data].flat()) {
-    if (!node || typeof node !== 'object') continue;
-    const t = String(node['@type'] || '').toLowerCase();
-    if ((t.includes('organization') || t.includes('localbusiness')) && node.name && !company) company = String(node.name).slice(0, 80);
-    if (t.includes('person') && node.name && !name) name = String(node.name).slice(0, 80);
+  for (const x of jsonLdThings(html)) {
+    if (/organization|localbusiness/.test(x.type) && !company) company = x.name.slice(0, 80);
+    if (x.type.includes('person') && !name) name = x.name.slice(0, 80);
   }
   return { name, company };
 }

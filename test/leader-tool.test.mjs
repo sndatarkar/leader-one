@@ -7,7 +7,9 @@ import { OLD_ACTIONS } from '../base/old-tools.mjs';
 import { newFinds } from '../base/old-work.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
 import { stateOf, workOf } from '../tools/leader/db.mjs';
-import { canSend } from '../tools/mailer/queue.mjs';
+import { listEmails, openDraft } from '../tools/mailer/drafts.mjs';
+import { followupsDue } from '../tools/mailer/followups.mjs';
+import { approve, canSend } from '../tools/mailer/queue.mjs';
 import { startApp } from './helpers/server.mjs';
 import { makeOffice, RAJ } from './helpers/base.mjs';
 
@@ -142,6 +144,16 @@ test('Never contact is judged the same in the list, on the find and by Keep, als
   const w = office(), key = w.find({ phone: '90000 11112', email: 'ok@demo.example', whatsapp: 'https://wa.me/919000022223' }); w.b.dnc.block(w.add({ phone: '90000 22223' }).id, 'They asked', w.owner);
   assert.equal((await w.get('new')).total, 0); assert.equal((await w.get('finds')).rows[0].never, true); assert.equal((await w.get(at(key))).never, true);
   const other = w.add({ name: 'Demo Other' }).id; for (const body of [{}, { asNew: true }, { customerId: other }]) assert.match((await w.post(`${at(key)}/keep`, body)).error, /Never contact/); assert.equal(w.of('leader', key), null);
+});
+test('Mailer follows the same rule: no first email, approval or sending when only their WhatsApp number is blocked', async () => {
+  const w = office(), chat = 'https://wa.me/919000022223', key = w.find({ email: 'ok@demo.example', whatsapp: chat }), drafted = w.find({ email: 'two@demo.example', whatsapp: chat }), id = w.message(drafted, { status: 'draft', sent_at: null }), gone = w.find({ email: 'three@demo.example', whatsapp: chat }); w.message(gone, { test: 1 });
+  assert.deepEqual(listEmails(w.b, 'write').rows.map(r => r.key).sort(), [key, gone].sort()); assert.equal(followupsDue(w.b, w.clock.t + 30 * 86_400_000).length, 1); w.b.dnc.block(w.add({ phone: '90000 22223' }).id, 'They asked', w.owner);
+  assert.equal(listEmails(w.b, 'write').rows.length, 0); assert.match(openDraft(w.b, key, w.gita).error, /do-not-contact/); assert.match(approve(w.b, id, w.gita).error, /do-not-contact/); assert.equal(followupsDue(w.b, w.clock.t + 30 * 86_400_000).length, 0);
+  w.db.prepare(`UPDATE messages SET status='approved', approved_by=1, approved_at=? WHERE id=?`).run(w.clock.t, id); assert.equal(canSend(w.b, w.db.prepare('SELECT * FROM messages WHERE id=?').get(id)).ok, false);
+});
+test('hiding one find with a draft leaves the other find of that address in Mailer, and Put back returns the first', async () => {
+  const w = office(), a = w.find({ email: 'same@demo.example', tw_score: 9 }), b = w.find({ email: 'same@demo.example', tw_score: 1 }), list = () => listEmails(w.b, 'write').rows.map(r => r.key); w.message(a, { status: 'draft', sent_at: null }); assert.deepEqual(list(), []);
+  await w.post(`${at(a)}/no`); assert.deepEqual(list(), [b]); await w.post(`${at(a)}/back`); assert.equal(list().length, 1);
 });
 test('Keep cannot join a find to someone only Prospector knows, and an odd website does not stop it', async () => {
   const w = office(), secret = w.add({ name: 'Demo Private', email: 'p@private.example', tool: 'prospector' }).id, key = w.find({ website: 'not a website' });

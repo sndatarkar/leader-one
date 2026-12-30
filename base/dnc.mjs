@@ -45,6 +45,11 @@ export function dncCheck(O) {
   };
 }
 
+// The number in a WhatsApp link from Google
+export const chatOf = (find) => String(find.whatsapp ?? '').match(/^https?:\/\/(?:wa\.me\/|api\.whatsapp\.com\/send\/?\?(?:.*&)?phone=)\+?(\d{10,15})/)?.[1] ?? find.whatsapp;
+// One rule for Leader and Mailer: a find is blocked by any number, address or website of theirs
+export function findCheck(O) { const no = dncCheck(O); return (find) => no({ email: find.email, phone: find.phone, domain: find.website }) || (!!find.whatsapp && no({ phone: chatOf(find) })); }
+
 // hide: keep only a hash of the email address, not the address
 export function addDnc(O, { email, phone, domain, hide = false, reason = '', userId = null, now = Date.now() }) {
   const whole = mail(email), e = hide ? null : whole || null, h = hide ? hashOf(O, whole, true) : null, p = last10(phone) || null, d = websiteOf(domain).website || null;

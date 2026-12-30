@@ -2,7 +2,7 @@
 import { starter } from './compose.mjs';
 import { isUsableEmail } from '../../base/policy.mjs';
 import { get as brandOf, RAJMUDRA } from '../../base/brands.mjs';
-import { addDnc, isDnc } from '../../base/dnc.mjs';
+import { addDnc, findCheck } from '../../base/dnc.mjs';
 import { findOf, findsOf, haltedLeads, meetLead, newFinds } from '../../base/old-work.mjs';
 import { canSend } from './queue.mjs';
 import { earlier, followupsDue, numberOf } from './followups.mjs';
@@ -17,12 +17,13 @@ const waiting = (m) => ['draft', 'manual'].includes(m?.status);
 const GONE = { error: 'This email is no longer a draft.' };
 
 // A test email went to the owner, so the business can still be written to.
-const TAKEN = `(m.status IN ('draft','approved','sending','unsure','skipped') OR (m.status='sent' AND m.test=0))`;
+// One that was skipped because Leader hid its find says nothing about another find with that address
+const TAKEN = `(m.status IN ('draft','approved','sending','unsure') OR (m.status='skipped' AND m.skip_reason IS NOT 'hidden in Leader') OR (m.status='sent' AND m.test=0))`;
 
 function toWrite(O, search) {
-  const out = [], halted = haltedLeads(O), taken = O.db.prepare(`SELECT lead_key, lower(to_email) e FROM messages m WHERE ${TAKEN}`).all(), keys = new Set(taken.map(m => m.lead_key)), seen = new Set(taken.map(m => m.e));
+  const out = [], halted = haltedLeads(O), isBlocked = findCheck(O), taken = O.db.prepare(`SELECT lead_key, lower(to_email) e FROM messages m WHERE ${TAKEN}`).all(), keys = new Set(taken.map(m => m.lead_key)), seen = new Set(taken.map(m => m.e));
   for (const l of newFinds(O, search)) {
-    const e = l.email.toLowerCase(); if (keys.has(l.key) || seen.has(e) || !isUsableEmail(e) || halted.has(l.key) || isDnc(O, { ...l, domain: l.website })) continue;
+    const e = l.email.toLowerCase(); if (keys.has(l.key) || seen.has(e) || !isUsableEmail(e) || halted.has(l.key) || isBlocked(l)) continue;
     seen.add(e); out.push(l); if (out.length === LIMIT) break;
   }
   return out;
@@ -54,7 +55,7 @@ export function openDraft(O, key, user, { to } = {}) { // to: their address, whe
   if (waiting(open)) return { id: open.id };
   if (open || !['new', 'drafted'].includes(l.outreach_status || 'new')) return { error: 'This business already has an email or was contacted.' };
   const email = to ?? l.email; if (!isUsableEmail(email)) return { error: 'This business has no usable email address.' };
-  const halt = haltedLeads(O, l.key).get(l.key); if (isDnc(O, { ...l, email, domain: l.website }) || halt === 'never') return { error: 'This business is on the do-not-contact list.' };
+  const halt = haltedLeads(O, l.key).get(l.key); if (findCheck(O)({ ...l, email }) || halt === 'never') return { error: 'This business is on the do-not-contact list.' };
   if (halt && !user) return { error: 'Emails to this business were stopped. Only a person may write to them.' };
   const tested = O.db.prepare(`SELECT subject, body, analysis_id FROM messages WHERE lead_key=? AND kind='first' AND status='sent' AND test=1 ORDER BY id DESC`).get(l.key);
   const { subject, body, analysis_id = null } = tested || starter(l, { ...O.getSetting('identity', {}), city: brandOf(O, RAJMUDRA)?.city }); // a tested email keeps Claude's notes

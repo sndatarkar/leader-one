@@ -69,25 +69,27 @@ export async function runJob(q, jobId, deps) {
     }
     // enrich + score any lead not yet enriched (idempotent across cells/resume)
     for (const key of touched) {
-      const row = q.getLead.get(key);
-      if (!row) continue;
-      if (row.enrich_status === 'pending') {
-        const patch = await enrichWebsite(row, deps.enrichDeps);
-        q.updateEnrich.run({ key, ...patch });
-      }
-      const fresh = q.getLead.get(key);
-      const scored = scoreLead(fresh, cfg);
-      q.updateScore.run({ key, score: scored.score, score_reasons_json: JSON.stringify(scored.reasons) });
-      // step 3: product-fit grade (grade/priority/eligibility) on the same fresh row
-      q.updateGrade.run({ key, ...gradeLead(fresh) });
-      // Timewheel parallel track: audit + digital-gap grade
-      const twRow = q.getLead.get(key);
-      const a = await auditSite(twRow, auditDeps);
-      q.updateAudit.run({ key, audit_json: a.audit_json, psi_json: twRow.psi_json || '{}',
-        geo_json: a.geo_json, audit_status: a.audit_status });
-      let auditObj = {}; try { auditObj = JSON.parse(a.audit_json); } catch {}
-      q.updateTwGrade.run({ key, ...gradeTimewheel(twRow, auditObj, twCfg) });
-      const kind = classifyWeb(twRow.website); q.updateWebKind.run({ key, web_kind: kind.kind, web_platform: kind.platform, web_group: kind.group }); // so the filter knows new finds too
+      try {
+        const row = q.getLead.get(key);
+        if (!row) continue;
+        if (row.enrich_status === 'pending') {
+          const patch = await enrichWebsite(row, deps.enrichDeps);
+          q.updateEnrich.run({ key, ...patch });
+        }
+        const fresh = q.getLead.get(key);
+        const scored = scoreLead(fresh, cfg);
+        q.updateScore.run({ key, score: scored.score, score_reasons_json: JSON.stringify(scored.reasons) });
+        // step 3: product-fit grade (grade/priority/eligibility) on the same fresh row
+        q.updateGrade.run({ key, ...gradeLead(fresh) });
+        // Timewheel parallel track: audit + digital-gap grade
+        const twRow = q.getLead.get(key);
+        const a = await auditSite(twRow, auditDeps);
+        q.updateAudit.run({ key, audit_json: a.audit_json, psi_json: twRow.psi_json || '{}',
+          geo_json: a.geo_json, audit_status: a.audit_status });
+        let auditObj = {}; try { auditObj = JSON.parse(a.audit_json); } catch {}
+        q.updateTwGrade.run({ key, ...gradeTimewheel(twRow, auditObj, twCfg) });
+        const kind = classifyWeb(twRow.website); q.updateWebKind.run({ key, web_kind: kind.kind, web_platform: kind.platform, web_group: kind.group }); // so the filter knows new finds too
+      } catch (e) { console.error('Leader could not check a business:', e?.message ?? e); } // the others go on
     }
 
     q.setSearch.run({ id: cell.id, status: 'ok', result_count: leads.length, error: '', ts: q.now() });

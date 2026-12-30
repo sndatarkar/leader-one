@@ -1,7 +1,7 @@
 // The businesses Leader found: the list with its filters, one of them, and what a person decides about it.
 import { RAJMUDRA } from '../../base/brands.mjs';
 import { bySource, readContacts, visible } from '../../base/customers.mjs';
-import { dncCheck } from '../../base/dnc.mjs';
+import { chatOf, findCheck } from '../../base/dnc.mjs';
 import { enrichWebsite } from '../../base/contacts.mjs';
 import { firstLeft } from '../../base/email/out.mjs';
 import { followLead, haltedLeads, isOldWord, isUntouched, linkFind, noFirst, skipDrafts, untouched } from '../../base/old-work.mjs';
@@ -37,11 +37,8 @@ export function select(b, f, { limit = -1, offset = 0, only = '1=1' } = {}) {
 export const VISIBLE = `${FINDS} AND not_fit_at IS NULL`;
 
 const customerOf = (b, key, user) => { const id = bySource(b, 'leader', key); return id ? visible(b, id, user)[0]?.id ?? null : null; };
-// One rule for the list, one find and Keep: any number, address or website of theirs that is blocked
-const chatOf = (l) => String(l.whatsapp ?? '').match(/^https?:\/\/(?:wa\.me\/|api\.whatsapp\.com\/send\/?\?(?:.*&)?phone=)\+?(\d{10,15})/)?.[1] ?? l.whatsapp;
-function blockCheck(b) { const isDnc = dncCheck(b); return (l) => isDnc({ email: l.email, phone: l.phone, domain: l.website }) || (!!l.whatsapp && isDnc({ phone: chatOf(l) })); }
 function shaper(b, user) {
-  const halted = haltedLeads(b), isBlocked = blockCheck(b);
+  const halted = haltedLeads(b), isBlocked = findCheck(b);
   return (l) => ({ key: l.key, name: l.name || 'No name', kind: l.category, area: l.locality, rating: l.rating || null, reviews: l.review_count ?? null, grade: l.tw_grade ?? null, priority: l.tw_priority ?? null, gaps: json(l.tw_gap_json || '[]', []), email: !!l.email,
     status: l.outreach_status === 'drafted' ? 'new' : l.outreach_status || 'new', never: halted.get(l.key) === 'never' || isBlocked(l), notFit: !!l.not_fit_at, customerId: customerOf(b, l.key, user) });
 }
@@ -52,7 +49,7 @@ export function finds(b, query, user) {
 }
 
 // New to check: nobody kept, hidden or worked on them, and they may be contacted
-function* fresh(b) { const isBlocked = blockCheck(b); for (const l of untouched(b)) if (!isBlocked(l)) yield l; }
+function* fresh(b) { const isBlocked = findCheck(b); for (const l of untouched(b)) if (!isBlocked(l)) yield l; }
 export const toCheck = (b) => { let n = 0; for (const _ of fresh(b)) n++; return n; };
 export function newOnes(b, user) { const rows = []; let total = 0; for (const l of fresh(b)) { total++; if (rows.length < PAGE) rows.push(l); } return { rows: rows.map(shaper(b, user)), total }; }
 
@@ -90,7 +87,7 @@ export function keep(b, key, { customerId = null, asNew = false } = {}, user) {
   const l = oneOf(b, key); if (!l || l.key.startsWith('customer:')) return GONE;
   const had = customerOf(b, l.key, user);
   if (had) { stands(b, visible(b, had, user).map(c => c.id), user); return b.customers.get(had, user).never ? { error: 'This customer is on the Never contact list.' } : { ok: true, said: 'They are a customer already', customerId: had }; }
-  if (blockCheck(b)(l)) return { error: 'They are on the Never contact list.', never: true };
+  if (findCheck(b)(l)) return { error: 'They are on the Never contact list.', never: true };
   // What Google or a website gives can be odd. An odd phone number or website is left out, and never stops Keep
   const good = (d) => !readContacts(d).error, email = isUsableEmail(l.email) ? l.email : null, chat = chatOf(l);
   return change(b, l.key, user, () => {
@@ -107,7 +104,7 @@ export function keep(b, key, { customerId = null, asNew = false } = {}, user) {
 export function hide(b, key, user) {
   const l = oneOf(b, key); if (!l || l.key.startsWith('customer:')) return GONE; if (l.not_fit_at) return { ok: true, said: 'Not a fit' };
   if (!isUntouched(b, l.key)) return { error: 'Someone has worked on this one already. Set its state to Lost instead.' };
-  return change(b, l.key, user, () => { b.db.prepare('UPDATE gmaps_leads SET not_fit_at=? WHERE key=?').run(b.now(), l.key); skipDrafts(b, l.key, 'not a fit'); b.log({ userId: user.id, action: 'find not a fit', leadKey: l.key }); return { ok: true, said: 'Not a fit' }; });
+  return change(b, l.key, user, () => { b.db.prepare('UPDATE gmaps_leads SET not_fit_at=? WHERE key=?').run(b.now(), l.key); skipDrafts(b, l.key, 'hidden in Leader'); b.log({ userId: user.id, action: 'find not a fit', leadKey: l.key }); return { ok: true, said: 'Not a fit' }; });
 }
 export function show(b, key, user) {
   const l = oneOf(b, key); if (!l) return GONE; if (!l.not_fit_at) return { ok: true, said: 'Back in the list' };
@@ -134,7 +131,12 @@ export function lookForContacts(b, { grade, priority, limit } = {}) {
   const rows = b.db.prepare(`SELECT * FROM gmaps_leads WHERE ${where.join(' AND ')} ORDER BY tw_score DESC, key LIMIT @limit`).all(args);
   const end = work(b, 'contacts', async (step) => {
     let i = 0, done = 0, found = 0; step({ total: rows.length }); const { q } = stateOf(b), deps = webOf(b);
-    await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (i < rows.length && !isOff(b)) { const l = rows[i++], patch = await enrichWebsite(l, deps), now = q.getLead.get(l.key); for (const k of ['email', 'whatsapp']) if (now?.[k]) patch[k] = now[k]; q.updateEnrich.run({ key: l.key, ...patch }); if ((patch.email && !l.email) || (patch.whatsapp && !l.whatsapp)) found++; step({ done: ++done, found }); } }));
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (i < rows.length && !isOff(b)) { 
+      const l = rows[i++];
+      try { const patch = await enrichWebsite(l, deps), now = q.getLead.get(l.key); for (const k of ['email', 'whatsapp']) if (now?.[k]) patch[k] = now[k]; q.updateEnrich.run({ key: l.key, ...patch }); if ((patch.email && !l.email) || (patch.whatsapp && !l.whatsapp)) found++; }
+      catch (e) { console.error('Leader could not read a website:', e?.message ?? e); } // the others go on
+      step({ done: ++done, found });
+    } }));
   });
   return { rows: rows.length, end };
 }

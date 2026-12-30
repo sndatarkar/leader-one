@@ -50,11 +50,14 @@ export function dropHidden(html, only = Object.keys(HIDDEN)) {
   return out + html.slice(at);
 }
 // The JSON-LD blocks of a page, in one pass
-export function jsonLd(html) {
+function jsonLd(html) {
   const open = /<script\b([^<>]{0,500})>/gi, low = smaller(html), out = [];
   for (let m; (m = open.exec(html));) { const end = low.indexOf('</script', open.lastIndex); if (end < 0) break; if (/application\/ld\+json/i.test(m[1])) try { out.push(JSON.parse(html.slice(open.lastIndex, end).trim())); } catch { /* not JSON */ } open.lastIndex = end; }
   return out;
 }
+const words = (v) => [v].flat(3).filter(x => typeof x === 'string').join(','); // whatever shape a page gives it
+// The things those blocks describe, each with its type in small letters
+export const jsonLdThings = (html) => jsonLd(html).flatMap(d => (Array.isArray(d) ? d : [d?.['@graph'] || d].flat())).filter(x => x && typeof x === 'object').map(x => ({ type: words(x['@type']).toLowerCase(), name: words(x.name) }));
 const titleOf = (html) => htmlToText(html.match(/<title[^>]{0,300}>([^<]{1,300})/i)?.[1] || '');
 function descriptionOf(html) {
   for (const [, tag] of html.matchAll(/<meta\b([^>]{0,1000})>/gi)) if (/\bname=["']description["']/i.test(tag)) return htmlToText(tag.match(/\bcontent="([^"]{1,500})/i)?.[1] || '');

@@ -3,7 +3,7 @@
 // Every signal is boolean when observed, null when not. Never assert a gap without
 // evidence: a page that couldn't be read => null, status 'error'. dead only after a clear 404 or 410.
 
-import { dropHidden, jsonLd } from './site.mjs';
+import { dropHidden, jsonLdThings } from './site.mjs';
 import { htmlToText } from './text.mjs';
 
 const AI_BOTS = ['GPTBot', 'ClaudeBot', 'Claude-Web', 'PerplexityBot', 'Google-Extended', 'CCBot', 'anthropic-ai'];
@@ -20,14 +20,7 @@ function sniffPlatform(html) {
   return 'unknown';
 }
 
-function ldTypes(html) {
-  const types = [];
-  for (const data of jsonLd(html)) {
-    const arr = Array.isArray(data) ? data : [data?.['@graph'] || data].flat();
-    for (const n of arr) if (n && n['@type']) types.push(String(n['@type']).toLowerCase());
-  }
-  return types;
-}
+const ldTypes = (html) => jsonLdThings(html).map(x => x.type).filter(Boolean);
 
 // Pure: signals derivable from the HTML + its URL alone.
 export function auditHtml(html, siteUrl) {

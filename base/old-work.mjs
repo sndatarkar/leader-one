@@ -145,7 +145,7 @@ export function oldFacts(b, ids) {
 export const knownNumbers = oldFacts;
 
 // ---------- Leader's finds, for Leader and Mailer. key: the find's ----------
-const FIND = 'key,name,category,locality,address,phone,email,website,maps_url,rating,review_count,outreach_status,tw_gap_json';
+const FIND = 'key,name,category,locality,address,phone,whatsapp,email,website,maps_url,rating,review_count,outreach_status,tw_gap_json';
 export const findOf = (O, key) => row(O, `SELECT ${FIND} FROM gmaps_leads WHERE key=?`, String(key ?? '')) ?? null;
 export const findsOf = (O, keys) => new Map(all(O, `SELECT ${FIND} FROM gmaps_leads WHERE key IN ${IN}`, json([...new Set(keys)])).map(l => [l.key, l]));
 // Those nobody wrote to, with an address, best first. One at a time, because the list is long and only the first ones are shown

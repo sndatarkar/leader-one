@@ -56,6 +56,11 @@ test('enrichWebsite: site with no contacts => no_contact, flags NO (observed)', 
   assert.equal(r.has_booking, 'NO');
 });
 
+test('structured data in an odd shape never stops the reading', async () => {
+  const { extract } = await import('../base/contacts.mjs'), { auditHtml } = await import('../base/audit.mjs'), odd = '{"toString":null,"valueOf":null}';
+  const page = `<script type="application/ld+json">[null,1,{"@type":${odd},"name":"x"},{"@type":["Organization",${odd}],"name":${odd}},{"@type":["Thing","LocalBusiness"],"name":"Demo Dental"}]</script><a href="mailto:hi@demo.example">Write</a>`;
+  const r = extract(page, 'demo.example'); assert.equal(r.company, 'Demo Dental'); assert.deepEqual(r.emails, ['hi@demo.example']); assert.equal(auditHtml(page, 'https://demo.example').geo.no_schema, false);
+});
 test('a crafted page never makes reading it slow', async () => {
   const { extract } = await import('../base/contacts.mjs'), { auditHtml } = await import('../base/audit.mjs'), { citabilityScore } = await import('../tools/leader/geo-deep.mjs');
   for (const part of ['a', 'a@', 'a.', '<', '<a', '<meta ', '<meta name="description" ', '<title', '<title>', '<script type="application/ld+json">', '<script', 'tel:1', 'tel:1 1 ', 'mailto:', 'https://', 'what ', '<h2 ', '<h2>  ']) {

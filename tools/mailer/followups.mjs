@@ -1,6 +1,6 @@
 // tools/mailer/followups.mjs — emails 2 to 4: when each is due, and what ends them.
 import { addWorkingDays } from '../../base/policy.mjs';
-import { dncCheck } from '../../base/dnc.mjs';
+import { findCheck } from '../../base/dnc.mjs';
 import { findsOf, haltedLeads } from '../../base/old-work.mjs';
 import { sendingState } from './queue.mjs';
 
@@ -11,7 +11,7 @@ export const numberOf = (kind) => STEPS.find(s => s.kind === kind)?.number ?? 1;
 
 // Businesses whose next email is to be written. In test mode all of them, so the emails can be tried without waiting days.
 export function followupsDue(O, now = O.now()) {
-  const { db } = O, { live } = sendingState(O), test = live ? 0 : 1, out = [], halted = haltedLeads(O), isDnc = dncCheck(O);
+  const { db } = O, { live } = sendingState(O), test = live ? 0 : 1, out = [], halted = haltedLeads(O), isBlocked = findCheck(O);
   const firsts = db.prepare(`SELECT * FROM messages m WHERE id IN (SELECT MAX(id) FROM messages WHERE kind='first' AND status='sent' AND test=?1 GROUP BY lead_key)
     AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.lead_key=m.lead_key AND r.label IS NOT 'auto' AND r.test<=?1)`).all(test), finds = findsOf(O, firsts.map(m => m.lead_key));
   const later = db.prepare(`SELECT * FROM messages WHERE lead_key=? AND kind LIKE 'followup%' AND id>? AND (status<>'sent' OR test=?) ORDER BY id`);
@@ -25,7 +25,7 @@ export function followupsDue(O, now = O.now()) {
       break;
     }
     if (!next || last.bounced_at || first.bounced_at) continue;
-    const due_at = addWorkingDays(last.sent_at, next.days); if ((live && now < due_at - SOON) || isDnc({ email: first.to_email, phone: l.phone, domain: l.website })) continue;
+    const due_at = addWorkingDays(last.sent_at, next.days); if ((live && now < due_at - SOON) || isBlocked({ ...l, email: first.to_email })) continue;
     out.push({ lead_key: first.lead_key, name: l.name, category: l.category, locality: l.locality, rating: l.rating, review_count: l.review_count, kind: next.kind, number: next.number, due_at, last_at: last.sent_at, open_id: open?.id ?? null, first, last });
   }
   return out.sort((a, b) => a.due_at - b.due_at);
