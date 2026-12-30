@@ -101,7 +101,8 @@ node server.mjs
 
 The app opens on the new page:
 
-- **Today** shows what needs you.
+- **Today** shows what needs you. Click a line to open it beside the list, and press `Esc` to close it.
+- **The menu** shows the pages of the tool you are in. The **+** beside its name starts something new, and the button at the top folds the menu to icons.
 - **Customers** lists everyone. **Search** (`Ctrl` + `K`) finds one quickly.
 - **Settings** has **People**, **Never contact**, **Backup**, **Brands** and **Tools**.
 

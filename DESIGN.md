@@ -1,9 +1,9 @@
 # Socket: how it looks and reads
 
-Owner-approved on 29 December 2026. This file wins if a picture differs from it.
+Owner-approved on 29 December 2026, and its frame on 30 December 2026. This file wins if a picture differs from it.
 
-**See it:** open [kit.html](docs/design/socket/kit.html) for every part, and [prototype.html](docs/design/socket/prototype.html) for how the parts work together.
-Both are drawings with invented data. Never copy their code into the app without its checks.
+**See it:** open [kit.html](docs/design/socket/kit.html) for every part, [new-look.html](docs/design/socket/new-look.html) for the frame, and [prototype.html](docs/design/socket/prototype.html) for how the parts work together (its frame is the old one).
+All are drawings with invented data. Never copy their code into the app without its checks.
 
 ## The idea
 
@@ -27,10 +27,9 @@ from the others at 24 px. The owner approves it.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--board` / `--board-2` | `#0c2b22` / `#164034` | `#081c16` / `#12342a` | Frame and menu / chosen line in it |
-| `--on` / `--on-soft` | `#effaf4` / `#a5c3b7` | same | Text on the frame |
+| `--mix` | `#ffffff` | `#0d201a` | What the frame's tints are mixed with |
 | `--sheet` / `--pane` | `#ffffff` / `#f6f8f6` | `#152b23` / `#11241d` | Where work happens / quiet areas |
-| `--ink` / `--soft` | `#10201a` / `#5a6a63` | `#eef6f1` / `#a3b8ae` | Main text / second line |
+| `--ink` / `--soft` | `#10201a` / `#55655e` | `#eef6f1` / `#a9bdb3` | Main text / second line |
 | `--line` / `--edge` | `#e3e9e5` / `#74857c` | `#294339` / `#7f978c` | Dividers / edges of boxes to type in |
 | `--pick` | `#e9f1ec` | `#204033` | Chosen row |
 | `--act` / `--act-ink` / `--act-hover` | `#0c4a38` / `#ffffff` / `#0a3c2e` | `#8becb4` / `#0c241c` / `#a5f3c6` | The one main button |
@@ -39,59 +38,66 @@ from the others at 24 px. The owner approves it.
 | `--warn` / `--warn-bg` | `#855400` / `#fdf2d6` | `#ffd074` / `#3a321a` | Look at this |
 | `--info-bg` | `#eaf1ed` | `#20382f` | Plain message |
 
-| Tool | Colour | Name on white | On the dark frame |
-|---|---|---|---|
-| Leader | `#2f6bff` | same | `#6f9bff` |
-| Prospector | `#00b3c4` | `#008fa0` | `#00b3c4` |
-| Poster | `#a071ff` | `#8a55f5` | `#b190ff` |
-| Listener | `#7f97b8` | `#5b7291` | `#a3b8d6` |
-| Mailer | `#ff8a1f` | `#db6a00` | `#ff8a1f` |
-| Caller | `#12a150` | `#0d8541` | `#2fcb74` |
-| Maker | `#ee7be0` | `#c94db9` | `#ee7be0` |
-| Quoter | `#ffcf1a` | `#ad8200` | `#ffcf1a` |
-| Reporter | `#9ccf1b` | `#6a9200` | `#9ccf1b` |
-| Reminder | `#bd6b42` | same | `#d98a62` |
+| Tool | Logo `--mailer` | Words, light `--mailer-w` | Words, dark | Filled ground `--mailer-b` | Words on it `--mailer-i` |
+|---|---|---|---|---|---|
+| Socket | `#7fe5a8` | `#0d7a3d` | `#7fe5a8` | `#7fe5a8` | `#0c2b22` |
+| Leader | `#2f6bff`, dark `#6f9bff` | `#2860d6` | `#8fb2ff` | `#2a5fe6` | `#ffffff` |
+| Prospector | `#00b3c4` | `#017785` | `#00b3c4` | `#00b3c4` | `#0c2b22` |
+| Poster | `#a071ff`, dark `#b190ff` | `#7a45e6` | `#b190ff` | `#a884ff` | `#0c2b22` |
+| Listener | `#7f97b8`, dark `#a3b8d6` | `#566d89` | `#a3b8d6` | `#8ea6c8` | `#0c2b22` |
+| Mailer | `#ff8a1f` | `#ad5406` | `#ff8a1f` | `#ff8a1f` | `#0c2b22` |
+| Caller | `#12a150`, dark `#2fcb74` | `#117a3d` | `#2fcb74` | `#2fbd6c` | `#0c2b22` |
+| Maker | `#ee7be0` | `#b03da0` | `#ee7be0` | `#ee7be0` | `#0c2b22` |
+| Quoter | `#ffcf1a` | `#8a6700` | `#ffcf1a` | `#ffcf1a` | `#0c2b22` |
+| Reporter | `#9ccf1b` | `#557500` | `#9ccf1b` | `#9ccf1b` | `#0c2b22` |
+| Reminder | `#bd6b42`, dark `#d98a62` | `#9e552f` | `#e09a75` | `#a85a33` | `#ffffff` |
 
-- **Green is only for the one main button.** Red is only for late, wrong or blocked.
-- **A tool's colour says who did it, never how it went.** It is used for the logo, the tool's name, a light tint behind its work, and its part of a customer's line.
+`own('mailer')` in `base/ui/parts.mjs` gives a part all four, as `--c`, `--cw`, `--b` and `--bi`. A test measures every pair, so a later change can't make words too weak.
+
+- **Green is only for yes and the one main button.** Socket's own light green is its brand colour, never a button. Red is only for late, wrong or blocked.
+- **A tool's colour says who did it, never how it went.** It fills the tool's band, tints the frame and the open row, and is used for the logo, the tool's name and its part of a customer's line.
 - Colour is never the only sign. A state always has an icon and a word.
-- Normal text has a contrast of at least 4.5 to 1, in light and dark. Tool names in colour are logos and never carry information alone.
+- Normal text has a contrast of at least 4.5 to 1, in light and dark. Colour always comes with words: the open page also has a white pill, bold words and `aria-current`.
 
 ## Text
 
 - **Host Grotesk** for English. **Noto Sans Devanagari** for Hindi and Marathi. Both are stored in the app, never loaded from the internet.
 - Two weights: 400 to read, 600 for names, headings and buttons.
-- Sizes: 36 page title, 28 heading, 19 small heading, 16 reading, 15 lists and buttons, 14 small. **Nothing under 14**, except the 13 px key hints.
+- Sizes: 32 page title, 24 heading in the details, 19 small heading, 16 reading, 15 lists and buttons, 14 small. **Nothing under 14**, except 13 px for key hints, the group names in the menu and the phone's bar, and 11 px for the numbers on the folded menu.
 - Large titles are slightly tighter (-0.03em). Numbers in columns have equal widths. Reading text is at most 66 letters wide.
 - Marathi and Hindi text carries `lang="mr"` or `lang="hi"` and a line height of 1.65.
 - Sentence case everywhere. No ALL CAPS, no label above a heading, no coloured word inside a heading.
 
 ## Space and shape
 
-- Gaps: 4, 8, 12, 16, 24, 32, 48. Corners: 6 keys, 10 buttons and boxes, 16 panels.
+- Gaps: 4, 8, 12, 16, 24, 32, 48. Corners: 6 keys, 10 buttons and boxes, 16 panels, 20 the band.
 - Buttons and boxes are 40 px high, 44 on a phone. Nothing to click is under 24 px.
-- No shadows, except under a dialog and the small message. No gradients.
+- No shadows and no gradients, except a shadow under a dialog and the small message.
 
 ## The page
 
 ```
-┌──────────┬──────────────────────┬─────────────────────────────┐
-│ Socket   │ Today                │  (o o) Caller               │
-│ Search   │ Late 2               │  Call Demo Hair Lounge      │
-│ Today 11 │  ● Demo Hair Lounge  │  [Call 90000 10001] [Later] │
-│ Customers│ Waiting for you 3    │  What they last said        │
-│ Find     │  ● Sample Dental     │  Good to know               │
-│  Leader  │ Today 6              │  How did the call go?       │
-│ Talk ... │ Later 4  (folded)    │  [Interested 1] [Details 2] │
-│ Settings │                      │                             │
-└──────────┴──────────────────────┴─────────────────────────────┘
-  menu 192   list                   work, in the tool's light tint
+┌───────────────┬──────────────────────────────┬──────────────────────┐
+│ Socket  ⌕  ◧  │ ▓▓ Mailer ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ │ (oo) Mailer  ‹ › ⤢ ✕ │
+│ Today      15 │ ▓▓ 3 emails wait for you ▓▓▓ │ ──────────────────── │
+│ Customers     │ ▓▓ [+ Write email]   (o o) ▓ │ Email to Demo Cafe   │
+│ Find          │                              │ Hello, ...           │
+│   Leader      │ Late 1                       │                      │
+│ Talk          │  ● Demo Cafe      Yesterday ›│ Before this          │
+│ ▌ Mailer  + 3 │ Waiting for your approval 2  │                      │
+│     To do     │  ● Sample Clinic      Today  │ ──────────────────── │
+│     Sent      │  ● Example Gym        Today  │ [Approve] [Skip]     │
+│ Settings      │                              │                      │
+└───────────────┴──────────────────────────────┴──────────────────────┘
+  menu 204        the page                       details 540
 ```
 
-- **List left, work right.** Every tool, Today and Settings use it. Only Customers and one customer's page are full width.
-- Under 820 px wide, the menu is a row at the top and the work opens over the list, with "Back to the list".
-- The menu is small, so the work gets the room: 14 px words, 18 px tool logos, 16 px icons. The owner asked for this on 30 December 2026. On a phone it keeps its 44 px buttons.
-- The menu and the main button fit on a 1366 × 700 window without scrolling.
+- **The frame takes the colour of the open tool:** 15% around the page, 9% behind it. Today, Customers and Settings take Socket's own green. Lists, details and boxes stay `--sheet`.
+- **The page has a band, then its list.** A row opens the details at the right, 540 px wide. One button makes them the full page. Nothing is open when a page opens.
+- **The menu** has 14 px words, 18 px logos and rows of 30 px. The open tool is a white pill with its pages right under it, and a + for its main action. It folds to icons of 58 px. Settings, the person and the brand are always in view; when the rest doesn't fit, it scrolls. On 1366 × 700 that is only so with Mailer open.
+- **One number everywhere:** the menu, the band and Today count what is due the same way. A row for 12 emails counts as 12.
+- Only Settings keeps its list and one part side by side, under a low band.
+- From 821 to 1100 px the details lie over the list. **Under 820 px** there is a bar at the bottom (Today, Customers, Tools, Search), the pages of a tool are tabs, and the details fill the screen above the bar.
 - A tool may add one other view to its list side, if its job needs it. Poster keeps its calendar.
 
 ## Parts
@@ -100,12 +106,14 @@ One version of each, in `base/ui/`. A tool never makes its own.
 
 | Part | Rule |
 |---|---|
+| **Band** | The tool's name, one sentence with the real number, one plain line, the main action in white, and the face. "Nothing waits here" only when that is known; else "The list did not load", without a face |
+| **Details** | Face, name, time, Previous, Next, Full page and Close stay in view. One `h2`: the customer or the thing. Where a job has one set of buttons at its end, they stay in view too (`.acts.stay`). Closed work is gone at once |
 | **Main button** | One in each work area. It says exactly what happens: "Call 90000 10001", not "Submit" |
 | **Row** | Face, name, one short line, time. Late rows have red words, not a red box |
 | **Approval** | Exactly what the customer will see, then Approve, Change, Skip, Move to later, in that order |
 | **Next steps** | From the base, never written by a tool |
 | **History line** | Tool face, what happened, day, and the customer's own words if there are any |
-| **Small message** | At the bottom, for 10 seconds, with Undo. It uses the button's word: "Approve" gives "Email approved" |
+| **Small message** | At the bottom left, on a phone at the top, for 10 seconds, with Undo. It uses the button's word: "Approve" gives "Email approved" |
 | **Dialog** | Only before something that can't be undone in 10 seconds, or to type a few details. The safe button is chosen first |
 | **Box to type in** | Label above, help below. A mistake is said beside the box, in words. What was typed is kept |
 | **Label for a state** | Icon and word |
@@ -113,15 +121,15 @@ One version of each, in `base/ui/`. A tool never makes its own.
 | **Waiting** | After 0.4 seconds, say what is happening and how far. The person can leave |
 | **Wrong** | What happened, then what to do |
 
-Small icons are plain rounded lines, 2.3 px, one colour. An icon has a word beside it, except Close, Search and More.
+Small icons are plain rounded lines, 2.3 px, one colour. An icon has a word beside it, except Close, Previous, Next, Full page, Search, Fold, More, and the + in the menu. Those say their name as a tip and to a screen reader.
 
 **Movement:** only to answer a click, 0.12 to 0.2 seconds. Nothing moves by itself, except a loading shape. "Reduce motion" turns all of it off.
 
 ## Keyboard and screen readers
 
 - Everything works without a mouse, with a visible ring on the current item.
-- Ctrl K searches. Esc closes. Enter saves a form. A tool may use the number keys for its results; they do nothing while someone is typing.
-- After an action, focus moves to the next job's heading. A small message is read out without taking focus.
+- Ctrl K searches. Esc closes what lies on top, but not while someone types. Enter saves a form. A tool may use the number keys for its results; they do nothing while someone is typing.
+- After an action, focus moves to the next job's heading. After closing, it returns to the row. A small message is read out without taking focus.
 - Every page has one main heading. Lists, dialogs and switches use real HTML elements, not styled boxes.
 
 ## Words

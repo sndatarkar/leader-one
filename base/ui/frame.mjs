@@ -76,8 +76,8 @@ function menu() {
 }
 
 // A tool whose screen does not load stays in the menu without its pages
-async function loadScreens() {
-  await Promise.all(ctx.tools.filter(t => t.on && !screens[t.id]).map(async t => { try { screens[t.id] = (await import(`/tools/${encodeURIComponent(t.id)}/screen.mjs`)).default; } catch (e) { console.error(e); } }));
+async function loadScreens(only) {
+  await Promise.all(ctx.tools.filter(t => t.on && !screens[t.id] && (!only || t.id === only)).map(async t => { try { screens[t.id] = (await import(`/tools/${encodeURIComponent(t.id)}/screen.mjs`)).default; } catch (e) { console.error(e); } }));
   menu();
 }
 
@@ -202,14 +202,13 @@ async function load() {
   let brand = 0;
   try { brand = Number(localStorage.getItem('brand')) || 0; } catch { /* no storage */ }
   Object.assign(ctx, { user: s.user, owner: s.user.role === 'owner', brands: s.brands, tools: s.tools, doubles: s.doubles, brand: s.brands.some(b => Number(b.id) === brand) ? brand : 0 });
-  loadScreens();
   return s;
 }
 
 async function boot() {
   ctx = {
-    name: document.querySelector('meta[name="app"]').content, parts, api, act, go, menu: loadScreens, refresh, title, here: () => parse(location.pathname, ids()),
-    reload: async () => { const s = await load(); if (s.error) toast(s.error); else await refresh(); },
+    name: document.querySelector('meta[name="app"]').content, parts, api, act, go, menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
+    reload: async () => { const s = await load(); if (s.error) return toast(s.error); await refresh(); loadScreens(); },
     setBrand(id) {
       ctx.brand = Number(id) || 0;
       try { localStorage.setItem('brand', ctx.brand); } catch { /* no storage */ }
@@ -254,7 +253,9 @@ async function boot() {
   });
   addEventListener('popstate', arrive);
   setInterval(everyMinute, 60_000);
+  loadScreens(ctx.here().page); // the others wait until the page stands
   await route();
+  loadScreens();
 }
 
 if (typeof window !== 'undefined') boot();

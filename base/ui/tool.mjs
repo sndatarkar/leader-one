@@ -40,7 +40,7 @@ export async function show(el, sub, ctx, id) {
     list: screen.list,
     tabs: tabsHtml(id, name, screen, sub, ctx.owner),
     band: ({ n, folded, failed, view, data }) => band({ tool: id, name, button, face: !failed, asleep: !n && !screen.noJobs,
-      ...(view?.owner && !ctx.owner ? { title: name, line: tool.job } : view ? { at: screen.noJobs ? '' : view.name, title: view.name, line: view.line } : { title: bandTitle({ n, failed, words: screen.band }), line: bandLine({ note: data.notes?.[id], job: tool.job, folded }) }) }),
+      ...(view?.owner && !ctx.owner ? { title: name, line: tool.job } : view ? { at: screen.noJobs ? '' : view.name, title: view.name, line: view.line } : { title: bandTitle({ n, failed, words: screen.band }), line: bandLine({ note: screen.list ? '' : data.notes?.[id], job: tool.job, folded }) }) }),
     after: () => '',
   });
   if (!el.isConnected) return;

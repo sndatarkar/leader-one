@@ -32,7 +32,8 @@ export function rowHtml(c, brand = 0, now = Date.now()) {
     + `<td class="${late ? 'lt' : ''}">${n ? `${late ? 'Late. ' : ''}${esc(STEP[n.type] ?? n.type)}, ${esc(when(n.dueAt, n.when, now))}` : ''}</td></tr>`;
 }
 
-const page = (title, button, inside, line) => `<div class="page">${band({ tool: 'socket', name: 'Customers', title, line, button, face: false })}<section class="card pad">${inside}</section></div>`;
+const FAILED = 'The list did not load';
+const page = (title, button, inside, line) => `<div class="page">${band({ tool: 'socket', name: 'Customers', title, line, button, face: title !== FAILED })}<section class="card pad">${inside}</section></div>`;
 const seen = { q: '', status: '', shown: 100 }; // kept over a refresh
 
 export async function show(el, sub, ctx) {
@@ -43,7 +44,7 @@ export async function show(el, sub, ctx) {
   if (!el.isConnected) return;
   ctx.title(doubles ? 'Possible doubles' : 'Customers');
   if (data.error) {
-    el.innerHTML = page('The list did not load', '', wrong(data.error));
+    el.innerHTML = page(FAILED, '', wrong(data.error));
     el.onclick = (e) => { if (e.target.closest('[data-a="again"]')) show(el, sub, ctx); };
     return;
   }
