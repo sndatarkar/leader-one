@@ -89,7 +89,7 @@ export function workHtml(j, st, pics, env) {
   const at = [c.kind, c.area].filter(Boolean).join(' in '), lang = attr(j.words?.lang);
   const need = pics.state === 'ok' && !st.saving ? '' : ' disabled';
   const pictured = (text, a, kind = '') => btn(text, { a, kind, more: `data-need${need}` });
-  let h = `${P.lockup('maker', 36)}<h2 tabindex="-1">Sample for ${esc(c.name)}</h2><p>${at ? `${esc(at)}. ` : ''}<a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a></p>`;
+  let h = `<h2 tabindex="-1">Sample for ${esc(c.name)}</h2><p>${at ? `${esc(at)}. ` : ''}<a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a></p>`;
   h += [j.step?.line, j.step?.note].filter(Boolean).map(x => `<p class="s">${esc(x)}</p>`).join('');
   if (j.test) h += P.msg('info', 'Test mode: this goes to the owner, not to the customer.', '');
   if (draft && j.error) h += P.msg('late', `It did not go: ${j.error}`, '');

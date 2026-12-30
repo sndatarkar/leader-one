@@ -1,5 +1,5 @@
-// Today: the list on the left, the job's work on the right. A tool's page is the same board with only its own jobs
-import { STEP, esc, btn, row, own, lockup, empty, wrong, field, fieldError, msg, day, when, toTime } from './parts.mjs';
+// Today: a band, the list, and the details of one job beside it. A tool's page is the same board with only its own jobs
+import { STEP, esc, band, btn, icon, mod, row, own, empty, wrong, field, fieldError, msg, day, when, toTime } from './parts.mjs';
 import { address } from './address.mjs';
 
 export const isDue = j => j.group === 'late' || j.group === 'approve' || j.group === 'today';
@@ -56,10 +56,10 @@ const lineOf = j => j.line || STEP[j.type] || '';
 const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const narrow = () => matchMedia('(max-width: 820px)').matches;
 
-// A tool's own views, under its jobs. Hidden ones open by their address only
+// A tool's own pages. Hidden ones open by their address only
 export const viewRows = (views, owner) => views.filter(v => !v.hidden && (owner || !v.owner));
-// The view in the work side: the one the address names, else on a wide window the first one when no job is open
-export const viewFor = (views, sub, owner, job, small) => views.find(v => v.id === sub) || (job || small ? undefined : viewRows(views, owner)[0]);
+// The page the address names. A tool that never has work of its own opens its first one
+export const viewFor = (views, sub, owner, noJobs) => views.find(v => v.id === sub) || (noJobs ? viewRows(views, owner)[0] : undefined);
 
 let last = { base: '', id: '', brand: 0, jobs: [] };
 const opened = new Set(); // folded groups the person opened
@@ -87,10 +87,28 @@ function moveForm(job, now) {
   return `<h3>Move to when?</h3><form novalidate class="f">${field({ id: 'wd', label: 'Day', type: 'date', value: min, more: `min="${min}"` })}${field({ id: 'wt', label: 'Time, if it matters', type: 'time' })}<div class="fl"><button class="btn go">Save</button>${btn('Go back', { a: 'back' })}</div></form>`;
 }
 
-// One job, drawn into the work side
-async function drawWork(box, job, ctx, base, now) {
-  const tool = toolName(ctx, job.tool), back = `<a class="btn bk" href="/${esc(base)}">Back to the list</a>`;
-  const head = `${back}${lockup(job.tool, 36)}<h2 tabindex="-1">${esc(job.title)}</h2>${lineOf(job) ? `<p>${esc(lineOf(job))}</p>` : ''}`;
+// The details beside the list. Full page only changes the shape, so a half-filled form stays
+let full = false;
+function shape(main) {
+  main.classList.toggle('open', !!main.querySelector('.pane'));
+  main.classList.toggle('full', full);
+  const b = main.querySelector('#pane-full');
+  if (b) { b.innerHTML = icon(full ? 'Small' : 'Full'); b.setAttribute('aria-pressed', full); }
+}
+export function toggleFull(main) { full = !full; shape(main); }
+// Closed work is gone at once: no key may do anything for a job that is no longer on the screen
+export function closePane(main) { main.querySelector('.pane')?.remove(); full = false; last.id = ''; shape(main); }
+
+function paneHtml(job, jobs, ctx, base, now) {
+  const [before, after] = neighbours(jobs, job.id), time = [job.group === 'late' && 'Late', job.dueAt ? when(job.dueAt, job.when, now) : job.time].filter(Boolean).join(', ');
+  const key = (id, name, pic, to) => btn('', { icon: pic, href: to ? address(base, to) : undefined, more: `id="pane-${id}" aria-label="${name}" title="${name}"${to ? '' : ` type="button"${to === '' ? ' disabled' : ''}`}` });
+  return `<section class="pane" style="${own(job.tool)}" data-job="${esc(address(base, job.id))}" aria-label="Details"><header class="hd">${mod(job.tool, 34)}<div class="g"><b>${esc(toolName(ctx, job.tool))}</b>${time ? `<span class="s n">${esc(time)}</span>` : ''}</div>${key('back', 'Previous', 'Back', before)}${key('next', 'Next', 'Next', after)}${key('full', 'Full page', 'Full')}${key('shut', 'Close', 'Close')}</header><div class="work"></div></section>`;
+}
+
+// One job, drawn into the details
+async function drawWork(box, job, ctx, now) {
+  const tool = toolName(ctx, job.tool);
+  const head = `<h2 tabindex="-1">${esc(job.title)}</h2>${lineOf(job) ? `<p>${esc(lineOf(job))}</p>` : ''}`;
 
   if (job.reminder) {
     const why = `<p class="s">${esc(whyPlain(job, tool, ctx.tools.some(t => t.id === job.tool)))}</p>`;
@@ -113,7 +131,6 @@ async function drawWork(box, job, ctx, base, now) {
     return;
   }
 
-  box.innerHTML = back;
   const inner = document.createElement('div');
   box.append(inner);
   try {
@@ -125,10 +142,8 @@ async function drawWork(box, job, ctx, base, now) {
   }
 }
 
-async function drawView(box, view, ctx, base) {
-  const back = `<a class="btn bk" href="/${esc(base)}">Back to the list</a>`;
-  if (view.owner && !ctx.owner) { box.innerHTML = back + msg('warn', 'This page is not here.', ''); return; }
-  box.innerHTML = `${back}<h2 tabindex="-1">${esc(view.name)}</h2>`;
+async function drawView(box, view, ctx) {
+  if (view.owner && !ctx.owner) { box.innerHTML = msg('warn', 'This page is not here.', 'Only the owner can open it.'); return; }
   const inner = document.createElement('div');
   box.append(inner);
   try {
@@ -139,49 +154,62 @@ async function drawView(box, view, ctx, base) {
   }
 }
 
-// spec: list (a tool's own rows, in the group "New to check": async, gives { jobs, total, error }), views (a tool's own, see viewFor), base (the page's address), filter, head(now, today's answer), blank(all jobs) for an empty work side, after(jobs, blank, view) below the rows, pick (opens the first job even when nothing is due)
+// spec: base (the page's address), band({ n, folded, failed, view, data }) gives its HTML, tabs (HTML under it), filter, list (a tool's own rows, in the group "New to check": async, gives { jobs, total, error }),
+// views (a tool's own pages), noJobs (it has only those), after(jobs) below the rows, pick (after a job the next one may also be a new or a folded one)
 export async function board(el, sub, ctx, spec) {
   const [data, extra] = await Promise.all([ctx.api('today'), spec.list?.(ctx).catch(e => { console.error(e); return { error: 'The new ones did not load. Try again.' }; })]);
   if (!el.isConnected) return;
+  const { base } = spec, now = data.now ??= Date.now(), small = narrow(), view = viewFor(spec.views || [], sub, ctx.owner, spec.noJobs);
+  const mine = keep => [...brandJobs(data.jobs || [], ctx.brand, keep).filter(spec.filter || (() => true)), ...(extra?.jobs || [])];
+  const jobs = mine(sub), counted = mine();
+  const bandHtml = () => spec.band({
+    n: total(counted.filter(isDue)) + (extra?.total ?? total(counted.filter(isNew))), folded: total(counted.filter(isFolded)), failed: !!(data.error || extra?.error), view, data }) + (spec.tabs || '');
+  el.dataset.view = view?.id || '';
+
+  if (view) {
+    if (sub && sub !== view.id) history.replaceState(null, '', address(base));
+    last.id = ''; full = false;
+    el.innerHTML = `<div class="page">${bandHtml()}<section class="card work view" aria-label="${esc(view.name)}"></section></div>`;
+    shape(el);
+    return drawView(el.querySelector('.work'), view, ctx);
+  }
   if (data.error) {
-    el.innerHTML = wrong(data.error);
+    el.innerHTML = `<div class="page">${bandHtml()}<section class="card pad">${wrong(data.error)}</section></div>`;
+    shape(el);
     el.onclick = e => { if (e.target.closest('[data-a="again"]')) ctx.refresh(); };
     return;
   }
-  const { base, now = data.now } = spec, small = narrow();
-  const jobs = [...brandJobs(data.jobs, ctx.brand, sub).filter(spec.filter || (() => true)), ...(extra?.jobs || [])];
-  const views = spec.views || [], asked = views.some(v => v.id === sub);
-  let id = sub, advanced = false;
-  if (last.base === base && last.brand === ctx.brand && last.id && (!sub || sub === last.id)) {
-    const was = last.jobs.find(j => j.id === last.id), is = jobs.find(j => j.id === last.id);
-    const now = j => j && (isDue(j) || isNew(j) || isFolded(j)); // a call that folds while it is open stays open
-    if (now(was) && !now(is)) { advanced = true; id = small ? '' : nextJob(last.jobs, jobs, last.id, spec.pick || isFolded(was)); }
-  }
-  const cur = asked ? undefined : jobs.find(j => j.id === id) || (small ? undefined : jobs.find(isDue) || (spec.pick ? jobs.find(isNew) || jobs.find(isFolded) || jobs[0] : undefined));
-  const view = viewFor(views, sub, ctx.owner, cur, small), rows = viewRows(views, ctx.owner);
-  if (sub && !asked && sub !== (advanced ? id : cur?.id)) history.replaceState(null, '', address(base));
-  if (advanced && id) history.replaceState(null, '', address(base, id));
-  last = { base, id: cur?.id || '', brand: ctx.brand, jobs };
 
-  const blank = cur || view ? '' : await spec.blank(jobs, now);
+  let id = sub, advanced = false;
+  if (sub && last.id === sub && last.base === base && last.brand === ctx.brand) {
+    const was = last.jobs.find(j => j.id === sub), is = jobs.find(j => j.id === sub);
+    const now = j => j && (isDue(j) || isNew(j) || isFolded(j)); // a call that folds while it is open stays open
+    if (now(was) && !now(is)) { advanced = true; id = small ? '' : nextJob(last.jobs, jobs, sub, spec.pick || isFolded(was)); }
+  }
+  const cur = jobs.find(j => j.id === id);
+  if (sub !== (cur?.id || '')) history.replaceState(null, '', address(base, cur?.id)); // the one it named is done or gone
+  last = { base, id: cur?.id || '', brand: ctx.brand, jobs };
+  if (!cur) full = false;
+
+  if (!cur) await spec.blank?.();
   if (!el.isConnected) return;
-  el.innerHTML = `<div class="day${view ? ' wide' : ''}${asked || (cur && (sub || advanced) && id) ? ' open' : ''}"><section class="list"${spec.style || ''}><header>${spec.head(now, data)}</header>${extra?.error ? msg('warn', extra.error, '') : ''}${listHtml(jobs, cur, base, now, { new: extra?.total })}${spec.after(jobs, blank, view)}${rows.length ? `<h2>Pages</h2>${rows.map(v => row({ href: address(base, v.id), title: v.name, line: v.line, current: view === v })).join('')}` : ''}</section>${cur
-    ? `<section class="work" style="${own(cur.tool)}" aria-label="Selected job"></section>`
-    : `<section class="work plain"${view ? ` aria-label="${esc(view.name)}"` : ''}></section>`}</div>`;
+  const rows = listHtml(jobs, cur, base, now, { new: extra?.total }) + spec.after(jobs);
+  el.innerHTML = `<div class="page">${bandHtml()}${extra?.error ? `<section class="card pad">${msg('warn', extra.error, '')}</section>` : ''}${rows ? `<section class="card list" aria-label="To do">${rows}</section>` : ''}</div>${cur ? paneHtml(cur, jobs, ctx, base, now) : ''}`;
+  shape(el);
   el.addEventListener('toggle', e => { const g = e.target.dataset?.g; if (g) e.target.open ? opened.add(g) : opened.delete(g); }, true);
-  if (!cur && !view) return;
-  const box = el.querySelector('.work');
-  await (cur ? drawWork(box, cur, ctx, base, now) : drawView(box, view, ctx, base));
-  if (advanced && el.isConnected) (small ? el.querySelector('h1') : box.querySelector('h2'))?.focus({ preventScroll: true });
+  if (cur) await drawWork(el.querySelector('.pane .work'), cur, ctx, now);
+  if (advanced && el.isConnected) (el.querySelector('.pane h2') ?? el.querySelector('h1'))?.focus({ preventScroll: true });
 }
 
 export async function show(el, sub, ctx) {
   let first = false;
+  const brand = ctx.brand ? `, ${ctx.brands.find(b => Number(b.id) === ctx.brand)?.name || ''} only` : '';
   await board(el, sub, ctx, {
     base: 'today',
-    head: now => `<h1 tabindex="-1">Today</h1><span class="s">${esc(new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(now))}, ${esc(day(now))}${ctx.brand ? `, ${esc(ctx.brands.find(b => Number(b.id) === ctx.brand)?.name || '')} only` : ''}</span>`,
+    band: ({ n, failed, data }) => band({ tool: 'socket', name: 'Today', title: bandTitle({ n, failed, words: ['thing waits for you', 'things wait for you'], none: 'Nothing waits for you' }),
+      line: `${new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(data.now)}, ${day(data.now)}${brand}`, face: !failed, asleep: !n }),
     // the empty words stand in the list, so a phone shows them too
-    blank: async () => { const d = await ctx.api('customers'); first = !d.error && !d.customers.length; return ''; },
+    blank: async () => { const d = await ctx.api('customers'); first = !d.error && !d.customers.length; },
     after: jobs => {
       if (jobs.some(isDue)) return '';
       const leader = ctx.tools.find(t => t.id === 'leader' && t.on);

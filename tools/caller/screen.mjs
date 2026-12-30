@@ -73,7 +73,7 @@ export function workHtml(j, st, env) {
   const P = env.parts, { esc, btn } = P, c = j.customer, lang = langOf(j, st), panel = st.panel || '';
   const at = [c.kind, c.area].filter(Boolean).join(' in '), here = '/customers/' + encodeURIComponent(c.id);
   const first = j.numbers[0], dialled = j.numbers.find(n => n.id === st.dialled);
-  let h = `${P.lockup('caller', 36)}<h2 tabindex="-1">Call ${esc(c.name)}</h2><p>${at ? `${esc(at)}. ` : ''}<a class="lnk" href="${esc(here)}">Open customer</a></p>`;
+  let h = `<h2 tabindex="-1">Call ${esc(c.name)}</h2><p>${at ? `${esc(at)}. ` : ''}<a class="lnk" href="${esc(here)}">Open customer</a></p>`;
   h += [...new Set([j.why, j.line, j.note].filter(Boolean))].map(x => `<p class="s">${esc(x)}</p>`).join('');
   if (!first) h += P.msg('warn', 'No phone number', 'Add it to the customer first.', btn('Open customer', { href: here }));
   h += `<div class="acts">${j.numbers.map((n, i) => btn(`Call ${n.value}`, { a: 'dial', v: n.id, icon: 'Call', kind: !i && (!panel || panel === 'later') ? 'go' : '' })).join('')}${btn('Move to later', { a: 'later' })}</div>`;

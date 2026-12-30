@@ -61,7 +61,7 @@ function claudeHtml(P, c, edit, open) {
 export function emailHtml(m, st, env) {
   const P = env.parts, { esc, btn, field } = P, c = m.customer ?? {}, f = fields(m), edit = m.state === 'draft', H = env.inView ? 'h3' : 'h2';
   const open = st.open ?? new Set(), name = c.name || m.to || 'Deleted customer';
-  let h = env.inView ? `<div class="fl">${btn('Back to the list', { a: 'list' })}</div>` : P.lockup('mailer', 36);
+  let h = env.inView ? `<div class="fl">${btn('Back to the list', { a: 'list' })}</div>` : '';
   h += `<${H} tabindex="-1">${edit ? 'Email to' : 'Email for'} ${esc(name)}</${H}>`;
   h += `<p>${m.brand ? `For ${esc(m.brand)}. ` : ''}${place(c) ? `${esc(place(c))}. ` : ''}${c.id != null ? `<a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a>` : ''}</p>`;
   h += `<p class="s">Rating: ${esc(stars(c) || 'Not checked')}. Website: ${c.website ? out(P, c.website, 'Open website') : 'none saved'}.${c.mapsUrl ? ` ${out(P, c.mapsUrl, 'Open Google Maps')}` : ''}${c.phone ? ` Phone: ${esc(c.phone)}` : ''}</p>`;
@@ -89,11 +89,11 @@ export function emailHtml(m, st, env) {
   if (edit) {
     h += `<div id="ml-warn">${st.warnings ? `${st.warnings.map(w => P.msg('warn', w, '')).join('')}<label class="ck"><input type="checkbox" id="ml-ack"${st.ack ? ' checked' : ''}><span>I checked this and it is right</span></label>` : ''}</div>`;
     if (m.live === false || (m.live === undefined && env.status && !env.status.live)) h += '<p class="s">Test mode: approved emails go to the owner\'s own address, not to them.</p>';
-    h += `<div class="acts">${btn('Approve', { a: 'approve', kind: 'go' })}${btn('Skip', { a: 'skip' })}${btn('Never contact', { a: 'never' })}</div>`;
-  } else if (m.state === 'waiting') h += `<div class="acts">${btn('Take back', { a: 'back' })}</div>`;
+    h += `<div class="acts stay">${btn('Approve', { a: 'approve', kind: 'go' })}${btn('Skip', { a: 'skip' })}${btn('Never contact', { a: 'never' })}</div>`;
+  } else if (m.state === 'waiting') h += `<div class="acts stay">${btn('Take back', { a: 'back' })}</div>`;
   else if ((m.state === 'failed' || m.state === 'cancelled') && m.ref[0] !== 'o') h += // o: another tool wrote it, so there is no draft here
-    `<div class="acts">${btn('Back to drafts', { a: 'back' })}${btn('Close', { a: 'close' })}</div>`;
-  else if (m.state === 'unsure') h += `<div class="acts">${btn('Yes, it was sent', { a: 'settle', v: 'yes', kind: 'go' })}${btn('No, back to drafts', { a: 'settle', v: 'no' })}</div>`;
+    `<div class="acts stay">${btn('Back to drafts', { a: 'back' })}${btn('Close', { a: 'close' })}</div>`;
+  else if (m.state === 'unsure') h += `<div class="acts stay">${btn('Yes, it was sent', { a: 'settle', v: 'yes', kind: 'go' })}${btn('No, back to drafts', { a: 'settle', v: 'no' })}</div>`;
   return h;
 }
 
@@ -135,7 +135,7 @@ export function greenOne(j, st) {
 export function replyHtml(j, st, env) {
   const P = env.parts, { esc, btn, field } = P, c = j.customer ?? {}, H = env.inView ? 'h3' : 'h2', stopped = j.label === 'stop', onWay = going(j);
   const open = st.open ?? new Set(), green = greenOne(j, st), body = st.body ?? j.draft ?? '';
-  let h = env.inView ? `<div class="fl">${btn('Back to the list', { a: 'list' })}</div>` : P.lockup('mailer', 36);
+  let h = env.inView ? `<div class="fl">${btn('Back to the list', { a: 'list' })}</div>` : '';
   h += `<${H} tabindex="-1">Reply from ${esc(c.name || j.from)}</${H}>`;
   h += `<p>${j.brand ? `About ${esc(j.brand)}. ` : ''}${place(c) ? `${esc(place(c))}. ` : ''}${c.id != null ? `<a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a>` : ''}</p>`;
   h += `<p class="s">${esc(j.from)}, ${esc(at(P, j.at))}.${c.website ? ` ${out(P, c.website, 'Open website')}` : ''}${c.mapsUrl ? ` ${out(P, c.mapsUrl, 'Open Google Maps')}` : ''}${c.phone ? ` Phone: ${esc(c.phone)}` : ''}</p>`;

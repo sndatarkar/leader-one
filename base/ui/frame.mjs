@@ -1,11 +1,12 @@
 // The frame: the menu, the addresses, ctx, and keeping the person's place. Each page draws into its own <main>
 import * as parts from './parts.mjs';
-import { PAGES, TOOL_IDS, isPage, parse, settle, takes } from './address.mjs';
-import { brandJobs, isDue } from './today.mjs';
+import { PAGES, TOOL_IDS, address, isPage, parse, settle, takes } from './address.mjs';
+import { barHtml, menuHtml, startOf } from './menu.mjs';
+import { closePane, toggleFull } from './today.mjs';
 
-const { esc, icon, btn, mod, socket, toast, wrong } = parts;
-const GROUPS = ['Find', 'Talk', 'Sell', 'Keep'];
-let ctx, here = '', jobs = [];
+const { esc, btn, own, toast, wrong } = parts;
+let ctx, here = '', jobs = [], left = '', open = false; // left: the job that was just closed. open: a phone's menu
+const screens = {}; // of each tool that is on, for its pages and its main action in the menu
 const $ = s => document.querySelector(s);
 const ids = () => ctx.tools.map(t => t.id);
 
@@ -57,31 +58,41 @@ function arrive() { document.getElementById('ask').close(); route(); } // the br
 
 function title(text) { document.title = text ? `${text} | ${ctx.name}` : ctx.name; }
 
+const isFolded = () => { try { return localStorage.getItem('fold') === '1'; } catch { return false; } };
+
 function menu() {
-  const nav = $('#app nav');
+  const app = $('#app'), nav = $('#menu');
   if (!nav) return;
-  const page = parse(location.pathname, ids()).page;
-  const due = brandJobs(jobs, ctx.brand).filter(isDue);
-  const cur = p => (page === p ? ' aria-current="page"' : '');
-  const count = n => `<em class="n">${n || ''}</em>`;
-  const link = t => {
-    const n = due.filter(j => j.tool === t.id).length;
-    return `<a href="/${esc(t.id)}"${cur(t.id)}>${mod(t.id, 18, !n)}<span>${esc(t.name)}</span>${count(n)}</a>`;
-  };
-  const groups = GROUPS.map(g => {
-    const list = ctx.tools.filter(t => t.on && String(t.group).toLowerCase() === g.toLowerCase());
-    return list.length ? `<h3>${g}</h3>${list.map(link).join('')}` : '';
-  }).join('');
-  const key = keyOf(document.activeElement), top = nav.scrollTop;
-  nav.innerHTML = `<div class="logo">${socket(24, 'hello')}<span>${esc(ctx.name)}</span></div>
-<button type="button" class="find" data-a="search" aria-label="Search, Control K">${icon('Search')}<span>Search</span><em>Ctrl K</em></button>
-<a class="td" href="/today"${cur('today')}><span>Today</span>${count(due.length)}</a>
-<a class="td" href="/customers"${cur('customers')}><span>Customers</span></a>${groups}
-<div class="foot"><a href="/settings"${cur('settings')}>${icon('Settings')}<span>Settings</span></a>
-<div class="who"><span class="av">${esc(String(ctx.user.name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase())}</span><span><b>${esc(ctx.user.name)}</b>
-<select id="brand" aria-label="Show brand"><option value="0">All brands</option>${ctx.brands.map(b => `<option value="${esc(b.id)}"${Number(b.id) === ctx.brand ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></span></div></div>`;
-  nav.scrollTop = top;
-  if (key && document.activeElement === document.body) nav.querySelector(key)?.focus({ preventScroll: true });
+  const { page, sub } = parse(location.pathname, ids()), folded = isFolded() && !matchMedia('(max-width: 820px)').matches;
+  const s = { name: ctx.name, user: ctx.user, owner: ctx.owner, brands: ctx.brands, brand: ctx.brand, tools: ctx.tools, jobs, screens, page, sub, folded, open };
+  app.style.cssText = own(TOOL_IDS.includes(page) ? page : 'socket');
+  app.classList.toggle('fold', folded);
+  app.classList.toggle('menu', open);
+  const key = keyOf(document.activeElement), top = nav.querySelector('.mid')?.scrollTop ?? 0;
+  nav.innerHTML = menuHtml(s);
+  $('#bar').innerHTML = barHtml(s);
+  nav.querySelector('.mid').scrollTop = top;
+  if (key && document.activeElement === document.body) app.querySelector(`#menu ${key}, #bar ${key}`)?.focus({ preventScroll: true });
+}
+
+// A tool whose screen does not load stays in the menu without its pages
+async function loadScreens() {
+  await Promise.all(ctx.tools.filter(t => t.on && !screens[t.id]).map(async t => { try { screens[t.id] = (await import(`/tools/${encodeURIComponent(t.id)}/screen.mjs`)).default; } catch (e) { console.error(e); } }));
+  menu();
+}
+
+function phoneMenu(on) {
+  open = on;
+  menu();
+  $(on ? '#menu a' : '#tools')?.focus();
+}
+
+// The details: closing them goes back to the list, and to the row they came from
+function shut() {
+  const main = $('#app main');
+  left = main.querySelector('.pane').dataset.job;
+  closePane(main);
+  go(address(main.dataset.page));
 }
 
 function keyOf(el) {
@@ -108,44 +119,53 @@ async function toolPage(el, id, sub) {
 
 // Every drawing gets a new <main>. An answer that comes after the person has moved on lands in one that is gone
 async function draw(moved) {
-  const old = $('#app main'), { page, sub } = parse(location.pathname, ids());
+  const old = $('#app main'), { page, sub } = parse(location.pathname, ids()), was = old?.querySelector('.pane')?.dataset.job ?? left;
   const same = old && old.dataset.page === page, again = !moved;
   const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '', inWork = !!active?.closest?.('.work');
-  const places = same ? ['.list', '.work', '.cust'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
+  left = '';
+  const places = same ? ['.page', '.list', '.work', '.cust'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
   const el = document.createElement('main');
   el.dataset.page = page;
-  if (same) el.innerHTML = old.innerHTML; // what was there stays until the new drawing is ready
+  if (same) { // what was there stays until the new drawing is ready, but never the details that were closed
+    el.innerHTML = old.innerHTML; el.className = old.className; el.dataset.view = old.dataset.view ?? '';
+    if (!sub) { el.querySelector('.pane')?.remove(); el.className = ''; }
+  }
   if (page === 'setup') el.style.gridColumn = '1 / -1';
-  const app = $('#app'), nav = app.querySelector('nav');
-  if (page === 'setup') nav?.remove(); else if (!nav) app.prepend(document.createElement('nav'));
+  const app = $('#app');
   if (old) old.replaceWith(el); else app.append(el);
+  if (page === 'setup') { $('#menu')?.remove(); $('#bar')?.remove(); app.className = ''; app.style.cssText = own('socket'); }
+  else if (!$('#menu')) { el.insertAdjacentHTML('beforebegin', '<nav id="menu" aria-label="Menu"></nav>'); el.insertAdjacentHTML('afterend', '<nav id="bar" aria-label="Main pages"></nav>'); }
   const at = location.pathname; // another one after the drawing: the job is done and the next one is open, from its top
-  const keep = () => places.forEach(([s, y]) => { const box = el.querySelector(s); if (box && (s === '.list' || !(moved || location.pathname !== at))) box.scrollTop = y; });
+  const keep = () => places.forEach(([s, y]) => { const box = el.querySelector(s); if (box && (s === '.list' || (s === '.page' ? el.dataset.view === old.dataset.view : !(moved || location.pathname !== at)))) box.scrollTop = y; });
   keep();
   menu();
   title(page[0].toUpperCase() + page.slice(1));
+  if (PAGES.includes(page)) el.dataset.view = page === 'today' ? '' : sub;
   if (page !== 'setup') counts();
   try {
     if (PAGES.includes(page)) await (await import(`./${page === 'customers' && /^\d+$/.test(sub) ? 'customer' : page}.mjs`)).show(el, sub, ctx);
     else await toolPage(el, page, sub);
   } catch (e) {
     console.error(e);
-    el.innerHTML = wrong('This page did not open.');
+    el.className = '';
+    el.innerHTML = `<div class="page"><section class="card pad">${wrong('This page did not open.')}</section></div>`;
     el.querySelector('[data-a="again"]')?.addEventListener('click', () => draw(false));
   }
   if (!el.isConnected) return;
   keep();
   if (document.activeElement && document.activeElement !== document.body && (again || el.contains(document.activeElement))) return;
   if ($('dialog[open]')) return;
-  if (again) { if (key) (el.querySelector(key) ?? (inWork ? el.querySelector('.work h2') : null) ?? el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
-  const h = (sub && el.querySelector('.work h2')) || el.querySelector('h1');
-  h?.focus({ preventScroll: true });
+  if (again) { if (key) (el.querySelector(key) ?? (inWork ? el.querySelector('.pane h2, .work h2') : null) ?? el.querySelector('h1'))?.focus({ preventScroll: true }); return; }
+  const row = was && !el.querySelector('.pane') && el.querySelector(`.list [href="${CSS.escape(was)}"]`);
+  if (row && row.checkVisibility()) return row.focus();
+  (el.querySelector('.pane h2, .day.open .work h2') ?? el.querySelector('h1'))?.focus({ preventScroll: true });
 }
 
 function route() {
   const to = settle(location.pathname, location.hash, ids()); // an old address with # becomes the new one, without a step in the history
   if (to !== location.pathname) history.replaceState(null, '', to);
   here = location.pathname;
+  open = false;
   scrollTo(0, 0);
   return draw(true);
 }
@@ -167,6 +187,11 @@ async function everyMinute() {
   draw(false);
 }
 
+async function runStart(id) {
+  const start = startOf(screens[id], ctx.owner);
+  if (start) await (await import('./tool.mjs')).runStart(start, ctx);
+}
+
 async function search(choose) {
   (await import('./find.mjs')).openFind(ctx, choose);
 }
@@ -177,12 +202,13 @@ async function load() {
   let brand = 0;
   try { brand = Number(localStorage.getItem('brand')) || 0; } catch { /* no storage */ }
   Object.assign(ctx, { user: s.user, owner: s.user.role === 'owner', brands: s.brands, tools: s.tools, doubles: s.doubles, brand: s.brands.some(b => Number(b.id) === brand) ? brand : 0 });
+  loadScreens();
   return s;
 }
 
 async function boot() {
   ctx = {
-    name: document.querySelector('meta[name="app"]').content, parts, api, act, go, menu, refresh, title, here: () => parse(location.pathname, ids()),
+    name: document.querySelector('meta[name="app"]').content, parts, api, act, go, menu: loadScreens, refresh, title, here: () => parse(location.pathname, ids()),
     reload: async () => { const s = await load(); if (s.error) toast(s.error); else await refresh(); },
     setBrand(id) {
       ctx.brand = Number(id) || 0;
@@ -192,19 +218,34 @@ async function boot() {
   };
   const s = await load();
   if (s.error) {
-    $('#app').innerHTML = `<main style="grid-column:1/-1"><h1 tabindex="-1">${esc(ctx.name)} did not start</h1><p>${esc(s.error)}</p>${btn('Try again', { a: 'retry', kind: 'go' })}</main>`;
+    $('#app').innerHTML = `<main style="grid-column:1/-1"><div class="page"><section class="card pad"><h1 tabindex="-1">${esc(ctx.name)} did not start</h1><p>${esc(s.error)}</p>${btn('Try again', { a: 'retry', kind: 'go' })}</section></div></main>`;
     $('#app [data-a="retry"]').onclick = () => location.reload();
     return;
   }
   // the second click of a double click must not reach the button that has just taken the first one's place
   document.addEventListener('click', e => { if (e.detail > 1 && e.target.closest('button')) { e.preventDefault(); e.stopPropagation(); } }, true);
   document.addEventListener('keydown', e => { if (e.repeat && e.key === 'Enter' && e.target.closest('button, a')) e.preventDefault(); }, true); // Enter held on Save must not go on to press Approve
-  document.addEventListener('click', e => { if (e.target.closest('nav [data-a="search"]')) search(); });
+  document.addEventListener('click', e => {
+    const at = s => e.target.closest(s);
+    if (at('nav [data-a="search"]')) search();
+    else if (at('#menu [data-a="start"]')) runStart(at('[data-v]').dataset.v);
+    else if (at('#fold')) { try { localStorage.setItem('fold', isFolded() ? '0' : '1'); } catch { /* no storage */ } menu(); }
+    else if (at('#tools')) phoneMenu(!open);
+    else if (at('#pane-full')) toggleFull($('#app main'));
+    else if (at('#pane-shut')) shut();
+    else if (open && at('#menu a, #bar a')) { open = false; menu(); } // also the page you are on already
+  });
   document.addEventListener('change', e => { if (e.target.id === 'brand') ctx.setBrand(e.target.value); });
   document.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return;
     e.preventDefault();
     if (!$('dialog[open]') && $('#app main')?.dataset.page !== 'setup') search();
+  });
+  // Esc closes what lies on top. A tool that used it itself says so with preventDefault
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.defaultPrevented || $('dialog[open]')) return;
+    if (open) return phoneMenu(false);
+    if (!e.target.closest?.('input:not([type=checkbox], [type=radio]), textarea, select, [contenteditable="true"]') && $('#app .pane')) shut();
   });
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href]'), what = a ? takes(e, a, location.href, ids()) : '';

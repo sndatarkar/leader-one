@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { TOOL_IDS } from '../base/ui/address.mjs';
+import { barHtml, menuHtml, pagesOf, startOf, tabsHtml } from '../base/ui/menu.mjs';
 import { band, own } from '../base/ui/parts.mjs';
 import { bandLine, bandTitle, listHtml, neighbours, total } from '../base/ui/today.mjs';
 
@@ -78,4 +79,85 @@ const WORDS = { leader: ['find to check', 'finds to check'], prospector: ['perso
   mailer: ['email waits for you', 'emails wait for you'], caller: ['call to make', 'calls to make'], maker: ['sample to look at', 'samples to look at'], quoter: ['quote to look at', 'quotes to look at'], reporter: ['report to look at', 'reports to look at'] };
 test('each tool with work says what its work is called', async () => {
   for (const id of TOOL_IDS) { const { default: screen } = await import(`../tools/${id}/screen.mjs`); assert.deepEqual(screen.band, WORDS[id], id); assert.equal(!!screen.noJobs, !WORDS[id], id); }
+});
+
+// ---------- the menu ----------
+const run = () => {};
+const SCREENS = {
+  mailer: { start: { name: 'Write email', run }, views: [{ id: 'write', name: 'To write' }, { id: 'sent', name: 'Sent' }, { id: 'money', name: 'Money', owner: true }, { id: 'secret', name: 'Secret', hidden: true }] },
+  poster: { start: { name: 'Write post', owner: true, run }, views: [{ id: 'calendar', name: 'Calendar' }] },
+  reminder: { noJobs: true, views: [{ id: 'message', name: 'Tonight\'s message' }] },
+};
+const state = (more = {}) => ({
+  name: 'Demo App', user: { name: 'Demo Olive' }, owner: true, brands: [{ id: 1, name: 'Sample' }], brand: 0, screens: SCREENS, page: 'mailer', sub: '', folded: false, open: false,
+  tools: [['mailer', 'Talk'], ['poster', 'Find'], ['caller', 'Talk'], ['reminder', 'Keep']].map(([id, group]) => ({ id, name: id[0].toUpperCase() + id.slice(1), group, on: id !== 'gone' })),
+  jobs: [job('a', 'approve', { count: 12 }), job('b', 'later'), job('c', 'late', { tool: 'caller' })], ...more,
+});
+const said = (pages) => pages.map(p => `${p.name} ${p.href}`);
+
+test('the pages of a tool: To do first, then its own, and only what this person may see', () => {
+  assert.deepEqual(said(pagesOf('mailer', SCREENS.mailer, true)), ['To do /mailer', 'To write /mailer/write', 'Sent /mailer/sent', 'Money /mailer/money']);
+  assert.deepEqual(said(pagesOf('mailer', SCREENS.mailer, false)), ['To do /mailer', 'To write /mailer/write', 'Sent /mailer/sent']);
+  assert.deepEqual(said(pagesOf('reminder', SCREENS.reminder, true)), ['Tonight\'s message /reminder']);
+  assert.deepEqual(pagesOf('caller', undefined, true), []); // its screen did not load
+  assert.equal(startOf(SCREENS.poster, true).name, 'Write post');
+  assert.equal(startOf(SCREENS.poster, false), undefined);
+  assert.equal(startOf(undefined, true), undefined);
+});
+
+const current = (html) => [...html.matchAll(/<a class="su"[^>]*aria-current="page"[^>]*>([^<]*)/g)].map(m => m[1]);
+test('the menu opens one tool, and marks the page you are on', () => {
+  const html = menuHtml(state());
+  assert.equal(html.match(/class="su"/g).length, 4); // Mailer's only
+  assert.deepEqual(current(html), ['To do']);
+  assert.deepEqual(current(menuHtml(state({ sub: 'reply-214' }))), ['To do']); // a job is open
+  assert.deepEqual(current(menuHtml(state({ sub: 'sent' }))), ['Sent']);
+  assert.deepEqual(current(menuHtml(state({ sub: 'secret' }))), []); // a hidden page is none of them
+  assert.deepEqual(current(menuHtml(state({ page: 'reminder' }))), ['Tonight&#39;s message']);
+  assert.doesNotMatch(menuHtml(state({ page: 'today' })), /class="su"/);
+  assert.match(menuHtml(state({ page: 'settings' })), /href="\/settings"[^>]*aria-current="page"/);
+});
+
+test('the numbers in the menu, and who sleeps', () => {
+  const html = menuHtml(state());
+  assert.match(html, /href="\/mailer"[^>]*>.*?<span class="sr">, 12 waiting<\/span><\/a>.*?<em class="n" aria-hidden="true">12</);
+  assert.match(html, /href="\/today"[^>]*>.*?, 13 waiting/);
+  assert.match(html, /href="\/caller"[^>]*>.*?, 1 waiting/); // its screen did not load, and it is still there
+  assert.doesNotMatch(html, /href="\/poster"[^>]*>(?:(?!<\/a>).)*waiting/);
+});
+
+test('the + has the name of the action, and is not there for who may not', () => {
+  const add = (html, id) => html.match(new RegExp(`<button[^>]*data-a="start" data-v="${id}"[^>]*>`))?.[0];
+  assert.match(add(menuHtml(state()), 'mailer'), /aria-label="Write email"/);
+  assert.match(add(menuHtml(state()), 'poster'), /aria-label="Write post"/);
+  assert.equal(add(menuHtml(state({ owner: false })), 'poster'), undefined);
+  assert.equal(add(menuHtml(state()), 'caller'), undefined);
+});
+
+test('a tool that is off is not in the menu, and names are never markup', () => {
+  const s = state(); s.tools[1].on = false;
+  assert.doesNotMatch(menuHtml(s), /href="\/poster"/);
+  const bad = menuHtml(state({ name: BAD, user: { name: BAD }, brands: [{ id: 1, name: BAD }], tools: [{ id: 'mailer', name: BAD, group: 'Talk', on: true }], screens: { mailer: { start: { name: BAD, run }, views: [{ id: BAD, name: BAD }] } } }));
+  assert.doesNotMatch(bad, /<img/);
+});
+
+test('folded, every icon keeps its name, and says it as a tip', () => {
+  const html = menuHtml(state({ folded: true }));
+  for (const name of ['Today', 'Customers', 'Mailer', 'Caller', 'Settings']) assert.match(html, new RegExp(`<a[^>]*title="${name}"[^>]*>(?:(?!</a>).)*<span class="t">${name}</span>`), name);
+  assert.match(html, /id="fold"[^>]*aria-label="Open the menu"/);
+  assert.match(menuHtml(state()), /id="fold"[^>]*aria-label="Fold the menu"/);
+  assert.doesNotMatch(menuHtml(state()), /<a[^>]*title=/);
+});
+
+test('the pages as tabs, and the bar of a phone', () => {
+  const tabs = tabsHtml('mailer', 'Mailer', SCREENS.mailer, 'sent', true);
+  assert.match(tabs, /<nav class="subs" aria-label="Pages of Mailer">/);
+  assert.equal(tabs.match(/<a /g).length, 4);
+  assert.match(tabs, /href="\/mailer\/sent" aria-current="page"/);
+  assert.equal(tabsHtml('reminder', 'Reminder', SCREENS.reminder, '', true), ''); // one page needs no tabs
+  const bar = barHtml(state());
+  assert.match(bar, /id="tools"[^>]*aria-expanded="false"[^>]*>.*Mailer/s);
+  assert.match(barHtml(state({ page: 'today', open: true })), /id="tools"[^>]*aria-expanded="true"[^>]*>.*Tools/s);
+  assert.match(barHtml(state({ page: 'today' })), /href="\/today" aria-current="page"/);
+  assert.match(bar, /data-a="search"/);
 });

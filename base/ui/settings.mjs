@@ -1,5 +1,5 @@
 // Settings: the list on the left, one part on the right. A team member sees only Look.
-import { esc, mod, own, btn, chip, row, field, fieldError, waiting, wrong, ask, toast, day, time, money, paiseOf } from './parts.mjs';
+import { esc, band, mod, own, btn, chip, row, field, fieldError, waiting, wrong, ask, toast, day, time, money, paiseOf } from './parts.mjs';
 
 export const LANG = { en: 'English', hi: 'Hindi', mr: 'Marathi' };
 const PARTS = [['tools', 'Tools', 'Switch tools on and off'], ['brands', 'Brands', 'Names, cities, languages and prices'], ['people', 'People', 'Who can sign in'], ['never', 'Never contact', 'People no tool may reach'], ['connect', 'Connections', 'Mailbox and X'], ['backup', 'Backup', 'Copies on this PC'], ['look', 'Look', 'Light, dark and sign out']];
@@ -116,8 +116,8 @@ export async function show(el, sub, ctx) {
   if (!el.isConnected) return;
   const part = partFor(sub, ctx.owner, more), name = [...PARTS, ...more].find(p => p[0] === part)?.[1], title = esc(name || 'Settings');
   ctx.title(sub && name ? `${name}, Settings` : 'Settings');
-  el.innerHTML = `<div class="day ${sub ? 'open' : ''}"><section class="list"><header><h1 tabindex="-1">Settings</h1></header>${partsFor(ctx.owner, more).map(([id, t, line]) => row({ href: '/settings/' + id, title: t, line, current: id === part })).join('')}</section><section class="work plain" aria-label="${title}">${btn('Back to the list', { href: '/settings', kind: 'bk' })}<h2 tabindex="-1">${title}</h2><div class="bod"></div></section></div>`;
-  const root = el.firstElementChild, box = root.querySelector('.bod');
+  el.innerHTML = `<div class="page fixed">${band({ tool: 'socket', name: 'Settings', low: true })}<div class="day ${sub ? 'open' : ''}"><section class="card list">${partsFor(ctx.owner, more).map(([id, t, line]) => row({ href: '/settings/' + id, title: t, line, current: id === part })).join('')}</section><section class="card work" aria-label="${title}">${btn('Back to the list', { href: '/settings', kind: 'bk' })}<h2 tabindex="-1">${title}</h2><div class="bod"></div></section></div></div>`;
+  const root = el.querySelector('.day'), box = root.querySelector('.bod');
   if (!part) { box.innerHTML = '<p>Only the owner can open this.</p>'; return; }
   // a tool's part handles its own clicks and forms, so none of the listeners below may hear them
   const mine = more.find(p => p[0] === part);

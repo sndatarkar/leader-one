@@ -116,7 +116,7 @@ function laterForm(P, st, now) {
 
 export function workHtml(j, st, env) {
   const P = env.parts, now = env.now, { esc, btn } = P, c = j.customer, l = ` lang="${esc(j.lang)}"`;
-  let h = `${P.lockup('reporter', 36)}<h2 tabindex="-1">Report for ${esc(c.name)}</h2><p>${esc(j.brand.name)}. <a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a></p>`;
+  let h = `<h2 tabindex="-1">Report for ${esc(c.name)}</h2><p>${esc(j.brand.name)}. <a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a></p>`;
   h += [j.step?.line, j.step?.note].filter(Boolean).map(x => `<p class="s">${esc(x)}</p>`).join('');
   const sheet = `<div id="rp-old">${oldHtml(j, st, now)}</div><div id="rp-page">${sheetHtml(P, j, st)}</div>`;
 
@@ -367,7 +367,7 @@ async function showWeek(box, ctx) {
   return !w.error;
 }
 async function weekWork(el, ctx) {
-  el.innerHTML = `${ctx.parts.lockup('reporter', 36)}<h2 tabindex="-1">Our week</h2><div></div><div class="acts"></div>`;
+  el.innerHTML = `<h2 tabindex="-1">Our week</h2><div></div><div class="acts"></div>`;
   const box = el.querySelector('div') ?? el;
   if (!await showWeek(box, ctx)) return;
   const done = el.querySelector('.acts'); // it stays until a person has read it

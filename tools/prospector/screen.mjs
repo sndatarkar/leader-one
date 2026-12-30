@@ -127,10 +127,10 @@ function contactHtml(P, d, st, env, green, sub) {
       h += `<p><b>${esc(open.subject)}</b></p><p>Approved. ${open.copied_at ? 'Copied, so mark it as sent once it left your mailbox.' : d.mail.ready ? (d.mail.live ? 'Send it from here, or copy it into your own mailbox.' : 'The app is in test mode, so it sends this only to you. To write to the person, copy it into your mailbox.') : 'Copy it, send it from your mailbox, then mark it as sent.'}</p>`;
       const cp = env.copied;
       if (cp) h += `<dl><div><dt>To</dt><dd>${esc(cp.to)} ${btn('Copy', { a: 'copytext', v: cp.to, kind: 'quiet', more: 'aria-label="Copy the address"' })}</dd></div><div><dt>Subject</dt><dd>${esc(cp.subject)} ${btn('Copy', { a: 'copytext', v: cp.subject, kind: 'quiet', more: 'aria-label="Copy the subject"' })}</dd></div></dl>`;
-      h += `<div class="acts">${d.mail.ready && !open.copied_at ? btn(d.mail.live ? 'Send' : 'Send me a test', { a: 'send', kind: go('send') }) : ''}${btn('Copy email', { a: 'copy', kind: go('copy') })}${btn('Mark as sent', { a: 'sent', kind: go('sent') })}${open.copied_at ? '' : btn('Back to draft', { a: 'back' })}</div><p class="s">Once copied, it counts as written. Make later changes in your mailbox.</p>`;
+      h += `<div class="acts stay">${d.mail.ready && !open.copied_at ? btn(d.mail.live ? 'Send' : 'Send me a test', { a: 'send', kind: go('send') }) : ''}${btn('Copy email', { a: 'copy', kind: go('copy') })}${btn('Mark as sent', { a: 'sent', kind: go('sent') })}${open.copied_at ? '' : btn('Back to draft', { a: 'back' })}</div><p class="s">Once copied, it counts as written. Make later changes in your mailbox.</p>`;
     }
     if (open) h += `<${sub}>How it will look</${sub}><iframe class="paper" id="pr-frame" title="How the email will look" sandbox="" width="100%" height="380"></iframe>`;
-    if (open?.status === 'draft') h += `<div class="acts">${btn('Approve', { a: 'approve', kind: go('approve') })}</div>`;
+    if (open?.status === 'draft') h += `<div class="acts stay">${btn('Approve', { a: 'approve', kind: go('approve') })}</div>`;
     h += `<p class="s">${Number(d.today)} of ${Number(d.cap)} new people today.</p>`;
   }
   if ((sent.length || open?.copied_at) && !['replied', 'expired', 'answer'].includes(s.state)) h += `<div class="fl">${btn('They replied', { a: 'said', v: 'replied' })}${btn('They said no', { a: 'said', v: 'no' })}</div>`;
@@ -140,7 +140,7 @@ function contactHtml(P, d, st, env, green, sub) {
 // env: now, name, templates, tpl, found, copied, folds, first (the reply to show first), inView
 export function personHtml(P, d, st = {}, env = {}) {
   const { esc, btn } = P, H = env.inView ? 'h3' : 'h2', sub = env.inView ? 'h4' : 'h3', green = greenOne(d), c = d.check, blocked = d.decision === 'blocked', fits = d.decision === 'fits';
-  let h = `<div class="ld-find po">${env.inView ? `<div class="fl ld-bk">${btn('Back to all websites', { a: 'list' })}</div>` : P.lockup('prospector', 36)}<${H} tabindex="-1">${out(P, d.url, d.website)}</${H}>`;
+  let h = `<div class="ld-find po">${env.inView ? `<div class="fl ld-bk">${btn('Back to all websites', { a: 'list' })}</div>` : ''}<${H} tabindex="-1">${out(P, d.url, d.website)}</${H}>`;
   h += `<p class="s">${esc([DECISIONS[d.decision], d.group && `Group ${d.group}`, d.city, d.reviewer && `Reviewed by ${d.reviewer}`].filter(Boolean).join(', '))}</p>`;
   if (blocked) h += P.msg('late', 'Do not contact', 'This person is never written to again.');
   const check = c.status === 'waiting' ? (['no', 'blocked'].includes(d.decision) ? 'Not checked, because it is not a fit.' : 'Waiting to be checked.') : c.status === 'by_hand' ? `Check by hand. ${c.note ?? ''}` : `Checked on ${P.day(c.at)}.`;
@@ -402,7 +402,7 @@ async function queue(el, job, ctx) {
   if (!el.isConnected) return;
   if (r.error) return retry(el, P, r.error, () => queue(el, job, ctx));
   const rows = r.rows.filter(x => x.state === (job.id === 'drafts' ? 'draft' : 'unsure')), was = S.step[job.id] ?? { i: 0 };
-  if (!rows.length) { el.innerHTML = `${P.lockup('prospector', 36)}<h2 tabindex="-1">${P.esc(job.title)}</h2><p>Nothing is left here.</p>`; return; }
+  if (!rows.length) { el.innerHTML = `<h2 tabindex="-1">${P.esc(job.title)}</h2><p>Nothing is left here.</p>`; return; }
   const found = rows.findIndex(x => x.id === was.id), i = found < 0 ? Math.min(was.i, rows.length - 1) : found, id = rows[i].id;
   S.step[job.id] = { id, i };
   el.innerHTML = `<div class="fl"${rows.length < 2 ? ' hidden' : ''}><p>${i + 1} of ${rows.length}</p>${i ? P.btn('Previous', { a: 'step', v: -1 }) : ''}${i < rows.length - 1 ? P.btn('Next', { a: 'step', v: 1 }) : ''}</div><div></div>`;

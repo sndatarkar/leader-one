@@ -62,7 +62,7 @@ function replyHtml(P, j, st, env, sub) {
     const said = j.fromBackup ? 'This came back from an old copy. Did you post a reply to this question since?' : st.manual ? 'Copy the reply. Paste it there and post it yourself.' : 'The reply is copied. Paste it there and post it yourself.';
     if (!owner) return `<${sub}>Your reply</${sub}>${words}${notYours}`;
     const open = st.blocked && web(j.link) ? btn('Open the question', { href: j.link, kind: 'go' }) : '';
-    return `<${sub}>Your reply</${sub}>${words}<p>${said}</p><div class="acts">${open}${btn('Yes, I posted it', { a: 'yes', kind: open ? '' : 'go' })}${btn('Not yet', { a: 'no' })}${j.fromBackup ? '' : btn('Copy it again', { a: 'recopy' })}</div>`;
+    return `<${sub}>Your reply</${sub}>${words}<p>${said}</p><div class="acts stay">${open}${btn('Yes, I posted it', { a: 'yes', kind: open ? '' : 'go' })}${btn('Not yet', { a: 'no' })}${j.fromBackup ? '' : btn('Copy it again', { a: 'recopy' })}</div>`;
   }
   const w = wordsOf(j, env.typed), { list, hasLink } = checksFor(j, env.typed), stop = list.find(c => c.kind === 'stop');
   const claude = j.claude && j.claude !== w.text ? `<p class="s" style="margin-top:12px">Claude wrote this</p><div class="say"><p${lang(j.claude)}>${esc(j.claude)}</p></div><div class="fl">${btn('Use this reply', { a: 'use' })}</div>` : '';
@@ -74,7 +74,7 @@ function replyHtml(P, j, st, env, sub) {
     + `<div id="ls-linkwrap"${hasLink ? '' : ' hidden'}><label class="ck"><input type="checkbox" id="ls-linkok"${w.linkOk ? ' checked' : ''}><span>They asked for the link</span></label></div>`;
   if (st.panel === 'later') return h + laterForm(P, st, env.now);
   const copy = owner ? btn('Copy reply and open the question', { a: 'copy', kind: 'go', more: `aria-describedby="ls-why"${stop ? ' disabled' : ''}` }) : '';
-  h += `<div class="acts">${copy}${btn('Skip', { a: 'skip' })}${btn('Move to later', { a: 'later' })}</div>`;
+  h += `<div class="acts stay">${copy}${btn('Skip', { a: 'skip' })}${btn('Move to later', { a: 'later' })}</div>`;
   return h + (owner ? `<p class="s" id="ls-why">${esc(stop?.text ?? '')}</p>` : notYours);
 }
 
@@ -118,7 +118,7 @@ export function lookHtml(P, j, st, now) {
     h += '<p class="s">Each search opens in your browser, newest first. Found a good one? Add it here.</p><h3 style="margin-top:22px">Your searches</h3>';
     h += j.searches.map(x => `<div class="set"><div class="g"><b>${esc(x.name)}</b><span class="s">${esc(x.brand)}. ${x.openedAt ? `Opened ${P.day(x.openedAt, now)}` : 'Not opened yet'}</span></div>${web(x.link) ? btn('Open search', { a: 'opened', v: x.id, href: x.link, more: `aria-label="Open search: ${esc(x.name)}"` }) : ''}</div>`).join('');
   }
-  return h + `<div class="acts">${btn('Add a question', { a: 'add', kind: 'go' })}${btn('Finished looking', { a: 'looked' })}</div>`;
+  return h + `<div class="acts stay">${btn('Add a question', { a: 'add', kind: 'go' })}${btn('Finished looking', { a: 'looked' })}</div>`;
 }
 
 export const todoLine = j => `${j.name}, asked ${j.count} times. ${j.links.map(l => l.link).join(' ')}`;
@@ -128,14 +128,14 @@ const linksHtml = (P, j) => `<ul>${j.links.map(l => `<li>${out(P, l.link, `Quest
 export function problemHtml(P, j, st) {
   const { esc, btn } = P;
   const manual = st.manual ? `<label for="ls-copy">For your to-do list</label><textarea class="in" id="ls-copy" rows="4" readonly>\n${esc(todoLine(j))}</textarea><p role="status">Press Ctrl + C to copy</p>` : '';
-  return `<h2 tabindex="-1">The same problem, ${Number(j.count)} times</h2><p${lang(j.name)}>${esc(j.name)}</p><p class="s">${j.first ? `First seen on ${P.day(j.first)}. ` : ''}${esc(j.brand)}</p><h3 style="margin-top:22px">Where it was asked</h3>${placesHtml(P, j)}${linksHtml(P, j)}${errorLine(P, st.error)}${manual}<div class="acts">${btn('Give Poster the idea', { a: 'done', v: 'idea', kind: 'go' })}${btn('Copy for your to-do list', { a: 'todo' })}${btn('Not now', { a: 'done', v: 'not' })}</div>`;
+  return `<h2 tabindex="-1">The same problem, ${Number(j.count)} times</h2><p${lang(j.name)}>${esc(j.name)}</p><p class="s">${j.first ? `First seen on ${P.day(j.first)}. ` : ''}${esc(j.brand)}</p><h3 style="margin-top:22px">Where it was asked</h3>${placesHtml(P, j)}${linksHtml(P, j)}${errorLine(P, st.error)}${manual}<div class="acts stay">${btn('Give Poster the idea', { a: 'done', v: 'idea', kind: 'go' })}${btn('Copy for your to-do list', { a: 'todo' })}${btn('Not now', { a: 'done', v: 'not' })}</div>`;
 }
 
 export function resultHtml(P, j, st) {
   const { esc, btn } = P;
   const head = `<h2 tabindex="-1">Did they answer you?</h2><p class="s">You replied in ${esc(j.place.name)} on ${P.day(j.postedAt)}.</p><p>${out(P, j.link, 'Open the question')}</p>${errorLine(P, st.error)}`;
   if (j.result) return `${head}<p>${esc(RESULTS[j.result])}</p>`;
-  return `${head}<div class="acts">${btn('They signed up', { a: 'result', v: 'signup', kind: 'go' })}${btn('We talked', { a: 'result', v: 'talk' })}${btn('No answer', { a: 'result', v: 'none' })}</div>`;
+  return `${head}<div class="acts stay">${btn('They signed up', { a: 'result', v: 'signup', kind: 'go' })}${btn('We talked', { a: 'result', v: 'talk' })}${btn('No answer', { a: 'result', v: 'none' })}</div>`;
 }
 
 export function newHtml(P, data, f, st) {

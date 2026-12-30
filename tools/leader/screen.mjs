@@ -48,7 +48,7 @@ export function findHtml(P, f, st = {}, o = {}) {
     ['Website', site], ['Online booking', BOOKING[f.hasBooking] ?? 'Not checked'], ...(f.booking ? [['Booking page', out(P, f.booking)]] : []),
     ['Google Maps', f.mapsUrl ? out(P, f.mapsUrl, 'Open the map') : 'Not found'], ['Address', f.address ? `<span${lang(f.address)}>${esc(f.address)}</span>` : 'Not found'],
     ...(f.search ? [['From search', esc(f.search.name)]] : [])];
-  let h = `<div class="ld-find">${o.back ? `<div class="fl ld-bk">${btn('Back to all finds', { a: 'list' })}</div>` : ''}${f.never || o.back ? '' : P.lockup('leader', 36)}`;
+  let h = `<div class="ld-find">${o.back ? `<div class="fl ld-bk">${btn('Back to all finds', { a: 'list' })}</div>` : ''}`;
   h += `<${H} tabindex="-1"${lang(f.name)}>${esc(f.name)}</${H}><p class="s">Found by Leader${f.foundAt ? ` on ${P.day(f.foundAt)}` : ''}${f.customerId ? '. Kept as a customer' : ''}${f.notFit ? '. Not a fit' : ''}</p>`;
   if (f.never) h += P.msg('late', 'Never contact', 'Nobody may call or write to this business.');
   h += `<p>${score}</p>`;

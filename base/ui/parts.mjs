@@ -42,11 +42,6 @@ export const own = (tool) => (known(tool) || tool === 'socket' ? `--c:var(--${to
 export const socket = (size = 30, mood = 'hello') => svg(PLATE + (FACE[mood] ?? FACE.hello), size);
 // What the base itself did has Socket's face
 export const mod = (tool, size = 28, asleep) => `<span class="mod" style="${own(tool)}">${known(tool) ? svg(ART[tool](asleep), size) : socket(size)}</span>`;
-export function lockup(tool, size = 34) {
-  if (!known(tool)) return `<span class="lk" style="font-size:${size * .62}px">${socket(size)}</span>`;
-  const name = tool[0].toUpperCase() + tool.slice(1);
-  return `<span class="lk" style="${own(tool)};font-size:${size * .62}px">${svg(ART[tool](), size)}<span><i>${name.slice(0, -2)}</i>${name.slice(-2)}</span></span>`;
-}
 
 // ---------- the band ----------
 // At the top of every page, in the colour of its tool. at: the page of the tool. low: only the name. face false: we don't know whether work waits
@@ -59,7 +54,7 @@ export function band({ tool, name, at, title, line, button = '', face = true, as
 // ---------- lists, empty, wrong ----------
 export function row({ href, a, v, tool, title, line, time, late, current }) {
   const cls = `class="row${late ? ' late' : ''}"${current ? ' aria-current="true"' : ''}${data(a, v)}`;
-  const inside = `${tool ? mod(tool) : ''}<span class="g"><b class="cut">${esc(title)}</b>${line ? `<span class="s cut">${esc(line)}</span>` : ''}</span>${time ? `<time class="n">${esc(time)}</time>` : ''}`;
+  const inside = `${tool ? mod(tool) : ''}<span class="g"><b class="cut">${esc(title)}</b>${line ? `<span class="s cut">${esc(line)}</span>` : ''}</span>${time ? `<time class="n">${esc(time)}</time>` : ''}${current === undefined ? '' : icon('Next')}`;
   return href ? `<a ${cls}${link(href)}>${inside}</a>` : `<button type="button" ${cls}>${inside}</button>`;
 }
 export const empty = (mood, title, text, buttonsHtml = '') => `<div class="st">${socket(72, mood)}<b>${esc(title)}</b><span class="s">${esc(text)}</span>${buttonsHtml}</div>`;
@@ -87,6 +82,9 @@ export function waiting(el) {
   return () => { clearTimeout(t); el.querySelector('.wait')?.remove(); };
 }
 
+// Where the cursor goes when what it was on is gone: the open details, else the page
+export const heading = () => document.querySelector('#app .pane h2') ?? document.querySelector('#app h1');
+
 export function ask({ title, body = '', yes, kind = 'go', no = 'Go back', onYes }) {
   const d = document.getElementById('ask'), back = document.activeElement;
   d.innerHTML = `<form novalidate><h3 id="askh">${esc(title)}</h3>${body}<p class="err" data-wrong role="alert" hidden></p><div class="fl">${btn(yes, { kind })}${btn(no, { more: `type="button" data-no${kind === 'bad' ? ' autofocus' : ''}` })}</div></form>`;
@@ -106,7 +104,7 @@ export function ask({ title, body = '', yes, kind = 'go', no = 'Go back', onYes 
   };
   // The page may have been drawn again meanwhile: then the same button in it, or its title
   const same = back?.dataset?.a && `[data-a="${CSS.escape(back.dataset.a)}"]${back.dataset.v === undefined ? '' : `[data-v="${CSS.escape(back.dataset.v)}"]`}`;
-  d.onclose = () => { if (!d.open) (back?.isConnected ? back : (same && document.querySelector(`#app ${same}`)) || document.querySelector('#app h1'))?.focus(); };
+  d.onclose = () => { if (!d.open) (back?.isConnected ? back : (same && document.querySelector(`#app ${same}`)) || heading())?.focus(); };
   if (!d.open) d.showModal();
   (form.querySelector('[autofocus]') ?? form.querySelector('input,select,textarea') ?? go).focus();
 }
@@ -119,7 +117,7 @@ export function toast(text, { undo, open, openText = 'Open' } = {}) {
   if (!text) return;
   for (const [name, run] of [['open', open], ['undo', undo]]) {
     const b = live.querySelector(`[data-t="${name}"]`);
-    if (b) b.onclick = async () => { toast(''); await run(); if (document.activeElement === document.body) [...document.querySelectorAll('#app h1, #app .work h2')].find(h => h.offsetParent)?.focus({ preventScroll: true }); };
+    if (b) b.onclick = async () => { toast(''); await run(); if (document.activeElement === document.body) heading()?.focus({ preventScroll: true }); };
   }
   timer = setTimeout(() => toast(''), 10000);
 }

@@ -31,13 +31,13 @@ test('a tool\'s own views', () => {
   const ids = owner => viewRows(views, owner).map(v => v.id);
   assert.deepEqual(ids(true), ['calendar', 'money']);
   assert.deepEqual(ids(false), ['calendar']);
-  const open = (sub, job, small, owner = true) => viewFor(views, sub, owner, job, small)?.id;
-  assert.equal(open('', undefined, false), 'calendar'); // wide, nothing waits
-  assert.equal(open('', j('a', 'late'), false), undefined);
-  assert.equal(open('', undefined, true), undefined); // a phone shows the list only
-  assert.equal(open('write', undefined, true), 'write');
-  assert.equal(open('money', undefined, false, false), 'money'); // named: the page then refuses it
-  assert.equal(viewFor([views[1]], '', false, undefined, false), undefined);
+  const open = (sub, noJobs, owner = true) => viewFor(views, sub, owner, noJobs)?.id;
+  assert.equal(open(''), undefined, 'nothing is open by itself');
+  assert.equal(open('step-4'), undefined, 'a job is not a page');
+  assert.equal(open('write'), 'write');
+  assert.equal(open('money', false, false), 'money'); // named: the page then refuses it
+  assert.equal(open('', true), 'calendar', 'a tool that never has work opens its first page');
+  assert.equal(viewFor([views[1]], '', false, true), undefined);
 });
 
 test('move to later takes only a day after today, in India', () => {
