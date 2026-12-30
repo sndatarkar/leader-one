@@ -74,7 +74,7 @@ test('Not a fit hides a find everywhere, also from Claude and Mailer, until some
 });
 test('a hidden find that someone adds by hand is a customer again', async () => { const w = office(), key = w.find({ phone: '90000 88888' }); await w.post(`${at(key)}/no`); w.add({ phone: '90000 88888', email: '' }); w.b.customers.fill(); assert.equal(w.row(key).not_fit_at, null); });
 test('a draft for a find that is not a fit leaves Today', async () => {
-  const w = office(), key = w.find(); w.message(key, { status: 'draft' }); assert.equal(w.tools.today(w.owner).length, 1); await w.post(`${at(key)}/no`); assert.equal(w.tools.today(w.owner).length, 0);
+  const w = office(), key = w.find(), today = () => w.tools.today(w.owner).filter(j => j.tool !== 'listener').length; w.message(key, { status: 'draft' }); assert.equal(today(), 1); await w.post(`${at(key)}/no`); assert.equal(today(), 0); // Listener always asks for a look at the questions
 });
 
 test('state and note: the customer follows, Undo puts both back, and nonsense is refused', async () => {

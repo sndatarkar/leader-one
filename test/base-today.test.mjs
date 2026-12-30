@@ -6,7 +6,7 @@ import { allTools, makeTools } from '../base/tools.mjs';
 import { makeOffice } from './helpers/base.mjs';
 
 const DAY = 86_400_000, { found } = await allTools();
-const office = () => { const w = makeOffice(), tools = makeTools({ O: w.O, found, now: w.clock.now, log: (...a) => { throw new Error(a.join(' ')); } }); return { ...w, today: (u) => tools.today(u) }; };
+const office = () => { const w = makeOffice(), tools = makeTools({ O: w.O, found, now: w.clock.now, log: (...a) => { throw new Error(a.join(' ')); } }); return { ...w, today: (u) => tools.today(u).filter(j => j.tool !== 'listener') }; }; // Listener always asks for a look at the questions
 const reply = (w, key, d = {}) => w.db.prepare(`INSERT INTO replies (lead_key,message_id,from_email,body,received_at,label,test,handled_at) VALUES (?,?,'x@demo.example',?,?,?,?,?)`).run(key, `<${Math.random()}@demo>`, d.body ?? 'Call me', d.at ?? w.clock.t, d.label ?? 'later', d.test ?? 0, d.handled ?? null);
 
 test('nothing to do is an empty list', () => { const w = office(); assert.deepEqual(w.today(w.owner), []); });

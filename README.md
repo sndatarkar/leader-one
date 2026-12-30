@@ -533,6 +533,25 @@ Once a month, Reporter prepares one page for each client: what you did, what the
 
 ---
 
+## 👂 Answer questions online with Listener
+
+People ask online for what you sell. Listener remembers what you found, helps you answer, and counts what people keep asking for. **It never reads a website and never posts by itself.** You look, and you post from your own account.
+
+1. In **Settings**, then **Listener**, save your searches: a name, the link, and which brand it is for. **Look for new questions** is in Today at 10 in the morning, Monday to Saturday.
+2. Found a good question? Click **Add a question**. Paste its link and write what they asked **in your own words, without names**.
+3. The first time you use a place, read its rules there. Then say in Listener whether you may name your business.
+4. Write the reply. Listener stops one that names your brand without saying that you built or run it, or that breaks the rule of that place.
+5. Click **Copy reply and open the question**. Paste it there and post it. Then click **Yes, I posted it**. Only the owner copies a reply.
+6. Three days later Listener asks once whether they answered.
+
+**A problem that was asked 5 times** comes to you in Today. Give it to Poster as an idea, or copy it for your to-do list.
+
+**Let Claude write the replies.** In a new Claude chat, ask: *Answer my questions in Socket.* You read each one, and you post it.
+
+**What is kept?** The words of a question are deleted 30 days after it is closed. The link, your reply and the count stay. Names are never kept.
+
+---
+
 ## 🎯 Find Calendly users with Prospector
 
 Prospector finds independent professionals in India who use Calendly and could use Meeticulous. It helps you prepare one personal email at a time. A person approves every email. You can copy it into your own mailbox, or [connect a mailbox](#connect-the-meeticulous-mailbox) and send it from the app.
