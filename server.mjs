@@ -21,6 +21,7 @@ import { makeReader } from './base/reader.mjs';
 import { makeRoutes } from './outreach/routes.mjs';
 import { loginPage, setupPage, xPage } from './outreach/pages.mjs';
 import { NAME } from './base/name.mjs';
+import { isPage } from './base/ui/address.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url)), UI = path.join(__dirname, 'base', 'ui');
 
@@ -95,15 +96,17 @@ const server = http.createServer(async (req, res) => {
     if (uiFile && fs.existsSync(uiFile)) { res.writeHead(200, { 'Content-Type': ui[2] === 'css' ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(uiFile)); }
     // ---- who is asking ----
     const html = (code, page) => send(res, code, 'text/html; charset=utf-8', page);
-    const signIn = (username, password, to = '/') => {
-      const r = auth.login(username, password); if (r.error) return html(401, loginPage(r.error));
+    const pageHere = (at) => isPage(at, tools.list().map(t => t.id)); // a tool that is switched off is a page too: it says that it is off
+    const signIn = (username, password, want) => {
+      const to = pageHere(want) ? want : '/'; // only our own pages, so nobody can use the sign-in to send someone elsewhere
+      const r = auth.login(username, password); if (r.error) return html(401, loginPage(r.error, to));
       res.writeHead(303, { 'Set-Cookie': sessionCookie(r.token), Location: to }); res.end();
     };
     if (req.method === 'POST' && (url.pathname === '/api/login' || url.pathname === '/api/setup')) {
       const f = Object.fromEntries(new URLSearchParams(await readBody(req)));
-      if (url.pathname === '/api/login') return signIn(f.username, f.password);
+      if (url.pathname === '/api/login') return signIn(f.username, f.password, f.to);
       const r = auth.createOwner(f.code, f);
-      return r.error ? html(400, auth.needsSetup() ? setupPage(r.error, f) : loginPage(r.error)) : signIn(f.username, f.password, '/#setup');
+      return r.error ? html(400, auth.needsSetup() ? setupPage(r.error, f) : loginPage(r.error)) : signIn(f.username, f.password, '/setup');
     }
     // back from X after Connect. X can't bring the login cookie along: the one-time code in the address is checked instead
     if (req.method === 'GET' && url.pathname === '/x-callback') {
@@ -112,8 +115,15 @@ const server = http.createServer(async (req, res) => {
     }
     const user = auth.userFor(req.headers.cookie);
     if (!user) {
-      if (req.method === 'GET' && url.pathname === '/') return html(200, auth.needsSetup() ? setupPage() : loginPage());
+      if (req.method === 'GET' && pageHere(url.pathname)) return html(200, auth.needsSetup() ? setupPage() : loginPage('', url.pathname));
       return send(res, 401, 'application/json', JSON.stringify({ error: 'Sign in first.' }));
+    }
+    // the one page, at the address of each of its pages. It holds no data: the routes behind it check who may see what
+    if (req.method === 'GET' && pageHere(url.pathname)) {
+      const page = fs.readFileSync(path.join(UI, 'index.html'), 'utf8').replaceAll('{{name}}', NAME), own = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
+      // only the page's own code runs, so nothing in a name, a note or an email can
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Content-Security-Policy': `default-src 'self'; script-src 'self' ${own}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` });
+      return res.end(page);
     }
     // ---- signed in. The tools in tools/ check their own routes. Every route below is checked against the role ----
     const answer = await tools.answer(user, req.method, url, () => readBody(req)); if (answer) return send(res, answer.code, 'application/json', JSON.stringify(answer.data));
@@ -127,12 +137,6 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/outreach/') && await outreachRoutes(req, res, url, user)) return;
     if (prospectRoutes && isProspects(url.pathname)) return await prospectRoutes(req, res, url, user);
-    if (req.method === 'GET' && url.pathname === '/') {
-      const page = fs.readFileSync(path.join(UI, 'index.html'), 'utf8').replaceAll('{{name}}', NAME), own = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
-      // only the page's own code runs, so nothing in a name, a note or an email can
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Content-Security-Policy': `default-src 'self'; script-src 'self' ${own}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` });
-      return res.end(page);
-    }
     // the page from before, with every screen of the tools that haven't moved yet
     if (req.method === 'GET' && url.pathname === '/old') {
       return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8').replaceAll('{{name}}', NAME));
