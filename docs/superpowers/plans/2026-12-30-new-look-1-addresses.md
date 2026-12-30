@@ -63,7 +63,7 @@ export function settle(path, hash, more = [])// → the address that should stan
 export function takes(click, link, here, ids)// → 'go' | 'stay' | '' (left to the browser)
 ```
 
-- [ ] **Step 1: Write the tests**
+- [x] **Step 1: Write the tests**
 
 ```js
 const IDS = ['mailer', 'leader', 'poster'];
@@ -105,15 +105,15 @@ test('a plain click on our own link changes the page, and the rest is the browse
 });
 ```
 
-- [ ] **Step 2: Run them.** `node --test test/ui-address.test.mjs` fails: the file is missing.
-- [ ] **Step 3: Write `base/ui/address.mjs`.** Decisions the tests don't show:
+- [x] **Step 2: Run them.** `node --test test/ui-address.test.mjs` fails: the file is missing.
+- [x] **Step 3: Write `base/ui/address.mjs`.** Decisions the tests don't show:
   - `isPage` checks the whole text with one pattern: `/`, a page, then parts made only of what `encodeURIComponent` leaves (`A-Za-z0-9 - _ . ! ~ * ' ( ) %`), at most 500 characters. No empty part, except one `/` at the end. That is what keeps `//` and a line break out.
   - `parse` splits first, decodes each part, and keeps a part as typed when it can't be decoded.
   - `settle` returns `path` unchanged when it isn't `/`. `MOVED` keeps its keys, and its values get the new form.
   - `takes` gets plain objects (`click`: button, keys, defaultPrevented. `link`: href, target, download), so a test needs no browser. `here` is the full address.
-- [ ] **Step 4: Point `frame.mjs` at it** with imports, still on `location.hash`. The app works as before.
-- [ ] **Step 5: Run** `node --test test/ui-address.test.mjs test/ui-frame.test.mjs test/leader-screen.test.mjs`. All pass.
-- [ ] **Step 6: Commit** "Put the rules for addresses in one file".
+- [x] **Step 4: Point `frame.mjs` at it** with imports, still on `location.hash`. The app works as before.
+- [x] **Step 5: Run** `node --test test/ui-address.test.mjs test/ui-frame.test.mjs test/leader-screen.test.mjs`. All pass.
+- [x] **Step 6: Commit** "Put the rules for addresses in one file".
 
 ### Task 2: The server and the sign-in
 
@@ -125,7 +125,7 @@ test('a plain click on our own link changes the page, and the rest is the browse
 - Consumes: `isPage(path, ids)`, `PAGES`.
 - Produces: `loginPage(error, to = '/')`. The form has `<input type=hidden name=to value="...">`, escaped. `POST /api/login` reads `to`.
 
-- [ ] **Step 1: Write the tests** in `test/base-app.test.mjs`. This app runs with the test tools, so its tool is `adder`.
+- [x] **Step 1: Write the tests** in `test/base-app.test.mjs`. This app runs with the test tools, so its tool is `adder`.
 
 ```js
 const PLACES = ['/today', '/customers', '/customers/301', '/settings/brands', '/setup', '/adder', '/adder/x%2Fy'];
@@ -149,15 +149,15 @@ test('the sign-in remembers where you were going, also after a wrong password', 
 
   Change the test "after the owner's login is made, setup opens" to expect `/setup`, and let it also ask for `/customers` first and see "Set up".
 
-- [ ] **Step 2: Run them.** `node --test test/base-app.test.mjs` fails with 401, 403 and 404.
-- [ ] **Step 3: Change `server.mjs`.**
+- [x] **Step 2: Run them.** `node --test test/base-app.test.mjs` fails with 401, 403 and 404.
+- [x] **Step 3: Change `server.mjs`.**
   - `const pageHere = path => isPage(path, tools.list().map(t => t.id))`. A tool that is switched off is still a page: the frame says that it is off.
   - The new page moves out of its `/` branch, to stand right after the check that someone is signed in, for `GET` and `pageHere(url.pathname)`. So it comes before `tools.answer` and `canAccess`. `canAccess` itself doesn't change.
   - Signed out: `GET` and `pageHere(url.pathname)` gives `setupPage()` or `loginPage('', url.pathname)`.
   - `signIn(username, password, to)` uses `to` only when `pageHere(to)`, else `/`. It gives the checked one to `loginPage` after a wrong password.
   - After set-up: `/setup`.
-- [ ] **Step 4: Run** `node --test test/base-app.test.mjs test/outreach-auth.test.mjs test/base-name.test.mjs test/base-access.test.mjs`. All pass.
-- [ ] **Step 5: Commit** "Give every page its own address on the server".
+- [x] **Step 4: Run** `node --test test/base-app.test.mjs test/outreach-auth.test.mjs test/base-name.test.mjs test/base-access.test.mjs`. All pass.
+- [x] **Step 5: Commit** "Give every page its own address on the server".
 
 ### Task 3: The page moves by address, and every link has the new form
 
@@ -171,7 +171,7 @@ The two belong together: a `#` link on `/mailer` would do nothing.
 - Consumes: everything of Task 1.
 - Produces: `ctx.go(at)`, which takes an address with or without `/` or `#`. `ctx.here()` → `{ page, sub }` of the address that stands there now. `tabName(name, views, sub, owner)` → text, exported from `base/ui/tool.mjs`.
 
-- [ ] **Step 1: Write the tests**
+- [x] **Step 1: Write the tests**
 
 ```js
 test('no link and no code goes by # any more', () => {   // test/ui-address.test.mjs
@@ -192,15 +192,15 @@ test('the tab says where you are', () => {   // test/ui-frame.test.mjs
 
   Paths in the first test are made from the test's own folder, not from where it is started. In the older tests only the expected links change, for example `href="/customers/3"`. The one in Prospector's test gives its `ctx` a `here`, and gets one line more: after another site was opened, `S.stay` is gone.
 
-- [ ] **Step 2: Run them.** They fail on the first `#` link.
-- [ ] **Step 3: Change `frame.mjs`.**
+- [x] **Step 2: Run them.** They fail on the first `#` link.
+- [x] **Step 3: Change `frame.mjs`.**
   - `route()` first puts `settle(location.pathname, location.hash, ids)` in place with `replaceState` when it differs, so an old address leaves no step in the history. `here`, `at` and `menu` then read `location.pathname`.
   - `go(at)`: `/old`, `/api/...` and `/admin/...` still load a page. Another address: the one that stands there now calls `route()`, as today. A new one does `pushState`, and then `arrive` **in a new task** (`setTimeout`), because `hashchange` also came after the code that called `go`, and tools count on that order.
   - `arrive` closes the open question and calls `route()`. It is the listener for `popstate`, in place of the one for `hashchange`.
   - One `click` listener on the document, after the one that stops double clicks: `takes(...)` gives `'go'` → `preventDefault` and `go`, `'stay'` → only `preventDefault`.
-- [ ] **Step 4: Change every link** to `/...`. `address()` in `today.mjs` becomes the one from `address.mjs`. Customers and one customer compare `location.pathname`. Prospector's list asks `ctx.here().sub`. Titles: a tool uses `tabName`, Settings says `Brands, Settings`.
-- [ ] **Step 5: Run** all tests, in two halves at the same time. All pass.
-- [ ] **Step 6: Commit** "Move between pages by real addresses".
+- [x] **Step 4: Change every link** to `/...`. `address()` in `today.mjs` becomes the one from `address.mjs`. Customers and one customer compare `location.pathname`. Prospector's list asks `ctx.here().sub`. Titles: a tool uses `tabName`, Settings says `Brands, Settings`.
+- [x] **Step 5: Run** all tests, in two halves at the same time. All pass.
+- [x] **Step 6: Commit** "Move between pages by real addresses".
 
 ### Task 4: Leader's finds, and the papers
 
@@ -211,7 +211,7 @@ test('the tab says where you are', () => {   // test/ui-frame.test.mjs
 **Interfaces:**
 - Produces: `findCode(key)` → 11 characters or fewer of `0-9a-z`, always the same for the same key. `findJob(r).id` = `'find-' + findCode(r.key)`. `findJob(r).key` stays the real key, and everything that reads or changes a find still uses that.
 
-- [ ] **Step 1: Write the test**
+- [x] **Step 1: Write the test**
 
 ```js
 test('the address of a find says nothing about the business', () => {
@@ -224,28 +224,28 @@ test('the address of a find says nothing about the business', () => {
 
   The two older lines that spell out `find-maps/...` and `find-b` use `findCode`.
 
-- [ ] **Step 2: Run it.** `node --test test/leader-screen.test.mjs` fails: no `findCode`.
-- [ ] **Step 3: Write `findCode`** as a 53-bit hash (cyrb53) written in base 36. The browser's own SHA only works with a wait, and `findJob` can't wait. Two of the at most few hundred finds in the list getting the same code is not a real risk.
-- [ ] **Step 4: Run** the test, then change the papers.
-- [ ] **Step 5: Commit** "Give a find a short address without the business's name".
+- [x] **Step 2: Run it.** `node --test test/leader-screen.test.mjs` fails: no `findCode`.
+- [x] **Step 3: Write `findCode`** as a 53-bit hash (cyrb53) written in base 36. The browser's own SHA only works with a wait, and `findJob` can't wait. Two of the at most few hundred finds in the list getting the same code is not a real risk.
+- [x] **Step 4: Run** the test, then change the papers.
+- [x] **Step 5: Commit** "Give a find a short address without the business's name".
 
 ### Task 5: Try it like the owner would
 
 On the practice app only (`npm run try`), by mouse and by keyboard:
 
-- [ ] Open each page and each tool's pages from the menu. The address and the tab are right, and the console has no errors
-- [ ] Reload on `/mailer/sent`, on a customer, on a job and on `/settings/brands`. The same thing opens
-- [ ] Ctrl and click, and the middle button, on a menu link, a row and a customer. A new tab with the same thing
-- [ ] Back and Forward through a tool, a job and a customer. Back with a question open closes the question
-- [ ] Approve or finish a job: the next one opens, and Back doesn't return to the finished one. Undo brings it back
-- [ ] Half-fill a form, then click the menu link of the page you are on. The form stays
-- [ ] Old addresses: `/#leads`, `/#poster-week`, `/#mailer/sent`, `/#customers/<number>`. Then Back doesn't get stuck
-- [ ] Sign out, open `/settings/brands`, type a wrong password, then the right one. Brands opens. The same as a team member
-- [ ] `/old` opens, its own menu works, and "Back to" leads to Today
-- [ ] First-time setup on an empty database ends in `/setup`, and its four steps work
-- [ ] A phone width of 375 px: list, job, "Back to the list"
-- [ ] All tests, and `npm test`
-- [ ] One fresh reviewer reads the whole change with the design beside it
+- [x] Open each page and each tool's pages from the menu. The address and the tab are right, and the console has no errors
+- [x] Reload on `/mailer/sent`, on a customer, on a job and on `/settings/brands`. The same thing opens
+- [x] Ctrl and click, and the middle button, on a menu link, a row and a customer. A new tab with the same thing. Done by the reviewer in Chrome, because the browser pane opens no second tab
+- [x] Back and Forward through a tool, a job and a customer. Back with a question open closes the question
+- [x] Approve or finish a job: the next one opens, and Back doesn't return to the finished one. Undo brings it back
+- [x] Half-fill a form, then click the menu link of the page you are on. The form stays
+- [x] Old addresses: `/#leads`, `/#poster-week`, `/#mailer/sent`, `/#customers/<number>`. Then Back doesn't get stuck. `/#poster-week` only in the tests
+- [x] Sign out, open `/settings/brands`, type a wrong password, then the right one. Brands opens. The same as a team member
+- [x] `/old` opens, its own menu works, and "Back to" leads to Today
+- [x] First-time setup on an empty database ends in `/setup`, and its four steps work
+- [x] A phone width of 375 px: list, job, "Back to the list"
+- [x] All tests, and `npm test`
+- [x] One fresh reviewer reads the whole change with the design beside it
 
 ## After the merge
 
