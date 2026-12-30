@@ -11,7 +11,7 @@ export const brandJobs = (jobs, brand, keep) => jobs.filter(j => !brand || !j.br
 export const total = jobs => jobs.reduce((n, j) => n + (Number(j.count) > 0 ? Number(j.count) : 1), 0);
 
 // The sentence of the band and the line under it. words: what one is called, and several
-export const bandTitle = ({ n, words, none = 'Nothing waits here', failed }) => (failed ? 'The list did not load' : n ? `${n.toLocaleString('en-IN')} ${words[n === 1 ? 0 : 1]}` : none);
+export const bandTitle = ({ n, words = ['thing waits here', 'things wait here'], none = 'Nothing waits here', failed }) => (failed ? 'The list did not load' : n ? `${n.toLocaleString('en-IN')} ${words[n === 1 ? 0 : 1]}` : none);
 export function bandLine({ note, job = '', folded = 0 }) {
   if (!folded) return note || job;
   return `${note ? note.replace(/\.$/, '') + '. ' : ''}${folded} more ${folded === 1 ? 'stands' : 'stand'} folded below`;
@@ -90,8 +90,9 @@ function moveForm(job, now) {
 // The details beside the list. Full page only changes the shape, so a half-filled form stays
 let full = false;
 function shape(main) {
-  main.classList.toggle('open', !!main.querySelector('.pane'));
-  main.classList.toggle('full', full);
+  const pane = !!main.querySelector('.pane');
+  main.classList.toggle('open', pane);
+  main.classList.toggle('full', pane && full); // never without details: it hides the page behind them
   const b = main.querySelector('#pane-full');
   if (b) { b.innerHTML = icon(full ? 'Small' : 'Full'); b.setAttribute('aria-pressed', full); }
 }

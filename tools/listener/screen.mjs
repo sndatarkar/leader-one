@@ -74,8 +74,9 @@ function replyHtml(P, j, st, env, sub) {
     + `<div id="ls-linkwrap"${hasLink ? '' : ' hidden'}><label class="ck"><input type="checkbox" id="ls-linkok"${w.linkOk ? ' checked' : ''}><span>They asked for the link</span></label></div>`;
   if (st.panel === 'later') return h + laterForm(P, st, env.now);
   const copy = owner ? btn('Copy reply and open the question', { a: 'copy', kind: 'go', more: `aria-describedby="ls-why"${stop ? ' disabled' : ''}` }) : '';
+  if (owner) h += `<p class="s" id="ls-why">${esc(stop?.text ?? '')}</p>`;
   h += `<div class="acts stay">${copy}${btn('Skip', { a: 'skip' })}${btn('Move to later', { a: 'later' })}</div>`;
-  return h + (owner ? `<p class="s" id="ls-why">${esc(stop?.text ?? '')}</p>` : notYours);
+  return h + (owner ? '' : notYours);
 }
 
 function moreHtml(P, j, st, sub) {

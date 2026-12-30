@@ -50,8 +50,8 @@ export async function show(el, sub, ctx) {
   }
   if (doubles) return showDoubles(el, data.pairs, ctx);
 
-  const all = data.customers, only = ctx.brand ? `${ctx.brands.find((b) => Number(b.id) === ctx.brand)?.name ?? ''} only` : '', add = btn('Add a customer', { a: 'add', icon: 'Add' }), n = Number(data.doubles?.length ?? data.doubles) || 0;
-  el.innerHTML = page(all.length ? `${all.length.toLocaleString('en-IN')} ${all.length === 1 ? 'customer' : 'customers'}` : 'No customers yet', add, (n ? `<p class="fl" style="margin-bottom:18px">${icon('Warning')} ${n === 1 ? 'One customer may be here twice.' : `${n} customers may be here twice.`} <a class="lnk" href="/customers/doubles">Look at ${n === 1 ? 'it' : 'them'}</a></p>` : '')
+  const all = data.customers, only = ctx.brand ? `${ctx.brands.find((b) => Number(b.id) === ctx.brand)?.name ?? ''} only` : '', add = btn('Add a customer', { a: 'add', icon: 'Add' }), n = Number(data.doubles?.length ?? data.doubles) || 0, mine = filterRows(all, { brand: ctx.brand }).length;
+  el.innerHTML = page(mine ? `${mine.toLocaleString('en-IN')} ${mine === 1 ? 'customer' : 'customers'}` : 'No customers yet', add, (n ? `<p class="fl" style="margin-bottom:18px">${icon('Warning')} ${n === 1 ? 'One customer may be here twice.' : `${n} customers may be here twice.`} <a class="lnk" href="/customers/doubles">Look at ${n === 1 ? 'it' : 'them'}</a></p>` : '')
     + (all.length ? `<div class="fl">${field({ id: 'cq', label: 'Find in this list', value: seen.q })}${field({ id: 'cs', label: 'Status', value: seen.status, options: STATUS })}</div><div id="cl"></div>`
       : empty('hello', 'Nothing here yet', 'Start with the people you want to reach.')), only);
 

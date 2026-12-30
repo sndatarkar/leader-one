@@ -235,7 +235,7 @@ export async function work(el, job, ctx) {
     return result(st.panel === 'back' ? 'back' : 'interested', { dueAt, when, ...(st.panel === 'nextcall' && { next: 'call' }) });
   };
   keys = e => {
-    if (!el.isConnected || sending.size || Date.now() - drawn < 700 || !j.numbers.length || // a key tapped twice is not a result for the next person
+    if (!el.isConnected || !el.checkVisibility() || sending.size || Date.now() - drawn < 700 || !j.numbers.length || // a key tapped twice is not a result for the next person
       (st.panel && st.panel !== 'later')) return;
     const id = keyResult(e, !!document.querySelector('dialog[open]'));
     if (id) { e.preventDefault(); choose(id); }

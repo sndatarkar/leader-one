@@ -153,4 +153,4 @@ A page of a tool stands in `<section class="card work view">` in place of the li
 
 - [x] All tests in two halves, and the scoring check: no failure.
 - [x] In the browser, on the practice app: "Before a screen is finished" in DESIGN.md for each of the ten tools, Today, Customers, Settings and set-up; 1366 × 700 with each tool open (only Mailer may scroll in the middle), 900, 1920 and 375 px; light and dark; by mouse and by keyboard.
-- [ ] One fresh reviewer (Opus) on the whole branch. What is important gets fixed with a test that failed first.
+- [x] One fresh reviewer (Opus) on the whole branch. What is important gets fixed with a test that failed first.
