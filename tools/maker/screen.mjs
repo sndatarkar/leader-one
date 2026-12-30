@@ -89,7 +89,7 @@ export function workHtml(j, st, pics, env) {
   const at = [c.kind, c.area].filter(Boolean).join(' in '), lang = attr(j.words?.lang);
   const need = pics.state === 'ok' && !st.saving ? '' : ' disabled';
   const pictured = (text, a, kind = '') => btn(text, { a, kind, more: `data-need${need}` });
-  let h = `${P.lockup('maker', 36)}<h2 tabindex="-1">Sample for ${esc(c.name)}</h2><p>${at ? `${esc(at)}. ` : ''}<a class="lnk" href="#customers/${encodeURIComponent(c.id)}">Open customer</a></p>`;
+  let h = `${P.lockup('maker', 36)}<h2 tabindex="-1">Sample for ${esc(c.name)}</h2><p>${at ? `${esc(at)}. ` : ''}<a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a></p>`;
   h += [j.step?.line, j.step?.note].filter(Boolean).map(x => `<p class="s">${esc(x)}</p>`).join('');
   if (j.test) h += P.msg('info', 'Test mode: this goes to the owner, not to the customer.', '');
   if (draft && j.error) h += P.msg('late', `It did not go: ${j.error}`, '');
@@ -134,7 +134,7 @@ export function samplesHtml(P, rows) {
   return rows.map(r => {
     const how = r.state === 'sent' && r.how ? ` by ${r.how === 'by hand' ? 'hand' : 'email'}` : '';
     const line = [lookName(r.look), `${STATES[r.state] ?? r.state}${how}`, r.at ? P.day(r.at) : ''].filter(Boolean).join(', ');
-    return `<div class="set"><div class="g"><b><a class="lnk" href="#customers/${encodeURIComponent(r.customerId)}">${P.esc(r.name)}</a></b><span class="s">${P.esc(line)}</span></div>${r.client ? P.btn('Save the page', { a: 'export', v: r.id, more: `aria-label="Save the page of ${P.esc(r.name)}"` }) : ''}</div>`;
+    return `<div class="set"><div class="g"><b><a class="lnk" href="/customers/${encodeURIComponent(r.customerId)}">${P.esc(r.name)}</a></b><span class="s">${P.esc(line)}</span></div>${r.client ? P.btn('Save the page', { a: 'export', v: r.id, more: `aria-label="Save the page of ${P.esc(r.name)}"` }) : ''}</div>`;
   }).join('');
 }
 

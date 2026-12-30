@@ -116,7 +116,7 @@ function laterForm(P, st, now) {
 
 export function workHtml(j, st, env) {
   const P = env.parts, now = env.now, { esc, btn } = P, c = j.customer, l = ` lang="${esc(j.lang)}"`;
-  let h = `${P.lockup('reporter', 36)}<h2 tabindex="-1">Report for ${esc(c.name)}</h2><p>${esc(j.brand.name)}. <a class="lnk" href="#customers/${encodeURIComponent(c.id)}">Open customer</a></p>`;
+  let h = `${P.lockup('reporter', 36)}<h2 tabindex="-1">Report for ${esc(c.name)}</h2><p>${esc(j.brand.name)}. <a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a></p>`;
   h += [j.step?.line, j.step?.note].filter(Boolean).map(x => `<p class="s">${esc(x)}</p>`).join('');
   const sheet = `<div id="rp-old">${oldHtml(j, st, now)}</div><div id="rp-page">${sheetHtml(P, j, st)}</div>`;
 
@@ -158,7 +158,7 @@ export function clientsHtml(P, rows, owner) {
     const line = [r.brand, r.next ? `Next report ${day(r.next)}` : 'No reports', r.last ? `Last sent ${day(r.last.at)}` : ''].filter(Boolean).join('. ');
     const pdf = r.last?.file ? btn('PDF', { a: 'pdf', v: r.last.id, more: `aria-label="Save the last PDF of ${esc(of)}"` }) : '';
     const turn = owner ? btn(r.state === 'on' ? 'Stop reports' : 'Start reports', { a: r.state === 'on' ? 'stoprep' : 'startrep', v, more: `aria-label="${r.state === 'on' ? 'Stop' : 'Start'} reports for ${esc(of)}"` }) : '';
-    return `<div class="set"><div class="g"><b><a class="lnk" href="#customers/${encodeURIComponent(r.id)}"${lang(r.name)}>${esc(r.name)}</a></b><span class="s">${esc(line)}</span></div>${pdf}${turn}</div>`;
+    return `<div class="set"><div class="g"><b><a class="lnk" href="/customers/${encodeURIComponent(r.id)}"${lang(r.name)}>${esc(r.name)}</a></b><span class="s">${esc(line)}</span></div>${pdf}${turn}</div>`;
   }).join('');
 }
 

@@ -46,7 +46,7 @@ test('the work side without a number, and without a mobile number', () => {
   const land = html({ whatsapp: null }, { panel: 'details' });
   assert.match(land, /WhatsApp needs a mobile number\./);
   assert.match(land, /data-a="email"/);
-  assert.match(html({ whatsapp: null, email: false }, { panel: 'details' }), /href="#customers\/3"[^>]*>Add a number or email/);
+  assert.match(html({ whatsapp: null, email: false }, { panel: 'details' }), /href="\/customers\/3"[^>]*>Add a number or email/);
   assert.equal(waUrl('919000010005', 'a b&c'), 'https://wa.me/919000010005?text=a%20b%26c');
 });
 

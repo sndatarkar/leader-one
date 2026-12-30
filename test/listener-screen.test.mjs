@@ -60,7 +60,7 @@ test('a team member sees no owner buttons', () => {
   }
   assert.match(html({ ...team, place: { id: 2, name: 'x', may: null } }), /The owner chooses this after reading the rules there\./);
   assert.match(lookHtml(parts, { owner: false, searches: [] }, {}, now), /Ask the owner to save a search\./);
-  assert.match(lookHtml(parts, { owner: true, searches: [] }, {}, now), /Save your first search in Settings[\s\S]*href="#settings\/listener"/);
+  assert.match(lookHtml(parts, { owner: true, searches: [] }, {}, now), /Save your first search in Settings[\s\S]*href="\/settings\/listener"/);
 });
 
 test('copied, from an old copy, posted and closed', () => {

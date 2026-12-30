@@ -63,7 +63,7 @@ function answer(j, st, env) {
   if (st.panel === 'back' || st.panel === 'nextcall') return `<p>When do they want a call?</p>${whenForm(P, st, env.now)}`;
   if (st.panel === 'details') {
     if (j.whatsapp) return `${P.field({ id: 'cl-msg', label: 'Message', type: 'textarea', value: st.msg?.[lang] ?? j.message[lang], more: `lang="${lang}"` })}<p class="s">WhatsApp opens with this message. You press send there.</p><div class="acts">${btn('Open WhatsApp', { a: 'wa', kind: 'go' })}${back}</div>`;
-    const way = j.email ? btn('Write email', { a: 'email' }) : btn('Add a number or email', { href: '#customers/' + encodeURIComponent(j.customer.id) });
+    const way = j.email ? btn('Write email', { a: 'email' }) : btn('Add a number or email', { href: '/customers/' + encodeURIComponent(j.customer.id) });
     return `${P.msg('warn', 'WhatsApp needs a mobile number.', '', way)}<div class="acts">${back}</div>`;
   }
   return `<div class="res">${RESULTS.filter(r => r.key).map(r => `<button type="button" class="btn" data-a="res" data-v="${esc(r.id)}">${esc(r.name)}<kbd>${esc(r.key)}</kbd></button>`).join('')}<button type="button" class="btn no" data-a="res" data-v="never">Never contact</button></div>`;
@@ -71,7 +71,7 @@ function answer(j, st, env) {
 
 export function workHtml(j, st, env) {
   const P = env.parts, { esc, btn } = P, c = j.customer, lang = langOf(j, st), panel = st.panel || '';
-  const at = [c.kind, c.area].filter(Boolean).join(' in '), here = '#customers/' + encodeURIComponent(c.id);
+  const at = [c.kind, c.area].filter(Boolean).join(' in '), here = '/customers/' + encodeURIComponent(c.id);
   const first = j.numbers[0], dialled = j.numbers.find(n => n.id === st.dialled);
   let h = `${P.lockup('caller', 36)}<h2 tabindex="-1">Call ${esc(c.name)}</h2><p>${at ? `${esc(at)}. ` : ''}<a class="lnk" href="${esc(here)}">Open customer</a></p>`;
   h += [...new Set([j.why, j.line, j.note].filter(Boolean))].map(x => `<p class="s">${esc(x)}</p>`).join('');
@@ -92,7 +92,7 @@ export function workHtml(j, st, env) {
 export function doneHtml(P, j) {
   if (!j.lately.length) return P.empty('hello', 'No calls yet', 'Your calls are listed here once you save a result.');
   const line = (name, x) => `<tr><th scope="row">${name}</th><td class="n">${Number(x.calls)}</td><td class="n">${Number(x.answered)}</td><td class="n">${Number(x.interested)}</td></tr>`;
-  return `<div class="scroll"><table class="dt"><thead><tr><th scope="col">When</th><th scope="col">Calls</th><th scope="col">Answered</th><th scope="col">Interested</th></tr></thead><tbody>${line('Today', j.today)}${line('This week', j.week)}${line('Last week', j.lastWeek)}</tbody></table></div>${j.early ? '<p class="s">Too early to judge</p>' : ''}<h3>Last calls</h3>${j.lately.map(x => P.row({ href: '#customers/' + encodeURIComponent(x.customerId), title: x.name, line: [RESULTS.find(r => r.id === x.result)?.name ?? x.result, x.note].filter(Boolean).join('. '), time: `${P.day(x.at)}, ${P.time(x.at)}` })).join('')}`;
+  return `<div class="scroll"><table class="dt"><thead><tr><th scope="col">When</th><th scope="col">Calls</th><th scope="col">Answered</th><th scope="col">Interested</th></tr></thead><tbody>${line('Today', j.today)}${line('This week', j.week)}${line('Last week', j.lastWeek)}</tbody></table></div>${j.early ? '<p class="s">Too early to judge</p>' : ''}<h3>Last calls</h3>${j.lately.map(x => P.row({ href: '/customers/' + encodeURIComponent(x.customerId), title: x.name, line: [RESULTS.find(r => r.id === x.result)?.name ?? x.result, x.note].filter(Boolean).join('. '), time: `${P.day(x.at)}, ${P.time(x.at)}` })).join('')}`;
 }
 
 // ---------- settings (pure) ----------

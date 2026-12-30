@@ -26,7 +26,7 @@ test('a tool\'s own settings are the owner\'s, and a broken screen costs only it
   assert.equal(partFor('poster', true, more), 'poster');
   assert.equal(partFor('poster', false, more), null);
   assert.equal(partsFor(false, more).length, 1);
-  assert.match(connectHtml([]), /#settings\/mailer[\s\S]*#settings\/poster/);
+  assert.match(connectHtml([]), /\/settings\/mailer[\s\S]*\/settings\/poster/);
 });
 
 test('a tool that could not start keeps its switch and says why', () => {
@@ -65,9 +65,9 @@ test('text from the server is never markup', () => {
 
 test('Prospector appears only for a person who has it', () => {
   assert.doesNotMatch(connectHtml([]), /prospect/i);
-  assert.match(connectHtml([{ id: 'prospector' }]), /#settings\/prospector/);
+  assert.match(connectHtml([{ id: 'prospector' }]), /\/settings\/prospector/);
   assert.doesNotMatch(firstCustomers([]), /Bring a list|Find businesses/);
-  assert.match(firstCustomers([{ id: 'leader', on: true }, { id: 'prospector', on: true }]), /#leader[\s\S]*#prospector\/bring/);
+  assert.match(firstCustomers([{ id: 'leader', on: true }, { id: 'prospector', on: true }]), /\/leader[\s\S]*\/prospector\/bring/);
 });
 
 test('setup counts its steps and escapes the business', () => {

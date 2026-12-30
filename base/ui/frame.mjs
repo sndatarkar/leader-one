@@ -1,30 +1,13 @@
 // The frame: the menu, the addresses, ctx, and keeping the person's place. Each page draws into its own <main>
 import * as parts from './parts.mjs';
+import { PAGES, TOOL_IDS, isPage, parse, settle, takes } from './address.mjs';
 import { brandJobs, isDue } from './today.mjs';
 
 const { esc, icon, btn, mod, socket, toast, wrong } = parts;
-const TOOL_IDS = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder'];
-const PAGES = ['today', 'customers', 'settings', 'setup'];
-
-// Old addresses whose page has moved into this frame
-const MOVED = { dashboard: '#today', people: '#settings/people', 'poster-week': '#poster/calendar', 'poster-posted': '#poster/results', 'poster-settings': '#settings/poster', emails: '#mailer', replies: '#mailer', 'mail-settings': '#settings/mailer', leads: '#leader/all', scrape: '#leader/searches', backlinks: '#leader/bring', prospects: '#prospector', 'prospects-emails': '#prospector/emails', 'prospects-import': '#prospector/bring', 'prospects-settings': '#settings/prospector' };
-
-export function oldAddress(hash) {
-  const a = String(hash || '').replace(/^#/, '');
-  return Object.hasOwn(MOVED, a) ? MOVED[a] : null;
-}
-
-export function parse(hash, more = []) {
-  const [page, ...rest] = String(hash || '').replace(/^#/, '').split('/');
-  if (!PAGES.includes(page) && !TOOL_IDS.includes(page) && !more.includes(page)) return { page: 'today', sub: '' };
-  let sub = rest.join('/');
-  try { sub = decodeURIComponent(sub); } catch { /* kept as typed */ }
-  return { page, sub };
-}
-
 const GROUPS = ['Find', 'Talk', 'Sell', 'Keep'];
 let ctx, here = '', jobs = [];
 const $ = s => document.querySelector(s);
+const ids = () => ctx.tools.map(t => t.id);
 
 // The same change asked twice while the first is still on its way is sent once
 const flying = new Map();
@@ -61,25 +44,29 @@ function act(path, body = {}) {
   });
 }
 
-function go(address) {
-  const a = String(address);
-  if (a.startsWith('/')) { location.href = a; return; }
-  const hash = '#' + a.replace(/^#/, '');
-  if (location.hash === hash) route(); else location.hash = hash;
+// An address with or without / or #. What is not a page of ours, such as /old, is loaded
+function go(at) {
+  const to = '/' + String(at).replace(/^[#/]/, '');
+  if (!isPage(to, ids())) { location.href = to; return; }
+  if (to === location.pathname) { route(); return; }
+  history.pushState(null, '', to);
+  setTimeout(arrive); // after the code that asked for it, because some tools still tidy up
 }
+
+function arrive() { document.getElementById('ask').close(); route(); } // the browser's Back closes an open question
 
 function title(text) { document.title = text ? `${text} | ${ctx.name}` : ctx.name; }
 
 function menu() {
   const nav = $('#app nav');
   if (!nav) return;
-  const page = parse(location.hash, ctx.tools.map(t => t.id)).page;
+  const page = parse(location.pathname, ids()).page;
   const due = brandJobs(jobs, ctx.brand).filter(isDue);
   const cur = p => (page === p ? ' aria-current="page"' : '');
   const count = n => `<em class="n">${n || ''}</em>`;
   const link = t => {
     const n = due.filter(j => j.tool === t.id).length;
-    return `<a href="#${esc(t.id)}"${cur(t.id)}>${mod(t.id, 18, !n)}<span>${esc(t.name)}</span>${count(n)}</a>`;
+    return `<a href="/${esc(t.id)}"${cur(t.id)}>${mod(t.id, 18, !n)}<span>${esc(t.name)}</span>${count(n)}</a>`;
   };
   const groups = GROUPS.map(g => {
     const list = ctx.tools.filter(t => t.on && String(t.group).toLowerCase() === g.toLowerCase());
@@ -88,9 +75,9 @@ function menu() {
   const key = keyOf(document.activeElement), top = nav.scrollTop;
   nav.innerHTML = `<div class="logo">${socket(24, 'hello')}<span>${esc(ctx.name)}</span></div>
 <button type="button" class="find" data-a="search" aria-label="Search, Control K">${icon('Search')}<span>Search</span><em>Ctrl K</em></button>
-<a class="td" href="#today"${cur('today')}><span>Today</span>${count(due.length)}</a>
-<a class="td" href="#customers"${cur('customers')}><span>Customers</span></a>${groups}
-<div class="foot"><a href="#settings"${cur('settings')}>${icon('Settings')}<span>Settings</span></a>
+<a class="td" href="/today"${cur('today')}><span>Today</span>${count(due.length)}</a>
+<a class="td" href="/customers"${cur('customers')}><span>Customers</span></a>${groups}
+<div class="foot"><a href="/settings"${cur('settings')}>${icon('Settings')}<span>Settings</span></a>
 <div class="who"><span class="av">${esc(String(ctx.user.name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase())}</span><span><b>${esc(ctx.user.name)}</b>
 <select id="brand" aria-label="Show brand"><option value="0">All brands</option>${ctx.brands.map(b => `<option value="${esc(b.id)}"${Number(b.id) === ctx.brand ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></span></div></div>`;
   nav.scrollTop = top;
@@ -121,7 +108,7 @@ async function toolPage(el, id, sub) {
 
 // Every drawing gets a new <main>. An answer that comes after the person has moved on lands in one that is gone
 async function draw(moved) {
-  const old = $('#app main'), { page, sub } = parse(location.hash, ctx.tools.map(t => t.id));
+  const old = $('#app main'), { page, sub } = parse(location.pathname, ids());
   const same = old && old.dataset.page === page, again = !moved;
   const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '', inWork = !!active?.closest?.('.work');
   const places = same ? ['.list', '.work', '.cust'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
@@ -132,8 +119,8 @@ async function draw(moved) {
   const app = $('#app'), nav = app.querySelector('nav');
   if (page === 'setup') nav?.remove(); else if (!nav) app.prepend(document.createElement('nav'));
   if (old) old.replaceWith(el); else app.append(el);
-  const at = location.hash; // another one after the drawing: the job is done and the next one is open, from its top
-  const keep = () => places.forEach(([s, y]) => { const box = el.querySelector(s); if (box && (s === '.list' || !(moved || location.hash !== at))) box.scrollTop = y; });
+  const at = location.pathname; // another one after the drawing: the job is done and the next one is open, from its top
+  const keep = () => places.forEach(([s, y]) => { const box = el.querySelector(s); if (box && (s === '.list' || !(moved || location.pathname !== at))) box.scrollTop = y; });
   keep();
   menu();
   title(page[0].toUpperCase() + page.slice(1));
@@ -156,15 +143,15 @@ async function draw(moved) {
 }
 
 function route() {
-  const old = oldAddress(location.hash);
-  if (old) history.replaceState(null, '', old);
-  here = location.hash;
+  const to = settle(location.pathname, location.hash, ids()); // an old address with # becomes the new one, without a step in the history
+  if (to !== location.pathname) history.replaceState(null, '', to);
+  here = location.pathname;
   scrollTo(0, 0);
   return draw(true);
 }
 
 async function refresh() {
-  here = location.hash;
+  here = location.pathname;
   await draw(false);
 }
 
@@ -195,7 +182,7 @@ async function load() {
 
 async function boot() {
   ctx = {
-    name: document.querySelector('meta[name="app"]').content, parts, api, act, go, menu, refresh, title,
+    name: document.querySelector('meta[name="app"]').content, parts, api, act, go, menu, refresh, title, here: () => parse(location.pathname, ids()),
     reload: async () => { const s = await load(); if (s.error) toast(s.error); else await refresh(); },
     setBrand(id) {
       ctx.brand = Number(id) || 0;
@@ -219,7 +206,12 @@ async function boot() {
     e.preventDefault();
     if (!$('dialog[open]') && $('#app main')?.dataset.page !== 'setup') search();
   });
-  addEventListener('hashchange', () => { document.getElementById('ask').close(); route(); }); // the browser's Back closes an open question
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href]'), what = a ? takes(e, a, location.href, ids()) : '';
+    if (what) e.preventDefault();
+    if (what === 'go') go(new URL(a.href).pathname);
+  });
+  addEventListener('popstate', arrive);
   setInterval(everyMinute, 60_000);
   await route();
 }

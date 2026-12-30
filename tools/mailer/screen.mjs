@@ -63,7 +63,7 @@ export function emailHtml(m, st, env) {
   const open = st.open ?? new Set(), name = c.name || m.to || 'Deleted customer';
   let h = env.inView ? `<div class="fl">${btn('Back to the list', { a: 'list' })}</div>` : P.lockup('mailer', 36);
   h += `<${H} tabindex="-1">${edit ? 'Email to' : 'Email for'} ${esc(name)}</${H}>`;
-  h += `<p>${m.brand ? `For ${esc(m.brand)}. ` : ''}${place(c) ? `${esc(place(c))}. ` : ''}${c.id != null ? `<a class="lnk" href="#customers/${encodeURIComponent(c.id)}">Open customer</a>` : ''}</p>`;
+  h += `<p>${m.brand ? `For ${esc(m.brand)}. ` : ''}${place(c) ? `${esc(place(c))}. ` : ''}${c.id != null ? `<a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a>` : ''}</p>`;
   h += `<p class="s">Rating: ${esc(stars(c) || 'Not checked')}. Website: ${c.website ? out(P, c.website, 'Open website') : 'none saved'}.${c.mapsUrl ? ` ${out(P, c.mapsUrl, 'Open Google Maps')}` : ''}${c.phone ? ` Phone: ${esc(c.phone)}` : ''}</p>`;
   if (c.seen) h += `<p class="s">Our automatic check found: ${esc(c.seen)}. It can be wrong, so open the website before you mention any of this.</p>`;
   h += [m.line, m.note].filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('');
@@ -137,7 +137,7 @@ export function replyHtml(j, st, env) {
   const open = st.open ?? new Set(), green = greenOne(j, st), body = st.body ?? j.draft ?? '';
   let h = env.inView ? `<div class="fl">${btn('Back to the list', { a: 'list' })}</div>` : P.lockup('mailer', 36);
   h += `<${H} tabindex="-1">Reply from ${esc(c.name || j.from)}</${H}>`;
-  h += `<p>${j.brand ? `About ${esc(j.brand)}. ` : ''}${place(c) ? `${esc(place(c))}. ` : ''}${c.id != null ? `<a class="lnk" href="#customers/${encodeURIComponent(c.id)}">Open customer</a>` : ''}</p>`;
+  h += `<p>${j.brand ? `About ${esc(j.brand)}. ` : ''}${place(c) ? `${esc(place(c))}. ` : ''}${c.id != null ? `<a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a>` : ''}</p>`;
   h += `<p class="s">${esc(j.from)}, ${esc(at(P, j.at))}.${c.website ? ` ${out(P, c.website, 'Open website')}` : ''}${c.mapsUrl ? ` ${out(P, c.mapsUrl, 'Open Google Maps')}` : ''}${c.phone ? ` Phone: ${esc(c.phone)}` : ''}</p>`;
   if (j.test) h += P.msg('info', 'This is a test.', 'Your answer comes to the owner, and nothing changes for the business.');
   h += `<h3>What they said</h3><div class="say"><p${lang(j.said)}>${esc(j.said)}</p></div>`;

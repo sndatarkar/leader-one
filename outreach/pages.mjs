@@ -16,7 +16,8 @@ button{background:var(--act);border:0;border-radius:10px;height:44px;color:var(-
 const FACE = '<svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true"><path fill="#7fe5a8" d="M24 0c18.5 0 24 5.5 24 24s-5.5 24-24 24S0 42.5 0 24 5.5 0 24 0z"/><g fill="#0c2b22"><rect x="14" y="12" width="5" height="12" rx="2.5"/><rect x="29" y="12" width="5" height="12" rx="2.5"/><path d="M14.8 29h18.400c1 0 1.700.8 1.500 1.800C33.500 36.500 29.800 39.500 24 39.500s-9.500-3-10.700-8.700c-.2-1 .5-1.800 1.500-1.800z"/></g></svg>';
 const alert = (e) => e ? `<p class=err role=alert>${esc(e)}</p>` : '';
 
-export const loginPage = (error) => page('Sign in', `<form method=POST action=/api/login>${FACE}<h1>${NAME}</h1>${alert(error)}
+// to: the page they wanted, for after the sign-in
+export const loginPage = (error, to = '/') => page('Sign in', `<form method=POST action=/api/login><input type=hidden name=to value="${esc(to)}">${FACE}<h1>${NAME}</h1>${alert(error)}
 <label>Username<input name=username autocomplete=username autocapitalize=none required autofocus></label>
 <label>Password<input type=password name=password autocomplete=current-password required></label>
 <button>Sign in</button><p>Forgot your password? Ask the owner to set a new one.</p></form>`);

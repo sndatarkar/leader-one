@@ -214,7 +214,7 @@ test('our week: money, a short history, and it stays until a person says Done', 
 test('clients: next day or none, the last PDF, and only the owner starts or stops', () => {
   const rows = [{ id: 3, brandId: 1, name: 'Sample Bakery', brand: 'Demo', state: 'on', next: NOW, last: { id: 9, at: NOW, how: 'email', file: true } }, { id: 4, brandId: 1, name: long, brand: 'Demo', state: 'off', next: null, last: null }];
   const out = clientsHtml(parts, rows, true);
-  assert.match(out, /href="#customers\/3"/);
+  assert.match(out, /href="\/customers\/3"/);
   assert.match(out, /Next report 3 January/);
   assert.match(out, /No reports/);
   assert.match(out, /data-a="pdf" data-v="9"/);

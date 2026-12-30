@@ -1,4 +1,4 @@
-// First-time setup at #setup: four steps, owner only. Everything here can be changed later in Settings.
+// First-time setup at /setup: four steps, owner only. Everything here can be changed later in Settings.
 import { esc, socket, btn, empty } from './parts.mjs';
 import { toolRow, connectHtml, brandFields, saveBrand, switchTool } from './settings.mjs';
 
@@ -6,7 +6,7 @@ const STEPS = [['Your business', 'You can change all of this later.'], ['Your to
 let step = 1; // kept while the page redraws
 
 export function firstCustomers(tools) {
-  const link = (id, text, at = id) => tools.some(x => x.id === id && x.on !== false) ? btn(text, { href: '#' + at }) : '';
+  const link = (id, text, at = id) => tools.some(x => x.id === id && x.on !== false) ? btn(text, { href: '/' + at }) : '';
   return `<div class="fl">${link('leader', 'Find businesses')}${link('prospector', 'Bring a list', 'prospector/bring')}${btn('Add a customer', { a: 'add' })}</div><p>${btn('Go to Today', { a: 'today', kind: 'quiet' })}</p>`;
 }
 
@@ -30,7 +30,7 @@ export async function show(el, sub, ctx) {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'next') to(step + 1);
     else if (a === 'back') to(step - 1);
-    else if (a === 'today') { step = 1; ctx.go('#today'); }
+    else if (a === 'today') { step = 1; ctx.go('/today'); }
     else if (a === 'add') (await import('./find.mjs')).addCustomer(ctx);
   };
   root.onchange = (e) => { if (e.target.dataset.tool) switchTool(e.target, ctx); };

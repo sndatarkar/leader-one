@@ -70,3 +70,11 @@ test('search offers a team member no settings but Look', () => {
   assert.deepEqual(actions('settings', ctx).map((a) => a.id), ['look']);
   assert.equal(actions('quote', ctx)[0].type, 'quote');
 });
+
+test('an answer that comes after the person moved on changes nothing, also not the tab', async () => {
+  for (const [page, sub] of [['customers', ''], ['customer', '3']]) {
+    const { show } = await import(`../base/ui/${page}.mjs`), titles = [], el = { isConnected: true, innerHTML: 'as it was', querySelector: () => null };
+    const ctx = { title: t => titles.push(t), api: async () => { el.isConnected = false; return { customer: { id: 3, name: 'Sample Clinic' }, customers: [] }; } };
+    await show(el, sub, ctx); assert.deepEqual([titles, el.innerHTML], [[], 'as it was'], page);
+  }
+});

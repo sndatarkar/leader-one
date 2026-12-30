@@ -386,7 +386,7 @@ export async function list(ctx) {
   if (r.error) return { jobs: [], error: r.error };
   const jobs = r.rows.map(siteJob);
   // The one being worked on stays after it left the list, because the email or the answer comes next
-  const open = typeof location === 'undefined' ? '' : decodeURIComponent(location.hash.split('/')[1] ?? '');
+  const open = ctx.here().sub;
   if (open && S.stay && open !== S.stay.id) S.stay = null;
   if (S.stay && !jobs.some(j => j.id === S.stay.id)) {
     const today = S.stay.id.startsWith('reply-') ? await ctx.api('today') : null;
@@ -415,7 +415,7 @@ async function queue(el, job, ctx) {
     queue(el, job, ctx);
   };
   // sending is a step of its own, so the person stays open after the approval
-  await openPerson(box, id, ctx, { approved: d => { S.stay = { id: 'site-' + d.id, tool: 'prospector', title: d.website, line: 'Approved' }; ctx.go('#prospector/site-' + d.id); } });
+  await openPerson(box, id, ctx, { approved: d => { S.stay = { id: 'site-' + d.id, tool: 'prospector', title: d.website, line: 'Approved' }; ctx.go('/prospector/site-' + d.id); } });
 }
 
 export async function work(el, job, ctx) {
@@ -428,7 +428,7 @@ export async function work(el, job, ctx) {
 
 // ---------- all websites ----------
 export const rowsHtml = (P, rows, open, filtered) => (rows.length ? rows.map(r => P.row({ a: 'open', v: r.id, title: r.website, line: rowLine(r), current: r.id === open })).join('')
-  : P.empty('hello', filtered ? 'No websites match' : 'No websites yet', filtered ? 'Try fewer filters.' : 'Bring a Semrush export to start.', filtered ? '' : P.btn('Bring a list', { href: '#prospector/bring' })));
+  : P.empty('hello', filtered ? 'No websites match' : 'No websites yet', filtered ? 'Try fewer filters.' : 'Bring a Semrush export to start.', filtered ? '' : P.btn('Bring a list', { href: '/prospector/bring' })));
 
 export function filtersHtml(P, f, j = {}) {
   const s = (key, label, any, opts) => P.field({ id: 'pr-f-' + key, label, value: f[key] ?? '', options: [['', any], ...opts] });
@@ -523,7 +523,7 @@ export function emailsHtml(P, j, m, tab, owner) {
   const { esc, btn } = P;
   const pause = !m.ready ? '' : !m.paused ? btn('Pause sending', { a: 'pause' }) : owner ? btn('Resume sending', { a: 'resume' }) : '<span class="s">Only the owner can resume sending.</span>';
   const rows = j.rows.map(r => P.row({ a: 'open', v: r.id, title: r.website, line: `${r.group ? `Group ${r.group}` : 'Group not chosen'}. Email ${Math.min(r.number, r.max)} of ${r.max}. ${stepWords(r, P.day)}` })).join('');
-  return `<p>${esc(j.today)} of ${esc(j.cap)} new people today</p>${m.paused || m.live ? P.msg('warn', mailLine(m), '') : `<p role="status">${esc(mailLine(m))}</p>`}${m.problem ? P.msg('late', 'The mailbox has a problem', m.problem) : ''}<div class="fl">${pause}${btn('Sending settings', { href: owner ? '#settings/prospector' : '#prospector/settings' })}</div>`
+  return `<p>${esc(j.today)} of ${esc(j.cap)} new people today</p>${m.paused || m.live ? P.msg('warn', mailLine(m), '') : `<p role="status">${esc(mailLine(m))}</p>`}${m.problem ? P.msg('late', 'The mailbox has a problem', m.problem) : ''}<div class="fl">${pause}${btn('Sending settings', { href: owner ? '/settings/prospector' : '/prospector/settings' })}</div>`
     + `<div class="fl" role="group" aria-label="Which emails">${entries(TABS).map(([k, [w]]) => btn(j.counts[k] ? `${w} ${j.counts[k]}` : w, { a: 'tab', v: k, more: `aria-pressed="${k === tab}"` })).join('')}</div>${rows || `<p class="s">${TABS[tab][1]}</p>`}`;
 }
 async function emailsPage(el, ctx) {
@@ -539,7 +539,7 @@ async function emailsPage(el, ctx) {
     if (!t || t.disabled) return;
     const { a, v } = t.dataset;
     if (a === 'tab') { S.tab = v; await emailsPage(el, ctx); el.querySelector(`[data-a="tab"][data-v="${v}"]`)?.focus(); }
-    if (a === 'open') { S.open = Number(v); ctx.go('#prospector/all'); }
+    if (a === 'open') { S.open = Number(v); ctx.go('/prospector/all'); }
     if (a === 'pause' || a === 'resume') { t.disabled = true; await ctx.act(API + 'mail/' + a, {}); t.disabled = false; }
   };
 }
@@ -640,7 +640,7 @@ async function bringPage(el, ctx) {
       if (r.error) { t.disabled = false; return wrong(r.error); }
       S.bring = null; S.f = {}; S.open = null;
       P.toast(r.added ? `Imported ${many(r.added, 'website')}` : 'Added to the do-not-contact list');
-      ctx.go('#prospector');
+      ctx.go('/prospector');
     }
   };
   draw();
@@ -768,7 +768,7 @@ async function settings(el, ctx) {
 }
 
 export default {
-  start: { name: 'Bring a list', run: ctx => ctx.go('#prospector/bring') },
+  start: { name: 'Bring a list', run: ctx => ctx.go('/prospector/bring') },
   views: [{ id: 'all', name: 'All websites', line: 'Every website, with filters', show: allPage }, { id: 'emails', name: 'Emails', line: 'To do, later, finished', show: emailsPage },
     { id: 'bring', name: 'Bring a list', line: 'A Semrush export', show: bringPage }, { id: 'settings', name: 'Settings', hidden: true, show: settings }],
   list,

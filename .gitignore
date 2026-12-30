@@ -34,6 +34,7 @@ data/
 # keep the design of Socket; drawings with invented customers
 !docs/design/socket/kit.html
 !docs/design/socket/listener.html
+!docs/design/socket/new-look.html
 !docs/design/socket/prototype.html
 !docs/design/socket/screens.html
 

@@ -2,6 +2,12 @@
 import { esc, btn, own, lockup, msg, empty } from './parts.mjs';
 import { board, isDue } from './today.mjs';
 
+// The words in the browser's tab: the page of the tool, or only the tool. Never a customer
+export function tabName(name, views, sub, owner) {
+  const view = views?.find(v => v.id === sub && (owner || !v.owner));
+  return view ? `${view.name}, ${name}` : name;
+}
+
 export async function show(el, sub, ctx, id) {
   const tool = ctx.tools.find(t => t.id === id), name = tool?.name || id.charAt(0).toUpperCase() + id.slice(1);
   let screen, broken = !tool || !tool.on;
@@ -9,10 +15,10 @@ export async function show(el, sub, ctx, id) {
     try { screen = (await import(`/tools/${encodeURIComponent(id)}/screen.mjs`)).default; } catch (e) { console.error(e); broken = true; }
   }
   if (!el.isConnected) return;
-  ctx.title(name);
+  ctx.title(tabName(name, screen?.views, sub, ctx.owner));
   if (broken) {
     const why = !tool ? `${name} is not here yet.` : !tool.on ? tool.why || `${name} is switched off.` : `${name} could not start.`;
-    el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">${esc(name)}</h1>${msg('warn', why, '', btn('Open Settings', { href: '#settings' }))}</div></div>`;
+    el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">${esc(name)}</h1>${msg('warn', why, '', btn('Open Settings', { href: '/settings' }))}</div></div>`;
     return;
   }
   const start = screen.start?.owner && !ctx.owner ? null : screen.start, action = kind => (start ? btn(start.name, { a: 'start', kind }) : '');
