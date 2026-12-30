@@ -15,13 +15,14 @@ test('an address is read part by part', () => {
   assert.deepEqual(parse('/today/%'), { page: 'today', sub: '%' });
   assert.deepEqual(parse('/mailer/'), { page: 'mailer', sub: '' });
   assert.equal(parse('/adder', ['adder']).page, 'adder');
+  assert.deepEqual(parse('/customers/3/'), { page: 'customers', sub: '3' });
   for (const same of ['#mailer/sent', 'mailer/sent', '/mailer/sent']) assert.deepEqual(parse(same), { page: 'mailer', sub: 'sent' });
   for (const sub of ['reply-214', 'a/b', 'a b', '%', 'नाव?#']) assert.deepEqual(parse(address('mailer', sub)), { page: 'mailer', sub });
   assert.equal(address('today'), '/today');
 });
 test('only our own pages count as pages', () => {
-  for (const yes of ['/', '/today', '/setup', '/mailer', '/mailer/', '/mailer/sent', '/leader/a%2Fb', '/settings/brands']) assert.equal(isPage(yes, IDS), true, yes);
-  for (const no of ['', 'mailer', '//example.com', '/\\example.com', 'https://example.com', '/mailer//example.com', '/mailer\\x', '/mailer/x\r\nSet-Cookie: a=b', '/mailer?x=1', '/mailer#x', '/old', '/api/me', '/api', '/tools/mailer/screen.mjs', '/x-callback', '/admin/lists', '/caller', '/Mailer', '/constructor', '/mailer/' + 'x'.repeat(600), undefined, null, 5, ['/today']])
+  for (const yes of ['/', '/today', '/setup', '/mailer', '/mailer/', '/mailer/sent', '/leader/a%2Fb', '/settings/brands', '/mailer/a..b', '/mailer/.a']) assert.equal(isPage(yes, IDS), true, yes);
+  for (const no of ['', 'mailer', '//example.com', '/\\example.com', 'https://example.com', '/mailer//example.com', '/mailer\\x', '/mailer/x\r\nSet-Cookie: a=b', '/mailer?x=1', '/mailer#x', '/old', '/api/me', '/api', '/tools/mailer/screen.mjs', '/x-callback', '/admin/lists', '/caller', '/Mailer', '/constructor', '/mailer/../old', '/mailer/..', '/mailer/.', '/mailer/%2e%2e/old', '/mailer/.%2E/api/logout', '/mailer/x/%2E/y', '/mailer/' + 'x'.repeat(600), undefined, null, 5, ['/today']])
     assert.equal(isPage(no, IDS), false, String(no));
 });
 test('every old address leads to its page', () => {

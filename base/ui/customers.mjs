@@ -36,10 +36,10 @@ const seen = { q: '', status: '', shown: 100 }; // kept over a refresh
 
 export async function show(el, sub, ctx) {
   el.onclick = el.oninput = null;
-  const at = location.pathname, stop = waiting(el), doubles = sub === 'doubles';
+  const stop = waiting(el), doubles = sub === 'doubles';
   const data = await ctx.api(doubles ? 'doubles' : 'customers');
   stop();
-  if (location.pathname !== at) return;
+  if (!el.isConnected) return;
   ctx.title(doubles ? 'Possible doubles' : 'Customers');
   if (data.error) {
     el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">Customers</h1>${wrong(data.error)}</div></div>`;

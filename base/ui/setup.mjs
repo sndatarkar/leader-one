@@ -1,4 +1,4 @@
-// First-time setup at #setup: four steps, owner only. Everything here can be changed later in Settings.
+// First-time setup at /setup: four steps, owner only. Everything here can be changed later in Settings.
 import { esc, socket, btn, empty } from './parts.mjs';
 import { toolRow, connectHtml, brandFields, saveBrand, switchTool } from './settings.mjs';
 

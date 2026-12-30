@@ -10,14 +10,15 @@ export const address = (page, sub = '') => `/${page}${sub ? '/' + encodeURICompo
 const decode = (part) => { try { return decodeURIComponent(part); } catch { return part; } }; // what can't be read is kept as typed
 // Split first, then decode, because a part can hold a slash. An address nobody knows is Today
 export function parse(at, more = []) {
-  const [page, ...rest] = String(at || '').replace(/^[#/]/, '').split('/');
+  const [page, ...rest] = String(at || '').replace(/^[#/]/, '').replace(/\/$/, '').split('/');
   return [...PAGES, ...TOOL_IDS, ...more].includes(page) ? { page, sub: rest.map(decode).join('/') } : { page: 'today', sub: '' };
 }
 
-// Is this the address of a page? The sign-in sends people to it, so no // and no line break may get through: only what encodeURIComponent leaves
+// Is this the address of a page? The sign-in sends people to it, so no //, no .. and no line break may get through: only what encodeURIComponent leaves
 export function isPage(path, ids) {
   if (path === '/') return true;
-  const m = typeof path === 'string' && path.length <= 500 && path.match(/^\/([a-z][a-z0-9]*)(?:\/[\w.!~*'()%-]+)*\/?$/);
+  if (typeof path !== 'string' || path.length > 500 || path.split('/').some(part => /^(\.|%2e){1,2}$/i.test(part))) return false;
+  const m = path.match(/^\/([a-z][a-z0-9]*)(?:\/[\w.!~*'()%-]+)*\/?$/);
   return !!m && [...PAGES, ...ids].includes(m[1]);
 }
 

@@ -176,11 +176,11 @@ let shown = { id: null, n: 30 };
 
 export async function show(el, sub, ctx) {
   el.onclick = el.oninput = null;
-  const at = location.pathname, stop = waiting(el), id = Number(sub) || 0;
+  const stop = waiting(el), id = Number(sub) || 0;
   if (shown.id !== id) shown = { id, n: 30 };
   const data = await ctx.api(`customers/${id}`);
   stop();
-  if (location.pathname !== at) return;
+  if (!el.isConnected) return;
   if (data.error) {
     ctx.title('Customer');
     el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">Customer</h1>${wrong(data.error)}<p><a class="lnk" href="/customers">Back to Customers</a></p></div></div>`;
