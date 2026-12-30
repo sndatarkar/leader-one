@@ -1,14 +1,15 @@
 // One customer: what is next, how far they have come, everything so far and their details. Also the dialogs for them.
-import { isLate } from './customers.mjs';
-import { STEP, ask, btn, chip, day, esc, field, fieldError, historyLine, icon, mod, msg, own, row, statusChip, toTime, toast, waiting, when, wrong } from './parts.mjs';
+import { STEP, ask, btn, chip, day, esc, field, fieldError, historyLine, icon, mod, msg, own, row, statusChip, toTime, toast, when, wrong } from './parts.mjs';
 
 const LANG = { en: 'English', hi: 'Hindi', mr: 'Marathi' };
 const REASONS = ['Asked us to call', 'Website enquiry', 'Referral', 'Already knows us'];
 const FIELDS = [['name', 'Business name'], ['kind', 'Kind of business'], ['area', 'Area'], ['address', 'Address'], ['city', 'City'], ['state', 'State'], ['website', 'Website'], ['language', 'Speaks'],
   ['phone', 'New phone number'], ['email', 'New email address'], ['person', 'Person to ask for'], ['gstin', 'GST number'], ['billingAddress', 'Billing address']];
-const indiaToday = () => new Date(Date.now() + 19_800_000).toISOString().slice(0, 10);
+const indiaToday = () => indiaDay(Date.now());
 
 // ---------- pure ----------
+const indiaDay = (ts) => new Date(ts + 19_800_000).toISOString().slice(0, 10);
+export const isLate = (next, now = Date.now()) => !!next && (next.when === 'at' ? now > next.dueAt + 900_000 : indiaDay(next.dueAt) < indiaDay(now));
 // Only http and https. A bare domain gets https
 export function safeUrl(url) {
   const s = String(url ?? '').trim(); if (!s) return null;
@@ -153,7 +154,7 @@ export function pageHtml({ customer: c, history, steps, wire, can }, ctx, older 
   const site = c.website ? (url ? `<a class="lnk" href="${esc(url)}" rel="noopener noreferrer" target="_blank">${esc(c.website)}</a>` : esc(c.website))
     : c.facts?.website ? esc(c.facts.website.value === 'none on Google' ? 'None on Google' : c.facts.website.value) : NOT;
   const stoppable = ctx.brands.some((b) => !c.brands[b.id]?.emailsStopped);
-  return `<div class="cust"><header class="top"><div class="g"><h1 tabindex="-1" style="overflow-wrap:anywhere">${esc(c.name)}</h1><p class="s">${esc([c.kind, c.area].filter(Boolean).join(' in ') || 'Kind and area not checked')}</p></div>`
+  return `<div class="cust"><header class="top"><div class="g"><h2 tabindex="-1">${esc(c.name)}</h2><p class="s">${esc([c.kind, c.area].filter(Boolean).join(' in ') || 'Kind and area not checked')}</p></div>`
     + (c.never ? '' : `<div class="acts">${types.map((t) => btn(STEP[t] ?? t, { a: 'step', v: t, kind: t === good ? 'go' : '' })).join('')}</div>`) + '</header>'
     + (c.never ? msg('late', 'Never contact', 'No tool will call, email or remind them.', ctx.owner ? btn('Allow again', { a: 'allow' }) : '') : '')
     + `<ol class="wire" aria-label="How far this customer has come">${wire.map((s, i) => `<li class="${s.done ? '' : 'todo '}${i === next ? 'next' : ''} ${!s.done && i !== next ? 'no' : ''}" style="${own(s.tool)};--w:var(--${esc(s.tool)})">${mod(s.tool, 38, !s.done && i !== next)}<b>${esc(s.name)}</b><small class="n">${s.done && s.at ? esc(day(s.at)) : s.done ? 'Done' : s.skipped ? 'Skipped' : 'Not yet'}</small></li>`).join('')}</ol>`
@@ -174,23 +175,13 @@ export function pageHtml({ customer: c, history, steps, wire, can }, ctx, older 
 
 let shown = { id: null, n: 30 };
 
-export async function show(el, sub, ctx) {
-  el.onclick = el.oninput = null;
-  const stop = waiting(el), id = Number(sub) || 0;
-  if (shown.id !== id) shown = { id, n: 30 };
-  const data = await ctx.api(`customers/${id}`);
-  stop();
-  if (!el.isConnected) return;
-  if (data.error) {
-    ctx.title('Customer');
-    el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">Customer</h1>${wrong(data.error)}<p><a class="lnk" href="/customers">Back to Customers</a></p></div></div>`;
-    el.onclick = (e) => { if (e.target.closest('[data-a="again"]')) show(el, sub, ctx); };
-    return;
-  }
+// data: the answer of customers/<id>. Fills the details
+export function drawCustomer(box, data, ctx) {
+  if (data.error) { box.innerHTML = `<h2 tabindex="-1">Customer</h2>${wrong(data.error)}`; return; }
   const c = data.customer;
-  ctx.title(c.name);
-  el.innerHTML = pageHtml(data, ctx, shown.n);
-  el.onclick = (e) => {
+  if (shown.id !== c.id) shown = { id: c.id, n: 30 };
+  box.innerHTML = pageHtml(data, ctx, shown.n);
+  box.onclick = (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const { a, v } = b.dataset;
     if (a === 'step') stepDialog(ctx, c, data.can, v);

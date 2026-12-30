@@ -105,7 +105,7 @@ function moveForm(job, now) {
 
 // The details beside the list. Full page only changes the shape, so a half-filled form stays
 let full = false;
-function shape(main) {
+export function shape(main) {
   main.classList.toggle('open', !!main.querySelector('.pane'));
   main.classList.toggle('full', full);
   const b = main.querySelector('#pane-full');
@@ -115,10 +115,14 @@ export function toggleFull(main) { full = !full; shape(main); }
 // Closed work is gone at once: no key may do anything for a job that is no longer on the screen
 export function closePane(main) { main.querySelector('.pane')?.remove(); full = false; last.id = ''; shape(main); }
 
+// The top of the details, also for a customer. href: its own address. before and after: the addresses beside it, '' when there is none
+const paneKey = (id, name, pic, to) => btn('', { icon: pic, href: to || undefined, more: `id="pane-${id}" aria-label="${name}" title="${name}"${to ? '' : ` type="button"${to === '' ? ' disabled' : ''}`}` });
+export const nearHtml = (before, after) => paneKey('back', 'Previous', 'Back', before) + paneKey('next', 'Next', 'Next', after);
+export const paneShell = ({ tool, name, time, href, before, after }) => `<section class="pane" style="${own(tool)}" data-job="${esc(href)}" aria-label="Details"><header class="hd">${mod(tool, 34)}<div class="g"><b>${esc(name)}</b>${time ? `<span class="s n">${esc(time)}</span>` : ''}</div><span class="near">${nearHtml(before, after)}</span>${paneKey('full', 'Full page', 'Full')}${paneKey('shut', 'Close', 'Close')}</header><div class="work"></div></section>`;
+
 function paneHtml(job, jobs, ctx, base, now) {
-  const [before, after] = neighbours(jobs, job.id), time = [job.group === 'late' && 'Late', job.dueAt ? when(job.dueAt, job.when, now) : job.time].filter(Boolean).join(', ');
-  const key = (id, name, pic, to) => btn('', { icon: pic, href: to ? address(base, to) : undefined, more: `id="pane-${id}" aria-label="${name}" title="${name}"${to ? '' : ` type="button"${to === '' ? ' disabled' : ''}`}` });
-  return `<section class="pane" style="${own(job.tool)}" data-job="${esc(address(base, job.id))}" aria-label="Details"><header class="hd">${mod(job.tool, 34)}<div class="g"><b>${esc(toolName(ctx, job.tool))}</b>${time ? `<span class="s n">${esc(time)}</span>` : ''}</div>${key('back', 'Previous', 'Back', before)}${key('next', 'Next', 'Next', after)}${key('full', 'Full page', 'Full')}${key('shut', 'Close', 'Close')}</header><div class="work"></div></section>`;
+  const [before, after] = neighbours(jobs, job.id).map(id => id && address(base, id)), time = [job.group === 'late' && 'Late', job.dueAt ? when(job.dueAt, job.when, now) : job.time].filter(Boolean).join(', ');
+  return paneShell({ tool: job.tool, name: toolName(ctx, job.tool), time, href: address(base, job.id), before, after });
 }
 
 // One job, drawn into the details

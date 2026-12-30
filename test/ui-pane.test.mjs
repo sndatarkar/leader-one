@@ -87,3 +87,43 @@ test('the details of a call, by mouse, by keyboard and on a phone', { skip: exe 
   });
   assert.deepEqual(p.errors, []);
 });
+
+test('a customer opens beside the list, and typing in the list leaves them open', { skip: exe ? false : 'no Chrome or Edge on this PC' }, async (t) => {
+  const app = await startApp(), as = await app.owner(); t.after(() => app.stop()); const ids = {};
+  for (const [i, name] of ['Demo Bakery', 'Demo Tailor', 'Example Salon', 'Sample Gym', ...Array.from({ length: 30 }, (_, n) => `Sample Shop ${n + 10}`)].entries()) ids[name] = (await (await app.req('/api/base/customers', { as, method: 'POST', body: { name, area: 'Demo Peth', phone: `90000 10${100 + i}` } })).json()).id;
+  const p = await openPage(app.base + '/customers', { cookie: as }); t.after(() => p.stop());
+  const name = () => p.run('document.querySelector(".pane h2")?.textContent'), columns = () => p.run('getComputedStyle(document.querySelector(".cust .two")).gridTemplateColumns.split(" ").length');
+  const near = () => p.run('["#pane-back", "#pane-next"].map(x => document.querySelector(x).getAttribute("href"))');
+  const heading = () => p.until('document.querySelector(".pane h2") && document.activeElement === document.querySelector(".pane h2")');
+
+  await t.test('a click opens them at 540, one column, and the list keeps its place', async () => {
+    await p.until('document.querySelectorAll(".list .row").length === 34'); await p.run('document.querySelector(".page").scrollTop = 900');
+    const top = await p.run('document.querySelector(".page").scrollTop'); assert.ok(top > 400);
+    await p.click(`.list [href="/customers/${ids['Sample Shop 25']}"]`); await heading();
+    assert.deepEqual([await name(), await columns(), await p.run('document.querySelector(".pane").offsetWidth'), await p.run('document.querySelector(".page").scrollTop')], ['Sample Shop 25', 1, 540, top]);
+    assert.deepEqual(await near(), [`/customers/${ids['Sample Shop 24']}`, `/customers/${ids['Sample Shop 26']}`]);
+    assert.equal(await p.run('document.title.startsWith("Sample Shop 25")'), true);
+    await p.click('#pane-full'); assert.equal(await columns(), 2); await p.click('#pane-full'); assert.equal(await columns(), 1);
+  });
+
+  await t.test('typing in the list keeps them open, and Next follows the new list', async () => {
+    await p.run('document.querySelector("#cq").focus()'); await p.type('demo t'); await p.until('document.querySelectorAll(".list .row").length === 34 || document.querySelectorAll(".list .row").length === 1');
+    assert.deepEqual([await name(), await p.run('document.activeElement.id'), await p.run('document.querySelector("#cq").value')], ['Sample Shop 25', 'cq', 'demo t']);
+    await p.key('Escape'); assert.equal(await name(), 'Sample Shop 25');
+    await p.run('(() => { const q = document.querySelector("#cq"); q.value = "shop 2"; q.dispatchEvent(new Event("input", { bubbles: true })); })()');
+    assert.equal(await p.run('document.querySelectorAll(".list .row").length'), 12); // 12, 20 to 29, and 32
+  });
+
+  await t.test('someone who is not in the list opens, without a one before or after', async () => {
+    await p.go(`${app.base}/customers/${ids['Demo Bakery']}`); await heading(); await p.run('(() => { const q = document.querySelector("#cq"); q.value = "salon"; q.dispatchEvent(new Event("input", { bubbles: true })); })()');
+    assert.deepEqual([await name(), await near()], ['Demo Bakery', [null, null]]);
+    await p.click('.list .row'); await heading(); assert.equal(await name(), 'Example Salon');
+    await p.key('Escape'); await p.until(`document.activeElement.getAttribute("href") === "/customers/${ids['Example Salon']}"`); assert.equal(await p.run('document.querySelector("#cq").value'), 'salon');
+  });
+
+  await t.test('someone who is gone says so, and the list still works', async () => {
+    await p.go(app.base + '/customers/99999'); await heading();
+    assert.match(await p.run('document.querySelector(".pane .work").textContent'), /find that customer/); assert.equal(await p.run('document.querySelectorAll(".list .row").length'), 34);
+  });
+  assert.deepEqual(p.errors, []);
+});

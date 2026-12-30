@@ -123,7 +123,7 @@ async function draw(moved) {
   const same = old && old.dataset.page === page, again = !moved;
   const active = document.activeElement, key = old?.contains(active) ? keyOf(active) : '', inWork = !!active?.closest?.('.work');
   left = '';
-  const places = same ? ['.page', '.list', '.work', '.cust'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
+  const places = same ? ['.page', '.list', '.work'].map(s => [s, old.querySelector(s)?.scrollTop || 0]) : [];
   const el = document.createElement('main');
   el.dataset.page = page;
   if (same) { // what was there stays until the new drawing is ready, but never the details that were closed
@@ -140,10 +140,10 @@ async function draw(moved) {
   keep();
   menu();
   title(page[0].toUpperCase() + page.slice(1));
-  if (PAGES.includes(page)) el.dataset.view = page === 'today' ? '' : sub;
+  if (PAGES.includes(page)) el.dataset.view = page === 'today' || (page === 'customers' && /^\d+$/.test(sub)) ? '' : sub; // what is open beside a list is the same page
   if (page !== 'setup') counts();
   try {
-    if (PAGES.includes(page)) await (await import(`./${page === 'customers' && /^\d+$/.test(sub) ? 'customer' : page}.mjs`)).show(el, sub, ctx);
+    if (PAGES.includes(page)) await (await import(`./${page}.mjs`)).show(el, sub, ctx);
     else await toolPage(el, page, sub);
   } catch (e) {
     console.error(e);
