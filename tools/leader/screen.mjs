@@ -48,7 +48,7 @@ export function findHtml(P, f, st = {}, o = {}) {
     ['Website', site], ['Online booking', BOOKING[f.hasBooking] ?? 'Not checked'], ...(f.booking ? [['Booking page', out(P, f.booking)]] : []),
     ['Google Maps', f.mapsUrl ? out(P, f.mapsUrl, 'Open the map') : 'Not found'], ['Address', f.address ? `<span${lang(f.address)}>${esc(f.address)}</span>` : 'Not found'],
     ...(f.search ? [['From search', esc(f.search.name)]] : [])];
-  let h = `<div class="ld-find">${o.back ? `<div class="fl ld-bk">${btn('Back to all finds', { a: 'list' })}</div>` : ''}${f.never || o.back ? '' : P.lockup('leader', 36)}`;
+  let h = `<div class="ld-find">${o.back ? `<div class="fl ld-bk">${btn('Back to all finds', { a: 'list' })}</div>` : ''}`;
   h += `<${H} tabindex="-1"${lang(f.name)}>${esc(f.name)}</${H}><p class="s">Found by Leader${f.foundAt ? ` on ${P.day(f.foundAt)}` : ''}${f.customerId ? '. Kept as a customer' : ''}${f.notFit ? '. Not a fit' : ''}</p>`;
   if (f.never) h += P.msg('late', 'Never contact', 'Nobody may call or write to this business.');
   h += `<p>${score}</p>`;
@@ -457,6 +457,7 @@ async function bringPage(el, ctx) {
 }
 
 export default {
+  band: ['find to check', 'finds to check'],
   start: { name: 'Find businesses', run: ctx => ctx.go('/leader/find') },
   views: [{ id: 'all', name: 'All finds', line: 'Every business, with filters', show: allPage }, { id: 'searches', name: 'Searches', line: 'Progress, repeats, contact details', show: searchesPage },
     { id: 'bring', name: 'Bring a list', line: 'Backlink exports and saved lists', owner: true, show: bringPage }, { id: 'find', name: 'Find businesses', hidden: true, show: findPage }],

@@ -10,7 +10,7 @@ test('every part escapes the text it is given', () => {
   const all = [p.btn(BAD, { a: BAD, v: BAD }), p.chip(BAD, BAD), p.msg(BAD, BAD, BAD), p.row({ a: BAD, v: BAD, tool: BAD, title: BAD, line: BAD, time: BAD }),
     p.row({ href: BAD, title: BAD }), p.empty(BAD, BAD, BAD), p.wrong(BAD), p.field({ id: 'a', label: BAD, value: BAD, help: BAD }),
     p.field({ id: 'b', label: 'x', type: 'textarea', value: BAD }), p.field({ id: 'c', label: 'x', options: [[BAD, BAD]] }),
-    p.historyLine({ at: 0, tool: BAD, what: BAD, text: BAD, said: BAD, language: BAD, by: BAD }, BAD), p.statusChip(BAD), p.mod(BAD), p.lockup(BAD, 30)];
+    p.historyLine({ at: 0, tool: BAD, what: BAD, text: BAD, said: BAD, language: BAD, by: BAD }, BAD), p.statusChip(BAD), p.mod(BAD)];
   for (const html of all) assert.ok(!html.includes('<img'), html);
   assert.ok(p.btn('x', { href: 'javascript:alert(1)' }).includes('href="#"'));
   assert.ok(p.row({ href: '//example.com', title: 'x' }).includes('href="#"'));

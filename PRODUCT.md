@@ -47,7 +47,7 @@ If an idea doesn't fit one of these jobs, it is a new tool or it isn't built. A 
 
 ## Places that never move
 
-The menu on the left is always the same: Search, Today, Customers, the four groups of tools, Settings, and the person with a brand filter.
+The menu on the left is always the same: Search, Today, Customers, the four groups of tools, Settings, and the person with a brand filter. The open tool shows its pages under its name.
 
 **Today** is the home page. It holds every job from every tool, in this order:
 
@@ -58,7 +58,7 @@ The menu on the left is always the same: Search, Today, Customers, the four grou
 
 New finds stay in Leader, under "New to check". They never fill Today.
 
-**A tool's page** holds only that tool's jobs, then "Done lately", and one action at the top right. The same job looks the same in Today and in its tool.
+**A tool's page** has a band that says what waits and holds one action, then only that tool's jobs. Its other pages, such as "Done lately", stand under its name in the menu. The same job looks the same in Today and in its tool.
 
 **A customer's page** holds how far they have come, the next job, everything every tool did for them, and their details.
 
@@ -113,7 +113,7 @@ These decided something. Use them to settle an argument, not as decoration.
 
 | Rule | What it decided |
 |---|---|
-| Jakob: people expect what they already know | List on the left, work on the right, like email |
+| Jakob: people expect what they already know | A list, and the details of one thing beside it, like email |
 | Hick: more choices, slower choice | One green suggestion among the next steps |
 | Miller: small groups are easier | Ten tools in four groups |
 | Tesler: some work can't be removed, only moved | Socket fills in what it knows, so the person doesn't |

@@ -132,7 +132,7 @@ function draftParts(P, j, st) {
 
 function headHtml(P, j, title) {
   const { esc } = P;
-  return `${P.lockup('quoter', 36)}<h2 tabindex="-1"${lang(j.customer.name)}>${esc(title)}</h2><p>${esc(j.brand.name)}. <a class="lnk" href="/customers/${encodeURIComponent(j.customer.id)}">Open customer</a></p>`
+  return `<h2 tabindex="-1"${lang(j.customer.name)}>${esc(title)}</h2><p>${esc(j.brand.name)}. <a class="lnk" href="/customers/${encodeURIComponent(j.customer.id)}">Open customer</a></p>`
     + [j.step?.line, j.step?.note].filter(Boolean).map(x => `<p class="s">${esc(x)}</p>`).join('');
 }
 function laterForm(P, st, now) {
@@ -576,6 +576,7 @@ async function settings(el, ctx) {
 }
 
 export default {
+  band: ['quote to look at', 'quotes to look at'],
   start: { name: 'Write a quote', choose: 'customer', step: 'quote' },
   views: [{ id: 'quotes', name: 'All quotes', line: 'Every quote, and what came of it', show: quotes }],
   work,

@@ -1,5 +1,5 @@
 // The list of all customers, and the page of possible doubles.
-import { STEP, WHAT, ask, btn, chip, day, empty, esc, field, icon, statusChip, waiting, when, wrong } from './parts.mjs';
+import { STEP, WHAT, ask, band, btn, chip, day, empty, esc, field, icon, statusChip, waiting, when, wrong } from './parts.mjs';
 import { addCustomer } from './find.mjs';
 
 const FAR = ['lost', 'new', 'contacted', 'replied', 'interested', 'client'];
@@ -32,6 +32,8 @@ export function rowHtml(c, brand = 0, now = Date.now()) {
     + `<td class="${late ? 'lt' : ''}">${n ? `${late ? 'Late. ' : ''}${esc(STEP[n.type] ?? n.type)}, ${esc(when(n.dueAt, n.when, now))}` : ''}</td></tr>`;
 }
 
+const FAILED = 'The list did not load';
+const page = (title, button, inside, line) => `<div class="page">${band({ tool: 'socket', name: 'Customers', title, line, button, face: title !== FAILED })}<section class="card pad">${inside}</section></div>`;
 const seen = { q: '', status: '', shown: 100 }; // kept over a refresh
 
 export async function show(el, sub, ctx) {
@@ -42,18 +44,16 @@ export async function show(el, sub, ctx) {
   if (!el.isConnected) return;
   ctx.title(doubles ? 'Possible doubles' : 'Customers');
   if (data.error) {
-    el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">Customers</h1>${wrong(data.error)}</div></div>`;
+    el.innerHTML = page(FAILED, '', wrong(data.error));
     el.onclick = (e) => { if (e.target.closest('[data-a="again"]')) show(el, sub, ctx); };
     return;
   }
   if (doubles) return showDoubles(el, data.pairs, ctx);
 
-  const all = data.customers, add = btn('Add a customer', { a: 'add', icon: 'Add' }), n = Number(data.doubles?.length ?? data.doubles) || 0;
-  el.innerHTML = `<div class="cust"><div class="pad"><header class="fl" style="justify-content:space-between;margin:0 0 18px"><h1 tabindex="-1">Customers <span class="s n">${all.length}</span></h1>${add}</header>`
-    + (n ? `<p class="fl" style="margin-bottom:18px">${icon('Warning')} ${n === 1 ? 'One customer may be here twice.' : `${n} customers may be here twice.`} <a class="lnk" href="/customers/doubles">Look at ${n === 1 ? 'it' : 'them'}</a></p>` : '')
+  const all = data.customers, only = ctx.brand ? `${ctx.brands.find((b) => Number(b.id) === ctx.brand)?.name ?? ''} only` : '', add = btn('Add a customer', { a: 'add', icon: 'Add' }), n = Number(data.doubles?.length ?? data.doubles) || 0, mine = filterRows(all, { brand: ctx.brand }).length;
+  el.innerHTML = page(mine ? `${mine.toLocaleString('en-IN')} ${mine === 1 ? 'customer' : 'customers'}` : 'No customers yet', add, (n ? `<p class="fl" style="margin-bottom:18px">${icon('Warning')} ${n === 1 ? 'One customer may be here twice.' : `${n} customers may be here twice.`} <a class="lnk" href="/customers/doubles">Look at ${n === 1 ? 'it' : 'them'}</a></p>` : '')
     + (all.length ? `<div class="fl">${field({ id: 'cq', label: 'Find in this list', value: seen.q })}${field({ id: 'cs', label: 'Status', value: seen.status, options: STATUS })}</div><div id="cl"></div>`
-      : empty('hello', 'No customers yet', 'Start with the people you want to reach.', add))
-    + '</div></div>';
+      : empty('hello', 'Nothing here yet', 'Start with the people you want to reach.')), only);
 
   const list = () => {
     const box = el.querySelector('#cl'); if (!box) return;
@@ -79,12 +79,11 @@ export async function show(el, sub, ctx) {
 }
 
 function showDoubles(el, pairs, ctx) {
-  el.innerHTML = `<div class="cust"><div class="pad"><h1 tabindex="-1">The same customer twice?</h1><p class="s"><a class="lnk" href="/customers">Back to Customers</a></p>`
+  el.innerHTML = page('The same customer twice?', '', '<p class="s"><a class="lnk" href="/customers">Back to Customers</a></p>'
     + (pairs.length ? pairs.map((p, i) => `<section class="fl" style="align-items:stretch;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:18px 0">`
       + p.customers.map((c) => `<div style="flex:1 1 220px;min-width:0"><a class="lnk" href="/customers/${Number(c.id)}">${esc(c.name)}</a><p class="s">${esc(c.area ?? 'Area not checked')}</p></div>`).join('')
       + `<div style="flex:1 0 100%">${chip('Same ' + p.why.map((w) => WHY[w] ?? w).join(' and '), 'warn', 'Info')}</div>${btn('Same customer', { a: 'join', v: i })}${btn('Different', { a: 'apart', v: i })}</section>`).join('')
-      : empty('done', 'No doubles', 'Nothing here needs a look.', ''))
-    + '</div></div>';
+      : empty('done', 'No doubles', 'Nothing here needs a look.', '')));
   el.onclick = (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const [x, y] = pairs[b.dataset.v]?.customers ?? []; if (!x) return;

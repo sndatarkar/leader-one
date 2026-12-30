@@ -4,7 +4,7 @@ import { ART, FACE, PLATE } from './logos.mjs';
 const MARKS = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => MARKS[c]);
 
-const UI = {Search:'<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L20.500 20.500"/>',Add:'<path d="M12 4.500v15M4.500 12h15"/>',Close:'<path d="M6 6l12 12M18 6L6 18"/>',Done:'<path d="M4.500 12.500l5 5L19.500 7"/>',Call:'<path d="M5 4.500h3.500l1.800 4.500-2.300 1.700a12 12 0 0 0 5.300 5.300l1.700-2.300 4.500 1.800V19a1.500 1.500 0 0 1-1.500 1.500C10.500 20.500 3.500 13.500 3.500 6A1.500 1.500 0 0 1 5 4.500z"/>',Email:'<rect x="3.500" y="5.500" width="17" height="13" rx="3"/><path d="M4.500 8l7.500 5.500L19.500 8"/>',Date:'<rect x="4" y="5.500" width="16" height="14.500" rx="3"/><path d="M4 10.500h16M8.500 3.500v3.500M15.500 3.500v3.500"/>',Time:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',Edit:'<path d="M4.500 19.500l1-4.500L16 4.500l3.500 3.500L9 18.500z"/>',Delete:'<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500"/>',Copy:'<rect x="8.500" y="8.500" width="11.500" height="11.500" rx="2.500"/><path d="M15.500 5.500V5A1.500 1.500 0 0 0 14 3.500H5.500A2 2 0 0 0 3.500 5.500V14A1.500 1.500 0 0 0 5 15.500h.5"/>',Undo:'<path d="M8.500 4.500L4 9l4.500 4.500M4.500 9H14a5.500 5.500 0 0 1 0 11H9"/>',Settings:'<path d="M4 7.500h9M18.500 7.500H20M4 16.500h1.500M11 16.500h9"/><circle cx="15.800" cy="7.500" r="2.600"/><circle cx="8.200" cy="16.500" r="2.600"/>',More:'<path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="3.800"/>',Warning:'<path d="M12 4l9 15.500H3zM12 10v4M12 16.700h.01"/>',Info:'<circle cx="12" cy="12" r="8.500"/><path d="M12 11.500v4.500M12 8h.01"/>',Note:'<path d="M5 4.500h14v10l-5 5H5zM13.500 19.500v-5.500H19"/>',Download:'<path d="M12 4v11M7.500 10.500L12 15l4.500-4.500M4.500 19.500h15"/>',Show:'<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.600"/>',Lock:'<rect x="5" y="10.500" width="14" height="9.500" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>',Person:'<circle cx="12" cy="8" r="3.800"/><path d="M4.500 20c.5-4 3.500-6 7.500-6s7 2 7.500 6"/>',Link:'<path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>',Down:'<path d="M6 9l6 6 6-6"/>',Blocked:'<circle cx="12" cy="12" r="8.500"/><path d="M6 6l12 12"/>'};
+const UI = {Search:'<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L20.500 20.500"/>',Add:'<path d="M12 4.500v15M4.500 12h15"/>',Close:'<path d="M6 6l12 12M18 6L6 18"/>',Done:'<path d="M4.500 12.500l5 5L19.500 7"/>',Call:'<path d="M5 4.500h3.500l1.800 4.500-2.300 1.700a12 12 0 0 0 5.300 5.300l1.700-2.300 4.500 1.800V19a1.500 1.500 0 0 1-1.500 1.500C10.500 20.500 3.500 13.500 3.500 6A1.500 1.500 0 0 1 5 4.500z"/>',Email:'<rect x="3.500" y="5.500" width="17" height="13" rx="3"/><path d="M4.500 8l7.500 5.500L19.500 8"/>',Date:'<rect x="4" y="5.500" width="16" height="14.500" rx="3"/><path d="M4 10.500h16M8.500 3.500v3.500M15.500 3.500v3.500"/>',Time:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',Edit:'<path d="M4.500 19.500l1-4.500L16 4.500l3.500 3.500L9 18.500z"/>',Delete:'<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500"/>',Copy:'<rect x="8.500" y="8.500" width="11.500" height="11.500" rx="2.500"/><path d="M15.500 5.500V5A1.500 1.500 0 0 0 14 3.500H5.500A2 2 0 0 0 3.500 5.500V14A1.500 1.500 0 0 0 5 15.500h.5"/>',Undo:'<path d="M8.500 4.500L4 9l4.500 4.500M4.500 9H14a5.500 5.500 0 0 1 0 11H9"/>',Settings:'<path d="M4 7.500h9M18.500 7.500H20M4 16.500h1.500M11 16.500h9"/><circle cx="15.800" cy="7.500" r="2.600"/><circle cx="8.200" cy="16.500" r="2.600"/>',More:'<path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="3.800"/>',Warning:'<path d="M12 4l9 15.500H3zM12 10v4M12 16.700h.01"/>',Info:'<circle cx="12" cy="12" r="8.500"/><path d="M12 11.500v4.500M12 8h.01"/>',Note:'<path d="M5 4.500h14v10l-5 5H5zM13.500 19.500v-5.500H19"/>',Download:'<path d="M12 4v11M7.500 10.500L12 15l4.500-4.500M4.500 19.500h15"/>',Show:'<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.600"/>',Lock:'<rect x="5" y="10.500" width="14" height="9.500" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>',Person:'<circle cx="12" cy="8" r="3.800"/><path d="M4.500 20c.5-4 3.500-6 7.500-6s7 2 7.500 6"/>',Link:'<path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>',Down:'<path d="M6 9l6 6 6-6"/>',Fold:'<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M9.500 5v14"/>',Full:'<path d="M14 4.500h5.500V10M10 19.500H4.500V14M19 5l-6 6M5 19l6-6"/>',Small:'<path d="M13 5.500V11h5.500M11 18.500V13H5.500M13.500 10.500L20 4M10.500 13.500L4 20"/>',Back:'<path d="M14.500 5.500L8 12l6.500 6.500"/>',Next:'<path d="M9.500 5.500L16 12l-6.500 6.500"/>',Blocked:'<circle cx="12" cy="12" r="8.500"/><path d="M6 6l12 12"/>'};
 export const icon = (name) => (Object.hasOwn(UI, name) ? `<svg class="ui" viewBox="0 0 24 24" aria-hidden="true">${UI[name]}</svg>` : '');
 
 // Only our own pages, the web, phone and email
@@ -37,20 +37,24 @@ export function onLeave(el, fn) {
 // ---------- logos ----------
 const svg = (inside, size) => `<svg class="lg" viewBox="0 0 48 48" width="${Number(size)}" height="${Number(size)}" aria-hidden="true">${inside}</svg>`;
 const known = (tool) => Object.hasOwn(ART, tool);
-export const own = (tool) => (known(tool) ? `--c:var(--${tool});--cw:var(--${tool}-w,var(--${tool}))` : '--c:var(--soft);--cw:var(--soft)');
+// A tool's four colours: its logo, its words, a filled ground, and the words on that
+export const own = (tool) => (known(tool) || tool === 'socket' ? `--c:var(--${tool});--cw:var(--${tool}-w);--b:var(--${tool}-b);--bi:var(--${tool}-i)` : '--c:var(--soft);--cw:var(--soft);--b:var(--line);--bi:var(--ink)');
 export const socket = (size = 30, mood = 'hello') => svg(PLATE + (FACE[mood] ?? FACE.hello), size);
 // What the base itself did has Socket's face
 export const mod = (tool, size = 28, asleep) => `<span class="mod" style="${own(tool)}">${known(tool) ? svg(ART[tool](asleep), size) : socket(size)}</span>`;
-export function lockup(tool, size = 34) {
-  if (!known(tool)) return `<span class="lk" style="font-size:${size * .62}px">${socket(size)}</span>`;
-  const name = tool[0].toUpperCase() + tool.slice(1);
-  return `<span class="lk" style="${own(tool)};font-size:${size * .62}px">${svg(ART[tool](), size)}<span><i>${name.slice(0, -2)}</i>${name.slice(-2)}</span></span>`;
+
+// ---------- the band ----------
+// At the top of every page, in the colour of its tool. at: the page of the tool. low: only the name. face false: we don't know whether work waits
+export function band({ tool, name, at, title, line, button = '', face = true, asleep, low }) {
+  if (low) return `<header class="band low" style="${own(tool)}"><h1 tabindex="-1">${esc(name)}</h1>${line ? `<p>${esc(line)}</p>` : ''}${button}</header>`;
+  const art = known(tool) ? svg(ART[tool](asleep), 158) : socket(158, asleep ? 'done' : 'hello');
+  return `<header class="band" style="${own(tool)}"><p class="at">${esc(name)}${at ? `<span>/ ${esc(at)}</span>` : ''}</p><h1 tabindex="-1"><span class="sr">${esc(name)}: </span>${esc(title)}</h1>${line ? `<p>${esc(line)}</p>` : ''}${button}${face ? `<span class="face" aria-hidden="true">${art}</span>` : ''}</header>`;
 }
 
 // ---------- lists, empty, wrong ----------
 export function row({ href, a, v, tool, title, line, time, late, current }) {
   const cls = `class="row${late ? ' late' : ''}"${current ? ' aria-current="true"' : ''}${data(a, v)}`;
-  const inside = `${tool ? mod(tool) : ''}<span class="g"><b class="cut">${esc(title)}</b>${line ? `<span class="s cut">${esc(line)}</span>` : ''}</span>${time ? `<time class="n">${esc(time)}</time>` : ''}`;
+  const inside = `${tool ? mod(tool) : ''}<span class="g"><b class="cut">${esc(title)}</b>${line ? `<span class="s cut">${esc(line)}</span>` : ''}</span>${time ? `<time class="n">${esc(time)}</time>` : ''}${current === undefined ? '' : icon('Next')}`;
   return href ? `<a ${cls}${link(href)}>${inside}</a>` : `<button type="button" ${cls}>${inside}</button>`;
 }
 export const empty = (mood, title, text, buttonsHtml = '') => `<div class="st">${socket(72, mood)}<b>${esc(title)}</b><span class="s">${esc(text)}</span>${buttonsHtml}</div>`;
@@ -78,6 +82,9 @@ export function waiting(el) {
   return () => { clearTimeout(t); el.querySelector('.wait')?.remove(); };
 }
 
+// Where the cursor goes when what it was on is gone: the open details, else the page
+export const heading = () => document.querySelector('#app .pane h2') ?? document.querySelector('#app h1');
+
 export function ask({ title, body = '', yes, kind = 'go', no = 'Go back', onYes }) {
   const d = document.getElementById('ask'), back = document.activeElement;
   d.innerHTML = `<form novalidate><h3 id="askh">${esc(title)}</h3>${body}<p class="err" data-wrong role="alert" hidden></p><div class="fl">${btn(yes, { kind })}${btn(no, { more: `type="button" data-no${kind === 'bad' ? ' autofocus' : ''}` })}</div></form>`;
@@ -97,7 +104,7 @@ export function ask({ title, body = '', yes, kind = 'go', no = 'Go back', onYes 
   };
   // The page may have been drawn again meanwhile: then the same button in it, or its title
   const same = back?.dataset?.a && `[data-a="${CSS.escape(back.dataset.a)}"]${back.dataset.v === undefined ? '' : `[data-v="${CSS.escape(back.dataset.v)}"]`}`;
-  d.onclose = () => { if (!d.open) (back?.isConnected ? back : (same && document.querySelector(`#app ${same}`)) || document.querySelector('#app h1'))?.focus(); };
+  d.onclose = () => { if (!d.open) (back?.isConnected ? back : (same && document.querySelector(`#app ${same}`)) || heading())?.focus(); };
   if (!d.open) d.showModal();
   (form.querySelector('[autofocus]') ?? form.querySelector('input,select,textarea') ?? go).focus();
 }
@@ -110,7 +117,7 @@ export function toast(text, { undo, open, openText = 'Open' } = {}) {
   if (!text) return;
   for (const [name, run] of [['open', open], ['undo', undo]]) {
     const b = live.querySelector(`[data-t="${name}"]`);
-    if (b) b.onclick = async () => { toast(''); await run(); if (document.activeElement === document.body) [...document.querySelectorAll('#app h1, #app .work h2')].find(h => h.offsetParent)?.focus({ preventScroll: true }); };
+    if (b) b.onclick = async () => { toast(''); await run(); if (document.activeElement === document.body) heading()?.focus({ preventScroll: true }); };
   }
   timer = setTimeout(() => toast(''), 10000);
 }

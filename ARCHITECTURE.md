@@ -97,17 +97,18 @@ export default {
 
 The base sorts them by group, then time, then `order`. A job is **late** once its day has passed. A promised exact time (`at`) is late 15 minutes after it **(my call)**. `approve: true` puts it under "Waiting for your approval".
 
-**A screen** draws only its own work. The frame draws the menu, the list, the small message and the focus.
+**A screen** draws only its own work. The frame draws the menu, the band, the list, the top of the details, the small message and the focus.
 
 ```js
 // tools/caller/screen.mjs
 export default {
-  work(el, job, ctx) {},          // draw one job
+  work(el, job, ctx) {},          // draw one job in the details, with one h2. Its last buttons get class="acts stay" to stay in view
+  band: ['call to make', 'calls to make'],                                // what one is called and what several are, for the sentence on the band
   list(ctx) {},                   // optional: fills the tool's list itself, as { jobs, total }. For finds, which never go to Today
-  start: { name: 'Call', step: 'call' },                                  // the action at the top right: choose a customer, then the small window for that step.
+  start: { name: 'Call', step: 'call' },                                  // the main action, on the band and as the + in the menu: choose a customer, then the small window for that step.
                                                                           // Or choose: 'customer' with pick(customer, ctx). Or only run(ctx)
   settings: { line: 'What is in it', show(el, ctx) {} },   // optional: its own part in Settings, for the owner
-  noJobs: true,          // optional: it never has jobs, so its page doesn't say that nothing waits
+  noJobs: true,          // optional: it never has jobs, so its first page opens in place of a list
   views: [{ id: 'calendar', name: 'Calendar', line: '...', show(el, ctx) {} }],   // optional: a page of its own at /poster/calendar. hidden: opens by its address only. owner: true for the owner's
 };
 // ctx: api(path, body), act(path, body), parts, user, brand, go('/poster/calendar'), here() → { page, sub } of the address that stands there
