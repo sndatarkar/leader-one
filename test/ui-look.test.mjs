@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { TOOL_IDS } from '../base/ui/address.mjs';
 import { barHtml, menuHtml, pagesOf, startOf, tabsHtml } from '../base/ui/menu.mjs';
-import { band, own } from '../base/ui/parts.mjs';
-import { bandLine, bandTitle, listHtml, neighbours, total } from '../base/ui/today.mjs';
+import { DONE, band, own } from '../base/ui/parts.mjs';
+import { WHAT } from '../base/history.mjs';
+import { bandLine, bandTitle, doneHtml, firstDue, lateLine, listHtml, neighbours, tilesHtml, total } from '../base/ui/today.mjs';
 
 const BAD = '"><img src=x onerror=alert(1)>';
 
@@ -160,4 +161,35 @@ test('the pages as tabs, and the bar of a phone', () => {
   assert.match(barHtml(state({ page: 'today', open: true })), /id="tools"[^>]*aria-expanded="true"[^>]*>.*Tools/s);
   assert.match(barHtml(state({ page: 'today' })), /href="\/today" aria-current="page"/);
   assert.match(bar, /data-a="search"/);
+});
+
+// ---------- Today ----------
+const TOOLS = [['leader', 'Leader'], ['prospector', 'Prospector'], ['mailer', 'Mailer'], ['caller', 'Caller']].map(([id, name]) => ({ id, name, on: true }));
+
+test('a tile for each tool that has due work, with the same number as the menu', () => {
+  const jobs = [job('a', 'late'), job('b', 'approve', { count: 12 }), job('c', 'later', { tool: 'caller' }), job('d', 'folded', { tool: 'caller' }), job('e', 'today', { tool: 'quoter' })];
+  const html = tilesHtml(jobs, [...TOOLS, { id: 'quoter', name: 'Quoter', on: false }]);
+  assert.equal(html.match(/<a /g).length, 1); assert.match(html, /href="\/mailer"/); assert.match(html, /<b class="n">13<\/b>/);
+  assert.equal(tilesHtml([job('c', 'later')], TOOLS), '');
+  assert.ok(!tilesHtml(jobs, [{ id: 'mailer', name: BAD, on: true }]).includes('<img'));
+});
+
+test('the first due job, and how many are late', () => {
+  assert.equal(firstDue([job('c', 'later'), job('b', 'today'), job('a', 'late')]).id, 'a');
+  assert.equal(firstDue([job('c', 'later'), job('d', 'folded')]), undefined);
+  assert.deepEqual([[], [job('a', 'late')], [job('a', 'late', { count: 3 }), job('b', 'late'), job('c', 'today')]].map(lateLine), ['', '1 is late', '4 are late']);
+});
+
+test('done today has words for everything the history knows, and is honest about what it does not', () => {
+  assert.deepEqual(Object.keys(DONE).sort(), [...WHAT].sort());
+  const two = doneHtml({ done: { email_sent: 2, call: 1 } }, TOOLS);
+  assert.match(two, /2 emails sent/); assert.match(two, /1 call</); assert.match(two, /Prospector and Leader are not counted here/);
+  assert.match(doneHtml({ done: {} }, TOOLS), /Nothing yet/);
+  assert.match(doneHtml({ done: {} }, TOOLS.filter(t => t.id !== 'prospector')), /Leader is not counted here/);
+  assert.match(doneHtml({ done: {} }, TOOLS.map(t => (t.id === 'leader' ? { ...t, on: false } : t))), /Prospector is not counted here/);
+  assert.doesNotMatch(doneHtml({ done: {} }, TOOLS.slice(2)), /not counted|Prospector|Leader/);
+  const failed = doneHtml({ error: BAD }, TOOLS); assert.match(failed, /did not load/); assert.doesNotMatch(failed, /Nothing yet|<img/);
+  for (const what of ['never', 'lost', 'quote_no', 'note']) assert.doesNotMatch(doneHtml({ done: { [what]: 1 } }, TOOLS), /class="lg/, what); // bad news has no face
+  assert.match(doneHtml({ done: { call: 1 } }, TOOLS), /class="lg/);
+  assert.match(doneHtml({ done: { something_new: 4 } }, TOOLS), /4 other things/);
 });

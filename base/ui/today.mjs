@@ -1,5 +1,5 @@
 // Today: a band, the list, and the details of one job beside it. A tool's page is the same board with only its own jobs
-import { STEP, esc, band, btn, icon, mod, row, own, empty, wrong, field, fieldError, msg, day, when, toTime } from './parts.mjs';
+import { DONE, STEP, esc, band, btn, doneLine, icon, mod, row, own, empty, wrong, field, fieldError, msg, day, when, toTime } from './parts.mjs';
 import { address } from './address.mjs';
 
 export const isDue = j => j.group === 'late' || j.group === 'approve' || j.group === 'today';
@@ -28,6 +28,22 @@ export function groupJobs(jobs) {
     g.jobs.push(j);
   }
   return out.filter(g => g.jobs.length);
+}
+
+// ---------- Today ----------
+export const firstDue = jobs => groupJobs(jobs).flatMap(g => g.jobs).find(isDue);
+export function lateLine(jobs) { const n = total(jobs.filter(j => j.group === 'late')); return n ? `${n} ${n === 1 ? 'is' : 'are'} late` : ''; }
+// One for each tool that has due work. Plain reminders of a tool that is off stand in the list only
+export function tilesHtml(jobs, tools) {
+  const busy = tools.filter(t => t.on).map(t => [t, total(jobs.filter(j => isDue(j) && j.tool === t.id))]).filter(x => x[1]);
+  return busy.length ? `<nav class="tiles" aria-label="Tools with work">${busy.map(([t, n]) => `<a href="${esc(address(t.id))}" style="${own(t.id)}">${mod(t.id, 34)}<b class="n">${n.toLocaleString('en-IN')}</b><span class="cut">${esc(t.name)}</span></a>`).join('')}</nav>` : '';
+}
+// The count comes from the history. Prospector's emails and Leader's finds never stand there
+export function doneHtml({ done, error }, tools) {
+  const rows = Object.entries(done ?? {}).filter(x => x[1] > 0), order = Object.keys(DONE), at = what => (order.indexOf(what) + 1 || 99);
+  const not = ['prospector', 'leader'].map(id => tools.find(t => t.id === id && t.on)?.name).filter(Boolean);
+  return `<section class="card did"><h2>Done today</h2>${error ? '<p class="s">This did not load. It comes back by itself.</p>'
+    : rows.length ? `<ul>${rows.sort((a, b) => at(a[0]) - at(b[0])).map(x => doneLine(...x)).join('')}</ul>` : '<p class="s">Nothing yet.</p>'}${!error && not.length ? `<p class="s">${esc(not.join(' and '))} ${not.length > 1 ? 'are' : 'is'} not counted here.</p>` : ''}</section>`;
 }
 
 // The jobs before and after this one, in the order the list shows them
@@ -155,15 +171,15 @@ async function drawView(box, view, ctx) {
 }
 
 // spec: base (the page's address), band({ n, folded, failed, view, data }) gives its HTML, tabs (HTML under it), filter, list (a tool's own rows, in the group "New to check": async, gives { jobs, total, error }),
-// views (a tool's own pages), noJobs (it has only those), after(jobs) below the rows, pick (after a job the next one may also be a new or a folded one)
+// aside(ctx): async, HTML that stands beside the list. views (a tool's own pages), noJobs (it has only those), after(jobs) below the rows, pick (after a job the next one may also be a new or a folded one)
 export async function board(el, sub, ctx, spec) {
-  const [data, extra] = await Promise.all([ctx.api('today'), spec.list?.(ctx).catch(e => { console.error(e); return { error: 'The new ones did not load. Try again.' }; })]);
+  const [data, extra, aside = ''] = await Promise.all([ctx.api('today'), spec.list?.(ctx).catch(e => { console.error(e); return { error: 'The new ones did not load. Try again.' }; }), spec.aside?.(ctx)]);
   if (!el.isConnected) return;
   const { base } = spec, now = data.now ??= Date.now(), small = narrow(), view = viewFor(spec.views || [], sub, ctx.owner, spec.noJobs);
   const mine = keep => [...brandJobs(data.jobs || [], ctx.brand, keep).filter(spec.filter || (() => true)), ...(extra?.jobs || [])];
   const jobs = mine(sub), counted = mine();
   const bandHtml = () => spec.band({
-    n: total(counted.filter(isDue)) + (extra?.total ?? total(counted.filter(isNew))), folded: total(counted.filter(isFolded)), failed: !!(data.error || extra?.error), view, data }) + (spec.tabs || '');
+    n: total(counted.filter(isDue)) + (extra?.total ?? total(counted.filter(isNew))), folded: total(counted.filter(isFolded)), failed: !!(data.error || extra?.error), view, data, jobs: counted }) + (spec.tabs || '');
   el.dataset.view = view?.id || '';
 
   if (view) {
@@ -194,7 +210,7 @@ export async function board(el, sub, ctx, spec) {
   if (!cur) await spec.blank?.();
   if (!el.isConnected) return;
   const rows = listHtml(jobs, cur, base, now, { new: extra?.total }) + spec.after(jobs);
-  el.innerHTML = `<div class="page">${bandHtml()}${extra?.error ? `<section class="card pad">${msg('warn', extra.error, '')}</section>` : ''}${rows ? `<section class="card list" aria-label="To do">${rows}</section>` : ''}</div>${cur ? paneHtml(cur, jobs, ctx, base, now) : ''}`;
+  el.innerHTML = `<div class="page">${bandHtml()}${extra?.error ? `<section class="card pad">${msg('warn', extra.error, '')}</section>` : ''}${aside ? '<div class="beside">' : ''}${rows ? `<section class="card list" aria-label="To do">${rows}</section>` : ''}${aside ? `${aside}</div>` : ''}</div>${cur ? paneHtml(cur, jobs, ctx, base, now) : ''}`;
   shape(el);
   el.addEventListener('toggle', e => { const g = e.target.dataset?.g; if (g) e.target.open ? opened.add(g) : opened.delete(g); }, true);
   if (cur) await drawWork(el.querySelector('.pane .work'), cur, ctx, now);
@@ -206,8 +222,10 @@ export async function show(el, sub, ctx) {
   const brand = ctx.brand ? `, ${ctx.brands.find(b => Number(b.id) === ctx.brand)?.name || ''} only` : '';
   await board(el, sub, ctx, {
     base: 'today',
-    band: ({ n, failed, data }) => band({ tool: 'socket', name: 'Today', title: bandTitle({ n, failed, words: ['thing waits for you', 'things wait for you'], none: 'Nothing waits for you' }),
-      line: `${new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(data.now)}, ${day(data.now)}${brand}`, face: !failed, asleep: !n }),
+    band: ({ n, failed, data, jobs }) => band({ tool: 'socket', name: 'Today', title: bandTitle({ n, failed, words: ['thing waits for you', 'things wait for you'], none: 'Nothing waits for you' }),
+      button: n && !failed ? btn('Open the first one', { href: address('today', firstDue(jobs).id) }) : '',
+      line: `${lateLine(jobs) ? `${lateLine(jobs)}. ` : ''}${new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(data.now)}, ${day(data.now)}${brand}`, face: !failed, asleep: !n }) + (failed ? '' : tilesHtml(jobs, ctx.tools)),
+    aside: async () => doneHtml(await ctx.api('done-today' + (ctx.brand ? `?brand=${Number(ctx.brand)}` : '')), ctx.tools),
     // the empty words stand in the list, so a phone shows them too
     blank: async () => { const d = await ctx.api('customers'); first = !d.error && !d.customers.length; },
     after: jobs => {
