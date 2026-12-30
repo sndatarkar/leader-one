@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld, upgrade } from './helpers/outreach.mjs';
-import { importRows, previewRows } from '../prospects/import.mjs';
+import { importRows, previewRows } from '../tools/prospector/import.mjs';
 import { isBookingPage, websiteOf } from '../base/website.mjs';
 import { addDnc, isDnc, removeDnc } from '../base/dnc.mjs';
 

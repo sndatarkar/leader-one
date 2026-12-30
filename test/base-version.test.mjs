@@ -7,7 +7,6 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openDb, pending, runChanges } from '../base/changes.mjs';
-import { OLD_ACTIONS } from '../base/old-tools.mjs';
 import { allTools } from '../base/tools.mjs';
 import { codeVersion, whatToRestart } from '../base/version.mjs';
 import { startApp } from './helpers/server.mjs';
@@ -44,17 +43,17 @@ function connector(t, file) {
   const gone = new Promise(r => c.once('exit', r)), stop = async () => { c.kill(); await gone; }; t.after(stop);
   return { gone, stop, err: () => err, out: () => out, async ask(id, method, params) { c.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); for (let i = 0; i < 400 && c.exitCode === null; i++) { const hit = out.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === id); if (hit) return hit; await new Promise(r => setTimeout(r, 25)); } throw new Error('no answer: ' + err); } };
 }
-test('Claude\'s connection never changes the database. Until the app was started it lists the older tools\' actions and refuses to use them', async (t) => {
+test('Claude\'s connection never changes the database. Until the app was started it lists no actions and refuses to use them', async (t) => {
   const file = path.join(temp(), 'leads.db'), db = openDb(file); db.exec(layout('2026-12-25-before-news')); db.close(); const before = shape(file), c = connector(t, file);
-  assert.equal((await c.ask(1, 'tools/list')).result.tools.length, OLD_ACTIONS.length);
+  assert.equal((await c.ask(1, 'tools/list')).result.tools.length, 0);
   const r = (await c.ask(2, 'tools/call', { name: 'prospects_to_write', arguments: {} })).result; assert.equal(r.isError, true); assert.match(r.content[0].text, START); assert.deepEqual(shape(file), before);
   const now = openDb(file); now.exec('CREATE TABLE changed_by_the_app (a)'); now.close(); assert.equal(shape(file).length, before.length + 1, 'and it holds no lock');
 });
 test('opened before the app has made its changes, the connection tells Claude when more actions are there', async (t) => {
   const file = path.join(temp(), 'leads.db'), db = openDb(file); db.exec(layout('2026-12-25-before-news')); db.prepare(`INSERT INTO users (name,username,pass_hash,role) VALUES ('Demo Owner','demo-owner','x','owner')`).run(); db.close();
-  const c = connector(t, file); assert.equal((await c.ask(1, 'tools/list')).result.tools.length, OLD_ACTIONS.length); assert.doesNotMatch(c.out(), /list_changed/);
+  const c = connector(t, file); assert.equal((await c.ask(1, 'tools/list')).result.tools.length, 0); assert.doesNotMatch(c.out(), /list_changed/);
   makeDb(file).close(); for (let i = 0; i < 200 && !/list_changed/.test(c.out()); i++) await new Promise(r => setTimeout(r, 50));
-  assert.match(c.out(), /"method":"notifications\/tools\/list_changed"/); assert.equal((await c.ask(2, 'tools/list')).result.tools.length, OLD_ACTIONS.length + 14);
+  assert.match(c.out(), /"method":"notifications\/tools\/list_changed"/); assert.equal((await c.ask(2, 'tools/list')).result.tools.length, 14);
 });
 test('the connection notices an update while it is open', async (t) => {
   const file = path.join(temp(), 'leads.db'), db = makeDb(file), say = (v) => db.prepare(`INSERT INTO settings VALUES ('appVersion',?) ON CONFLICT DO UPDATE SET value_json=excluded.value_json`).run(JSON.stringify(v)); t.after(() => db.close()); say(codeVersion()); db.exec(`INSERT INTO users (name,username,pass_hash,role) VALUES ('Demo Owner','demo-owner','x','owner')`);

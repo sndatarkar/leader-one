@@ -1,6 +1,9 @@
 // tools/mailer/replies.mjs — reading and answering replies, and counting which emails get them.
 import { addDnc } from '../../base/dnc.mjs';
-import { findOf, findsOf, leadStatus } from '../../base/old-work.mjs';
+import { RAJMUDRA } from '../../base/brands.mjs';
+import { moveStatus } from '../../base/customers.mjs';
+import { answers } from '../../base/email/out.mjs';
+import { findOf, findsOf, ofLead, TO_RAJMUDRA } from '../../base/old-work.mjs';
 import { together } from '../../base/together.mjs';
 import { approve, sendingState } from './queue.mjs';
 
@@ -12,6 +15,7 @@ const LABELS = ['interested', 'later', 'no', 'stop', 'done'];
 
 const reply = (O, id) => O.db.prepare('SELECT * FROM replies WHERE id=?').get(Number(id) || 0);
 const GONE = { error: "Can't find that reply." };
+export const brandOfReply = (O, r) => answers(O, r)?.brand_id ?? RAJMUDRA;
 export const openReplies = (O) => O.db.prepare(`SELECT COUNT(*) n FROM replies r WHERE ${OPEN}`).get().n;
 
 export function listReplies(O, tab) {
@@ -41,6 +45,7 @@ const leaving = (O, r) => O.db.prepare(`SELECT 1 FROM messages WHERE kind='reply
 
 export function sendReply(O, id, text, user, now = O.now(), wait = 0) {
   const r = reply(O, id); if (!r) return GONE;
+  if (brandOfReply(O, r) !== RAJMUDRA) return { error: 'This is an answer to another brand. Open it in Mailer, which sends from the right mailbox.' };
   const body = String(text ?? '').replace(/\r\n?/g, '\n').trim(), gap = body.match(/\[[^\][\n]*\](?!\(https:\/\/)/)?.[0];
   if (!body) return { error: 'Write your answer first.' };
   if (body.length > 10_000) return { error: 'This is too long.' };
@@ -54,12 +59,12 @@ export function sendReply(O, id, text, user, now = O.now(), wait = 0) {
   const m = Number(O.db.prepare(`INSERT INTO messages (lead_key,kind,to_email,subject,body,status,in_reply_to,edited) VALUES (?,'reply',?,?,?,'draft',?,1)`).run(r.lead_key, r.from_email, subject, body, r.message_id).lastInsertRowid);
   const ok = approve(O, m, user, { now, wait });
   if (ok.error) { O.db.prepare('DELETE FROM messages WHERE id=?').run(m); return ok; }
-  O.db.prepare(`UPDATE replies SET handled_at=? WHERE lead_key=? AND test=? AND handled_at IS NULL AND received_at<=?`).run(now, r.lead_key, r.test, r.received_at);
+  O.db.prepare(`UPDATE replies SET handled_at=? WHERE lead_key=? AND test=? AND handled_at IS NULL AND received_at<=? AND ${TO_RAJMUDRA}`).run(now, r.lead_key, r.test, r.received_at);
   return { ok: true, id: m };
 }
 
 export function labelReply(O, id, label, user, now = O.now()) {
-  const r = reply(O, id); if (!r) return GONE;
+  const r = reply(O, id); if (!r) return GONE; const brandId = brandOfReply(O, r);
   if (!LABELS.includes(label)) return { error: 'No such label.' };
   if (['no', 'stop'].includes(label) && leaving(O, r)) return { error: 'Your answer is still leaving. Do this again in a minute, or it will be cancelled.' };
   together(O, () => {
@@ -67,7 +72,7 @@ export function labelReply(O, id, label, user, now = O.now()) {
     if (!r.test) { // a test came from the owner, so the business must not change
       const lead = findOf(O, r.lead_key), status = { interested: 'interested', no: 'lost', stop: 'lost' }[label];
       if (label === 'stop') for (const who of [{ email: r.from_email, phone: lead?.phone }, { email: lead?.email }]) if (who.email) addDnc(O, { ...who, reason: 'Asked us to stop', userId: user?.id, now });
-      if (status) leadStatus({ ...O, now: () => now }, r.lead_key, status, { user, tool: 'mailer' });
+      const b = { ...O, now: () => now }, customer = status && ofLead(b, r.lead_key); if (customer) moveStatus(b, customer, brandId, status, { user, tool: 'mailer' });
     }
     O.log({ userId: user?.id, action: 'reply marked', leadKey: r.lead_key, detail: { reply: r.id, label } });
   });
@@ -77,7 +82,7 @@ export function labelReply(O, id, label, user, now = O.now()) {
 // Of the real first emails, how many businesses answered. Each business counts once.
 export function results(O) {
   const rows = O.db.prepare(`WITH firsts AS (SELECT DISTINCT m.lead_key k, COALESCE(json_extract(a.facts_json,'$.ending'),'other') ending FROM messages m LEFT JOIN analyses a ON a.id=m.analysis_id WHERE m.kind='first' AND m.status='sent' AND m.test=0),
-      said AS (SELECT lead_key k, MAX(label NOT IN ('auto','stop')) replied, MAX(label='interested') interested, MAX(label='stop') stopped FROM replies WHERE test=0 GROUP BY lead_key)
+      said AS (SELECT lead_key k, MAX(label NOT IN ('auto','stop')) replied, MAX(label='interested') interested, MAX(label='stop') stopped FROM replies WHERE test=0 AND email_id IS NULL GROUP BY lead_key)
     SELECT ending, COUNT(*) sent, COALESCE(SUM(replied),0) replied, COALESCE(SUM(interested),0) interested, COALESCE(SUM(stopped),0) stopped FROM firsts LEFT JOIN said USING (k) GROUP BY ending`).all();
   const all = ['three_pointers', 'offer_notes', 'question', 'other'].map(ending => ({ ending, sent: 0, replied: 0, interested: 0, stopped: 0, ...rows.find(r => r.ending === ending) }));
   return { rows: all, tests: O.db.prepare(`SELECT COUNT(*) n FROM messages WHERE kind='first' AND status='sent' AND test=1`).get().n, enough: all[0].sent >= ENOUGH, need: ENOUGH };

@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import http from 'node:http';
 import { makeWorld } from './helpers/outreach.mjs';
-import { importRows } from '../prospects/import.mjs';
+import { importRows } from '../tools/prospector/import.mjs';
 import { addDnc } from '../base/dnc.mjs';
 import { isPrivate } from '../outreach/site.mjs';
-import { httpGet, makeReader, parseRobots, UA } from '../prospects/reader.mjs';
-import { checksState, makeChecker, recheck, setChecks } from '../prospects/check.mjs';
+import { httpGet, makeReader, parseRobots, UA } from '../base/reader.mjs';
+import { checksState, makeChecker, recheck, setChecks } from '../tools/prospector/check.mjs';
 
 const DAY = 86400_000;
 // a pretend internet: { 'https://host/path': 'html' | { status, headers, body } | Error }

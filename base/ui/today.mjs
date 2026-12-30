@@ -76,15 +76,9 @@ async function drawWork(box, job, ctx, base, now) {
   const tool = toolName(ctx, job.tool), back = `<a class="btn bk" href="#${esc(base)}">Back to the list</a>`;
   const head = `${back}${lockup(job.tool, 36)}<h2 tabindex="-1">${esc(job.title)}</h2>${lineOf(job) ? `<p>${esc(lineOf(job))}</p>` : ''}`;
 
-  if (job.href && !job.reminder) {
-    box.innerHTML = `${head}${said(job)}<div class="acts">${btn('Open in ' + tool, { href: job.href, kind: 'go' })}${customerButton(job)}</div>`;
-    return;
-  }
-
   if (job.reminder) {
-    const why = job.href ? '' : `<p class="s">${esc(whyPlain(job, tool, ctx.tools.some(t => t.id === job.tool)))}</p>`;
-    const open = job.href ? btn('Open in ' + tool, { href: job.href, kind: 'go' }) : '';
-    const body = moving => `${head}${job.note ? `<p>${esc(job.note)}</p>` : ''}${said(job)}${why}${moving ? moveForm(job, now) : `<div class="acts">${open}${btn('Done', { a: 'done', kind: open ? '' : 'go' })}${btn('Move to later', { a: 'later' })}${customerButton(job)}</div>`}`;
+    const why = `<p class="s">${esc(whyPlain(job, tool, ctx.tools.some(t => t.id === job.tool)))}</p>`;
+    const body = moving => `${head}${job.note ? `<p>${esc(job.note)}</p>` : ''}${said(job)}${why}${moving ? moveForm(job, now) : `<div class="acts">${btn('Done', { a: 'done', kind: 'go' })}${btn('Move to later', { a: 'later' })}${customerButton(job)}</div>`}`;
     const step = 'steps/' + encodeURIComponent(String(job.id).replace(/^step-/, ''));
     box.innerHTML = body(false);
     box.onclick = e => {
@@ -175,7 +169,7 @@ export async function show(el, sub, ctx) {
     after: jobs => {
       if (jobs.some(isDue)) return '';
       const leader = ctx.tools.find(t => t.id === 'leader' && t.on);
-      const find = leader ? btn('Find businesses', { href: leader.href || '#leader', kind: first ? 'go' : '' }) : '';
+      const find = leader ? btn('Find businesses', { href: '#leader', kind: first ? 'go' : '' }) : '';
       if (first && !jobs.length) return empty('hello', 'Nothing here yet', 'Start with the people you want to reach.', find + btn('Add a customer', { a: 'add', kind: leader ? '' : 'go' }));
       const next = jobs.filter(j => j.group === 'later').sort((a, b) => a.dueAt - b.dueAt)[0];
       return empty('done', 'All done for today', next ? `The next one is on ${day(next.dueAt)}.` : 'Nothing is waiting for you.', find);

@@ -78,7 +78,7 @@ test('a step for someone new is their first email, with the checks of a first em
 });
 test('a test does not finish a step, and a brand without a mailbox here is a plain reminder', async () => {
   const w = mailOffice({ live: false }), who = w.person(); w.talked(who); const step = w.step(who), d = await w.post(`/jobs/step-${step}/open`); await w.post(`/emails/${d.ref}/approve`, { subject: 'Hi', body: 'Hello there' }); w.clock.add(MIN); await w.go(); await w.tools.runJobs(); assert.equal(w.box.out[0].to, 'owner@media.example'); assert.equal(w.b.next.get(step, w.gita).doneAt, null); assert.equal((await w.post(`/jobs/step-${step}/open`)).state, 'draft');
-  const other = w.step(who, { brandId: MEET }), j = w.jobs().find(x => x.id === `step-${other}`); assert.equal(j.reminder, true); assert.match(j.why, /mailbox/);
+  w.db.exec(`UPDATE brands SET profile_json=json_remove(profile_json,'$.mailbox') WHERE id=2`); const other = w.step(who, { brandId: MEET }), j = w.jobs().find(x => x.id === `step-${other}`); assert.equal(j.reminder, true); assert.match(j.why, /mailbox/);
 });
 test('a reply: the talk, an answer, and what follows leaves nothing to type again', async () => {
   const w = mailOffice(), r = reply(w), [j] = w.jobs(); assert.deepEqual([j.id, j.said, j.title], [`reply-${r.id}`, 'What does it cost?', 'Demo Hair']); const t = await w.post(`/jobs/${j.id}/open`); assert.deepEqual([t.kind, t.items.map(i => i.from), t.next, t.customer.status], ['reply', ['us', 'them'], ['call', 'sample', 'quote'], 'replied']);
@@ -141,8 +141,8 @@ test('a step after a talk is not done by a cold email from before it', async () 
   const w = mailOffice(), { id, key } = w.draft(); w.b.customers.fill(); await w.post(`/emails/m${id}/approve`); w.b.customers.fill(); const who = w.of('leader', key); w.talked(who); const step = w.step(who, { fill: { subject: 'The prices', body: 'As promised.' } });
   assert.deepEqual(w.jobs().map(j => j.id), [`step-${step}`]); const d = await w.post(`/jobs/step-${step}/open`); assert.deepEqual([d.type, d.subject, d.body], ['mail', 'The prices', 'As promised.']); w.clock.add(MIN); await w.go(2); await w.tools.runJobs(); assert.equal(w.box.out.length, 1); assert.equal(w.b.next.get(step, w.gita).doneAt, null);
 });
-test('a step for a brand with another mailbox is not opened or done here', async () => {
-  const w = mailOffice(), who = w.person(), step = w.step(who, { brandId: MEET }); assert.match((await w.post(`/jobs/step-${step}/open`)).error, /mailbox/); assert.equal(w.count('messages'), 0);
+test('a step for a brand without a mailbox is not opened or done here', async () => {
+  const w = mailOffice(), who = w.person(); w.db.exec(`UPDATE brands SET profile_json=json_remove(profile_json,'$.mailbox') WHERE id=2`); const step = w.step(who, { brandId: MEET }); assert.match((await w.post(`/jobs/step-${step}/open`)).error, /mailbox/); assert.equal(w.count('messages'), 0);
   const own = w.step(who), e = await w.post(`/jobs/step-${own}/open`); await w.post(`/emails/${e.ref}/approve`, { to: e.to, subject: 'Hi', body: 'Hello there. Shall I send an idea?' }); w.clock.add(MIN); await w.go(2); await w.tools.runJobs(); assert.ok(w.b.next.get(own, w.gita).doneAt); assert.equal(w.b.next.get(step, w.gita).doneAt, null);
 });
 test('words prepared for a step are there for someone new too', async () => {

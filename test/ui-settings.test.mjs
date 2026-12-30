@@ -17,7 +17,7 @@ test('the owner sees every part, a team member only Look', () => {
 
 test('a tool\'s own settings are the owner\'s, and a broken screen costs only its part', async t => {
   t.mock.method(console, 'error', () => {});
-  const tools = ['poster', 'broken', 'plain', 'off', 'aged'].map(id => ({ id, name: id, on: id !== 'off', old: id === 'aged' }));
+  const tools = ['poster', 'broken', 'plain', 'off'].map(id => ({ id, name: id, on: id !== 'off' }));
   const more = await toolParts(tools, async id => {
     if (id === 'broken') throw new Error('no');
     return { default: id === 'plain' ? {} : { settings: { line: 'L', show() {} } } };
@@ -26,16 +26,14 @@ test('a tool\'s own settings are the owner\'s, and a broken screen costs only it
   assert.equal(partFor('poster', true, more), 'poster');
   assert.equal(partFor('poster', false, more), null);
   assert.equal(partsFor(false, more).length, 1);
-  assert.match(connectHtml([{ id: 'poster', old: false }]), /#settings\/poster/);
-  assert.match(connectHtml([{ id: 'poster', old: true }]), /\/old#poster-settings/);
+  assert.match(connectHtml([]), /#settings\/mailer[\s\S]*#settings\/poster/);
 });
 
-test('an old tool has no switch', () => {
-  const t = { id: 'mailer', name: 'Mailer', job: 'Writes emails', on: true, old: true };
-  assert.doesNotMatch(toolRow(t), /role="switch"/);
-  assert.match(toolRow(t), /once it has moved/);
-  assert.match(toolRow({ ...t, old: false, why: BAD }), /role="switch"/);
-  assert.match(toolRow({ ...t, old: false, why: BAD }), /Couldn't start[\s\S]*<details>/);
+test('a tool that could not start keeps its switch and says why', () => {
+  const t = { id: 'mailer', name: 'Mailer', job: 'Writes emails', on: true };
+  assert.doesNotMatch(toolRow(t), /Couldn't start/);
+  assert.match(toolRow({ ...t, why: BAD }), /role="switch"/);
+  assert.match(toolRow({ ...t, why: BAD }), /Couldn't start[\s\S]*<details>/);
 });
 
 test('people are worded for the person reading', () => {
@@ -67,9 +65,9 @@ test('text from the server is never markup', () => {
 
 test('Prospector appears only for a person who has it', () => {
   assert.doesNotMatch(connectHtml([]), /prospect/i);
-  assert.match(connectHtml([{ id: 'prospector' }]), /\/old#prospects-settings/);
+  assert.match(connectHtml([{ id: 'prospector' }]), /#settings\/prospector/);
   assert.doesNotMatch(firstCustomers([]), /Bring a list|Find businesses/);
-  assert.match(firstCustomers([{ id: 'leader', href: '/old#dashboard', on: true }]), /old#dashboard/);
+  assert.match(firstCustomers([{ id: 'leader', on: true }, { id: 'prospector', on: true }]), /#leader[\s\S]*#prospector\/bring/);
 });
 
 test('setup counts its steps and escapes the business', () => {

@@ -5,15 +5,13 @@ import { brandJobs, isDue } from './today.mjs';
 const { esc, icon, btn, mod, socket, toast, wrong } = parts;
 const TOOL_IDS = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder'];
 const PAGES = ['today', 'customers', 'settings', 'setup'];
-const OLD = ['prospects', 'prospects-emails', 'prospects-import', 'prospects-settings'];
 
 // Old addresses whose page has moved into this frame
-const MOVED = { dashboard: '#today', people: '#settings/people', 'poster-week': '#poster/calendar', 'poster-posted': '#poster/results', 'poster-settings': '#settings/poster', emails: '#mailer', replies: '#mailer', 'mail-settings': '#settings/mailer', leads: '#leader/all', scrape: '#leader/searches', backlinks: '#leader/bring' };
+const MOVED = { dashboard: '#today', people: '#settings/people', 'poster-week': '#poster/calendar', 'poster-posted': '#poster/results', 'poster-settings': '#settings/poster', emails: '#mailer', replies: '#mailer', 'mail-settings': '#settings/mailer', leads: '#leader/all', scrape: '#leader/searches', backlinks: '#leader/bring', prospects: '#prospector', 'prospects-emails': '#prospector/emails', 'prospects-import': '#prospector/bring', 'prospects-settings': '#settings/prospector' };
 
 export function oldAddress(hash) {
   const a = String(hash || '').replace(/^#/, '');
-  if (Object.hasOwn(MOVED, a)) return MOVED[a];
-  return OLD.includes(a) ? '/old#' + a : null;
+  return Object.hasOwn(MOVED, a) ? MOVED[a] : null;
 }
 
 export function parse(hash, more = []) {
@@ -81,7 +79,7 @@ function menu() {
   const count = n => `<em class="n">${n || ''}</em>`;
   const link = t => {
     const n = due.filter(j => j.tool === t.id).length;
-    return `<a href="${esc(t.old ? t.href : '#' + t.id)}"${cur(t.id)}>${mod(t.id, 18, !n)}<span>${esc(t.name)}</span>${count(n)}</a>`;
+    return `<a href="#${esc(t.id)}"${cur(t.id)}>${mod(t.id, 18, !n)}<span>${esc(t.name)}</span>${count(n)}</a>`;
   };
   const groups = GROUPS.map(g => {
     const list = ctx.tools.filter(t => t.on && String(t.group).toLowerCase() === g.toLowerCase());
@@ -118,8 +116,6 @@ async function counts() {
 }
 
 async function toolPage(el, id, sub) {
-  const t = ctx.tools.find(x => x.id === id);
-  if (t?.on && t.old) { location.replace(t.href); return; }
   await (await import('./tool.mjs')).show(el, sub, ctx, id);
 }
 
@@ -161,7 +157,6 @@ async function draw(moved) {
 
 function route() {
   const old = oldAddress(location.hash);
-  if (old?.startsWith('/')) { location.replace(old); return; }
   if (old) history.replaceState(null, '', old);
   here = location.hash;
   scrollTo(0, 0);

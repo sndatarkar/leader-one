@@ -6,9 +6,9 @@ import { addDnc, isDnc, listDnc, removeDnc } from '../base/dnc.mjs';
 import { prospectHalt } from '../base/old-work.mjs';
 import { listEmails, openDraft } from '../outreach/drafts.mjs';
 import { approve, canSend } from '../outreach/queue.mjs';
-import { decide } from '../prospects/review.mjs';
-import { importRows } from '../prospects/import.mjs';
-import { block as blockProspect, forget } from '../prospects/remove.mjs';
+import { decide } from '../tools/prospector/review.mjs';
+import { importRows } from '../tools/prospector/import.mjs';
+import { block as blockProspect, forget } from '../base/prospects.mjs';
 import { websiteOf } from '../base/website.mjs';
 import { makeOffice, MEET, RAJ } from './helpers/base.mjs';
 

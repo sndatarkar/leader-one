@@ -209,3 +209,6 @@ changes.push({ n: 5, name: 'one email sender for every tool', up(db) {
   // history_id: the line in the shared history. 0: from before this day, and read where it is. Empty: not in there yet
   for (const [t, where] of [['messages', `status='sent'`], ['replies', '1=1']]) { addColumns(db, t, [['history_id', 'INTEGER']]); db.exec(`UPDATE ${t} SET history_id=0 WHERE ${where}`); }
 } });
+changes.push({ n: 6, name: 'which email a reply answers', up(db) {
+  addColumns(db, 'replies', [['email_id', 'INTEGER']]); // the one in emails_out, which knows the brand. Empty: one of Mailer's own, from Rajmudra
+} });

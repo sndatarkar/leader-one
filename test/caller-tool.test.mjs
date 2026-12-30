@@ -2,7 +2,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, runChanges } from '../base/changes.mjs';
-import { OLD_ACTIONS } from '../base/old-tools.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
 import { facts } from '../tools/caller/calls.mjs';
 import { STANDARD } from '../tools/caller/rules.mjs';
@@ -11,7 +10,7 @@ import { makeOffice, MEET, RAJ } from './helpers/base.mjs';
 const { found, all: TOOLS } = await allTools(), DAY = 86_400_000, at = (s) => Date.parse(s + '+05:30');
 // Wednesday 23 December 2026, 11:30 in India
 function office(only = found) {
-  const w = makeOffice(), said = [], tools = makeTools({ O: w.O, found: only, now: w.clock.now, taken: OLD_ACTIONS, log: (...a) => said.push(a.join(' ')) }), b = tools.base; let n = 0;
+  const w = makeOffice(), said = [], tools = makeTools({ O: w.O, found: only, now: w.clock.now, log: (...a) => said.push(a.join(' ')) }), b = tools.base; let n = 0;
   const ask = async (as, method, p, body = {}) => { const r = await tools.answer(as, method, new URL('http://localhost/api/caller' + p), async () => JSON.stringify(body)); return [r.code, r.data]; };
   const person = (d = {}) => { n++; return w.add({ name: `Sample Clinic ${n}`, phone: `90000 ${20000 + n}`, email: `hello@sample${n}.example.com`, ...d }).id; };
   const call = (id, d = {}) => { const r = b.next.add({ type: 'call', customerId: id, brandId: RAJ, dueAt: w.clock.t, when: 'day', line: 'Wants a website', fill: { why: 'They asked us to call' }, user: w.owner, ...d }); assert.ok(r.id, r.error); return r.id; };

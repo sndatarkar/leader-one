@@ -1,9 +1,9 @@
-// prospects/import.mjs — turns the rows of a Semrush export into prospects, one for each website.
-import { addDnc, related, websiteBlocks } from '../base/dnc.mjs';
-import { together } from './db.mjs';
-import { hasDetails, hideDetails } from './findings.mjs';
-import { block } from './remove.mjs';
-import { isBookingPage, plainLink, websiteOf } from '../base/website.mjs';
+// Turns the rows of a Semrush export into prospects, one for each website.
+import { addDnc, related, websiteBlocks } from '../../base/dnc.mjs';
+import { together } from '../../base/prospector-tables.mjs';
+import { hasDetails, hideDetails } from '../../base/details.mjs';
+import { block } from '../../base/prospects.mjs';
+import { isBookingPage, plainLink, websiteOf } from '../../base/website.mjs';
 
 const MAX_ROWS = 100_000, EXAMPLES = 5;
 const text = (v, max) => (['string', 'number'].includes(typeof v) ? String(v).trim().slice(0, max) : '');
@@ -54,7 +54,7 @@ export function previewRows(O, rows) {
   const s = sort(O, rows); return s.error ? s : { ...s.counts, examples: s.examples };
 }
 
-export function importRows(O, rows, user, { file = '', now = Date.now() } = {}) {
+export function importRows(O, rows, user, { file = '', now = O.now() } = {}) {
   const s = sort(O, rows); if (s.error) return s;
   const add = O.db.prepare(`INSERT INTO prospects (website,url,source_url,target_url,anchor,country,last_seen,decision,grp,note,reviewer,decided_at,imported_by,imported_at)
     VALUES (@website,@url,@source_url,@target_url,@anchor,@country,@last_seen,@decision,@grp,@note,@reviewer,@decided_at,@by,@at)`);

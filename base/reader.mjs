@@ -1,14 +1,14 @@
-// prospects/reader.mjs — opens other people's web pages politely: robots.txt, one request at a time for each
+// Opens other people's web pages politely: robots.txt, one request at a time for each
 // website, five seconds apart, an honest name, and never this PC or its network.
 import dns from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import zlib from 'node:zlib';
-import { isPrivate } from '../outreach/site.mjs';
-import { htmlToText } from '../outreach/text.mjs';
-import { hideDetails } from './findings.mjs';
-import { isBookingPage, plainLink, websiteOf } from '../base/website.mjs';
+import { isPrivate } from './site.mjs';
+import { htmlToText } from './text.mjs';
+import { hideDetails } from './details.mjs';
+import { isBookingPage, plainLink, websiteOf } from './website.mjs';
 
 const NAME = 'MeeticulousProspects';
 export const UA = `${NAME}/1.0 (Meeticulous; +https://meeticulous.com/contact)`;

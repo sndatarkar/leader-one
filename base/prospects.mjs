@@ -1,8 +1,10 @@
-// prospects/remove.mjs — taking a person's details away: after a "no", on request, and after six quiet months.
-import { addDnc, hashOf } from '../base/dnc.mjs';
-import { prospectHalt } from '../base/old-work.mjs';
-import { log, one, together } from './db.mjs';
-import { websiteOf } from '../base/website.mjs';
+// Taking a person's details away: after a "no", on request, and after six quiet months.
+import { addDnc, hashOf } from './dnc.mjs';
+import { pauseIfMany } from './email/limits.mjs';
+import { boxOf } from './email/boxes.mjs';
+import { prospectHalt } from './old-work.mjs';
+import { log, one, together } from './prospector-tables.mjs';
+import { websiteOf } from './website.mjs';
 
 export const contactOf = (O, id) => O.db.prepare('SELECT * FROM prospect_contacts WHERE prospect_id=?').get(id);
 // What was written, and when, is still counted. The words and the person are gone. A copied email may have left, so it counts.
@@ -22,7 +24,7 @@ function never(O, p, user, reason, now) {
   // always an entry of its own: one that came from Mailer can be taken off the list
   const email = contactOf(O, p.id)?.email; if (email || (websiteOf(p.website).website && !O.db.prepare('SELECT 1 FROM dnc WHERE domain=?').get(p.website))) addDnc(O, { domain: p.website, email, hide: true, reason, userId: user?.id ?? null, now });
 }
-export function block(O, id, user, now = Date.now(), reason = 'Do not contact') {
+export function block(O, id, user, now = O.now(), reason = 'Do not contact') {
   const p = one(O, id); if (!p) return { error: "Can't find that website." };
   together(O, () => {
     never(O, p, user, reason, now); wipe(O, p.id); O.db.prepare('DELETE FROM prospect_findings WHERE prospect_id=?').run(p.id);
@@ -31,7 +33,7 @@ export function block(O, id, user, now = Date.now(), reason = 'Do not contact') 
   });
   settle(O); return { ok: true };
 }
-export function forget(O, id, user, now = Date.now()) {
+export function forget(O, id, user, now = O.now()) {
   const p = one(O, id); if (!p) return { error: "Can't find that website." };
   together(O, () => {
     never(O, p, user, 'Details deleted', now); wipe(O, p.id); for (const t of ['findings', 'emails']) O.db.prepare(`DELETE FROM prospect_${t} WHERE prospect_id=?`).run(p.id);
@@ -40,8 +42,19 @@ export function forget(O, id, user, now = Date.now()) {
   settle(O); return { ok: true };
 }
 
+// They answered, so nothing more of the series goes to them
+export function answered(O, id, user, now = O.now()) {
+  if (!O.db.prepare('SELECT 1 FROM prospect_emails WHERE prospect_id=? AND copied_at IS NOT NULL').get(id)) return { error: 'You have not written to this person yet.' };
+  together(O, () => { O.db.prepare(`DELETE FROM prospect_emails WHERE prospect_id=? AND status<>'sent' AND copied_at IS NULL`).run(id); O.db.prepare(`UPDATE prospects SET ended='replied', ended_at=? WHERE id=?`).run(now, id); log(O, user, 'replied', id); });
+  return { ok: true };
+}
+export function bounced(O, id, now = O.now()) {
+  O.db.prepare('UPDATE prospects SET bounced_at=COALESCE(bounced_at,?) WHERE id=?').run(now, id); log(O, null, 'address does not work', id);
+  pauseIfMany(boxOf(O, 'prospector'), now);
+}
+
 const MONTHS = 6;
-export function expire(O, now = Date.now()) {
+export function expire(O, now = O.now()) {
   const before = new Date(now); before.setUTCMonth(before.getUTCMonth() - MONTHS);
   const old = O.db.prepare(`SELECT p.id, (SELECT COUNT(*) FROM prospect_emails WHERE prospect_id=p.id AND copied_at IS NOT NULL) sent FROM prospects p JOIN prospect_contacts c ON c.prospect_id=p.id
     WHERE p.ended IS NOT 'replied' AND MAX(c.found_at, COALESCE((SELECT MAX(MAX(COALESCE(sent_at,0),COALESCE(copied_at,0))) FROM prospect_emails WHERE prospect_id=p.id),0)) < ?`).all(before.getTime());

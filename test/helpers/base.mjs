@@ -1,9 +1,9 @@
 // The base on an empty database, with an owner, a team member, and one more who may open Prospector.
 import { giveAccess } from '../../base/access.mjs';
 import { makeBase } from '../../base/base.mjs';
-import { change } from '../../prospects/db.mjs';
-import { importRows } from '../../prospects/import.mjs';
-import { decide } from '../../prospects/review.mjs';
+import { change } from '../../base/prospector-tables.mjs';
+import { importRows } from '../../tools/prospector/import.mjs';
+import { decide } from '../../tools/prospector/review.mjs';
 import { makeWorld, seedLead } from './outreach.mjs';
 
 export const RAJ = 1, MEET = 2;

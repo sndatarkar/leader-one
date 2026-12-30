@@ -5,7 +5,7 @@ import { knownDomain } from '../../base/email/domains.mjs';
 import { bounced, notReady, overLimit, sendingState } from '../../base/email/limits.mjs';
 import { firstLeft } from '../../base/email/out.mjs';
 import { listIn, outgoing } from '../../base/email/sender.mjs';
-import { findOf, haltedLeads, leadStatus, meetLead, noFirst, oldSend, stoppedAt } from '../../base/old-work.mjs';
+import { findOf, haltedLeads, leadStatus, meetLead, noFirst, oldSend, stoppedAt, TO_RAJMUDRA } from '../../base/old-work.mjs';
 import { together } from '../../base/together.mjs';
 import { checkText } from './compose.mjs';
 
@@ -84,7 +84,7 @@ export function canSend(O, m, { now = O.now() } = {}) {
     if (noFirst(O, m.to_email, m.lead_key)) return never('someone at this address gets no more emails');
   }
   if (PREVIOUS[m.kind]) {
-    if (db.prepare(`SELECT 1 FROM replies WHERE lead_key=? AND label IS NOT 'auto' AND test<=?`).get(m.lead_key, s.live ? 0 : 1) || ['replied', 'interested'].includes(status)) return never('they replied');
+    if (db.prepare(`SELECT 1 FROM replies WHERE lead_key=? AND label IS NOT 'auto' AND test<=? AND ${TO_RAJMUDRA}`).get(m.lead_key, s.live ? 0 : 1) || ['replied', 'interested'].includes(status)) return never('they replied');
     if (s.live && m.due_at && now < m.due_at) return wait('not due yet'); // a test need not wait days
     if (!db.prepare(`SELECT 1 FROM messages WHERE lead_key=? AND kind=? AND status='sent' AND test=?`).get(m.lead_key, PREVIOUS[m.kind], s.live ? 0 : 1)) return wait('the email before it has not been sent');
   }

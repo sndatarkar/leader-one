@@ -7,15 +7,14 @@ import { mayOpen, NAMED } from './access.mjs';
 import { makeBase } from './base.mjs';
 import { pending, runChanges } from './changes.mjs';
 import { NAME } from './name.mjs';
-import { OLD_TODAY } from './old-today.mjs';
-import { OLD_MENU, TOOLS as OLD } from './old-tools.mjs';
+import { TOOLS as OLD } from './old-tools.mjs';
 import { baseRoutes } from './routes.mjs';
 import { sortJobs } from './today.mjs';
 
 export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools');
 const ORDER = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder']; // in the menu
 const GROUPS = ['find', 'talk', 'sell', 'keep'], ACCESS = ['team', 'owner', 'named'], NEEDS = ['mailbox', 'docker', 'chrome', 'papertrail', 'x'], METHODS = ['GET', 'POST', 'DELETE'];
-const TAKEN = [...OLD_MENU.map(t => t.id), 'base', 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset']; // ids in use, and addresses that server.mjs answers
+const TAKEN = ['base', 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset']; // ids in use, and addresses that server.mjs answers
 const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'history', 'routes', 'jobs', 'claude'];
 const text = (s) => typeof s === 'string' && s.trim() !== '', fn = (f) => typeof f === 'function', words = (a) => Array.isArray(a) && a.every(text), object = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const BASE = OLD.find(t => t.id === 'base');
@@ -76,9 +75,9 @@ export function changeTools(db, found, { before = () => {}, now, log = console.e
   for (const f of found) if (!f.why) try { runChanges(db, [f.tool], { before, now }); } catch (e) { f.why = reason(e); log(`${f.name} couldn't start: ${f.why}`); }
 }
 
-// taken: the names of Claude's actions from the old tools. outside: see makeBase
-export function makeTools({ O, found, now = Date.now, outside, taken = [], log = console.error }) {
-  const { db } = O, base = makeBase(O, now, outside), names = new Set(taken), running = new Set();
+// outside: see makeBase
+export function makeTools({ O, found, now = Date.now, outside, log = console.error }) {
+  const { db } = O, base = makeBase(O, now, outside), names = new Set(), running = new Set();
   const own = { id: 'base', name: NAME, tool: { id: 'base', access: 'team' }, parts: null };
   const isOn = (id) => !O.getSetting('toolsOff', []).includes(id); // asked each time: the app and Claude's connection are two programs
   const all = found.map(f => ({ ...f, parts: null })); for (const f of found) if (f.tool?.access === 'named') NAMED.add(f.id);
@@ -136,10 +135,9 @@ export function makeTools({ O, found, now = Date.now, outside, taken = [], log =
       const p = parts(t); if (!p) continue; able.add(t.id);
       try { for (const j of p.today(user)) if (object(j) && Number.isFinite(j.dueAt)) jobs.push({ ...j, tool: t.id }); } catch (e) { log(`${t.name}, today:`, e); } finally { tidy(t); }
     }
-    for (const o of OLD_MENU) if (OLD_TODAY[o.id] && mayOpen(db, user, o)) try { for (const j of OLD_TODAY[o.id](base, user)) jobs.push({ customerId: null, brandId: null, ...j, id: `${o.id}-${j.id}`, tool: o.id }); } catch (e) { log(`${o.name}, today:`, e); }
     for (const s of base.next.open({ user })) {
-      const t = all.find(x => x.id === s.tool); if (t && (able.has(t.id) || parts(t) || !mayOpen(db, user, t.tool ?? { id: t.id, access: 'owner' }))) continue; const old = OLD_MENU.find(o => o.id === s.tool);
-      jobs.push({ id: `step-${s.id}`, tool: s.tool, type: s.type, customerId: s.customerId, brandId: s.brandId, title: s.name ?? s.line ?? '', line: s.line ?? '', note: s.note, dueAt: s.dueAt, when: s.when, reminder: true, ...(old && { href: old.href }) });
+      const t = all.find(x => x.id === s.tool); if (t && (able.has(t.id) || parts(t) || !mayOpen(db, user, t.tool ?? { id: t.id, access: 'owner' }))) continue; 
+      jobs.push({ id: `step-${s.id}`, tool: s.tool, type: s.type, customerId: s.customerId, brandId: s.brandId, title: s.name ?? s.line ?? '', line: s.line ?? '', note: s.note, dueAt: s.dueAt, when: s.when, reminder: true });
     }
     return sortJobs(jobs, now());
   }
@@ -177,17 +175,17 @@ export function makeTools({ O, found, now = Date.now, outside, taken = [], log =
     async call(name, args = {}) { const hit = all.flatMap(forClaude).find(x => x.c.name === name); if (!hit) return null; try { return await hit.c.run(object(args) ? args : {}) ?? { ok: true }; } finally { tidy(hit.t); } },
   };
 
-  // For the menu and Settings: every tool this person may open, the older ones too
+  // For the menu and Settings: every tool this person may open
   function menu(user) {
-    const now = all.filter(t => mayOpen(db, user, t.tool ?? { id: t.id, access: 'owner' })).map(t => { parts(t); return { id: t.id, name: t.name, group: t.tool?.group ?? null, job: t.tool?.job ?? '', on: isOn(t.id), why: t.why ? (user.role === 'owner' ? t.why : "It couldn't start.") : null, old: false, href: null }; });
-    return [...OLD_MENU.filter(o => !all.some(t => t.id === o.id) && mayOpen(db, user, o)).map(({ access, ...o }) => ({ ...o, on: true, why: null, old: true })), ...now].sort((x, y) => GROUPS.indexOf(x.group) - GROUPS.indexOf(y.group) || ORDER.indexOf(x.id) - ORDER.indexOf(y.id));
+    return all.filter(t => mayOpen(db, user, t.tool ?? { id: t.id, access: 'owner' })).map(t => { parts(t); return { id: t.id, name: t.name, group: t.tool?.group ?? null, job: t.tool?.job ?? '', on: isOn(t.id), why: t.why ? (user.role === 'owner' ? t.why : "It couldn't start.") : null }; })
+      .sort((x, y) => GROUPS.indexOf(x.group) - GROUPS.indexOf(y.group) || ORDER.indexOf(x.id) - ORDER.indexOf(y.id));
   }
   const able = (id) => { const t = all.find(x => x.id === id); return !!t && !!parts(t); };
   // The file with a tool's work area, for the browser of someone who may open it, or null
   const screen = (user, id, file) => { const t = all.find(x => x.id === id); return t?.tool && ['screen.mjs', 'rules.mjs'].includes(file) && mayOpen(db, user, t.tool) && able(id) && t.dir && fs.existsSync(path.join(t.dir, file)) ? path.join(t.dir, file) : null; };
   function switchTool(user, id, on) {
     if (user?.role !== 'owner') return { error: 'Only the owner can do this.' };
-    const t = all.find(x => x.id === id); if (!t) return { error: OLD_MENU.some(o => o.id === id) ? 'This tool can be switched off once it has moved.' : "Can't find that tool." };
+    const t = all.find(x => x.id === id); if (!t) return { error: "Can't find that tool." };
     O.setSetting('toolsOff', [...O.getSetting('toolsOff', []).filter(x => x !== id), ...(on ? [] : [id])]);
     O.log({ userId: user.id, action: on ? 'tool switched on' : 'tool switched off', detail: { tool: id } });
     parts(t); return { ok: true };

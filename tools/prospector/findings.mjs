@@ -1,27 +1,12 @@
-// prospects/findings.mjs — what a website says about booking, prices, place and payment, each with its proof. Pure.
+// What a website says about booking, prices, place and payment, each with its proof. Pure.
 // Nothing here guesses: what is not found is not listed, and the screen shows it as Unknown.
-import { dropHidden, hidePeople, textOf } from '../outreach/site.mjs';
-import { htmlToText } from '../outreach/text.mjs';
-import { isBookingPage, plainLink } from '../base/website.mjs';
+import { cleanPage, hideDetails } from '../../base/details.mjs';
+import { dropHidden, textOf } from '../../base/site.mjs';
+import { htmlToText } from '../../base/text.mjs';
+import { isBookingPage, plainLink } from '../../base/website.mjs';
 
 export const KINDS = ['calendly', 'price', 'india', 'payment', 'people'];
 const QUOTE = 180, AROUND = 70, EACH = 3; // at most three proofs of one kind on a page
-
-// Emails, phones, UPI addresses, account numbers, PAN and GSTIN. Taken out before anything is quoted or saved.
-// The same characters however they were typed: odd spaces, dashes and full-width letters become plain, invisible ones go
-const plain = (s) => String(s ?? '').normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '').replace(/[\u2010-\u2015\u2212]/g, '-');
-const BETWEEN = '[\\s().\\/•·|_-]{0,3}';
-const LOOSE_PHONE = new RegExp(`(?<![\\d,.])(?<!(?:₹|\\brs\\.?|\\binr)\\s{0,2})(?:(?:(?:\\+|00)?91${BETWEEN}|0)?[6-9](?:${BETWEEN}\\d){9}|(?:\\+|0)\\d(?:${BETWEEN}\\d){8,13})(?!\\d)`, 'gi');
-export const hideDetails = (s) => hidePeople(plain(s)
-  .replace(/\b(\d{2})[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]\b/gi, '[GSTIN]').replace(/\b[A-Z]{5}\d{4}[A-Z]\b/g, '[PAN]')
-  .replace(/[\w.+-]{1,64}[ \t]?(?:[[(][ \t]?at[ \t]?[\])]|[ \t]at[ \t])[ \t]?[\w-]{1,64}[ \t]?(?:[[(][ \t]?dot[ \t]?[\])]|[ \t]dot[ \t])[ \t]?\w{1,24}/gi, '[email]')
-  .replace(/[\w.+-]{1,64}\s{0,3}@\s{0,3}[\w-]{1,64}(?:\s{0,3}\.\s{0,3}[\w-]{1,64}){1,4}/g, '[email]').replace(/[\w.+-]{1,64}\s{1,3}at\s{1,3}[\w-]{1,64}\.(?:com|in|org|net|co|example)\b/gi, '[email]')
-  .replace(/[\w.-]{2,64}@[a-z][\w-]{1,40}(?![\w-]*\.\w)/gi, '[payment address]')
-  .replace(LOOSE_PHONE, '[phone]').replace(/[०-९][०-९ -]{7,}[०-९]/g, '[phone]')).replace(/\d{9,18}/g, '[number]');
-
-// Addresses of pages can hold details too, for example in a link that fills in a form
-export function hasDetails(link) { let s = String(link ?? ''); try { s = decodeURIComponent(s.replace(/\+/g, ' ')); } catch { /* not encoded properly, so read as it is */ } return hideDetails(s) !== plain(s); }
-export function cleanPage(href) { if (!hasDetails(href)) return href; const u = new URL(href), page = u.origin + u.pathname; return hasDetails(page) ? u.origin + '/' : page; }
 
 const CITIES = `Mumbai|Navi Mumbai|Delhi|New Delhi|Bengaluru|Bangalore|Hyderabad|Chennai|Kolkata|Pune|Ahmedabad|Jaipur|Surat|Lucknow|Kanpur|Nagpur|Indore|Thane|Bhopal|Visakhapatnam|Patna|Vadodara|Baroda|Ghaziabad|Ludhiana|Agra|Nashik|Faridabad|Meerut|Rajkot|Varanasi|Srinagar|Aurangabad|Dhanbad|Amritsar|Prayagraj|Ranchi|Howrah|Coimbatore|Jabalpur|Gwalior|Vijayawada|Jodhpur|Madurai|Raipur|Kota|Guwahati|Chandigarh|Mohali|Panchkula|Mysuru|Mysore|Gurugram|Gurgaon|Noida|Greater Noida|Dehradun|Rishikesh|Haridwar|Kochi|Cochin|Thiruvananthapuram|Trivandrum|Kozhikode|Calicut|Thrissur|Mangaluru|Mangalore|Hubli|Belagavi|Goa|Panaji|Bhubaneswar|Cuttack|Jamshedpur|Siliguri|Udaipur|Ajmer|Kolhapur|Solapur|Shimla|Jammu|Puducherry|Pondicherry|Tiruchirappalli|Trichy|Warangal|Guntur|Nellore|Tirupati|Shillong|Imphal|Gandhinagar`;
 const ONE_NAME = { bangalore: 'Bengaluru', gurgaon: 'Gurugram', mysore: 'Mysuru', baroda: 'Vadodara', cochin: 'Kochi', trivandrum: 'Thiruvananthapuram', calicut: 'Kozhikode', mangalore: 'Mangaluru', pondicherry: 'Puducherry', trichy: 'Tiruchirappalli', 'new delhi': 'Delhi' };

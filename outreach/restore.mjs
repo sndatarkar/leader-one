@@ -12,7 +12,7 @@ import { makeBase } from '../base/base.mjs';
 import { BOUNCED } from '../base/dnc.mjs';
 import { allBack } from '../base/email/out.mjs';
 import { allTools } from '../base/tools.mjs';
-import { block, forget } from '../prospects/remove.mjs';
+import { block, forget } from '../base/prospects.mjs';
 import { initOutreach } from './db.mjs';
 
 const OURS = /^leads-(\d{4}-\d\d-\d\d)(-before-upgrade(?:-[a-z0-9]+-\d+)?)?\.db$/, SIDES = ['-wal', '-shm', '-journal'];
@@ -29,12 +29,6 @@ function makeSafe(O, day, now, tools) {
   db.exec('BEGIN IMMEDIATE');
   try {
     let drafts = allBack(O, `${from} Read it again before it goes.`);
-    // Prospects: a waiting email is still in its draft. An answer is written nowhere else, so its words stay
-    run(`UPDATE prospect_replies SET handled_at=NULL WHERE id IN (SELECT reply_id FROM prospect_outbox WHERE state='queued')`);
-    drafts += run(`UPDATE prospect_outbox SET state='failed', error=? WHERE state='queued' AND reply_id IS NOT NULL`, from);
-    run(`DELETE FROM prospect_outbox WHERE state='queued'`);
-    drafts += run(`UPDATE prospect_emails SET status='draft', approved_by=NULL, approved_at=NULL WHERE status='approved' AND copied_at IS NULL AND id NOT IN (SELECT email_id FROM prospect_outbox WHERE email_id IS NOT NULL AND state IN ('sending','unsure'))
-      AND prospect_id IN (SELECT id FROM prospects WHERE decision='fits' AND lower(website) NOT IN (SELECT lower(domain) FROM dnc WHERE domain IS NOT NULL))`); // the database refuses any change for the others, and nothing is sent to them
     for (const t of tools) { const r = t.restored?.(db, { from, getSetting: O.getSetting, setSetting: O.setSetting }); if (typeof r?.then === 'function') { r.then(null, () => {}); throw new Error(`${t.name}: restored() must finish at once`); } drafts += Number(r) || 0; } // each tool in tools/ knows its own approvals and switches
     run('DELETE FROM sessions'); // someone switched off since then would be signed in again
     const paused = { paused: true, pausedReason: `${from} Anything sent after it is not known here. Compare with the Sent folder before you resume.`, pausedAt: now };

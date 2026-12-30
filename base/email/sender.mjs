@@ -2,6 +2,7 @@
 // leave, and writes down what happened. "Sending" is saved before anything leaves, so a crash can never lead to a blind second try.
 import crypto from 'node:crypto';
 import { composeEmail } from './letter.mjs';
+import { composeLetter } from './meeticulous.mjs';
 import { checkMailDomain, defaultResolver } from './domains.mjs';
 import { bounced, pause, sendingState } from './limits.mjs';
 
@@ -9,11 +10,13 @@ const MIN = 60_000;
 const RETRY = [5 * MIN, 30 * MIN, 120 * MIN];
 const GAP = [2 * MIN, 9 * MIN]; // a random pause between emails to people who never talked to us
 
+// The design of the brand whose mailbox it is
+export const compose = (O, body) => ({ attachments: [], ...(O.box ? composeLetter : composeEmail)(body, O.getSetting('identity', {})) });
 // The letter, with the sender, the postal address and how to stop
 export function outgoing(O, m) {
   const who = O.getSetting('identity', {}), test = !sendingState(O).live;
   return { to: test ? sendingState(O).testAddress : m.to_email, fromName: who.senderName, subject: (test ? '[Test] ' : '') + m.subject.replace(/\s+/g, ' ').trim(),
-    ...composeEmail(m.body, who), inReplyTo: m.in_reply_to || undefined, references: m.in_reply_to || undefined };
+    ...compose(O, m.body), inReplyTo: m.in_reply_to || undefined, references: m.in_reply_to || undefined };
 }
 
 // What all lists write in the same way. state: the column. waiting, dropped: its words for "approved" and "will not go"
@@ -51,14 +54,14 @@ export function makeSender({ O, lists, mailer, resolver = defaultResolver(), now
     try { await mailer.send({ ...mail, messageId: m.message_id }); }
     catch (e) {
       const error = String(e.message).slice(0, 200);
-      if (e.kind === 'auth') { list.again(m, { at: null, tries: m.attempts, error }); pause(O, { reason: "Couldn't sign in to the mailbox. Check the email password in the .env file.", now: now() }); }
-      else if (e.kind === 'rejected') { list.failed(m, 'The address was refused.'); bounced(O, list.table, m, { now: now() }); }
+      if (e.kind === 'auth') { list.again(m, { at: null, tries: m.attempts, error }); pause(O, { reason: `Couldn't sign in to the mailbox. Check ${O.box ? 'MEET_SMTP_PASS' : 'the email password'} in the .env file.`, now: now() }); }
+      else if (e.kind === 'rejected') { list.failed(m, 'The address was refused.'); if (list.bounced) list.bounced(m); else bounced(O, list.table, m, { now: now() }); }
       else if (e.kind !== 'temporary') await settle(list, m); // the connection dropped part-way
       else if (m.attempts < RETRY.length) list.again(m, { at: now() + RETRY[m.attempts], tries: m.attempts + 1, error });
       else { list.again(m, { at: null, tries: m.attempts + 1, error }); list.failed(m, `Gave up after ${RETRY.length + 1} tries: ${error.slice(0, 150)}`); }
       return;
     }
-    list.sent(m);
+    list.sent(m); if (list.log) return list.log(m);
     O.log({ userId: m.approved_by, action: m.test ? 'test email sent' : 'email sent', leadKey: m.lead_key, detail: { list: list.table, message: m.id } });
   }
 

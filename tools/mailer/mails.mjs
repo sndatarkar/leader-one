@@ -9,7 +9,7 @@ import { note } from '../../base/undo.mjs';
 import { neverContact, openDraft, readEmail, saveDraft, skipDraft } from './drafts.mjs';
 import { earlier, numberOf } from './followups.mjs';
 import { approve, canSend, settleUnsure, undoApprove } from './queue.mjs';
-import { labelReply, readThread, sendReply } from './replies.mjs';
+import { brandOfReply, labelReply, readThread, sendReply } from './replies.mjs';
 
 const GONE = { error: "Can't find that email." }, NO_REPLY = { error: "Can't find that reply." };
 const START = 'Hello,\n\n[Write your message here.]'; // it can't be approved like this
@@ -77,6 +77,10 @@ function fromDraft(b, d, user) {
   const contacts = emailsOf(b, c), to = usable(b, c, d.contact_id);
   return { ...own, kind: 'email', type: 'mail', number: 1, state: at.state, test: false, customer: person(c, findOf(b, findKey(b, c.id))), to: to?.value ?? '', contacts, contactId: to?.id ?? null, subject: d.subject, body: d.body, wrong: at.error ?? null, holds: null, sentAt: null, dueAt: null, claude: null };
 }
+const brandOfMail = (b, ref) => { const [list, id] = parts(ref); return (list === 'd' ? draftOf(b, id) : list === 'o' ? b.email.read(id) : null)?.brand_id ?? RAJMUDRA; };
+// another brand's mailbox has its own test mode, so the screen names both
+const ofBrand = (b, id) => (id === RAJMUDRA ? {} : { brand: brandOf(b, id)?.name ?? null, live: b.email.live(id) });
+export const preview = (b, ref, body) => ({ html: b.email.preview(body, brandOfMail(b, ref)) }); // in the design of its brand
 export function read(b, ref, user) {
   const [list, id] = parts(ref); let r = null;
   if (list === 'm') r = fromList(b, id, user);
@@ -84,28 +88,30 @@ export function read(b, ref, user) {
   if (list === 'o') { // one that didn't go opens as its draft, which a person can change and approve again
     const o = b.email.read(id), c = o?.customer_id && b.customers.get(o.customer_id, user), d = ['back', 'failed'].includes(o?.state) && b.db.prepare('SELECT * FROM mailer_drafts WHERE email_id=?').get(o.id); r = !c ? null : d ? fromDraft(b, d, user) : fromOut(b, o, c);
   }
-  return r ?? GONE;
+  return r ? { ...r, ...ofBrand(b, brandOfMail(b, ref)) } : GONE;
 }
 
+// A reply is about the brand whose email it answers. Another brand's answers leave from that brand's mailbox, through the base
+const answersTo = (b, r, ...states) => b.email.rows(states, 1000).filter(o => o.tool === 'mailer' && o.ref.startsWith(`reply-${r.id}-`));
 export function readReply(b, id, user) {
-  const t = readThread(b, id); if (!t) return NO_REPLY; const r = t.reply, c = ofKey(b, r.lead_key, user), brand = brandOf(b, RAJMUDRA);
+  const t = readThread(b, id); if (!t) return NO_REPLY; const r = t.reply, c = ofKey(b, r.lead_key, user), own = brandOfReply(b, r), brand = brandOf(b, own);
   // what we wrote to them from a step is part of the talk
-  const more = (c && !r.test ? b.email.rows(['sent', 'unsure'], 1000) : []).filter(o => c.ids.includes(o.customer_id) && o.brand_id === RAJMUDRA && !o.test).map(o => ({ from: 'us', id: `o${o.id}`, at: o.sent_at ?? o.approved_at, subject: o.subject, body: o.body, status: o.state }));
-  return { kind: 'reply', id: r.id, from: r.from_email, test: !!r.test, label: r.label, at: r.received_at, customer: { ...person(c, t.lead), status: c?.brands[RAJMUDRA]?.status ?? null }, said: r.body ?? '', subject: r.subject ?? '', handled: !!r.handled_at,
-    items: [...t.items, ...more].sort((x, y) => x.at - y.at).map(({ from, id, at, subject, body, status = null, error = null }) => ({ from, id, at, subject, body, status, error })), draft: t.draft, booking: t.booking, notes: t.notes, ending: t.ending, invite: t.invite,
+  const more = [...(c && !r.test ? b.email.rows(['sent', 'unsure'], 1000) : []).filter(o => c.ids.includes(o.customer_id) && o.brand_id === own && !o.test), ...answersTo(b, r, 'waiting', 'sending', 'failed')].map(o => ({ from: 'us', id: `o${o.id}`, at: o.sent_at ?? o.approved_at, subject: o.subject, body: o.body, status: o.state === 'waiting' ? 'approved' : o.state, error: o.error })); // the words the screen knows
+  return { ...ofBrand(b, own), kind: 'reply', id: r.id, from: r.from_email, test: !!r.test, label: r.label, at: r.received_at, customer: { ...person(c, t.lead), status: c?.brands[own]?.status ?? null }, brandId: own, said: r.body ?? '', subject: r.subject ?? '', handled: !!r.handled_at,
+    items: [...t.items.filter(x => (x.from === 'us' ? RAJMUDRA : brandOfReply(b, one(b, 'replies', x.id))) === own), ...more].sort((x, y) => x.at - y.at).map(({ from, id, at, subject, body, status = null, error = null }) => ({ from, id, at, subject, body, status, error })), draft: t.draft || (answersTo(b, r, 'back', 'failed')[0]?.body ?? ''), booking: t.booking, notes: t.notes, ending: t.ending, invite: t.invite,
     next: r.test || r.label === 'stop' || c?.never ? [] : [brand.calls && 'call', 'sample', brand.quotes && 'quote'].filter(Boolean) };
 }
 
 // ---------- a step: somebody we know is to get an email ----------
 export const brandOfStep = (s) => s.brandId ?? RAJMUDRA;
-const sendsFor = (b, s) => brandOf(b, brandOfStep(s))?.mailbox === 'mailer';
+const sendsFor = (b, s) => !!brandOf(b, brandOfStep(s))?.mailbox;
 // Why Mailer can't write the email of a step, or null. It is a plain reminder then
-export const notOurs = (b, s) => (!sendsFor(b, s) ? `Mailer can't send from the mailbox of ${brandOf(b, brandOfStep(s))?.name ?? 'this brand'} yet` : secret(b, s.customerId) ? 'Only Prospector may write to this customer' : null);
+export const notOurs = (b, s) => (!sendsFor(b, s) ? `${brandOf(b, brandOfStep(s))?.name ?? 'This brand'} has no mailbox to send from` : secret(b, s.customerId) ? 'Only Prospector may write to this customer' : null);
 // The email that belongs to a step, or null: { ref, state, error }
 export function mailOf(b, s) {
   const d = b.db.prepare('SELECT * FROM mailer_drafts WHERE action_id=?').get(s.id); if (d) return { ref: `d${d.id}`, ...whereIs(b, d) };
   // a first email is for somebody we never talked to. After a talk, an old one is not what was promised
-  const c = b.customers.get(s.customerId, null), known = c?.brands[brandOfStep(s)]; if (!sendsFor(b, s) || !known || known.talked) return null;
+  const c = b.customers.get(s.customerId, null), known = c?.brands[brandOfStep(s)]; if (brandOfStep(s) !== RAJMUDRA || !known || known.talked) return null; // the list of first emails is Rajmudra's
   const m = b.db.prepare(`SELECT id, status, sent_at, test, error FROM messages WHERE ${inFinds} AND kind='first' ORDER BY id DESC`).get(findsIn(b, c.id));
   if (!m || ['skipped', 'cancelled'].includes(m.status) || (m.status === 'sent' && (m.test || m.sent_at < s.madeAt)) || (known.wrote && ['draft', 'manual'].includes(m.status))) return null; // a first email can't follow another one
   return { ref: `m${m.id}`, state: STATE[m.status] ?? m.status, error: m.error };
@@ -116,7 +122,7 @@ export function openStep(b, id, user) {
   const had = mailOf(b, s); if (had) return { ...read(b, had.ref, user), line: s.line, note: s.note };
   const c = b.customers.get(s.customerId, user); if (!c) return { error: "Can't find that customer." }; if (c.never) return { error: 'This customer is on the Never contact list.' };
   const to = emailsOf(b, c), { subject, body } = s.fill, known = c.brands[brandOfStep(s)]; if (!to.length) return { error: 'This customer has no email address. Add one on their page first.' };
-  if (!known.wrote && !known.talked && known.status === 'new') {
+  if (brandOfStep(s) === RAJMUDRA && !known.wrote && !known.talked && known.status === 'new') {
     const r = b.together(() => {
       leaderRow(b, c.id); const x = openDraft(b, findKey(b, c.id), user, { to: to[0].value }); if (x.error || !(typeof body === 'string' && body)) return x;
       const m = message(b, x.id); if (m.status === 'manual') saveDraft(b, m.id, { to: m.to_email, subject: typeof subject === 'string' && subject ? subject.slice(0, 300) : m.subject, body: body.slice(0, 10_000) }, user); return x; // not over words that somebody wrote
@@ -129,6 +135,10 @@ export function openStep(b, id, user) {
 // Once its email really left, a step is done
 export function closeSteps(b) {
   for (const s of b.next.open({ tool: 'mailer', user: null })) if (s.type === 'email') { const m = mailOf(b, s); if (m?.state === 'sent') b.next.done(s.id, 'email sent', null); }
+}
+// An answer that came back to a person, or was refused, leaves its reply open again. Once: a person may put it away after that
+export function reopenReplies(b) {
+  for (const o of b.email.rows(['back', 'failed'], 1000)) if (o.tool === 'mailer' && o.ref.startsWith('reply-')) b.db.prepare('UPDATE replies SET handled_at=NULL WHERE id=? AND handled_at=?').run(Number(o.ref.split('-')[1]), o.approved_at);
 }
 const stepOf = (b, ref, user) => b.next.open({ tool: 'mailer', user }).find(s => s.type === 'email' && mailOf(b, s)?.ref === ref);
 
@@ -168,7 +178,7 @@ export function back(b, ref, user) {
   }
   const d = list === 'd' ? draftOf(b, id) : list === 'o' ? b.db.prepare('SELECT * FROM mailer_drafts WHERE email_id=?').get(Number(id)) : null, o = list === 'o' ? b.email.read(id) : d && whereIs(b, d).out;
   if (!o || !b.customers.get(o.customer_id, user)) return GONE;
-  if (o.state === 'waiting') { const r = b.email.takeBack(o.id); return r.error ? r : OK; }
+  if (o.state === 'waiting') { const r = b.email.takeBack(o.id); if (!r.error) reopenReplies(b); return r.error ? r : OK; }
   if (o.state !== 'failed' || !d) return { error: 'Too late to undo. This email has already left the queue.' };
   b.db.prepare(`UPDATE mailer_drafts SET state='draft', email_id=NULL WHERE id=?`).run(d.id); return OK;
 }
@@ -199,8 +209,18 @@ export function settle(b, ref, wasSent, user) {
 // ---------- replies ----------
 const theirs = (b, r) => b.db.prepare('SELECT id FROM replies WHERE lead_key IS ? AND test=?').all(r.lead_key, r.test).map(x => ['replies', x.id]);
 export function answer(b, id, body, user) {
-  const r = one(b, 'replies', id); if (!r) return NO_REPLY; let sent;
+  const r = one(b, 'replies', id); if (!r) return NO_REPLY; let sent; if (brandOfReply(b, r) !== RAJMUDRA) return answerFor(b, r, body, user);
   return undoable(b, user, 'Your answer leaves soon', theirs(b, r), () => { const x = sendReply(b, r.id, body, user, b.now(), UNDO); sent = x.id; return x; }, () => undoApprove(b, sent, user));
+}
+function answerFor(b, r, body, user) {
+  const asked = b.email.answers(r), live = b.email.live(asked.brand_id), c = b.customers.get(asked.customer_id, user); let sent; if (!c) return NO_REPLY;
+  if (!!r.test === live) return { error: live ? 'This is a test, and real sending is on. Switch back to test mode to answer it.' : 'This is a real person, but test mode is on, so your answer would never reach them. Turn on real sending, or answer from Gmail.' };
+  if (answersTo(b, r, 'waiting', 'sending').length) return { error: 'Your last answer is still leaving. Wait a minute, or take it back to change it.' };
+  const to = emailsOf(b, c).find(x => x.value.toLowerCase() === r.from_email)?.id ?? asked.contact_id, now = b.now(), subject = 'Re: ' + (r.subject || '').replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
+  return undoable(b, user, 'Your answer leaves soon', [['replies', r.id]], () => {
+    sent = b.email.queue({ tool: 'mailer', ref: `reply-${r.id}-${now}`, customerId: c.id, contactId: to, brandId: asked.brand_id, subject, body, inReplyTo: r.message_id, approvedBy: user }); if (sent.error) return sent;
+    b.db.prepare('UPDATE replies SET handled_at=? WHERE id=?').run(now, r.id); return { ok: true };
+  }, () => b.email.takeBack(sent.id));
 }
 const SAID = { interested: 'Interested saved', later: 'Saved for later', no: 'Not interested saved', stop: 'Nobody will contact them again', done: 'Moved to Answered' };
 export function label(b, id, word, user) {
@@ -214,7 +234,7 @@ export function next(b, id, { type, dueAt, when, note: words }, user) {
   if (type === 'call' && (!Number.isFinite(dueAt) || !['at', 'day'].includes(when) || dueAt < now - 86_400_000 || dueAt > now + 366 * 86_400_000)) return { error: 'Choose a day and a time.' };
   const c = ofLead(b, r.lead_key);
   return undoable(b, user, DONE[type], [['replies', r.id]], () => {
-    const x = b.next.add({ type, customerId: c, brandId: RAJMUDRA, dueAt: type === 'call' ? dueAt : now, when: type === 'call' ? when : 'day', line: 'Answered your email', note: line(words).slice(0, 1000) || null, fill: { why: 'They answered our email' }, user }); if (x.error) return x;
+    const x = b.next.add({ type, customerId: c, brandId: brandOfReply(b, r), dueAt: type === 'call' ? dueAt : now, when: type === 'call' ? when : 'day', line: 'Answered your email', note: line(words).slice(0, 1000) || null, fill: { why: 'They answered our email' }, user }); if (x.error) return x;
     b.db.prepare('UPDATE replies SET handled_at=COALESCE(handled_at,?) WHERE id=?').run(now, r.id); return { ok: true };
   });
 }

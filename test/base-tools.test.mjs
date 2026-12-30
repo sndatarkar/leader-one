@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
 import { giveAccess } from '../base/access.mjs';
 import { makeBase } from '../base/base.mjs';
-import { OLD_ACTIONS } from '../base/old-tools.mjs';
 import { changeTools, findTools, makeTools, TOOLS_DIR } from '../base/tools.mjs';
 import { makeWorld } from './helpers/outreach.mjs';
 import { startApp } from './helpers/server.mjs';
@@ -19,7 +18,7 @@ const DIR = fileURLToPath(new URL('./fixtures/tools', import.meta.url)), ROOT = 
 const BOSS = { id: 1, role: 'owner', active: true, name: 'Olive' }, ENG = { id: 2, role: 'gtm_engineer', active: true, name: 'Gita' };
 async function world(found) {
   const w = makeWorld(), said = [], log = (...a) => said.push(a.map(x => typeof x === 'string' ? x : inspect(x)).join(' ')); w.db.exec(`INSERT INTO users (id,username,name,pass_hash,role) VALUES (1,'asha','Olive','x','owner'),(2,'gita','Gita','x','gtm_engineer')`);
-  found ??= await findTools(DIR); changeTools(w.db, found, { log }); const tools = makeTools({ O: w.O, found, now: w.clock.now, taken: OLD_ACTIONS, log });
+  found ??= await findTools(DIR); changeTools(w.db, found, { log }); const tools = makeTools({ O: w.O, found, now: w.clock.now, log });
   const ask = async (user, method, p, body) => { const r = await tools.answer(user, method, new URL(p, 'http://localhost'), async () => typeof body === 'string' ? body : JSON.stringify(body ?? {})); return r && [r.code, r.data]; };
   return { ...w, tools, ask, said, found };
 }
@@ -79,7 +78,7 @@ test('jobs run when they are due, one run of each at a time, and one that fails 
 test('a tool that is described wrongly is not used, and the reason says what to put right', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tools-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); let n = 0;
   const why = async (over, id = 'demo' + ++n) => { const d = path.join(dir, String(++n)); fs.mkdirSync(path.join(d, id), { recursive: true }); fs.writeFileSync(path.join(d, id, 'tool.mjs'), `export default { id: '${id}', name: 'Demo', group: 'keep', job: 'Tries', access: 'team', needs: [], takes: [], changes: [], start: () => ({ today: () => [], routes: [], jobs: [], claude: [] }), ${over} };`); return (await findTools(d))[0].why; };
-  assert.equal(await why(''), null); assert.match(await why('', 'prospector'), /in use/); assert.equal(await why('', 'leader'), null); assert.equal(await why('', 'mailer'), null); assert.match(await why('', 'login'), /in use/);
+  assert.equal(await why(''), null); assert.equal(await why('', 'prospector'), null); assert.equal(await why('', 'leader'), null); assert.equal(await why('', 'mailer'), null); assert.match(await why('', 'login'), /in use/);
   for (const [over, re] of [[`id: 'other'`, /name of its folder/], [`acces: 'team'`, /acces/], [`access: 'all'`, /access/], [`group: 'x'`, /group/], [`job: ''`, /name and a job/], [`needs: ['fax']`, /needs/], [`takes: 'call'`, /takes/], [`offer: 1`, /offer/], [`changes: [{ n: 2, name: 'a', up() {} }]`, /numbered/], [`start: 1`, /start/]]) assert.match(await why(over), re, over);
   const own = new Set([...['server.mjs', 'gmaps/routes.mjs'].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n').matchAll(/['"]\/api\/([a-z]+)/g)].map(m => m[1])); assert.ok(own.size > 10); for (const id of own) assert.match(await why('', id), /in use/, `the app answers /api/${id} itself`);
   assert.deepEqual(await findTools(path.join(dir, 'no such folder')), []);
@@ -87,7 +86,7 @@ test('a tool that is described wrongly is not used, and the reason says what to 
 test('parts that are not whole stop only that tool', async () => {
   const run = () => {}, route = { method: 'GET', path: '/a/:id', who: 'team', run }, action = { name: 'a_b', description: 'x', inputSchema: { type: 'object' }, run };
   for (const [parts, re] of [[{ routes: [{ ...route, who: undefined }] }, /who may use it/], [{ routes: [{ ...route, who: 'named' }] }, /who may use it/], [{ routes: [route, { ...route, path: '/a/:other' }] }, /the same/], [{ routes: [{ ...route, path: 'a' }] }, /path/], [{ jobs: [{ name: 'a', every: 10, run }] }, /job/],
-    [{ claude: [action, action] }, /Claude/], [{ claude: [{ ...action, inputSchema: {} }] }, /type object/], [{ claude: [{ ...action, inputSchema: { type: 'object', a: 1n } }] }, /type object/], [{ claude: [{ ...action, name: 'read_prospect' }] }, /read_prospect/], [{ today: null }, /today/], [{ rout: [] }, /rout/], [{ routes: undefined }, /routes/]]) assert.match((await world([made({}, parts)])).tools.list()[0].why ?? '', re);
+    [{ claude: [action, action] }, /Claude/], [{ claude: [{ ...action, inputSchema: {} }] }, /type object/], [{ claude: [{ ...action, inputSchema: { type: 'object', a: 1n } }] }, /type object/], [{ today: null }, /today/], [{ rout: [] }, /rout/], [{ routes: undefined }, /routes/]]) assert.match((await world([made({}, parts)])).tools.list()[0].why ?? '', re);
   const twoSame = await world([made({}, { claude: [action] }), { ...made({ id: 'demo2' }, { claude: [action] }), id: 'demo2', name: 'Second' }]); assert.deepEqual(twoSame.tools.list().map(t => !!t.why), [false, true]);
   assert.match((await world([made({ start: async () => { throw new Error('late'); } })])).tools.list()[0].why, /at once/);
   assert.match((await world([made({ start() { throw new Error('no start'); } })])).tools.list()[0].why, /no start/);
@@ -140,8 +139,8 @@ test('in the real app: it answers, a broken one stops nothing, and nobody gets i
 test("in the real connection: the older tools' actions keep their names, new ones come after them, and off means gone", async (t) => {
   const c = spawn(process.execPath, ['claude-connector.mjs'], { cwd: ROOT, env: { ...process.env, DB_FILE: app.file, TOOLS_DIR: DIR, POSTER_OFFLINE: '1' } }), gone = new Promise(r => c.once('exit', r)); let out = ''; c.stdout.on('data', d => { out += d; }); c.stderr.resume(); t.after(async () => { c.kill(); await gone; });
   let id = 0; const ask = async (method, params) => { const me = ++id; c.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: me, method, params }) + '\n'); for (let i = 0; i < 400; i++) { const hit = out.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === me); if (hit) return hit; await new Promise(r => setTimeout(r, 25)); } throw new Error('no answer'); };
-  const names = async () => (await ask('tools/list')).result.tools.map(x => x.name); assert.deepEqual((await names()).sort(), [...OLD_ACTIONS, 'numbers_to_forget', 'numbers_to_read'].sort()); assert.equal((await ask('initialize', {})).result.serverInfo.name, 'leader-one');
+  const names = async () => (await ask('tools/list')).result.tools.map(x => x.name); assert.deepEqual((await names()).sort(), ['numbers_to_forget', 'numbers_to_read'].sort()); assert.equal((await ask('initialize', {})).result.serverInfo.name, 'leader-one');
   const r = (await ask('tools/call', { name: 'numbers_to_read', arguments: {} })).result; assert.ok(!r.isError); assert.ok(JSON.parse(r.content[0].text).total >= 40); assert.equal((await ask('tools/call', { name: 'nothing', arguments: {} })).error.message, 'Unknown tool');
-  assert.ok(!(await ask('tools/call', { name: 'numbers_to_forget', arguments: {} })).result.isError); assert.equal((await names()).length, OLD_ACTIONS.length + 2, 'and a forgotten await does not end it');
-  app.open(db => db.prepare(`INSERT INTO settings VALUES ('toolsOff','["adder"]')`).run()); assert.deepEqual((await names()).sort(), [...OLD_ACTIONS].sort()); assert.equal((await ask('tools/call', { name: 'numbers_to_read', arguments: {} })).error.message, 'Unknown tool'); assert.equal((await get('/api/adder/numbers', owner))[0], 404);
+  assert.ok(!(await ask('tools/call', { name: 'numbers_to_forget', arguments: {} })).result.isError); assert.equal((await names()).length, 2, 'and a forgotten await does not end it');
+  app.open(db => db.prepare(`INSERT INTO settings VALUES ('toolsOff','["adder"]')`).run()); assert.deepEqual((await names()).sort(), []); assert.equal((await ask('tools/call', { name: 'numbers_to_read', arguments: {} })).error.message, 'Unknown tool'); assert.equal((await get('/api/adder/numbers', owner))[0], 404);
 });

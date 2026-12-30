@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { block } from '../base/dnc.mjs';
-import { OLD_ACTIONS } from '../base/old-tools.mjs';
 import { newFinds } from '../base/old-work.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
 import { stateOf, workOf } from '../tools/leader/db.mjs';
@@ -15,7 +14,7 @@ import { makeOffice, RAJ } from './helpers/base.mjs';
 
 const { found } = await allTools(), WEB = { fetchText: async () => null, fetchStatus: async () => 0 };
 const office = (outside = {}) => {
-  const w = makeOffice(), tools = makeTools({ O: w.O, found, now: w.clock.now, taken: OLD_ACTIONS, outside: { web: WEB, google: { ready: async () => false, runCell: async () => [] }, ...outside }, log: (...a) => { throw new Error(a.join(' ')); } });
+  const w = makeOffice(), tools = makeTools({ O: w.O, found, now: w.clock.now, outside: { web: WEB, google: { ready: async () => false, runCell: async () => [] }, ...outside }, log: (...a) => { throw new Error(a.join(' ')); } });
   const call = async (method, path, body = {}, user = w.gita) => { const r = await tools.answer(user, method, new URL('http://x/api/' + path), async () => JSON.stringify(body)); return r?.code === 200 ? r.data : { ...r?.data, code: r?.code }; };
   const get = (path, user) => call('GET', 'leader/' + path, {}, user), post = (path, body, user) => call('POST', 'leader/' + path, body, user);
   const find = (d = {}) => w.lead({ category: 'Dentist', locality: 'Sadar', rating: 4.6, review_count: 80, tw_grade: 'A', tw_priority: 'P1', tw_score: 70, tw_gap_json: '["no_website"]', enrich_status: 'pending', ...d });

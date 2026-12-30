@@ -5,7 +5,7 @@ import { makeClaudeTools } from './claude.mjs';
 import { changes, restored, saveSettings, showSettings } from './db.mjs';
 import { openDraft } from './drafts.mjs';
 import { checklist, goLive, goTest } from './golive.mjs';
-import { answer, back, closeSteps, label, never, next, read, save, settle, skip, yes } from './mails.mjs';
+import { answer, back, closeSteps, label, never, next, preview, read, reopenReplies, save, settle, skip, yes } from './mails.mjs';
 import { pause, resume, sendList } from './queue.mjs';
 import { results } from './replies.mjs';
 import { countLine, jobs, list, openJob, status } from './today.mjs';
@@ -25,7 +25,7 @@ export default {
         team('POST', '/write', ({ user, body }) => { const r = openDraft(b, body.key, user); return r.error ? r : read(b, `m${r.id}`, user); }),
         team('GET', '/emails/:ref', ({ user, params }) => read(b, params.ref, user)),
         team('POST', '/emails/:ref/save', ({ user, params, body }) => save(b, params.ref, body, user)),
-        team('POST', '/emails/:ref/preview', ({ body }) => ({ html: b.email.preview(body.body) })),
+        team('POST', '/emails/:ref/preview', ({ params, body }) => preview(b, params.ref, body.body)),
         team('POST', '/emails/:ref/approve', ({ user, params, body }) => yes(b, params.ref, body, user)),
         team('POST', '/emails/:ref/back', ({ user, params }) => back(b, params.ref, user)),
         team('POST', '/emails/:ref/skip', ({ user, params, body }) => skip(b, params.ref, body.reason, user)),
@@ -47,7 +47,7 @@ export default {
         owner('POST', '/live', async ({ user, body }) => said(await goLive(b, user, body, box), 'Real sending is on')),
         owner('POST', '/test-mode', ({ user }) => said(goTest(b, user), 'Test mode is on')),
       ],
-      jobs: [{ name: 'close steps whose email has left', every: 60_000, run: () => closeSteps(b) }],
+      jobs: [{ name: 'close steps whose email has left', every: 60_000, run: () => { closeSteps(b); reopenReplies(b); } }],
       claude: claude.list.map(t => ({ ...t, run: (args) => claude.call(t.name, args) })),
     };
   },

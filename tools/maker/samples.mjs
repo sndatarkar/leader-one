@@ -5,7 +5,6 @@ import path from 'node:path';
 import { RAJMUDRA } from '../../base/brands.mjs';
 import { openEmails, secret } from '../../base/customers.mjs';
 import { dataDir, readFiles } from '../../base/email/files.mjs';
-import { sendingState } from '../../base/email/limits.mjs';
 import { tidy } from '../../base/text.mjs';
 import { settings } from './db.mjs';
 import { page } from './looks/looks.mjs';
@@ -63,9 +62,9 @@ export function whereIs(b, s) {
 }
 export function show(b, s, user) {
   const c = b.customers.get(s.customer_id, user), step = b.next.get(s.action_id, user), brand = b.brands.own(s.brand_id), at = whereIs(b, s), words = wordsOf(s), contacts = openEmails(b, c).filter(x => !x.wrong_at).map(({ id, value, person }) => ({ id, value, person }));
-  const why = brand.mailbox !== 'mailer' ? `${brand.name} has no mailbox here yet, so you send the pictures yourself.` : !contacts.length ? 'There is no email address, so you send the pictures yourself.' : null;
+  const why = !brand.mailbox ? `${brand.name} has no mailbox here, so you send the pictures yourself.` : !contacts.length ? 'There is no email address, so you send the pictures yourself.' : null;
   return { id: s.id, state: at.state, how: s.how, error: at.error, look: s.look, words, subject: s.subject, body: s.body, by: words.by, made: s.made_from, step: { id: s.action_id, line: step?.line ?? null, note: step?.note ?? null }, customer: { id: c.id, name: c.name, kind: c.kind, area: c.area }, brand: { id: brand.id, name: brand.name },
-    contacts, byHand: !!why, why, test: !sendingState(b).live };
+    contacts, byHand: !!why, why, test: !b.email.live(s.brand_id) };
 }
 export function job(b, stepId, user) { const r = open(b, stepId, user); return r.error ? r : show(b, r.s, user); }
 

@@ -152,22 +152,37 @@ gmaps/          the old places of these files, which only point to the new ones,
   routes.mjs    the addresses /old uses: /api/gmaps/*, backlinks, /admin/lists
   fixtures/     sample gosom output for tests
 
-prospects/      Calendly users in India, from Semrush exports (design: docs/superpowers/specs/2026-12-26-prospects-design.md)
-  website.mjs   which website an address belongs to; personal Calendly page or not
+tools/prospector/  Calendly users in India, from Semrush exports (design: docs/superpowers/specs/2026-12-26-prospects-design.md)
+  tool.mjs      its addresses, the job that reads websites. Only for people with a name in tool_access
   import.mjs    rows of an export -> one prospect per website, or the reason it was skipped
-  reader.mjs    opens web pages: robots.txt, one request per 5 s per website, no private addresses, stop signs
-  findings.mjs  Calendly, rupee prices, India, payment, person or team, each with a quote; hides contact details
+  findings.mjs  Calendly, rupee prices, India, payment, person or team, each with a quote
   check.mjs     the background job, up to 5 websites at once, results kept 30 days
   review.mjs    the list, one website, and a person's decision
   contacts.mjs  a published email, looked for and saved only after "Fits"
   emails.mjs    templates, draft -> approved -> copied or sent, limits and due dates
-  send.mjs      the Meeticulous mailbox: outbox, last checks, test mode, pause. replies.mjs: replies, opt-outs, bounces
+  send.mjs      its emails for the shared sender, test mode, pause, settle
+  settings.mjs  who the emails come from. today.mjs: what waits for a person
   pitch.mjs     which pitch suits a person; the facts and prices Claude may use
   claude.mjs    tools for the Claude app: prospects_to_write, read_prospect, save_prospect_email
-  letter.mjs    the Meeticulous email layout; starters.mjs the templates it comes with
-  remove.mjs    "Do not contact", "Delete this person" and the six-month deletion
-  db.mjs        its tables, and the triggers that refuse blocked websites and contact details before "Fits"
-  routes.mjs    /api/prospects/*, only for people with users.prospects=1
+  db.mjs        a restored backup, and Undo for one person
+  screen.mjs, rules.mjs   its page
+
+base/           what Prospector shares with the others
+  prospector-tables.mjs   its tables, and the triggers that refuse blocked websites and contact details before "Fits"
+  prospector-starters.mjs the templates it comes with
+  prospects.mjs "Do not contact", "Delete this person", the six-month deletion, a reply and a bounce
+  website.mjs   which website an address belongs to; personal Calendly page or not
+  reader.mjs    opens web pages: robots.txt, one request per 5 s per website, no private addresses, stop signs
+  details.mjs   takes phone numbers and email addresses out of a text. writing.mjs: words an email may not use
+
+base/email/     one sender for every tool and two mailboxes
+  boxes.mjs     the two mailboxes: Mailer's, and Prospector's for Meeticulous. Settings, pause, limits and inbox of each
+  email.mjs     what a tool may use: queue, take back, preview, check. out.mjs: the emails of tools without a table of their own
+  sender.mjs    picks what leaves next from every list, last checks, never twice. limits.mjs: hours and numbers
+  inbox.mjs     reads replies and gives each to the tool that wrote. prospects.mjs: replies, opt-outs, bounces of Prospector
+  letter.mjs, meeticulous.mjs   the two designs of an email
+
+prospects/routes.mjs   the addresses /old uses: /api/prospects/*
 
 poster/         X posts for the founder and the brand (design: docs/superpowers/specs/2026-12-25-poster-design.md)
   sources.mjs   changelog, released PRs, RBI and business news -> ideas; the notes people type
@@ -193,7 +208,7 @@ test/           node --test unit tests
 ## The two pages
 
 - `/` is the new page: Today, Customers, Search (`Ctrl` + `K`), and Settings with People, Never contact, Backup, Brands and Tools.
-- `/old` holds the older tools. They open from the menu as before, and **Back to Socket** returns you.
+- `/old` holds the older tools. The menu no longer opens it. It goes away two weeks after the last tool moved.
 
 ## API reference
 

@@ -1,4 +1,4 @@
-// prospects/pitch.mjs — which pitch suits this person, from what their website shows. Pure.
+// Which pitch suits this person, from what their website shows. Pure.
 // Calendly Free has one appointment type. Two or more different ones mean they probably pay for it already.
 import { paysByHand } from './findings.mjs';
 

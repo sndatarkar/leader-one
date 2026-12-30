@@ -1,5 +1,5 @@
-// prospects/starters.mjs — the templates the app comes with, for when a person writes without Claude. One first email for
-// each pitch in pitch.mjs, because the same email for everyone convinces nobody. Prices follow the approved wording of
+// The templates the app comes with, for when a person writes without Claude. One first email for
+// each pitch in tools/prospector/pitch.mjs, because the same email for everyone convinces nobody. Prices follow the approved wording of
 // 25 December 2026. Check meeticulous.com/pricing before changing a number.
 // The line in [brackets] is written by hand for each person. An email can't be approved while it is still there.
 export const STARTERS = [

@@ -6,8 +6,8 @@ const STEPS = [['Your business', 'You can change all of this later.'], ['Your to
 let step = 1; // kept while the page redraws
 
 export function firstCustomers(tools) {
-  const link = (id, text) => { const t = tools.find(x => x.id === id && x.on !== false); return t ? btn(text, { href: t.href || '#' + t.id }) : ''; };
-  return `<div class="fl">${link('leader', 'Find businesses')}${link('prospector', 'Bring a list')}${btn('Add a customer', { a: 'add' })}</div><p>${btn('Go to Today', { a: 'today', kind: 'quiet' })}</p>`;
+  const link = (id, text, at = id) => tools.some(x => x.id === id && x.on !== false) ? btn(text, { href: '#' + at }) : '';
+  return `<div class="fl">${link('leader', 'Find businesses')}${link('prospector', 'Bring a list', 'prospector/bring')}${btn('Add a customer', { a: 'add' })}</div><p>${btn('Go to Today', { a: 'today', kind: 'quiet' })}</p>`;
 }
 
 export function stepHtml(n, ctx) {

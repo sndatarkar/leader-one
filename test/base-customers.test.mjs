@@ -8,10 +8,10 @@ import { processIncoming } from '../outreach/inbox.mjs';
 import { approve, canSend, markSent } from '../outreach/queue.mjs';
 import { labelReply } from '../outreach/replies.mjs';
 import { followLead } from '../base/old-work.mjs';
-import { draftEmail, reply, stopped } from '../prospects/emails.mjs';
-import { block, expire, forget } from '../prospects/remove.mjs';
+import { draftEmail, reply, stopped } from '../tools/prospector/emails.mjs';
+import { block, expire, forget } from '../base/prospects.mjs';
 import { addDnc, removeDnc } from '../base/dnc.mjs';
-import { one } from '../prospects/db.mjs';
+import { one } from '../base/prospector-tables.mjs';
 
 const status = (w, id, brand = RAJ) => w.b.customers.get(id, null).brands[brand].status, what = (w, id) => w.b.history.of(id, null).map(h => h.what);
 const setLead = (w, key, s, notes = null) => { w.db.prepare('UPDATE gmaps_leads SET outreach_status=?, notes=? WHERE key=?').run(s, notes, key); followLead(w.b, key, w.owner); };

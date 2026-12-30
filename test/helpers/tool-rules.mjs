@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { openDb, runChanges } from '../../base/changes.mjs';
-import { OLD_ACTIONS, TOOLS } from '../../base/old-tools.mjs';
+import { TOOLS } from '../../base/old-tools.mjs';
 import { changeTools, findTools, makeTools } from '../../base/tools.mjs';
 import { initOutreach } from '../../outreach/db.mjs';
 
@@ -23,17 +23,18 @@ export async function checkRules(dir) {
   // Leader's changes and Mailer's first one stand in the old list, because the others need them. The tables are theirs all the same
   if (found.some(f => f.id === 'mailer')) for (const [name, sql] of schema(db)) if (/^(messages|replies|analyses|offers|api_usage)$/.test(name) || /\bON (messages|replies|analyses|offers|api_usage)\b/.test(sql ?? '')) owner.set(name, 'mailer');
   if (found.some(f => f.id === 'leader')) for (const [name, sql] of schema(db)) if (/^(sources|jobs|searches|gmaps_leads|schedules|outreach_sends)$/.test(name) || /\bON (sources|jobs|searches|gmaps_leads|schedules|outreach_sends)\b/.test(sql ?? '')) owner.set(name, 'leader');
+  if (found.some(f => f.id === 'prospector')) for (const [name, sql] of schema(db)) if (/^prospects?(_\w+)?$/.test(name) || /\bON prospects?(_\w+)?\b/.test(sql ?? '')) owner.set(name, 'prospector');
   for (const f of found) {
     const before = schema(db); changeTools(db, [f], { log: quiet }); const after = schema(db);
     for (const [name, sql] of before) if (after.get(name) !== sql) bad.push(`${f.id}: its change touches ${name}, which belongs to ${owner.get(name)}`);
     for (const name of after.keys()) if (!owner.has(name)) owner.set(name, f.id);
   }
   for (const f of found) if (f.tool && !f.tool.restored) for (const [name, who] of owner) if (who === f.id && db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name IN ('approved_by','approved_at')`).get(name)) bad.push(`${f.id}: ${name} holds approvals, so it needs restored(db)`);
-  for (const t of makeTools({ O: initOutreach(db), found, taken: OLD_ACTIONS, log: quiet }).list()) if (t.why) bad.push(`${t.id}: ${t.why}`);
+  for (const t of makeTools({ O: initOutreach(db), found, log: quiet }).list()) if (t.why) bad.push(`${t.id}: ${t.why}`);
   for (const f of found) for (const file of fs.readdirSync(path.join(dir, f.id), { recursive: true }).filter(x => /\.[cm]?js$/.test(x))) {
     if (!file.endsWith('.mjs')) { bad.push(`${f.id}/${file}: name it .mjs, so these checks read it`); continue; }
     const own = path.resolve(dir, f.id), full = path.join(own, file), code = noComments(fs.readFileSync(full, 'utf8')), say = (what) => bad.push(`${f.id}/${file.replaceAll('\\', '/')}: ${what}`), rules = path.basename(file) === 'rules.mjs', screen = file === 'screen.mjs';
-    for (const m of code.matchAll(/\b(?:import\s*\(\s*|import\s*|(?:import|export)\b[^;'"`]*?\bfrom\s*)(['"`])([^'"`]+)\1/g)) {
+    for (const m of code.matchAll(/(?<!\/)\b(?:import\s*\(\s*|import\s*|(?:import|export)\b[^;'"`]*?\bfrom\s*)(['"`])([^'"`]+)\1/g)) {
       const to = m[2].startsWith('.') ? path.resolve(path.dirname(full), m[2]) : null, inside = (d) => to?.startsWith(d + path.sep);
       if (to ? !inside(own) && !inside(BASE) : rules || !m[2].startsWith('node:')) say(`it may not load ${m[2]}`);
     }

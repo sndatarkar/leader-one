@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, runChanges } from './base/changes.mjs';
-import { OLD_ACTIONS, TOOLS } from './base/old-tools.mjs';
+import { TOOLS } from './base/old-tools.mjs';
 import { allTools, changeTools, makeTools, TOOLS_DIR } from './base/tools.mjs';
 import { codeVersion } from './base/version.mjs';
 import { initOutreach } from './outreach/db.mjs';
@@ -16,15 +16,9 @@ import { backupNow, makeBackups, isLocalRequest } from './outreach/backup.mjs';
 import { makeAuth, canAccess, isProspects, sessionCookie } from './outreach/auth.mjs';
 import { loadSecrets } from './outreach/secrets.mjs';
 import { makeMailer } from './outreach/mailer.mjs';
-import { pollInbox } from './outreach/inbox.mjs';
-import { makeMailLoop } from './base/email/sender.mjs';
+import { expire } from './base/prospects.mjs';
+import { makeReader } from './base/reader.mjs';
 import { makeRoutes } from './outreach/routes.mjs';
-import { makeProspectRoutes } from './prospects/routes.mjs';
-import { makeReader } from './prospects/reader.mjs';
-import { makeChecker } from './prospects/check.mjs';
-import { makeSender } from './prospects/send.mjs';
-import { processReply } from './prospects/replies.mjs';
-import { expire, makeFinder } from './prospects/contacts.mjs';
 import { loginPage, setupPage, xPage } from './outreach/pages.mjs';
 import { NAME } from './base/name.mjs';
 
@@ -58,20 +52,18 @@ const backups = MAIN ? makeBackups({ db, O, dir: BACKUP_DIR, appDir: __dirname }
 const auth = MAIN ? makeAuth(O) : null;
 const secrets = () => loadSecrets(ENV_FILE);
 const mailer = MAIN ? makeMailer(secrets) : null;
-const outside = { secrets, mailer, callback: `http://127.0.0.1:${PORT}/x-callback`, xApi: process.env.X_API }; // X_API is for tests
-const tools = MAIN ? makeTools({ O, found, taken: OLD_ACTIONS, outside }) : null;
+// the Meeticulous mailbox, apart from Mailer's
+const meetMailer = MAIN ? makeMailer(() => { const s = secrets(); return { smtpUser: s.meetUser, smtpPass: s.meetPass }; }, { everywhere: true }) : null;
+const reader = MAIN ? makeReader() : null; // one for the whole app, so its pauses hold for every visit to a website
+const outside = { secrets, mailer, meetMailer, reader, checksOff: process.env.CHECKS_OFF === '1', callback: `http://127.0.0.1:${PORT}/x-callback`, xApi: process.env.X_API }; // CHECKS_OFF and X_API are for tests
+const tools = MAIN ? makeTools({ O, found, outside }) : null;
+const mailNow = () => { if (process.env.MAIL_OFF !== '1') tools.base.email.run().catch(e => console.error('Email:', e.message)); }; // MAIL_OFF is for tests
 // Leader's addresses from before. Loaded like this, so a fault in Leader's files can't stop the app. The saved lists stand beside the database, so the practice app never shows real ones
 const leaderOld = MAIN ? await import('./gmaps/routes.mjs').catch(e => { console.error("Leader's old addresses couldn't start:", e); return null; }) : null;
 const leaderRoutes = leaderOld?.makeLeaderRoutes({ b: tools.base, readBody, lists: path.join(path.dirname(path.resolve(DB_FILE)), 'lists') });
 const outreachRoutes = MAIN ? makeRoutes({ O: tools.base, auth, secrets, readBody }) : null; // for the page from before
-const webReader = MAIN ? makeReader() : null; // one for the whole app, so its pauses hold for every visit to a website
-const checker = MAIN ? makeChecker({ O, reader: webReader }) : null;
-const checkNow = () => { if (process.env.CHECKS_OFF !== '1') checker.run().catch(e => console.error('Website checks:', e.message)); }; // CHECKS_OFF is for tests
-// the Meeticulous mailbox, apart from Mailer's
-const meetMailer = MAIN ? makeMailer(() => { const s = secrets(); return { smtpUser: s.meetUser, smtpPass: s.meetPass }; }, { everywhere: true }) : null;
-const meetLoop = MAIN ? makeMailLoop({ mailer: meetMailer, worker: makeSender({ O, mailer: meetMailer }), poll: () => pollInbox({ O, mailer: meetMailer, key: 'prospectInbox', take: processReply }) }) : null;
-const mailNow = () => { if (process.env.MAIL_OFF !== '1') meetLoop.run(); };
-const prospectRoutes = MAIN ? makeProspectRoutes({ O, readBody, checkNow, mailer: meetMailer, mailLoop: meetLoop, mailNow, finder: makeFinder({ O, reader: webReader }) }) : null;
+const prospectsOld = MAIN ? await import('./prospects/routes.mjs').catch(e => { console.error("Prospector's old addresses couldn't start:", e); return null; }) : null;
+const prospectRoutes = prospectsOld?.makeProspectRoutes({ b: tools.base, readBody, reader, mailNow });
 
 // ---------- http ----------
 function readBody(req) {
@@ -134,7 +126,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Set-Cookie': sessionCookie(''), 'Content-Type': 'application/json' }); return res.end('{"ok":true}');
     }
     if (url.pathname.startsWith('/api/outreach/') && await outreachRoutes(req, res, url, user)) return;
-    if (isProspects(url.pathname)) return await prospectRoutes(req, res, url, user);
+    if (prospectRoutes && isProspects(url.pathname)) return await prospectRoutes(req, res, url, user);
     if (req.method === 'GET' && url.pathname === '/') {
       const page = fs.readFileSync(path.join(UI, 'index.html'), 'utf8').replaceAll('{{name}}', NAME), own = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
       // only the page's own code runs, so nothing in a name, a note or an email can
@@ -192,10 +184,9 @@ function startWork() {
   backups.run();
   setInterval(() => backups.run(), 3600_000);
 
-  // replies, then approved emails of every tool. Also while Mailer is off: a STOP counts for all. Does nothing until the mailbox is in .env. MAIL_OFF is for tests.
-  if (process.env.MAIL_OFF !== '1') { const mail = () => tools.base.email.run().catch(e => console.error('Email:', e.message)); mail(); setInterval(mail, 60_000); mailNow(); setInterval(mailNow, 60_000); }
+  // Replies, then approved emails of every tool, for both mailboxes. Also while Mailer or Prospector is off: a STOP counts for all. Does nothing until the mailbox is in .env
+  mailNow(); setInterval(mailNow, 60_000);
 
-  // Prospects: website checks, and details nobody answered to for six months
-  checkNow(); setInterval(checkNow, 60_000);
+  // The details of people Prospector wrote to, and who didn't answer for six months. Also while it is off: they were promised this
   const tidyUp = () => { try { expire(O); } catch (e) { console.error('Deleting old contact details:', e.message); } }; tidyUp(); setInterval(tidyUp, 3600_000);
 }

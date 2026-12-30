@@ -1,6 +1,6 @@
 // The brands. Some of it still lives in the settings of the older tools, and is read from there until those tools move.
 // So nothing has to be changed in two places. What a tool that moved needs to know about a brand is kept here.
-import { settings as prospector } from '../prospects/db.mjs';
+import { settings as prospector } from './prospector-tables.mjs';
 
 export const RAJMUDRA = 1, MEETICULOUS = 2; // the brands of Mailer's and Prospector's old mailboxes
 

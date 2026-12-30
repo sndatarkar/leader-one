@@ -108,9 +108,11 @@ export function fill(b) {
 
 // ---------- what the old tools already know ----------
 const REAL_REPLY = `test=0 AND COALESCE(label,'')<>'auto'`;
+// Of the replies in Mailer, those to Rajmudra's emails. The other brand's are another talk
+export const TO_RAJMUDRA = `(email_id IS NULL OR email_id IN (SELECT id FROM emails_out WHERE brand_id=${RAJMUDRA}))`;
 export function oldTalk(b, ids, brandId) {
   const yes = (sql, tool) => !!row(b, sql, json(refs(b, ids, tool)));
-  if (brandId === RAJMUDRA) return { talked: yes(`SELECT 1 FROM replies WHERE ${REAL_REPLY} AND lead_key IN ${IN} LIMIT 1`, 'leader'),
+  if (brandId === RAJMUDRA) return { talked: yes(`SELECT 1 FROM replies WHERE ${REAL_REPLY} AND ${TO_RAJMUDRA} AND lead_key IN ${IN} LIMIT 1`, 'leader'),
     wrote: yes(`SELECT 1 FROM messages WHERE test=0 AND status IN ('sent','unsure') AND lead_key IN ${IN} LIMIT 1`, 'leader') || yes(`SELECT 1 FROM outreach_sends WHERE status='sent' AND key IN ${IN} LIMIT 1`, 'leader') };
   if (brandId === MEETICULOUS) return { talked: yes(`SELECT 1 FROM prospect_replies WHERE ${REAL_REPLY} AND prospect_id IN ${IN} LIMIT 1`, 'prospector') || yes(`SELECT 1 FROM prospects WHERE ended='replied' AND id IN ${IN}`, 'prospector'),
     wrote: yes(`SELECT 1 FROM prospect_emails WHERE (copied_at IS NOT NULL OR status='sent') AND prospect_id IN ${IN} LIMIT 1`, 'prospector') };
