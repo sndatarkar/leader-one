@@ -111,8 +111,8 @@ kbd{font:400 13px 'Host Grotesk',sans-serif;min-width:20px;height:20px;border-ra
 .fold .subs{display:flex}
 
 /* Today: a tile for each tool with work, and what was done beside the list */
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px}.tiles a{background:var(--b);color:var(--bi);border-radius:16px;padding:12px 14px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px 10px;text-decoration:none;min-width:0}
-.tiles .mod{width:34px;height:34px;--c:#fff;--k:#0c2b22;--p:#0c2b22;--h:#fff}.tiles b{font-size:26px;font-weight:600;line-height:1;letter-spacing:-.03em;justify-self:end}.tiles .cut{grid-column:1/-1}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px}.tiles a{background:var(--b);color:var(--bi);border-radius:16px;padding:12px 14px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px 10px;text-decoration:none;min-width:0}
+.tiles .mod{width:34px;height:34px;--c:#fff!important;--k:#0c2b22;--p:#0c2b22;--h:#fff}.tiles b{font-size:26px;font-weight:600;line-height:1;letter-spacing:-.03em;justify-self:end}.tiles .cut{grid-column:1/-1}
 .beside{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:12px;align-items:start}@container(max-width:760px){.beside{grid-template-columns:minmax(0,1fr)}}
 .did{padding:24px 22px;display:grid;gap:12px}.did h2{font-size:15px}.did ul{display:grid;gap:10px}.did li{display:flex;gap:11px;align-items:center}.did .mod{width:24px;height:24px}
 
@@ -124,7 +124,7 @@ kbd{font:400 13px 'Host Grotesk',sans-serif;min-width:20px;height:20px;border-ra
 .list h2{font-size:15px;padding:16px 14px 4px}.list h2 span{color:var(--soft);font-weight:400;margin-left:3px}
 .list details summary{padding:16px 14px 4px;font-weight:600;cursor:pointer;border-radius:10px}.list details summary span{color:var(--soft);font-weight:400}
 .list .none{padding:6px 14px;color:var(--soft)}
-.note{margin:6px 14px 4px;padding:8px 14px;border-radius:10px;background:var(--info-bg);display:flex;gap:10px;align-items:center;justify-content:space-between}
+.note .lnk{flex:none}.note{margin:6px 14px 4px;padding:8px 14px;border-radius:10px;background:var(--info-bg);display:flex;gap:10px;align-items:center;justify-content:space-between}
 .row{display:flex;align-items:center;gap:13px;width:100%;padding:6px 14px;border-radius:10px;text-decoration:none;transition:background .1s}.row[aria-current=true]{background:color-mix(in srgb,var(--c) 20%,var(--sheet))}.row[aria-current=true] b{font-weight:700}
 @media(hover:hover){.row:not([aria-current=true]):hover{background:color-mix(in srgb,var(--c) 8%,var(--sheet))}}
 .row>.ui{width:18px;height:18px;visibility:hidden}.row[aria-current=true]>.ui{visibility:visible}
