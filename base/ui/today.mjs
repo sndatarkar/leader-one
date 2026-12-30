@@ -30,6 +30,9 @@ export function groupJobs(jobs) {
   return out.filter(g => g.jobs.length);
 }
 
+// Replies that wait now and were not known. known: their addresses
+export const newReplies = (jobs, known, brand) => brandJobs(jobs, brand).filter(j => j.type === 'reply' && isDue(j) && !known.has(address(j.tool, j.id)));
+
 // ---------- Today ----------
 export const firstDue = jobs => groupJobs(jobs).flatMap(g => g.jobs).find(isDue);
 export function lateLine(jobs) { const n = total(jobs.filter(j => j.group === 'late')); return n ? `${n} ${n === 1 ? 'is' : 'are'} late` : ''; }

@@ -9,7 +9,7 @@ import { findBrowser } from '../../base/browser.mjs';
 export const exe = findBrowser();
 const KEYS = { Escape: 27, Enter: 13, Tab: 9 };
 
-export async function openPage(url, { cookie, width = 1366, height = 768, moving = false } = {}) { // moving: with the effects, which are off for a test that asks for less movement
+export async function openPage(url, { cookie, width = 1366, height = 768, moving = false, first = '' } = {}) { // moving: with the effects, which are off for the other tests. first: code that runs before the page's own
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'socket-page-')), waiting = new Map(), errors = [];
   const child = spawn(exe, ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-gpu', '--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true });
   const [, , , to, from] = child.stdio; let n = 0, rest = '';
@@ -53,6 +53,7 @@ export async function openPage(url, { cookie, width = 1366, height = 768, moving
   await page.size(width, height);
   if (!moving) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   if (cookie) { const [name, ...value] = cookie.split('='); await send('Network.setCookie', { name, value: value.join('='), url: new URL(url).origin }); }
+  if (first) await send('Page.addScriptToEvaluateOnNewDocument', { source: first });
   await page.go(url);
   return page;
 }

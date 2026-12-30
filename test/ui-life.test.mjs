@@ -74,3 +74,27 @@ test('the effects show what changed, once, and never for the keyboard', { skip: 
   });
   assert.deepEqual(p.errors, []);
 });
+
+test('a reply that comes in is said once, and it waits for typing and for Undo', { skip: exe ? false : 'no Chrome or Edge on this PC' }, async (t) => {
+  const app = await startApp(), as = await app.owner(); t.after(() => app.stop());
+  const comes = (i) => app.open((db) => {
+    db.prepare('INSERT INTO gmaps_leads (key,name,category,phone,email,outreach_status,tw_score,first_seen,last_seen) VALUES (?,?,?,?,?,?,1,1,1)').run(`maps/Sample Shop ${i}`, `Sample Shop ${i}`, 'Shop', `90000 1000${i}`, `hello@demo${i}.example`, 'replied');
+    return Number(db.prepare(`INSERT INTO replies (lead_key,message_id,from_email,subject,body,received_at,label) VALUES (?,?,?,'Re','Please call me',?,'later')`).run(`maps/Sample Shop ${i}`, `<${i}@demo>`, `hello@demo${i}.example`, Date.now()).lastInsertRowid);
+  });
+  comes(1);
+  const p = await openPage(app.base + '/today', { cookie: as, moving: true, first: 'const real = window.setInterval; window.setInterval = (fn, ms) => { if (ms === 60000) window.minute = fn; return real(fn, ms); };' }); t.after(() => p.stop());
+  const words = () => p.run('document.querySelector("#live").textContent'), hush = () => p.run('import("/ui/parts.mjs").then(m => m.toast(""))'), rows = n => p.until(`document.querySelectorAll('.list a.row[href^="/today/reply-"]').length === ${n}`);
+  await rows(1); await p.run('minute()'); assert.equal(await words(), '', 'it stood there when the page was opened');
+
+  const two = comes(2); await p.run('minute()'); await rows(2); assert.match(await words(), /^A reply came\s*Open$/);
+  assert.deepEqual(await p.run('[...document.querySelectorAll(".row.new")].map(x => x.getAttribute("href"))'), [`/today/reply-${two}`]);
+  await hush(); await p.run('minute()'); assert.equal(await words(), '', 'once');
+
+  comes(3); await p.run(`import('/ui/parts.mjs').then(m => m.toast('Saved', { undo() {} }))`); await p.run('minute()'); assert.match(await words(), /^Saved/, 'Undo is not pushed away');
+  await hush(); await p.run('document.querySelector("#brand").focus()'); comes(4); await p.run('minute()'); assert.equal(await words(), '', 'not while a box has the cursor');
+  await p.run('document.activeElement.blur()'); await p.run('minute()'); assert.match(await words(), /^2 replies came/);
+  await p.click('#live [data-t="open"]'); await p.until('location.pathname === "/mailer"'); await hush();
+
+  const five = comes(5); await p.run('minute()'); await p.click('#live [data-t="open"]'); await p.until(`location.pathname === "/mailer/reply-${five}" && document.querySelector(".pane h2")`);
+  assert.deepEqual(p.errors, []);
+});

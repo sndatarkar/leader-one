@@ -2,7 +2,7 @@
 import * as parts from './parts.mjs';
 import { PAGES, TOOL_IDS, address, inView, isPage, parse, settle, takes } from './address.mjs';
 import { barHtml, menuHtml, startOf } from './menu.mjs';
-import { closePane, toggleFull } from './today.mjs';
+import { closePane, newReplies, toggleFull } from './today.mjs';
 import { before, flip, follow, listen, out, pressed, tick } from './life.mjs';
 
 const { esc, btn, own, toast, wrong } = parts;
@@ -117,10 +117,12 @@ function keyOf(el) {
   return '';
 }
 
+let known; // the replies that stood there when the app was opened, and those that were said since
 async function counts() {
   const data = await api('today');
   if (data.error) return false;
   jobs = data.jobs;
+  known ??= new Set(newReplies(jobs, new Set(), 0).map(j => address(j.tool, j.id)));
   menu();
   return true;
 }
@@ -199,14 +201,25 @@ async function refresh() {
 
 const typing = () => document.activeElement?.matches?.('input, textarea, select, [contenteditable="true"]');
 
+// Says which replies came since the last look. Undo is never pushed away: then they wait for the next look
+function sayReplies() {
+  const came = $('#live [data-t="undo"]') ? [] : newReplies(jobs, known, ctx.brand), at = came.map(j => address(j.tool, j.id)), [one] = came;
+  if (!one) return [];
+  at.forEach(x => known.add(x));
+  toast(came.length > 1 ? `${came.length} replies came` : 'A reply came', { open: () => go(came.length === 1 ? at[0] : came.every(j => j.tool === one.tool) ? address(one.tool) : '/today') });
+  return came;
+}
+
 async function everyMinute() {
   if (document.visibilityState !== 'visible' || typing() || $('dialog[open]')) return;
   const at = here;
   if (!await counts()) return;
-  const main = $('#app main'), page = main?.dataset.page;
+  if (typing() || $('dialog[open]')) return;
+  const main = $('#app main'), page = main?.dataset.page, came = sayReplies();
   // a form that is open is someone in the middle of something
-  if (at !== here || (page !== 'today' && !TOOL_IDS.includes(page)) || typing() || $('dialog[open]') || [...main.querySelectorAll('form, input, textarea, select')].some(x => !x.closest('[data-kept]'))) return; // data-kept: what is typed there outlives a new drawing
-  draw(false);
+  if (at !== here || (page !== 'today' && !TOOL_IDS.includes(page)) || [...main.querySelectorAll('form, input, textarea, select')].some(x => !x.closest('[data-kept]'))) return; // data-kept: what is typed there outlives a new drawing
+  await draw(false);
+  for (const j of came) for (const base of ['today', j.tool]) { const r = $(`.list [href="${CSS.escape(address(base, j.id))}"]`); r?.style.setProperty('--new', `var(--${j.tool})`); r?.classList.add('new'); }
 }
 
 async function runStart(id) {

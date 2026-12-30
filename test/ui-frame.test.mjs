@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { viewRows, viewFor, isDue, brandJobs, groupJobs, nextJob, tomorrow, afterToday } from '../base/ui/today.mjs';
+import { newReplies, viewRows, viewFor, isDue, brandJobs, groupJobs, nextJob, tomorrow, afterToday } from '../base/ui/today.mjs';
 import { tabName } from '../base/ui/tool.mjs';
 
 const j = (id, group, more = {}) => ({ id, group, ...more });
@@ -47,6 +47,14 @@ test('move to later takes only a day after today, in India', () => {
   assert.equal(afterToday('2026-12-30', now), false);
   assert.equal(afterToday('2026-12-31', now), true);
   assert.equal(afterToday('', now), false);
+});
+
+test('a reply that came is one that waits now and did not stand there before', () => {
+  const r = (id, more) => ({ id, tool: 'mailer', type: 'reply', group: 'today', brandId: 1, ...more }), all = [r('reply-1'), r('reply-2'), r('reply-1', { tool: 'prospector', brandId: 2 }), r('reply-3', { group: 'folded', folded: 'Answers to your tests' }), { ...r('step-4'), type: 'call' }];
+  const ids = (known, brand) => newReplies(all, new Set(known), brand).map(j => `${j.tool} ${j.id}`);
+  assert.deepEqual(ids([], 0), ['mailer reply-1', 'mailer reply-2', 'prospector reply-1']);
+  assert.deepEqual(ids(['/mailer/reply-1'], 0), ['mailer reply-2', 'prospector reply-1']);
+  assert.deepEqual(ids(['/mailer/reply-1'], 1), ['mailer reply-2']);
 });
 
 test('the tab says where you are', () => {
