@@ -1,30 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, oldAddress } from '../base/ui/frame.mjs';
 import { viewRows, viewFor, isDue, brandJobs, groupJobs, nextJob, tomorrow, afterToday } from '../base/ui/today.mjs';
-
-test('addresses', () => {
-  assert.deepEqual(parse(''), { page: 'today', sub: '' });
-  assert.deepEqual(parse('#nonsense/3'), { page: 'today', sub: '' });
-  assert.deepEqual(parse('#customers/12'), { page: 'customers', sub: '12' });
-  assert.deepEqual(parse('#settings/people'), { page: 'settings', sub: 'people' });
-  assert.deepEqual(parse('#caller/a%20b'), { page: 'caller', sub: 'a b' });
-  assert.deepEqual(parse('#today/%'), { page: 'today', sub: '%' });
-  assert.equal(parse('#adder', ['adder']).page, 'adder');
-});
-
-test('old addresses', () => {
-  assert.equal(oldAddress('#dashboard'), '#today');
-  assert.equal(oldAddress('#people'), '#settings/people');
-  assert.equal(oldAddress('#prospects-import'), '#prospector/bring');
-  assert.equal(oldAddress('#poster-week'), '#poster/calendar');
-  assert.equal(oldAddress('#poster-posted'), '#poster/results');
-  assert.equal(oldAddress('#poster-settings'), '#settings/poster');
-  for (const [was, to] of [['emails', '#mailer'], ['replies', '#mailer'], ['mail-settings', '#settings/mailer']]) assert.equal(oldAddress(was), to);
-  assert.equal(oldAddress('#poster/calendar'), null);
-  assert.equal(oldAddress('#poster'), null);
-  assert.equal(oldAddress('#today'), null);
-});
 
 const j = (id, group, more = {}) => ({ id, group, ...more });
 const list = [j('a', 'late'), j('b', 'approve'), j('c', 'today'), j('d', 'later'), j('e', 'folded', { folded: 'Quiet ones' })];

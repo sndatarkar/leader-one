@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as parts from '../base/ui/parts.mjs';
-import { oldAddress } from '../base/ui/frame.mjs';
 import { groupJobs, listHtml, nextJob } from '../base/ui/today.mjs';
 import { backlinkRows, downloadUrl, duration, estimate, findJob, findsQuery, gapLine, quickFilter, quickOf, searchProblems, workLine } from '../tools/leader/rules.mjs';
 import screen, { S, backlinksHtml, countsHtml, findHtml, list, repeatsHtml, rowsHtml, searchesHtml, work } from '../tools/leader/screen.mjs';
@@ -64,10 +63,6 @@ test('the frame shows a tool\'s new ones in their own group, with the total, and
   assert.match(html, /href="#leader\/find-maps%2FSample%20Dental"/);
   assert.match(html, /4\.5 ★/);
   assert.equal(nextJob(jobs.slice(0, 2), jobs.slice(1, 2), jobs[0].id), 'find-b');
-});
-
-test('old addresses lead to the new pages', () => {
-  assert.deepEqual(['#leads', '#scrape', '#backlinks'].map(oldAddress), ['#leader/all', '#leader/searches', '#leader/bring']);
 });
 
 test('text from outside is escaped everywhere', () => {

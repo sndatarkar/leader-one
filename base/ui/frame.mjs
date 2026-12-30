@@ -1,27 +1,9 @@
 // The frame: the menu, the addresses, ctx, and keeping the person's place. Each page draws into its own <main>
 import * as parts from './parts.mjs';
+import { PAGES, TOOL_IDS, parse, settle } from './address.mjs';
 import { brandJobs, isDue } from './today.mjs';
 
 const { esc, icon, btn, mod, socket, toast, wrong } = parts;
-const TOOL_IDS = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder'];
-const PAGES = ['today', 'customers', 'settings', 'setup'];
-
-// Old addresses whose page has moved into this frame
-const MOVED = { dashboard: '#today', people: '#settings/people', 'poster-week': '#poster/calendar', 'poster-posted': '#poster/results', 'poster-settings': '#settings/poster', emails: '#mailer', replies: '#mailer', 'mail-settings': '#settings/mailer', leads: '#leader/all', scrape: '#leader/searches', backlinks: '#leader/bring', prospects: '#prospector', 'prospects-emails': '#prospector/emails', 'prospects-import': '#prospector/bring', 'prospects-settings': '#settings/prospector' };
-
-export function oldAddress(hash) {
-  const a = String(hash || '').replace(/^#/, '');
-  return Object.hasOwn(MOVED, a) ? MOVED[a] : null;
-}
-
-export function parse(hash, more = []) {
-  const [page, ...rest] = String(hash || '').replace(/^#/, '').split('/');
-  if (!PAGES.includes(page) && !TOOL_IDS.includes(page) && !more.includes(page)) return { page: 'today', sub: '' };
-  let sub = rest.join('/');
-  try { sub = decodeURIComponent(sub); } catch { /* kept as typed */ }
-  return { page, sub };
-}
-
 const GROUPS = ['Find', 'Talk', 'Sell', 'Keep'];
 let ctx, here = '', jobs = [];
 const $ = s => document.querySelector(s);
@@ -156,8 +138,8 @@ async function draw(moved) {
 }
 
 function route() {
-  const old = oldAddress(location.hash);
-  if (old) history.replaceState(null, '', old);
+  const to = '#' + settle('/', location.hash, ctx.tools.map(t => t.id)).slice(1);
+  if (to !== location.hash) history.replaceState(null, '', to);
   here = location.hash;
   scrollTo(0, 0);
   return draw(true);
