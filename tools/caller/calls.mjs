@@ -115,6 +115,6 @@ export function saveResult(b, id, d, user) {
 // ---------- the counts ----------
 export function numbers(b, user) {
   const now = b.now(), d = startOfDay(now), w = weekStart(now), all = between(b, 0, now + 1), { target } = settings(b);
-  const lately = calls(b, '1=1 ORDER BY at DESC, id DESC LIMIT 60').map(x => ({ x, c: b.customers.get(x.customer_id, user) })).filter(({ c }) => c).slice(0, 20).map(({ x, c }) => ({ id: x.id, at: x.at, result: x.result, name: c.name, customerId: c.id, note: x.note }));
+  const lately = calls(b, '1=1 ORDER BY at DESC, id DESC LIMIT 60').map(x => ({ x, c: b.customers.get(x.customer_id, user) })).filter(({ c }) => c).slice(0, 20).map(({ x, c }) => ({ id: x.id, at: x.at, result: x.result, name: c.name, customerId: c.id, note: x.note, seconds: x.seconds }));
   return { target, today: between(b, d, d + DAY), week: between(b, w, w + 7 * DAY), lastWeek: between(b, w - 7 * DAY, w), early: all.calls < 50, lately };
 }

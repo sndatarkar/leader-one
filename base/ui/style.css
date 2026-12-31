@@ -263,6 +263,9 @@ dialog{border:0;border-radius:16px;padding:26px 28px;max-width:460px;margin:auto
 
 /* a number to dial */
 .dial{font-size:28px;font-weight:600;user-select:all}
+/* the call screen: one column beside the list, two on the full page */
+.full .work>.clw{max-width:1120px}.clw{container-type:inline-size}.clg{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}.clg>section>.acts,.clg>section>.fl,.clg>section>.msg{margin-top:12px}.clg section>h3+.fl{margin-top:0}.clg section>h3:first-child{margin-top:0}.clg .f+.fl,.clg .res+.f{margin-top:14px}.asks{display:grid;gap:8px}.asks .btn{white-space:normal;text-align:left}.asks .say{margin-top:8px}
+@container(min-width:860px){.clg{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px 44px}}
 
 /* leader */
 .ld{container-type:inline-size;grid-template-columns:minmax(0,1fr)}.ld>*{min-width:0}.ld progress{width:100%;accent-color:var(--leader)}.ld summary{cursor:pointer;font-weight:600}.ld details>:not(summary){margin-top:10px}
