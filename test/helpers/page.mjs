@@ -51,7 +51,7 @@ export async function openPage(url, { cookie, width = 1366, height = 768, moving
     async stop() { const gone = new Promise(r => child.once('exit', r)); child.kill(); await Promise.race([gone, new Promise(r => setTimeout(r, 5000))]); child.unref(); to.destroy(); from.destroy(); /* Windows can keep a closed browser half alive for minutes */ await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 60, retryDelay: 250 }).catch(() => {}); },
   };
   await page.size(width, height);
-  if (!moving) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: moving ? 'no-preference' : 'reduce' }] }); // said both ways: the PC may have a setting of its own
   if (cookie) { const [name, ...value] = cookie.split('='); await send('Network.setCookie', { name, value: value.join('='), url: new URL(url).origin }); }
   if (first) await send('Page.addScriptToEvaluateOnNewDocument', { source: first });
   await page.go(url);
