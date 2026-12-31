@@ -38,7 +38,7 @@ Stays as it is: the opening words in three languages, the results on keys 1 to 7
 
 ## The screen
 
-On the full page, two columns. Beside the list (540 px) it is one column in the order: call, what to say, how did it go, details, what they may say, so far.
+On the full page, two columns. Beside the list (540 px) it is one column in the order: call, how did it go, what to say, details, what they may say, so far.
 
 ```
  (o o) Caller                                          ‹  ›  Close
@@ -148,10 +148,10 @@ The 2026 rules start 30, 60 or 90 days after publication. Which date belongs to 
 
 **What Caller does (numbers are my call):**
 
-- **30 ordinary calls a day, 40 in all.** The last 10 are kept for promised calls. This stays under 50 and leaves room for calls made outside Socket, which it can't count. In the owner's hours, 10 to 12 and 1 to 4, that is 8 calls an hour.
+- **30 ordinary calls a day, 40 in all.** The last 10 are kept for promised calls. An ordinary call that we move to a time stays ordinary. This stays under 50 and leaves room for calls made outside Socket, which it can't count. In the owner's hours, 10 to 12 and 1 to 4, that is 8 calls an hour.
 - **At 40 the Call button stops** until the next calling day and says why. Every press counts, also a second one to the same person. It counts for each person who calls, because each uses their own phone. Settings can lower 30 and 40, never raise them above that.
 - **Best calls first:** promised times, then people who wrote in the last 7 days with the newest first, then the rest.
-- **The 7 days are shown:** "Wrote on 29 December. 5 days left." Older than that, or never in writing, it says "No written question in the last 7 days. Email them first", and the call stands last. The person decides. A client is not marked.
+- **The 7 days are shown:** "Wrote on 29 December. 5 days left." Older than that, or never in writing, it says "No written question in the last 7 days. Email them first", and the call stands last. For a promised call it leaves out "Email them first". The person decides. A client is not marked.
 - **Two "Never contact" results in 10 days** hold back ordinary calls until the owner has looked and pressed **Carry on**. Promised calls stay.
 - **When half of the last 20 calls weren't answered,** it says so and suggests another time of day. A new try shows when the last one was.
 - Three tries, then no more, as today.

@@ -3,7 +3,7 @@ import { reached } from '../../base/history.mjs';
 import { isMobile } from '../../base/policy.mjs';
 import { samePhone } from '../../base/text.mjs';
 import { settings } from './db.mjs';
-import { held, press, quiet, stopFor, used } from './pace.mjs';
+import { held, isPromised, press, quiet, stopFor, used } from './pace.mjs';
 import { callingDay, DAY, daysLeft, fillIn, LANGUAGES, LIMITS, openNow, RESULTS, sayWhen, shortTime, startOfDay, startsAgain, telOf, TRIES, UNANSWERED, weekStart } from './rules.mjs';
 
 const byId = new Map(RESULTS.map(r => [r.id, r])), STEP = { call: 'Call', email: 'Write email', sample: 'Make sample', quote: 'Write quote' };
@@ -20,7 +20,7 @@ export function jobs(b, user) {
       dueAt: free ? (old ? tomorrow : day + DAY) - 1 : x.dueAt, // behind that day's calls with a time. One left from before stands with today's, or it would come before a promise
       // Promises, then who wrote lately with the newest first, then the rest. A written question allows a business call for 7 days
       rank: free && due ? (wrote.has(x.customerId) ? 1 + (now - wrote.get(x.customerId)) / LIMITS.window : old ? 2.5 : 3) : 0,
-      order: tries ? 0 : 1, folded: free && due ? shut || stop : '' };
+      order: tries ? 0 : 1, folded: !due || isPromised(x) ? '' : (free && shut) || (x.when === 'at' || free ? stop : '') };
   });
 }
 
@@ -54,11 +54,11 @@ function find(b, id, user) {
 export function job(b, id, user) {
   const f = find(b, id, user); if (f.error) return f; const { s, c, brand } = f, history = b.history.of(c.id, user), said = lastSaid(history), talk = lastTalk(history), note = prepared(b, c, brand.id, history), st = settings(b), words = st.words(brand.id), wrote = history.find(h => h.what === 'reply' && !h.test && daysLeft(h.at, b.now())), of = (kind) => c.contacts.filter(x => !x.wrong && x.kind === kind).map(x => x.value);
   const filled = (texts) => Object.fromEntries(LANGUAGES.map(l => [l, fillIn(texts[l], { name: c.name, brand: brand.name })])), message = filled(words.message); if (note) message[note.language] = note.whatsapp;
-  return { id: s.id, why: s.fill.why ?? null, line: s.line, note: s.note, tries: s.fill.tries ?? 0, customer: { id: c.id, name: c.name, kind: c.kind, area: c.area }, brand: { id: brand.id, name: brand.name },
+  return { id: s.id, why: s.fill.why ?? null, line: s.line, note: s.note, tries: s.fill.tries ?? 0, promised: isPromised(s), customer: { id: c.id, name: c.name, kind: c.kind, area: c.area }, brand: { id: brand.id, name: brand.name },
     numbers: phones(c).map(x => ({ id: x.id, value: x.value, person: x.person, mobile: isMobile(x.value) })), whatsapp: mobileOf(c), email: hasEmail(c),
     said: said && { at: said.at, text: said.said, language: said.language }, talk: talk && { at: talk.at, text: talk.text }, language: [c.language, said?.language].find(l => LANGUAGES.includes(l)) ?? null,
     say: note ? { mr: note.say_mr, hi: note.say_hi, en: note.say_en } : filled(words.say), message, from: note ? 'claude' : 'standard', facts: facts(c), next: NEXT(c, brand),
-    wrote: wrote ? { at: wrote.at, left: daysLeft(wrote.at, b.now()) } : null, client: c.brands[brand.id].status === 'client', triedAt: s.fill.triedAt ?? null, pace: { used: used(b, user), most: st.most, stop: stopFor(b, user, s.when === 'at'), held: held(b) && used(b, user) < st.most, quiet: quiet(b, user) },
+    wrote: wrote ? { at: wrote.at, left: daysLeft(wrote.at, b.now()) } : null, client: c.brands[brand.id].status === 'client', triedAt: s.fill.triedAt ?? null, pace: { used: used(b, user), most: st.most, stop: stopFor(b, user, isPromised(s)), held: held(b) && used(b, user) < st.most, quiet: quiet(b, user) },
     answers: st.answers(brand.id), hours: { days: st.days, start: st.start, end: st.end }, about: { person: c.contacts.find(x => !x.wrong && x.person)?.person ?? null, emails: of('email'), website: siteOf(c) }, sofar: history.filter(h => !h.test).slice(0, 5) };
 }
 

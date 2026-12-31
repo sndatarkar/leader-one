@@ -26,9 +26,11 @@ export function quiet(b, user) {
   const last = b.db.prepare('SELECT result FROM calls WHERE undone_at IS NULL AND user_id=? ORDER BY at DESC, id DESC LIMIT ?').all(user.id, LIMITS.last), n = last.filter(x => UNANSWERED.includes(x.result)).length;
   return last.length === LIMITS.last && n * 2 >= LIMITS.last ? `${n} of your last ${LIMITS.last} calls weren't answered. Try another time of day.` : '';
 }
+// The customer has this time from us. One we chose ourselves with Move to later is an ordinary call
+export const isPromised = (step) => step.when === 'at' && !step.fill.moved;
 // Writes the press down, or says why not. A double click is one press
 export function press(b, step, user) {
   const now = b.now(); if (count(b, 'FROM dials WHERE action_id=? AND at>?', step.id, now - 2000)) return { ok: true, again: true };
-  const stop = stopFor(b, user, step.when === 'at'); if (stop) return { error: stop };
+  const stop = stopFor(b, user, isPromised(step)); if (stop) return { error: stop };
   b.db.prepare('INSERT INTO dials (action_id,customer_id,user_id,at) VALUES (?,?,?,?)').run(step.id, step.customerId, user.id, now); return { ok: true };
 }

@@ -118,32 +118,34 @@ const short = s => (String(s ?? '').length > 200 ? `${String(s).slice(0, 200).tr
 export function workHtml(j, st, env) {
   const P = env.parts, { esc, btn } = P, c = j.customer, lang = langOf(j, st), panel = st.panel || '';
   const at = [c.kind, c.area].filter(Boolean).join(' in '), here = '/customers/' + encodeURIComponent(c.id), first = j.numbers[0], d = st.det ?? {};
-  // 1: the call and what to say
+  // 1: the call
   let h = `<h2 tabindex="-1">Call ${esc(c.name)}</h2><p>${at ? `${esc(at)}. ` : ''}<a class="lnk" href="${esc(here)}">Open customer</a></p>`;
   h += [...new Set([j.why, j.line, j.note].filter(Boolean))].map(x => `<p class="s">${esc(x)}</p>`).join('');
-  if (!j.client) h += `<p class="s">${j.wrote ? `Wrote on ${P.day(j.wrote.at)}. ${j.wrote.left} ${j.wrote.left === 1 ? 'day' : 'days'} left.` : 'No written question in the last 7 days. Email them first.'}</p>`;
+  if (!j.client) h += `<p class="s">${j.wrote ? `Wrote on ${P.day(j.wrote.at)}. ${j.wrote.left} ${j.wrote.left === 1 ? 'day' : 'days'} left.` : `No written question in the last 7 days.${j.promised ? '' : ' Email them first.'}`}</p>`;
   if (j.triedAt) h += `<p class="s">Last try: ${P.day(j.triedAt)}, ${P.time(j.triedAt)}</p>`;
   h += first ? callHtml(j, st, env) : P.msg('warn', 'No phone number', 'Add it to the customer first.', btn('Open customer', { href: here })) + `<div class="acts">${btn('Move to later', { a: 'later' })}</div>`;
   if (panel === 'later') h += `<h3>Move to when?</h3>${whenForm(P, st, env.now, j.hours)}`;
-  if (j.said?.text) h += `<h3>What they last said</h3>${say(P, j.said.text, CODE[String(j.said.language).toLowerCase()] ?? (/[\u0900-\u097f]/.test(j.said.text) ? 'mr' : ''), P.day(j.said.at))}`;
-  else if (j.talk?.text) h += `<h3>Last phone talk</h3>${say(P, j.talk.text, '', P.day(j.talk.at))}`;
-  h += `<h3>What to say</h3><div class="fl" role="group" aria-label="Language">${LANGS.map(([v, t]) => btn(t, { a: 'lang', v, more: `aria-pressed="${v === lang}"` })).join('')}</div>${say(P, j.say[lang], lang)}<p class="s">${j.from === 'claude' ? `Claude wrote this from what ${esc(env.name)} knows. Read it before you say it.` : 'This is your standard opening.'}</p>`;
+  // 3: what to say. How it went stands before it, in reach beside the list
+  let talk = '';
+  if (j.said?.text) talk = `<h3>What they last said</h3>${say(P, j.said.text, CODE[String(j.said.language).toLowerCase()] ?? (/[\u0900-\u097f]/.test(j.said.text) ? 'mr' : ''), P.day(j.said.at))}`;
+  else if (j.talk?.text) talk = `<h3>Last phone talk</h3>${say(P, j.talk.text, '', P.day(j.talk.at))}`;
+  talk += `<h3>What to say</h3><div class="fl" role="group" aria-label="Language">${LANGS.map(([v, t]) => btn(t, { a: 'lang', v, more: `aria-pressed="${v === lang}"` })).join('')}</div>${say(P, j.say[lang], lang)}<p class="s">${j.from === 'claude' ? `Claude wrote this from what ${esc(env.name)} knows. Read it before you say it.` : 'This is your standard opening.'}</p>`;
 
   // 2: how it went. Without a number there is nothing to report, only Never contact
   let went = `<h3>How did the call go?</h3>${st.error ? `<p class="err" role="alert" tabindex="-1">${P.icon('Warning')}${esc(st.error)}</p>` : ''}`;
   if (!first) went += panel === 'keep' ? answer(j, st, env) : `<div class="acts">${btn('Never contact', { a: 'res', v: 'never' })}</div>`;
   else went += answer(j, st, env) + P.field({ id: 'cl-note', label: 'Note, if you want to add one', type: 'textarea', value: st.note }) + `<div class="fl" role="group" aria-label="Quick notes">${NOTES.map(x => btn(x, { a: 'note', v: x, icon: 'Add' })).join('')}</div>`;
 
-  // 3: details, and what they may say
+  // 4: details, and what they may say
   const known = j.about.emails.length ? `Saved: ${j.about.emails.join(', ')}` : '';
   let about = `<h3>Details</h3><form novalidate data-details>${BOXES.map(([k, id, label]) => detail(P, st, id, { label: k === 'email' && !known ? 'Email' : k === 'phone' && !first ? 'Number' : label, value: d[k] ?? j.about[k] ?? '', type: { email: 'email', phone: 'tel' }[k], help: k === 'email' ? known : '' })).join('')}${btn('Save details')}</form>`;
   if (j.answers.length) about += `<h3>What they may say</h3><div class="asks">${j.answers.map((x, i) => `<div>${btn(x.they, { a: 'ans', v: i, icon: st.ans === i ? 'Down' : 'Next', more: `aria-expanded="${st.ans === i}"` })}${st.ans === i ? say(P, x.say) : ''}</div>`).join('')}</div>`;
 
-  // 4: what happened so far, and this PC
+  // 5: what happened so far, and this PC
   let far = j.sofar.length ? `<h3>So far</h3>${j.sofar.map(x => P.historyLine({ ...x, text: short(x.text), said: short(x.said) }, env.tools.find(y => y.id === x.tool)?.name)).join('')}` : '';
   if (j.facts.length) far += `<h3>Good to know</h3><ul class="know">${j.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`;
   far += `<h3>On this PC, Call opens</h3><div class="fl" role="group" aria-label="On this PC, Call opens">${[['phone', 'Phone Link'], ['number', 'Only the number']].map(([v, text]) => btn(text, { a: 'opens', v, more: `aria-pressed="${(v === 'phone') === opensPhone()}"` })).join('')}</div>`;
-  return `<div class="clw"><div class="clg"><section>${h}</section><section data-went>${went}</section><section>${about}</section><section>${far}</section></div></div>`;
+  return `<div class="clw"><div class="clg"><section>${h}</section><section data-went>${went}</section><section>${talk}</section><section>${about}</section><section>${far}</section></div></div>`;
 }
 
 export function doneHtml(P, j) {

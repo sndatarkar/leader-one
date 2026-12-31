@@ -230,3 +230,10 @@ test('a refusal goes when its box is emptied', async () => {
   const { el, click } = await open({}, {}, { change: { error: "This email address can't be used." } }); el.oninput({ target: { id: 'cl-email', value: 'x' } }); await click('res', 'interested'); assert.match(el.innerHTML, /can't be used|can&#39;t be used/);
   el.oninput({ target: { id: 'cl-email', value: '' } }); await click('res', 'interested'); assert.doesNotMatch(el.innerHTML, /be used/);
 });
+test('someone we promised to call is not to be emailed first', () => {
+  assert.match(html({ wrote: null, promised: true }), /No written question in the last 7 days\.</); assert.doesNotMatch(html({ wrote: null, promised: true }), /Email them first/);
+});
+test('how it went stands right under the call, before what to say', () => {
+  const out = html({ said: { at: now, text: 'Call after 11', language: 'en' } }), at = ['data-a="dial"', 'How did the call go?', 'What they last said', 'What to say', '>Details<', 'On this PC'].map(x => out.indexOf(x));
+  assert.ok(at.every(x => x > 0)); assert.deepEqual(at, [...at].sort((a, b) => a - b));
+});

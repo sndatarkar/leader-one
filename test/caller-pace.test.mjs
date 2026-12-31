@@ -111,3 +111,13 @@ test('with two numbers, a wrong one is never guessed', async () => {
   const w = office(), id = w.person(); w.b.customers.change(id, { phone: '90000 30001' }, w.owner); const step = w.call(id), [code, r] = await w.save(step, { result: 'wrong' });
   assert.equal(code, 400); assert.match(r.error, /which number was wrong/i); assert.ok(w.b.customers.get(id, w.owner).contacts.every(c => !c.wrong));
 });
+test('an ordinary call moved to a time stays ordinary, and a promise stays a promise', async () => {
+  const w = office(), move = (step, when, t = w.clock.t + 3_600_000) => w.b.next.move(step, t, when, w.owner), pace = async (step) => (await w.ask(w.owner, 'GET', `/jobs/${step}`))[1];
+  const plain = w.call(w.person()), promised = w.call(w.person(), { dueAt: w.clock.t, when: 'at' }), other = w.person(), asked = w.call(other); for (const s of [plain, promised, asked]) move(s, 'at');
+  for (let i = 0; i < 2; i++) await w.save(w.call(w.person()), { result: 'never' }); // holds the ordinary ones
+  assert.match((await w.press(plain, undefined, w.owner))[1].error, /never contact/); assert.match((await pace(plain)).pace.stop, /never contact/); assert.equal((await pace(plain)).promised, false);
+  assert.equal((await pace(promised)).promised, true); assert.equal((await w.press(promised, undefined, w.owner))[0], 200);
+  const title = (step) => w.jobs(w.owner).find(j => j.id === `step-${step}`); assert.match(title(plain).folded, /never contact/); assert.equal(title(promised).folded, '');
+  move(plain, 'day'); move(plain, 'at'); assert.equal((await pace(plain)).promised, false, 'moved twice');
+  const t = w.clock.t + 2 * 3_600_000; assert.equal(w.call(other, { dueAt: t, when: 'at' }), asked, 'the same step'); assert.equal(w.b.next.get(asked, w.owner).dueAt, t); assert.equal((await pace(asked)).promised, true, 'now the customer chose a time');
+});
