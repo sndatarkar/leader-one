@@ -65,6 +65,7 @@ export default {
     return {
       today(user) { return [/* jobs */]; },
       note(user) {},                    // optional: one line at the top of its list, such as '12 of 30 calls today'
+      running(user) {},                 // optional: what works by itself, for "Running now" on Today: [{ name, line, button: { label, path } }]. path is a route of its own, and that route says who may use it
       routes: [{ method: 'POST', path: '/calls/:id/result', who: 'team', run({ user, params, query, body }) { /* ... */ } }],
       jobs: [{ name: 'tidy', every: 60_000, run() {} }],
       claude: [{ name: 'calls_to_prepare', description: '...', inputSchema: { type: 'object', properties: {} }, run(args) {} }],

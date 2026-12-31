@@ -5,6 +5,7 @@ import { SHARE } from '../../base/busy.mjs';
 import { googleOf, webOf } from '../../base/look.mjs';
 import { tidy } from '../../base/text.mjs';
 import { isOff, stateOf, tell } from './db.mjs';
+import { busyState, searchLine, stateWord } from './rules.mjs';
 import { coverageReport, createJob, runJob } from './runner.mjs';
 
 export const AT_ONCE = SHARE.search;
@@ -84,6 +85,14 @@ function shape(b, j) {
     left: did ? Math.round((now - on.at) / did * (j.total_cells - j.done_cells)) : null, now: step ? `${step.query} in ${step.area}` : null, most: p.cap ?? null, kinds: p.queries ?? [], places: p.areas ?? [] };
 }
 export async function list(b) { const docker = await dockerUp(b); return { rows: stateOf(b).q.listJobs.all().slice(0, 200).map(j => shape(b, j)), docker }; }
+// For "Running now" on Today: what goes on, and the last three that were cut short and have steps left. It never asks for Docker: what waits asks every 15 seconds
+export function running(b) {
+  const s = stateOf(b), all = s.q.listJobs.all().slice(0, 200).map(j => shape(b, j)), on = all.filter(x => busyState(x.state)), due = s.docker?.up === false && !!s.q.dueSchedules.get({ now: b.now() });
+  const cut = all.filter(x => ['stopped', 'failed'].includes(x.state) && b.now() - (x.endedAt ?? 0) < 48 * HOUR && s.q.pendingSearches.get(x.id)).slice(0, 3), WAITS = { waiting: 'Waits for its turn', docker: 'Waits for Docker' };
+  const row = (x, line, button) => ({ name: `${x.name} in ${x.city}`, line, ...(button && { button: { label: button === 'stop' ? 'Stop' : 'Carry on', path: `/searches/${x.id}/${button}` } }) });
+  return [...on.map(x => (x.state === 'stopping' ? row(x, stateWord(x.state)) : row(x, WAITS[x.state] ?? searchLine({ ...x, now: null }), 'stop'))), ...cut.map(x => row(x, `${stateWord(x.state)}. ${searchLine(x)}`, 'start')),
+    ...(due || on.some(x => x.state === 'docker') ? [{ name: 'Docker', line: 'Not open. Open it, and the searches start by themselves' }] : [])];
+}
 export function read(b, id) {
   const { q } = stateOf(b), job = q.getJob.get(Number(id) || 0); if (!job) return GONE;
   const steps = q.allSearches.all(job.id), areas = new Map(), c = coverageReport(q, job.id);

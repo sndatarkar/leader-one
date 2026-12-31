@@ -12,7 +12,7 @@ import { stands } from './undo.mjs';
 
 const DAY = 86_400_000, bad = (error) => ({ error }), DETAILS = ['name', 'kind', 'area', 'address', 'city', 'state', 'website', 'language', 'gstin', 'billingAddress', 'phone', 'whatsapp', 'email', 'person'];
 
-// tools: { menu(user), able(id), today(user), notes(user), switchTool(user, id, on) }
+// tools: { menu(user), able(id), today(user), notes(user), running(user), switchTool(user, id, on) }
 export function baseRoutes(b, tools) {
   const brandOk = (id) => id == null || (['number', 'string'].includes(typeof id) && !!ask(b, 'SELECT 1 FROM brands WHERE id=?').get(Number(id) || 0)), odd = (body) => DETAILS.some(k => body[k] != null && typeof body[k] !== 'string'), text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const undoable = (user, said, work) => { const r = b.undo.around(user, () => { const x = work(); return x?.error ? x : { ok: true, said, ...x }; }); return r.error ? r : { ...r, said }; };
@@ -25,6 +25,7 @@ export function baseRoutes(b, tools) {
       return { name: NAME, user: { id: user.id, name: user.name, role: user.role }, brands: b.brands.all().map(x => ({ id: x.id, name: x.name, city: x.city ?? '', quotes: !!x.quotes, languages: x.languages ?? [], calls: !!x.calls, quotes: !!x.quotes, customers: count(x.id) })), tools: tools.menu(user), doubles: b.customers.same(user).length };
     }),
     team('GET', '/today', ({ user }) => ({ now: b.now(), jobs: tools.today(user), notes: tools.notes(user) })),
+    team('GET', '/running', ({ user }) => ({ rows: tools.running(user) })),
     // How often each thing happened today, for Today. Only numbers: no name, and no money
     team('GET', '/done-today', ({ user, query }) => { const brandId = query.brand || null; return brandOk(brandId) ? { done: Object.fromEntries(Object.entries(b.history.count({ from: startOfIndiaDay(b.now()), to: b.now() + 1, brandId: brandId && Number(brandId), user })).map(([what, x]) => [what, x.n])) } : bad('Choose a brand.'); }),
 

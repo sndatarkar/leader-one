@@ -41,6 +41,11 @@ export function tilesHtml(jobs, tools) {
   const busy = tools.filter(t => t.on).map(t => [t, total(jobs.filter(j => isDue(j) && j.tool === t.id))]).filter(x => x[1]);
   return busy.length ? `<nav class="tiles" aria-label="Tools with work">${busy.map(([t, n]) => `<a href="${esc(address(t.id))}" style="${own(t.id)}">${mod(t.id, 34)}<b class="n">${n.toLocaleString('en-IN')}</b><span class="cut">${esc(t.name)}</span></a>`).join('')}</nav>` : '';
 }
+// What works by itself. The words come from the tools
+export function runningHtml({ rows = [], error }) {
+  return `<section class="card did now"><h2>Running now</h2>${error ? '<p class="s">This did not load. It comes back by itself.</p>'
+    : rows.length ? `<ul>${rows.map(r => `<li><div><b>${esc(r.name)}</b><p class="s">${esc(r.line)}</p></div>${r.button ? btn(r.button.label, { a: 'run', v: r.button.path, more: `aria-label="${esc(`${r.button.label}: ${r.name}`)}"` }) : ''}</li>`).join('')}</ul>` : '<p class="s">Nothing is running.</p>'}</section>`;
+}
 // The count comes from the history. Prospector's emails and Leader's finds never stand there
 export function doneHtml({ done, error }, tools) {
   const rows = Object.entries(done ?? {}).filter(x => x[1] > 0), order = Object.keys(DONE), at = what => (order.indexOf(what) + 1 || 99);
@@ -264,7 +269,7 @@ export async function show(el, sub, ctx) {
     band: ({ n, failed, data, jobs }) => band({ tool: 'socket', name: 'Today', title: bandTitle({ n, failed, words: ['thing waits for you', 'things wait for you'], none: 'Nothing waits for you' }),
       button: n && !failed ? btn('Open the first one', { href: address('today', firstDue(jobs).id) }) : '',
       line: `${lateLine(jobs) ? `${lateLine(jobs)}. ` : ''}${new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(data.now)}, ${day(data.now)}${brand}`, face: !failed, asleep: !n }) + (failed ? '' : tilesHtml(jobs, ctx.tools)),
-    aside: async () => doneHtml(await ctx.api('done-today' + (ctx.brand ? `?brand=${Number(ctx.brand)}` : '')), ctx.tools),
+    aside: async () => { const [running, done] = await Promise.all([ctx.api('running'), ctx.api('done-today' + (ctx.brand ? `?brand=${Number(ctx.brand)}` : ''))]); return `<div class="side2">${runningHtml(running)}${doneHtml(done, ctx.tools)}</div>`; },
     // the empty words stand in the list, so a phone shows them too
     blank: async () => { const d = await ctx.api('customers'); first = !d.error && !d.customers.length; },
     after: jobs => {
@@ -279,5 +284,6 @@ export async function show(el, sub, ctx) {
   if (!el.isConnected) return;
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-a="add"]')) (await import('./find.mjs')).addCustomer(ctx);
+    const run = e.target.closest('[data-a="run"]'); if (run) ctx.act(run.dataset.v);
   });
 }

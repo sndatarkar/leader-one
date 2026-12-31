@@ -9,6 +9,7 @@ import { checklist, goLive, goTest } from './golive.mjs';
 import { answer, back, closeSteps, label, never, next, preview, read, reopenReplies, save, settle, skip, yes } from './mails.mjs';
 import { pause, resume, sendList } from './queue.mjs';
 import { results } from './replies.mjs';
+import { mailRows } from '../../base/email/limits.mjs';
 import { countLine, jobs, list, openJob, status } from './today.mjs';
 
 const said = (r, words) => (r.error ? r : { ...r, said: words + (r.returned ? `. ${r.returned} approved ${r.returned === 1 ? 'email is' : 'emails are'} back in your drafts` : '') });
@@ -20,6 +21,7 @@ export default {
     const team = (method, path, run) => ({ method, path, who: 'team', run }), owner = (method, path, run) => ({ method, path, who: 'owner', run }), claude = makeClaudeTools({ O: b, readSite: b.outside.readSite ?? readSite }), box = { mailer: { check: b.email.check }, now: b.now };
     return {
       today: (user) => jobs(b, user),
+      running: (user) => { const s = status(b); return mailRows(s, { emails: 'Emails', replies: 'Replies', ready: s.ready, count: `${s.sent} of ${s.cap} sent today`, now: b.now(), owner: user.role === 'owner' }); },
       note: () => countLine(b),
       health: () => sendingHealth(b, 'mailer', 'sending-mailer', 'Mailer', b.db.prepare(`SELECT approved_at at, kind<>'reply' cold FROM messages WHERE status='approved' AND kind<>'whatsapp'`).all(), b.db.prepare(`SELECT MAX(sent_at) at FROM messages WHERE kind NOT IN ('reply','whatsapp')`).get().at ?? 0),
       routes: [

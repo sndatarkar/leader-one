@@ -10,6 +10,7 @@ export default {
     const team = (method, path, run) => ({ method, path, who: 'team', run }), owner = (method, path, run) => ({ method, path, who: 'owner', run });
     return {
       today: () => [], // new finds never fill Today
+      running: () => searches.running(b),
       routes: [
         team('GET', '/new', ({ user }) => finds.newOnes(b, user)),
         team('GET', '/finds', ({ user, query }) => finds.finds(b, query, user)),
