@@ -5,6 +5,7 @@ import { checkOf, howMany, rawCheck, saveCheck, toWrite, whoChose } from '../../
 import { hidePeople } from '../../base/text.mjs';
 import { classifyWeb } from '../../base/web-kind.mjs';
 import { websiteOf } from '../../base/website.mjs';
+import { scoreSome } from './scores.mjs';
 import { isOff, stateOf } from './db.mjs';
 import { CHOSE, findCode } from './rules.mjs';
 
@@ -65,7 +66,7 @@ export async function look(b) {
 }
 
 // ---------- what a person chooses ----------
-const SITE = 'website, has_website, web_kind, web_platform, web_group, contacts_at';
+const SITE = 'website, has_website, web_kind, web_platform, web_group, contacts_at, audit_json, audit_status, has_booking, has_social, socials_json';
 const both = (b, key) => ({ check: rawCheck(b, key), site: b.db.prepare(`SELECT ${SITE} FROM gmaps_leads WHERE key=?`).get(key) ?? null });
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 // The business while it still waits, or why not. Two people may have it open
@@ -77,10 +78,10 @@ function open(b, key) {
 // Saves it with Undo, which puts the check and the address back as they were
 function choose(b, key, user, fn, said) {
   const was = both(b, key); let is;
-  return b.undo.around(user, () => { fn(); is = both(b, key); b.log({ userId: user.id, action: 'website checked', leadKey: key, detail: { state: is.check.state } }); return { ok: true, said }; }, () => {
+  return b.undo.around(user, () => { fn(); scoreSome(b, [key]); is = both(b, key); b.log({ userId: user.id, action: 'website checked', leadKey: key, detail: { state: is.check.state } }); return { ok: true, said }; }, () => {
     if (!same(both(b, key), is)) return { error: "This can't be undone, because it was changed again since." };
     const { key: _, website, ...row } = was.check; saveCheck(b, key, website, row);
-    b.db.prepare(`UPDATE gmaps_leads SET ${SITE.split(', ').map(k => `${k}=?`)} WHERE key=?`).run(...Object.values(was.site), key);
+    b.db.prepare(`UPDATE gmaps_leads SET ${SITE.split(', ').map(k => `${k}=?`)} WHERE key=?`).run(...Object.values(was.site), key); scoreSome(b, [key]);
   });
 }
 const chosen = (b, user, c, d) => ({ ...c, next_at: null, user_id: user.id, chosen_at: b.now(), ...d });
@@ -100,7 +101,7 @@ export async function address(b, key, { website }, user) {
   const kind = classifyWeb(url), r = kind.kind !== 'own' || b.outside.checksOff ? { text: 'not opened' } : await b.busy('website', () => webOf(b).openSite(url)), o = open(b, key); if (o.error) return o; const { l } = o;
   const now = b.now(), d = r.text ? { state: 'ok' } : { state: 'person', reason: r.why, tries: 1, first_at: now, person_at: o.c.person_at };
   return choose(b, l.key, user, () => {
-    b.db.prepare(`UPDATE gmaps_leads SET website=?, has_website='YES', web_kind=?, web_platform=?, web_group=?, contacts_at=NULL WHERE key=?`).run(url, kind.kind, kind.platform, kind.group, l.key);
+    b.db.prepare(`UPDATE gmaps_leads SET website=?, has_website='YES', web_kind=?, web_platform=?, web_group=?, contacts_at=NULL, audit_json='{}', audit_status='error', has_booking=CASE WHEN COALESCE(booking_link,'')='' THEN 'UNKNOWN' ELSE has_booking END, has_social='UNKNOWN', socials_json='{}' WHERE key=?`).run(url, kind.kind, kind.platform, kind.group, l.key);
     saveCheck(b, l.key, url, { ...d, last_at: now, user_id: user.id, chosen_at: now });
   }, r.text ? 'Address saved. Claude can write' : 'Address saved, but it still needs a look');
 }

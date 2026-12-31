@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as parts from '../base/ui/parts.mjs';
 import { groupJobs, listHtml, nextJob } from '../base/ui/today.mjs';
-import { backlinkRows, downloadUrl, duration, estimate, findCode, findJob, findsQuery, gapLine, quickFilter, quickOf, searchProblems, workLine } from '../tools/leader/rules.mjs';
-import screen, { S, backlinksHtml, countsHtml, findHtml, list, repeatsHtml, rowsHtml, searchesHtml, work } from '../tools/leader/screen.mjs';
+import { backlinkRows, downloadUrl, duration, estimate, findCode, findJob, findsQuery, gapLine, quickFilter, quickOf, quickOfBrands, searchProblems, workLine } from '../tools/leader/rules.mjs';
+import screen, { S, backlinksHtml, compareHtml, countsHtml, filtersHtml, findHtml, list, repeatsHtml, rowsHtml, searchesHtml, work } from '../tools/leader/screen.mjs';
 
 const row = (more = {}) => ({ key: 'maps/Sample Dental', name: 'Sample Dental', kind: 'Dentist', area: 'Sadar', rating: 4.5, reviews: 1200, grade: 'A', priority: 'P1', gaps: ['no_website', 'no_social', 'no_sitemap'], email: true, status: 'new', never: false, notFit: false, customerId: null, ...more });
 const find = (more = {}) => row({ email: 'hello@example.com', phone: '90000 10001', whatsapp: 'https://wa.me/919000010001', website: '', webKind: 'none', webName: '', mapsUrl: 'https://maps.example/x', booking: '', hasBooking: 'UNKNOWN',
@@ -150,4 +150,38 @@ test('the rows of the tool page come from /new, and a failure is said', async ()
   assert.equal(got.jobs[0].key, 'maps/Sample Dental');
   assert.equal(screen.list, list);
   assert.equal(screen.views.find(v => v.id === 'bring').owner, true);
+});
+
+// ---------- the new scores ----------
+const SCORES = [{ brandId: 1, name: 'Demo Web', score: 79, checked: 80, parts: [{ id: 'need', got: 25, of: 25, why: 'No website on Google' }, { id: 'social', got: 0, of: 0, why: 'We saw no website of theirs' }, { id: 'reach', got: 2.5, of: 5, why: 'Phone' }] }, { brandId: 2, name: 'Demo Booking', score: null, checked: 40, parts: [] }];
+const BRANDS = [{ id: 1, name: 'Demo Web' }, { id: 2, name: 'Demo Booking' }];
+
+test('with the new scores a row says for which brand it is, and the numbers', () => {
+  const r = (label, scores = SCORES) => findJob(row({ score: 79, label, scores })).line;
+  assert.equal(r([1]), 'Demo Web 79. Dentist in Sadar. No website, no social media and 1 more'); assert.match(r([1, 2], [SCORES[0], { ...SCORES[1], score: 71 }]), /^Both\. Demo Web 79, Demo Booking 71\. Dentist/); assert.match(r([]), /^No label\. Dentist/);
+  assert.match(findJob(row({ label: [1], scores: SCORES, never: true })).line, /^Never contact\. Demo Web 79/); assert.equal(findJob(row({ score: null, label: [], scores: [] })).mark, '');
+});
+test('a find shows every part of each score, what was not checked, and the label as buttons', () => {
+  const html = findHtml(parts, find({ label: [1], labelBy: 'score', scores: SCORES }), {}, BRANDS);
+  assert.match(html, /Demo Web 79, from 80 of 100 points/); assert.match(html, /Demo Booking: not enough known, 40 of 100 points/); assert.match(html, /<dt>Need<\/dt><dd>25 of 25<br><span class="s">No website on Google</); assert.match(html, /<dt>Social media<\/dt><dd>Not checked<br><span class="s">We saw no website of theirs</); assert.match(html, /<dt>Reach<\/dt><dd>2\.5 of 5</);
+  assert.doesNotMatch(html, /grade A|Contact first|Why it scored this way/); assert.match(html, /data-a="label" data-v="\[1\]"[^>]*aria-pressed="true"[^>]*>Demo Web</); assert.match(html, /data-v="\[1,2\]"[^>]*aria-pressed="false"[^>]*>Both</); assert.match(html, /data-v="\[\]"[^>]*>No label</); assert.doesNotMatch(html, /Let the scores decide/);
+  assert.match(findHtml(parts, find({ label: [2, 1], labelBy: 'person', scores: SCORES }), {}, BRANDS), /data-v="\[1,2\]"[^>]*aria-pressed="true"[^>]*>Both<[\s\S]*Let the scores decide/);
+  assert.match(findHtml(parts, find()), /grade A/, 'without them it is as before');
+});
+test('a find that was kept for another brand has a note and no status', () => {
+  const html = findHtml(parts, find({ customerId: 4, statusAtCustomer: true })); assert.doesNotMatch(html, /id="ld-status"/); assert.match(html, /id="ld-notes"/); assert.match(html, /Open the customer to change the status/);
+});
+test('"No email" does not tick the box "Has email"', () => {
+  const box = (email) => /<input type="checkbox"[^>]*id="ld-f-email"[^>]*>/.exec(filtersHtml(parts, { email }, [], BRANDS))?.[0] ?? /<input[^>]*ld-f-email[^>]*>/.exec(filtersHtml(parts, { email }, [], BRANDS))[0]; assert.doesNotMatch(box('0'), /checked/); assert.match(box('1'), /checked/);
+});
+test('quick filters and counts with the new scores', () => {
+  const quick = quickOfBrands(BRANDS); assert.deepEqual(Object.values(quick).map(q => q[0]), ['All', 'Demo Web', 'Demo Booking', 'Both', 'Has email', 'No email']);
+  const f = quickFilter({ q: 'a', brand: '2', min: '70' }, 'brand1', quick); assert.equal(findsQuery(f), '?q=a&brand=1&min=70'); assert.equal(quickOf(f, quick), 'brand1'); assert.equal(quickOf({ email: '0' }, quick), 'noemail'); assert.match(downloadUrl(f, 'csv'), /brand=1&min=70/);
+  const html = countsHtml(parts, { total: 9, toCheck: 3, withEmail: 2, noWebsite: 1, notFit: 0, scores: true, labels: { 1: 4, 2: 1, both: 2, none: 2 }, kinds: [] }, BRANDS); assert.match(html, /4 only for Demo Web, 1 only for Demo Booking, 2 for both/); assert.doesNotMatch(html, /Grade|contact first/);
+});
+test('the comparison: both orders, how many each list gets, and the switch', () => {
+  const one = (more) => ({ key: 'k"', name: '<b>Sample</b>', kind: 'Dentist', area: 'Sadar', old: 90, was: 1, place: 40, label: [1], scores: { 1: 79, 2: null }, ...more });
+  const c = { on: false, at: 5, total: 3, brands: BRANDS.map(b => ({ ...b, from: 60 })), lists: { 1: { all: 3, email: 1 }, 2: { all: 0, email: 0 }, both: { all: 1200, email: 7 }, none: { all: 0, email: 0 }, unknown: { all: 5, email: 0 } }, now: [one()], next: [one({ was: 40, place: 1 })] };
+  const html = compareHtml(parts, c); assert.match(html, /Use the new scores/); assert.match(html, /1,200/); assert.match(html, /Not enough known/); assert.match(html, /Place 40 with the old grades\. Demo Web 79, Demo Booking not scored/); assert.match(html, /Place 40 with the new scores/); assert.doesNotMatch(html, /<b>Sample/); assert.match(html, /id="ld-from-1"[^>]*value="60"/);
+  assert.match(compareHtml(parts, { ...c, on: true }), /Go back to the old grades/); assert.match(compareHtml(parts, { ...c, at: null }), /has not scored/);
 });

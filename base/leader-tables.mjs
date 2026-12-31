@@ -10,6 +10,11 @@ export const changes = [
     tries INTEGER NOT NULL DEFAULT 0, first_at INTEGER, last_at INTEGER, next_at INTEGER, person_at INTEGER, lines TEXT, user_id INTEGER, chosen_at INTEGER)`) },
   { n: 4, name: 'review history', up: reviewHistory },
   { n: 5, name: 'when a website was read', up: (db) => addColumns(db, 'gmaps_leads', [['contacts_at', 'INTEGER']]) }, // the last time it answered. Empty: never, or before this change
+  // One score for each find and brand, with its parts. need: decides between two equal ones. may: it can give the brand's label.
+  // And the brands a person chose for a find, which stand above every score. [] means none
+  { n: 6, name: 'scores for each brand, and labels', up: (db) => db.exec(`CREATE TABLE IF NOT EXISTS lead_scores (key TEXT NOT NULL REFERENCES gmaps_leads(key) ON DELETE CASCADE, brand_id INTEGER NOT NULL, score INTEGER, checked REAL NOT NULL,
+    need REAL NOT NULL, may INTEGER NOT NULL, parts_json TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (key, brand_id)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS lead_labels (key TEXT PRIMARY KEY REFERENCES gmaps_leads(key) ON DELETE CASCADE, brands TEXT NOT NULL, user_id INTEGER, at INTEGER NOT NULL)`) },
 ];
 
 // One line a day for each find: what Google showed about its reviews. day: midnight in India. The count we knew is the first line,

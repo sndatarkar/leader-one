@@ -47,4 +47,10 @@ export function change(b, id, { name, city, languages } = {}, user) {
   b.db.prepare('UPDATE brands SET name=?, profile_json=? WHERE id=?').run(line(name, 80), JSON.stringify({ ...JSON.parse(r.profile_json), city: line(city, 80), languages: LANGUAGES.filter(l => languages.includes(l)) }), r.id);
   b.log({ userId: user.id, action: 'brand changed', detail: { brand: r.id } }); return { ok: true, said: 'Saved' };
 }
+// The score from which a find gets this brand's label
+export function setLabelFrom(b, id, from, user) {
+  if (user?.role !== 'owner') return { error: 'Only the owner can change this.' }; const r = b.db.prepare('SELECT profile_json p FROM brands WHERE id=?').get(Number(id) || 0), old = r && JSON.parse(r.p); if (!old?.sells) return { error: "Can't find that brand." };
+  if (!Number.isSafeInteger(from) || from < 1 || from > 100) return { error: 'Write a number from 1 to 100.' };
+  b.db.prepare('UPDATE brands SET profile_json=? WHERE id=?').run(JSON.stringify({ ...old, labelFrom: from }), Number(id)); b.log({ userId: user.id, action: 'brand changed', detail: { brand: Number(id), labelFrom: from } }); return { ok: true, said: 'Saved' };
+}
 export const all = (b) => b.db.prepare('SELECT * FROM brands ORDER BY id').all().map(r => read(b, r));

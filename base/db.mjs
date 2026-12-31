@@ -212,3 +212,9 @@ changes.push({ n: 5, name: 'one email sender for every tool', up(db) {
 changes.push({ n: 6, name: 'which email a reply answers', up(db) {
   addColumns(db, 'replies', [['email_id', 'INTEGER']]); // the one in emails_out, which knows the brand. Empty: one of Mailer's own, from Rajmudra
 } });
+// What each brand sells decides how Leader scores a find for it. labelFrom: the score that gives its label. firstEmails: it has a list of first emails
+changes.push({ n: 7, name: 'what each brand sells', up(db) {
+  for (const [id, more] of [[1, { sells: 'websites', labelFrom: 60, firstEmails: true }], [2, { sells: 'booking', labelFrom: 60, firstEmails: false }]]) {
+    const r = db.prepare('SELECT profile_json p FROM brands WHERE id=?').get(id); if (r) db.prepare('UPDATE brands SET profile_json=? WHERE id=?').run(JSON.stringify({ ...more, ...JSON.parse(r.p) }), id);
+  }
+} });

@@ -91,6 +91,14 @@ Each tool does one job, and has its own colour and face.
 
 **What the score means.** A high score is a business that seems established and has something missing, such as a website. Those need you most.
 
+**The new scores.** Under **Leader > New scores** the owner sees two scores for each business: one for Rajmudra and one for Meeticulous. They come from what each brand sells, how busy the business is, its reviews, its social media and how you can reach it. Compare them with the old grades, then click **Use the new scores**. From then on:
+
+- each business has a label: Rajmudra, Meeticulous, **Both**, or no label. You can change it, and a new score never changes your choice
+- a business shows every part of its scores, and what could not be checked
+- you can filter by brand, by email and by the lowest score
+
+**Go back to the old grades** is on the same page.
+
 **"Not checked" is not "no".** It only means that Socket couldn't find out.
 
 **Social media** on a business shows the accounts Leader found on its website. When a later search finds the same business again, Leader also brings its reviews, contact details and accounts up to date.

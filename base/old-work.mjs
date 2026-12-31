@@ -2,6 +2,7 @@
 // has moved to tools/. Until then the shared list follows what happens in the old screens: at every start, and every minute.
 import { MEETICULOUS, RAJMUDRA } from './brands.mjs';
 import { addSource, bySource, emailsStopped, group, insert, link, matches, moveStatus, saveContacts, side, statusOf } from './customers.mjs';
+import { BEST, scoresOn } from './lead-scores.mjs';
 import { websiteOf } from './website.mjs';
 import { sameEmail, samePhone, tidy } from './text.mjs';
 import { ask, together } from './together.mjs';
@@ -167,7 +168,7 @@ export function noFirst(O, email, key = '') {
 }
 // Finds that nobody has kept, hidden or worked on, best first. key: is this one still like that?
 const UNTOUCHED = `l.not_fit_at IS NULL AND l.key NOT LIKE 'customer:%' AND l.key NOT IN (SELECT ref FROM customer_sources WHERE tool='leader') AND NOT ${WORKED}`;
-export const untouched = (O) => O.db.prepare(`SELECT l.* FROM gmaps_leads l WHERE ${UNTOUCHED} ORDER BY l.tw_score DESC, l.review_count DESC, l.key`).iterate();
+export const untouched = (O) => O.db.prepare(`SELECT l.* FROM gmaps_leads l WHERE ${UNTOUCHED} ORDER BY ${scoresOn(O) ? `${BEST} DESC` : 'l.tw_score DESC'}, l.review_count DESC, l.key`).iterate();
 export const isUntouched = (O, key) => !!row(O, `SELECT 1 FROM gmaps_leads l WHERE l.key=? AND ${UNTOUCHED}`, String(key));
 // After a person kept a find: it belongs to that customer, also when they had another find already
 export function linkFind(b, id, key) {

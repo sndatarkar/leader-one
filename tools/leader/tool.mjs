@@ -2,6 +2,7 @@
 import * as backlinks from './backlinks.mjs';
 import { changes, workOf } from './db.mjs';
 import * as finds from './finds.mjs';
+import * as scores from './scores.mjs';
 import * as searches from './searches.mjs';
 import * as sites from './sites.mjs';
 
@@ -22,6 +23,10 @@ export default {
         team('POST', '/finds/:key/no', ({ user, params }) => finds.hide(b, params.key, user)),
         team('POST', '/finds/:key/back', ({ user, params }) => finds.show(b, params.key, user)),
         team('POST', '/finds/:key/save', ({ user, params, body }) => finds.save(b, params.key, body, user)),
+        team('POST', '/finds/:key/label', ({ user, params, body }) => scores.setLabel(b, params.key, body, user)),
+        owner('GET', '/scores', () => scores.compare(b)),
+        owner('POST', '/scores/limit', ({ user, body }) => scores.setLimit(b, body, user)),
+        owner('POST', '/scores/use', ({ user, body }) => scores.use(b, body, user)),
         team('GET', '/sites', () => sites.list(b)),
         team('GET', '/site/:code', ({ params }) => sites.read(b, params.code)),
         team('POST', '/sites/:key/works', ({ user, params, body }) => sites.works(b, params.key, body, user)),
@@ -47,7 +52,7 @@ export default {
         owner('POST', '/backlinks/clear', ({ user }) => backlinks.clearAll(b, user)),
       ],
       jobs: [{ name: 'start searches that wait', every: 15_000, run: () => searches.carryOn(b) }, { name: 'repeat searches', every: 60_000, run: () => searches.runDue(b) },
-        { name: 'open the websites Mailer needs next', every: 3600_000, run: () => sites.look(b) }],
+        { name: 'open the websites Mailer needs next', every: 3600_000, run: () => sites.look(b) }, { name: 'score all finds once a day', every: 3600_000, run: () => scores.nightly(b) }],
       claude: [],
     };
   },

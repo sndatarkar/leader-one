@@ -6,7 +6,7 @@ import { layaDecide } from './laya-client.mjs';
 import { ingest, look, clear, counts, scoredRows, toCSV } from '../tools/leader/backlinks.mjs';
 import { isOff, stateOf, workOf } from '../tools/leader/db.mjs';
 import * as gexport from '../tools/leader/export.mjs';
-import { lookForContacts, save, select, VISIBLE } from '../tools/leader/finds.mjs';
+import { lookForContacts, save, select, VISIBLE, withScores } from '../tools/leader/finds.mjs';
 import { listPage } from '../tools/leader/lists.mjs';
 import { gradeAll, regradeAll } from '../tools/leader/regrade.mjs';
 import { coverageReport, createJob } from '../tools/leader/runner.mjs';
@@ -20,7 +20,7 @@ export function makeLeaderRoutes({ b, readBody, lists }) {
   stateOf(b).listeners.add((what) => {
     for (const res of clients) if (res.ownerOnly || String(what.type).startsWith('gmaps')) try { res.write(`data: ${JSON.stringify(what)}\n\n`); } catch { /* the page was closed */ } // backlink rows are for the owner
   });
-  const names = { job_id: 'search', outreach: 'status', q: 'q', email: 'email', sort: 'sort' }, website = { ...names, tw_grade: 'grade', tw_priority: 'priority', gap: 'gap', web_kind: 'webkind', web_group: 'webgroup', web_platform: 'platform' }, booking = { ...names, grade: 'fit', priority: 'fitpriority' };
+  const names = { job_id: 'search', outreach: 'status', q: 'q', email: 'email', sort: 'sort' }, website = { ...names, tw_grade: 'grade', tw_priority: 'priority', gap: 'gap', web_kind: 'webkind', web_group: 'webgroup', web_platform: 'platform', brand: 'brand', min: 'min' }, booking = { ...names, grade: 'fit', priority: 'fitpriority' };
   const filters = (url, map) => Object.fromEntries(Object.entries(map).map(([old, k]) => [k, url.searchParams.get(old) ?? '']));
 
   return async function handle(req, res, url, user) {
@@ -60,12 +60,12 @@ export function makeLeaderRoutes({ b, readBody, lists }) {
     if (is('POST', '/api/gmaps/grade-all')) { const id = Number(url.searchParams.get('job_id')) || 0; return json(200, { graded: gradeAll(q, id ? q.leadsByJob.all(id) : q.allLeads.all()), scope: id ? `job ${id}` : 'all' }); }
     if (is('POST', '/api/gmaps/tw-regrade-all')) return json(200, await regradeAll(q, webOf(b)));
     const page = { limit: Math.min(2000, Number(url.searchParams.get('limit')) || 500), offset: Number(url.searchParams.get('offset')) || 0 };
-    if (is('GET', '/api/gmaps/leads')) return json(200, select(b, { ...filters(url, booking), sort: 'fit' }, page));
-    if (is('GET', '/api/gmaps/tw-leads')) return json(200, select(b, filters(url, website), page));
+    if (is('GET', '/api/gmaps/leads')) return json(200, select(b, { ...filters(url, booking), sort: 'fit' }, { ...page, old: true }));
+    if (is('GET', '/api/gmaps/tw-leads')) return json(200, select(b, filters(url, website), { ...page, old: true }));
     const load = req.method === 'GET' && p.match(/^\/api\/gmaps\/(tw-)?export\.(csv|json)$/);
     if (load) {
       const raw = url.searchParams.get('raw') === '1', f = load[1] ? filters(url, website) : { ...filters(url, booking), sort: 'fit' }, product = load[1] ? 'timewheel' : undefined;
-      const { rows } = select(b, f, url.searchParams.get('shown') === '1' ? { only: VISIBLE } : {}); // shown: what the new list shows, without the ones that are not a fit
+      const found = select(b, f, url.searchParams.get('shown') === '1' ? { only: VISIBLE } : {}).rows, rows = load[1] ? withScores(b, found) : found; // shown: what the new list shows, without the ones that are not a fit
       const tag = (load[1] ? [f.grade, f.priority, f.gap, f.webkind, f.webgroup, f.platform] : [f.fit, f.fitpriority, f.status, f.search && `job${Number(f.search)}`]).filter(Boolean).join('-').replace(/[^\w-]/g, '') || 'all', name = `${load[1] ? 'timewheel' : 'gmaps'}-leads-${tag}.${load[2]}`;
       return load[2] === 'csv' ? file('text/csv', name, gexport.toCSV(rows, raw, product)) : file('application/json', name, gexport.toJSON(rows, raw, product));
     }

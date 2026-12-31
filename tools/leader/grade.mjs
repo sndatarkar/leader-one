@@ -23,7 +23,7 @@ export const DEFAULT_PROFILE = {
 
 // Normalized category groups + appointment-fit tier, matched by keyword against
 // the raw category. First match wins; order matters (specific → general).
-const CATEGORY_RULES = [
+export const CATEGORY_RULES = [
   { group: 'Dental / Ortho', tier: 'VERY_HIGH', kws: ['dental', 'dentist', 'orthodont', 'endodont', 'prosthodont', 'periodont'] },
   { group: 'Beauty & Salon', tier: 'VERY_HIGH', kws: ['beauty', 'salon', 'hairdress', 'hair salon', 'make-up', 'makeup', 'nail', 'spa', 'waxing', 'eyebrow', 'lash', 'barber', 'parlour', 'parlor', 'beautician', 'threading', 'tattoo', 'piercing'] },
   { group: 'Skin / Derma', tier: 'VERY_HIGH', kws: ['skin', 'derma', 'cosmetolog', 'laser', 'aesthet', 'tricholog', 'hair transplant', 'slimming'] },

@@ -24,14 +24,14 @@ export function flatten(lead, includeRaw = false, product = 'booking') {
   const row = {};
   for (const c of cols) row[c] = c in derived ? derived[c] : (lead[c] ?? '');
   if (includeRaw) for (const c of RAW_COLS) row[c] = lead[c] ?? '';
-  return row;
+  return { ...row, ...lead.more }; // more: the new scores
 }
 
 export function exportRows(leads, includeRaw = false, product = 'booking') { return leads.map(l => flatten(l, includeRaw, product)); }
 
 export function toCSV(leads, includeRaw = false, product = 'booking') {
   const base = product === 'timewheel' ? TW_SALES_COLS : SALES_COLS;
-  const cols = includeRaw ? [...base, ...RAW_COLS] : base;
+  const cols = [...base, ...(includeRaw ? RAW_COLS : []), ...Object.keys(leads[0]?.more ?? {})];
   const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = exportRows(leads, includeRaw, product);
   return cols.join(',') + '\n' + rows.map(r => cols.map(c => esc(r[c])).join(',')).join('\n');
