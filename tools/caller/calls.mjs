@@ -16,7 +16,7 @@ export function jobs(b, user) {
   const now = b.now(), s = settings(b), tomorrow = startOfDay(now) + DAY, stop = stopFor(b, user, false), shut = openNow(now, s) ? '' : startsAgain(now, s), wrote = b.history.replies(now - LIMITS.window + 1, user);
   return b.next.open({ tool: 'caller', user }).filter(x => x.type === 'call').map(x => {
     const tries = x.fill.tries ?? 0, free = x.when === 'day', day = callingDay(x.dueAt, s), due = (free ? day : x.dueAt) < tomorrow, old = free && day < tomorrow - DAY; // without a time, a Sunday means Monday
-    return { id: `step-${x.id}`, type: 'call', customerId: x.customerId, brandId: x.brandId, title: x.name ?? '', ...(!free && { mark: shortTime(x.dueAt) }), line: [x.line ?? x.fill.why, tries && `Try ${tries + 1}`].filter(Boolean).join('. '), note: x.note, when: x.when,
+    return { id: `step-${x.id}`, type: 'call', customerId: x.customerId, brandId: x.brandId, title: x.name ?? '', ...(!free && { mark: shortTime(x.dueAt) }), line: [x.line ?? x.fill.why, tries && `Try ${tries + 1}`].filter(Boolean).join('. '), note: x.note, when: x.when, promised: isPromised(x),
       dueAt: free ? (old ? tomorrow : day + DAY) - 1 : x.dueAt, // behind that day's calls with a time. One left from before stands with today's, or it would come before a promise
       // Promises, then who wrote lately with the newest first, then the rest. A written question allows a business call for 7 days
       rank: free && due ? (wrote.has(x.customerId) ? 1 + (now - wrote.get(x.customerId)) / LIMITS.window : old ? 2.5 : 3) : 0,

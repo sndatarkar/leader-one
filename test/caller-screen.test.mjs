@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as parts from '../base/ui/parts.mjs';
-import { backTime, badBox, detailsBody, doneHtml, keyResult, laterTime, resultBody, S, secondsOf, settingsBody, settingsHtml, values, waUrl, work, workHtml } from '../tools/caller/screen.mjs';
+import { backTime, badBox, detailsBody, doneHtml, keyResult, laterTime, onCall, resultBody, S, secondsOf, settingsBody, settingsHtml, values, waUrl, work, workHtml } from '../tools/caller/screen.mjs';
 
 const now = Date.parse('2026-12-29T15:00:00+05:30');
 const call = (more = {}) => ({ id: 12, why: 'Asked us to call', line: null, note: null, tries: 0, customer: { id: 3, name: 'Sample Physio Care', kind: 'Physiotherapist', area: 'Sitabuldi' }, brand: { id: 1, name: 'Demo' },
@@ -119,6 +119,10 @@ test('Call asks the server first, opens the link once, and starts the timer', as
   assert.deepEqual(links, [], 'opening a call never dials');
   await click('dial', '7'); assert.deepEqual(links, ['tel:+919000010005']); assert.match(el.innerHTML, /Since you pressed Call/); assert.match(el.innerHTML, /90000 10005/);
   await click('res', 'no'); assert.equal(typeof sent[0][1].seconds, 'number');
+});
+test('on a call: from the last press to Stop, a result or an hour', () => {
+  assert.equal(onCall({}, 9), false); assert.equal(onCall({ a: { from0: 5 } }, 9), true); assert.equal(onCall({ a: { from0: 5, to0: 7 } }, 9), false); assert.equal(onCall({ a: { from0: 5 }, b: { from0: 6, to0: 7 } }, 9), false, 'the earlier one is over');
+  assert.equal(onCall({ a: { from0: 5 } }, 5 + 3_600_000), false); assert.equal(onCall({ a: { note: 'Busy' } }, 9), false);
 });
 test('refused, or a second press: nothing opens', async () => {
   const links = []; S.open = (l) => links.push(l);

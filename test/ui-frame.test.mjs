@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newReplies, viewRows, viewFor, isDue, brandJobs, groupJobs, nextJob, tomorrow, afterToday } from '../base/ui/today.mjs';
+import { newReplies, promisesDue, viewRows, viewFor, isDue, brandJobs, groupJobs, nextJob, tomorrow, afterToday } from '../base/ui/today.mjs';
 import { tabName } from '../base/ui/tool.mjs';
 
 const j = (id, group, more = {}) => ({ id, group, ...more });
@@ -39,6 +39,13 @@ test('a tool\'s own views', () => {
   assert.equal(open('', true), 'calendar', 'a tool that never has work opens its first page');
   assert.equal(viewFor([views[1]], '', false, true), undefined);
   assert.equal(viewFor([{ id: 'sent', opens: true }], 'sent/m12', true)?.id, 'sent');
+});
+
+test('a promised call is said at its time, once, and only a promise', () => {
+  const now = Date.parse('2026-12-29T15:00:00+05:30'), p = (id, min, d = {}) => ({ id, tool: 'caller', type: 'call', when: 'at', promised: true, brandId: 1, dueAt: now + min * 60_000, ...d });
+  const jobs = [p('a', 0), p('b', 1), p('c', -14), p('d', -16), p('e', -5, { when: 'day', promised: false }), p('f', -5, { type: 'email' }), p('g', -5, { promised: false })], ids = (...x) => promisesDue(jobs, ...x).map(y => y.id);
+  assert.deepEqual(ids(new Set(), now, 0), ['a', 'c'], 'also not an ordinary call that was moved to a time'); assert.deepEqual(ids(new Set(), now, 2), [], 'only of the brand that is chosen');
+  assert.deepEqual(ids(new Set([`a ${now}`]), now, 0), ['c']); assert.deepEqual(ids(new Set([`a ${now - 1}`]), now, 0), ['a', 'c'], 'again when it was moved, because the time is part of the key');
 });
 
 test('move to later takes only a day after today, in India', () => {

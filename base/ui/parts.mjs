@@ -124,6 +124,9 @@ export function toast(text, { undo, open, openText = 'Open' } = {}) {
   timer = setTimeout(() => toast(''), 10000);
 }
 
+// Did this person ask, in this browser, to see due calls in Windows too?
+export const inWindows = () => { try { return localStorage.getItem('dueWindows') === '1' && Notification.permission === 'granted'; } catch { return false; } };
+
 // ---------- words ----------
 export const STEP = { call: 'Call', email: 'Write email', sample: 'Make sample', quote: 'Write quote', quote_answer: 'Ask about the quote', invoice: 'Ask about the invoice', report: 'Make report', idea: 'Idea' };
 export const WHAT = { email_sent: 'Email sent', reply: 'They replied', call: 'Call', interested: 'Interested', sample_sent: 'Sample sent', quote_sent: 'Quote sent', quote_yes: 'Said yes to the quote', quote_no: 'Said no to the quote', paid: 'Paid', client: 'Became a client', lost: 'Lost', report_sent: 'Report sent', post: 'Post', online_reply: 'Reply online', talk: 'Talk', signup: 'Signed up', note: 'Note', never: 'Never contact' };

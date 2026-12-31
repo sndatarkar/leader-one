@@ -121,3 +121,7 @@ test('an ordinary call moved to a time stays ordinary, and a promise stays a pro
   move(plain, 'day'); move(plain, 'at'); assert.equal((await pace(plain)).promised, false, 'moved twice');
   const t = w.clock.t + 2 * 3_600_000; assert.equal(w.call(other, { dueAt: t, when: 'at' }), asked, 'the same step'); assert.equal(w.b.next.get(asked, w.owner).dueAt, t); assert.equal((await pace(asked)).promised, true, 'now the customer chose a time');
 });
+test('the list says which calls were promised for a time', async () => {
+  const w = office(), a = w.call(w.person(), { when: 'at', dueAt: w.clock.t + 60_000 }), b = w.call(w.person()), c = w.call(w.person()); w.b.next.move(c, w.clock.t + 120_000, 'at', w.gita);
+  const said = Object.fromEntries(w.jobs().map(j => [j.id, j.promised])); assert.deepEqual([a, b, c].map(x => said[`step-${x}`]), [true, false, false]);
+});

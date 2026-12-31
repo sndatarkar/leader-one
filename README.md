@@ -503,6 +503,8 @@ Caller tells you who to call next, what they last said, and what to say. **Call*
 
 **When two people say Never contact within 10 days,** ordinary calls wait until the owner has looked and clicked **Carry on**.
 
+**When a promised call is due,** Socket says so while it is open in your browser. It waits while you type or are on a call. To see it over other windows too, click **Also show it in Windows** at the bottom of a call. That message has no name in it, because others may see your screen.
+
 **When the day's ordinary calls are done, or outside your calling hours,** the other calls fold away. Calls promised for a time stay in sight.
 
 **Let Claude prepare the calls.** In a new Claude chat, ask: *Prepare today's calls in Socket.* Claude writes an opening and a WhatsApp message for each call. It never sees phone numbers or email addresses, and it can't call or send anything. Without Claude, you get your own standard words.
