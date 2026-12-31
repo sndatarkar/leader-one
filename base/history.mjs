@@ -1,7 +1,7 @@
 // What happened, one line each. The database refuses to rewrite or delete a line.
 import { closedTo } from './access.mjs';
 import { visible } from './customers.mjs';
-import { oldHistory } from './old-work.mjs';
+import { oldHistory, oldLast } from './old-work.mjs';
 import { note, noteRow } from './undo.mjs';
 
 // Reporter counts these words, so a new one is added in ARCHITECTURE.md first
@@ -35,6 +35,15 @@ export function of(b, customerId, user) {
   const own = b.db.prepare(`SELECT h.*, u.name AS by_name FROM history h LEFT JOIN users u ON u.id=h.user_id WHERE h.undone_at IS NULL AND h.customer_id IN (SELECT value FROM json_each(?1)) AND h.tool NOT IN (SELECT value FROM json_each(?2))`).all(ids, JSON.stringify(closed))
     .map(h => ({ id: h.id, at: h.at, tool: h.tool, brandId: h.brand_id, what: h.what, text: h.text, said: h.said, language: h.language, amountPaise: h.amount_paise, by: h.by_name, test: !!h.test }));
   return [...own, ...oldHistory(b, rows.map(c => c.id))].sort((x, y) => y.at - x.at || (y.id ?? 0) - (x.id ?? 0));
+}
+
+// Who wrote to us since then, and when last, for everyone at once. By every entry a joined customer has. Without tests and what this person may not see
+export function replies(b, from, user) {
+  const closed = JSON.stringify(closedTo(b.db, user)), root = new Map(), last = new Map(), out = new Map();
+  for (const c of b.db.prepare('SELECT id, joined_to FROM customers WHERE tool NOT IN (SELECT value FROM json_each(?))').all(closed)) root.set(c.id, c.joined_to ?? c.id);
+  const own = b.db.prepare(`SELECT customer_id id, MAX(at) at FROM history WHERE what='reply' AND at>=?1 AND test=0 AND undone_at IS NULL AND customer_id IS NOT NULL AND tool NOT IN (SELECT value FROM json_each(?2)) GROUP BY customer_id`).all(from, closed);
+  for (const x of [...own, ...oldLast(b).filter(x => x.what === 'reply' && x.at >= from)]) { const r = root.get(x.id); if (r != null && x.at > (last.get(r) ?? 0)) last.set(r, x.at); }
+  for (const [id, r] of root) if (last.has(r)) out.set(id, last.get(r)); return out;
 }
 
 // The day this history began. What is older was never counted here

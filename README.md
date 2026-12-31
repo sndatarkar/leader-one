@@ -466,11 +466,13 @@ Claude never gets anything about your leads here. Don't type private things abou
 
 ## 📞 Call customers with Caller
 
-Caller tells you who to call next, what they last said, and what to say. You dial on your own phone. Socket doesn't place or record calls.
+Caller tells you who to call next, what they last said, and what to say. **Call** hands the number to Phone Link, so you talk through your PC. Socket never calls by itself and doesn't record calls.
 
-1. In **Settings > Caller**, check the calls a day, the calling hours, and what you say in Marathi, Hindi and English. The words there now are only suggestions.
-2. Open **Caller**. Late and promised calls come first. To add someone, click **Call** at the top, choose the customer, and say why you call.
-3. Click the number and dial it. **Copy number** copies it.
+**Connect your phone once.** Turn on Bluetooth on the PC and the phone, open **Phone Link** in Windows, pair the phone, and set up **Calls** there. Windows may ask once which app opens phone numbers: choose Phone Link. Without Phone Link, choose **Only the number** at the bottom of a call, and dial on your phone.
+
+1. In **Settings > Caller**, check the calls a day, the calling hours, and what you say in Marathi, Hindi and English. Under **What they may say** you write your answers to what people often say. The words there now are only suggestions.
+2. Open **Caller**. Promised calls come first, then people who wrote to you in the last 7 days, then the rest. To add someone, click **Call** at the top, choose the customer, and say why you call.
+3. Click **Call**. The timer starts. During the call you can fill in the person, an email, another number and the website. **Quick notes** add words to your note.
 4. Click how the call went, or press its number on the keyboard:
 
 | Key | Result | What happens |
@@ -486,7 +488,11 @@ Caller tells you who to call next, what they last said, and what to say. You dia
 
 **Undo** stays for 10 seconds after each result.
 
-**When the day's target is reached, or outside your calling hours,** the other calls fold away. Calls promised for a time stay in sight.
+**30 ordinary calls a day, 40 in all.** This is for each person who calls, and it keeps your phone number safe: a number that many people complain about can lose its outgoing calls. After 30, only promised calls are left. After 40, **Call** stops until the next calling day. You can set both lower in Settings, never higher. Calls you make outside Socket aren't counted.
+
+**When two people say Never contact within 10 days,** ordinary calls wait until the owner has looked and clicked **Carry on**.
+
+**When the day's ordinary calls are done, or outside your calling hours,** the other calls fold away. Calls promised for a time stay in sight.
 
 **Let Claude prepare the calls.** In a new Claude chat, ask: *Prepare today's calls in Socket.* Claude writes an opening and a WhatsApp message for each call. It never sees phone numbers or email addresses, and it can't call or send anything. Without Claude, you get your own standard words.
 

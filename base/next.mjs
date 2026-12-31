@@ -16,9 +16,9 @@ const goodTime = (dueAt, when) => { if (!Number.isFinite(dueAt) || !WHEN.include
 
 // The same step again: the note is added and the earlier day is kept. A promised time stays, and only move() changes it
 export function merge(b, s, x) {
-  before(b, s); const sooner = s.when !== 'at' && (x.when === 'at' || x.dueAt < s.due_at), extra = x.note && !String(s.note ?? '').includes(x.note);
+  before(b, s); const old = JSON.parse(s.fill_json), sooner = (s.when !== 'at' || old.moved) && (x.when === 'at' || x.dueAt < s.due_at), extra = x.note && !String(s.note ?? '').includes(x.note);
   b.db.prepare('UPDATE next_actions SET note=?, line=COALESCE(line,?), fill_json=?, due_at=?, "when"=? WHERE id=?')
-    .run(extra ? [s.note, x.note].filter(Boolean).join('\n') : s.note, x.line ?? null, JSON.stringify({ ...x.fill, ...JSON.parse(s.fill_json) }), sooner ? x.dueAt : s.due_at, sooner ? x.when : s.when, s.id);
+    .run(extra ? [s.note, x.note].filter(Boolean).join('\n') : s.note, x.line ?? null, JSON.stringify({ ...x.fill, ...old, moved: sooner ? x.fill?.moved : old.moved }), sooner ? x.dueAt : s.due_at, sooner ? x.when : s.when, s.id);
 }
 export const openLike = (b, ids, { tool, type, ref, brandId }) => b.db.prepare(`SELECT * FROM next_actions WHERE done_at IS NULL AND tool=? AND type=? AND ref=? AND brand_id IS ? AND (customer_id IN (SELECT value FROM json_each(?)) OR (customer_id IS NULL AND json_array_length(?)=0)) ORDER BY id`).get(tool, type, ref, brandId, JSON.stringify(ids), JSON.stringify(ids));
 
@@ -48,9 +48,11 @@ export function done(b, id, how, user) {
   if (s.done_at) return { error: `This was already done${s.done_how ? `: ${s.done_how}` : ''}.`, how: s.done_how, at: s.done_at };
   before(b, s); b.db.prepare('UPDATE next_actions SET done_at=?, done_how=?, done_by=? WHERE id=?').run(b.now(), String(how ?? '').slice(0, 200) || null, user?.id ?? null, s.id); return { ok: true };
 }
+// fill.moved: this time is ours. Nobody was promised it
 export function move(b, id, dueAt, when, user) {
   const s = one(b, id); if (!s || !sees(b, s, user)) return GONE; if (s.done_at) return { error: 'This was already done.' }; goodTime(dueAt, when);
-  before(b, s); b.db.prepare('UPDATE next_actions SET due_at=?, "when"=? WHERE id=?').run(dueAt, when, s.id); return { ok: true };
+  before(b, s); const fill = JSON.parse(s.fill_json); if (s.when === 'day') fill.moved = true;
+  b.db.prepare('UPDATE next_actions SET due_at=?, "when"=?, fill_json=? WHERE id=?').run(dueAt, when, JSON.stringify(fill), s.id); return { ok: true };
 }
 // Without tool: every open step
 export function open(b, { tool = null, user } = {}) {

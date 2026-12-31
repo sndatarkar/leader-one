@@ -138,3 +138,22 @@ test("Prospector's replies move the status, and a corrected address replaces the
   const w = makeOffice(), p = w.prospect('coach.example'); w.b.customers.fill(); const id = w.of('prospector', p); w.db.prepare(`INSERT INTO prospect_emails (prospect_id,number,subject,body,status,approved_by,copied_at,sent_at) VALUES (?,1,'Hi','Hello','sent',1,5,5)`).run(p); w.b.customers.fill(); assert.equal(status(w, id, MEET), 'contacted'); reply(w.O, p, 'replied', w.owner, w.clock.t); w.b.customers.fill(); assert.equal(status(w, id, MEET), 'replied'); reply(w.O, p, 'undo', w.owner, w.clock.t); w.b.customers.fill(); assert.equal(status(w, id, MEET), 'contacted');
   w.b.customers.setStatus(id, MEET, 'client', w.owner); w.b.customers.fill(); assert.equal(status(w, id, MEET), 'client'); assert.match(draftEmail(w.O, p, 1, w.owner, w.clock.t).error, /talking/); w.db.prepare(`UPDATE prospect_contacts SET email='new@coach.example' WHERE prospect_id=?`).run(p); w.b.customers.fill(); assert.deepEqual(w.b.customers.get(id, null).contacts.map(c => c.value), ['new@coach.example']);
 });
+
+// ---------- details typed during a call ----------
+test('a person typed with a number that is saved already is kept, and Undo takes it back', () => {
+  const w = makeOffice(), { id } = w.add({ phone: '90000 10001' }), person = () => w.b.customers.get(id, w.owner).contacts[0].person;
+  const r = w.b.undo.around(w.owner, () => w.b.customers.change(id, { person: 'Meera', phone: '+91 90000 10001' }, w.owner)); assert.equal(person(), 'Meera');
+  w.b.undo.back(r.undo, w.owner); assert.equal(person(), null);
+});
+test('a number marked wrong and typed again is right again, for this customer only', () => {
+  const w = makeOffice(), { id } = w.add({ phone: '90000 10001' }), wrong = () => w.b.customers.get(id, w.owner).contacts.map(c => c.wrong); w.b.customers.wrongContact(w.b.customers.get(id, w.owner).contacts[0].id, w.owner); assert.deepEqual(wrong(), [true]);
+  assert.ok(w.b.customers.change(id, { phone: '90000 10001' }, w.owner).ok); assert.deepEqual(wrong(), [false]);
+});
+test('a new name for the person renames the one that was shown, not everybody', () => {
+  const w = makeOffice(), { id } = w.add({ phone: '90000 10001', person: 'Asha' }); w.b.customers.change(id, { email: 'rao@demo.example', person: 'Dr Rao' }, w.owner); w.b.customers.change(id, { person: 'Meera' }, w.owner);
+  assert.deepEqual(w.b.customers.get(id, w.owner).contacts.map(c => c.person), ['Meera', 'Dr Rao']);
+});
+test('a refusal for Never contact says which detail it is about', () => {
+  const w = makeOffice(), { id } = w.add({ phone: '90000 10001' }); addDnc(w.O, { phone: null, email: 'no@demo.example', reason: 'x' });
+  assert.equal(w.b.customers.change(id, { person: 'Asha', phone: '90000 10002', email: 'no@demo.example' }, w.owner).field, 'email');
+});
