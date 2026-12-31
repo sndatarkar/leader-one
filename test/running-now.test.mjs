@@ -18,14 +18,19 @@ function office({ up = true } = {}) {
 const only = (rows, tool) => rows.filter(r => r.tool === tool);
 
 test('a search you stopped can carry on, and one that runs can be stopped, from the same card', async () => {
-  const w = office(), id = w.job(); let [r] = only(await w.rows(), 'leader'); assert.deepEqual([r.name, r.line, r.button], ['Salons in Demo City', 'Stopped. 1 of 2 searches done', { label: 'Carry on', path: `/api/leader/searches/${id}/start` }]);
+  const w = office(), id = w.job(); let [r] = only(await w.rows(), 'leader'); assert.deepEqual([r.name, r.line, r.button], ['Salons and 1 more in Sadar, Demo City', 'Stopped. 1 of 2 searches done', { label: 'Carry on', path: `/api/leader/searches/${id}/start` }]);
   assert.equal((await w.ask(w.gita, 'POST', r.button.path)).said, 'Search started'); [r] = only(await w.rows(), 'leader'); assert.deepEqual([r.line, r.button.label], ['1 of 2 searches done', 'Stop']);
   assert.match((await w.ask(w.gita, 'POST', r.button.path)).said, /Stopping/); [r] = only(await w.rows(), 'leader'); assert.deepEqual([r.line, r.button], ['Stopping after the current step', undefined]);
 });
 
+test('two searches in one city can be told apart', async () => {
+  const w = office(); for (const areas of [['Sadar'], ['Dharampeth', 'Civil Lines', 'Sadar'], []]) w.job({ params_json: JSON.stringify({ areas, queries: ['Salons'] }) });
+  assert.deepEqual(only(await w.rows(), 'leader').map(r => r.name).sort(), ['Salons in Demo City', 'Salons in Dharampeth and 2 more, Demo City', 'Salons in Sadar, Demo City']);
+});
+
 test('without Docker the search waits, and the card says what to open', async () => {
   const w = office({ up: false }), id = w.job(); await w.ask(w.gita, 'POST', `/api/leader/searches/${id}/start`);
-  assert.deepEqual(only(await w.rows(), 'leader').map(r => [r.name, r.line, r.button?.label]), [['Salons in Demo City', 'Waits for Docker', 'Stop'], ['Docker', 'Not open. Open it, and the searches start by themselves', undefined]]);
+  assert.deepEqual(only(await w.rows(), 'leader').map(r => [r.name, r.line, r.button?.label]), [['Salons and 1 more in Sadar, Demo City', 'Waits for Docker', 'Stop'], ['Docker', 'Not open. Open it, and the searches start by themselves', undefined]]);
 });
 
 test('nothing old: what is done, was stopped days ago, or has no steps left does not stand there', async () => {

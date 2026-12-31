@@ -6,7 +6,7 @@ Approved by the owner on 31 December 2026 ("Build both").
 
 **What it shows.** A card "Running now" above "Done today":
 
-- each search that runs or waits, how far it is, and **Stop**
+- each search that runs or waits, with its area, how far it is, and **Stop**
 - the last three searches that were stopped or failed in the past two days and have steps left, with **Carry on**
 - Docker, only when a search or a repeat waits for it
 - the mailbox: how many left today, or why it is paused, with **Pause** or **Resume** for the owner only
