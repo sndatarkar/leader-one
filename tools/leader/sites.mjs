@@ -66,7 +66,7 @@ export async function look(b) {
 }
 
 // ---------- what a person chooses ----------
-const SITE = 'website, has_website, web_kind, web_platform, web_group, contacts_at, audit_json, audit_status';
+const SITE = 'website, has_website, web_kind, web_platform, web_group, contacts_at, audit_json, audit_status, has_booking, has_social, socials_json';
 const both = (b, key) => ({ check: rawCheck(b, key), site: b.db.prepare(`SELECT ${SITE} FROM gmaps_leads WHERE key=?`).get(key) ?? null });
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 // The business while it still waits, or why not. Two people may have it open
@@ -101,7 +101,7 @@ export async function address(b, key, { website }, user) {
   const kind = classifyWeb(url), r = kind.kind !== 'own' || b.outside.checksOff ? { text: 'not opened' } : await b.busy('website', () => webOf(b).openSite(url)), o = open(b, key); if (o.error) return o; const { l } = o;
   const now = b.now(), d = r.text ? { state: 'ok' } : { state: 'person', reason: r.why, tries: 1, first_at: now, person_at: o.c.person_at };
   return choose(b, l.key, user, () => {
-    b.db.prepare(`UPDATE gmaps_leads SET website=?, has_website='YES', web_kind=?, web_platform=?, web_group=?, contacts_at=NULL, audit_json='{}', audit_status='error' WHERE key=?`).run(url, kind.kind, kind.platform, kind.group, l.key);
+    b.db.prepare(`UPDATE gmaps_leads SET website=?, has_website='YES', web_kind=?, web_platform=?, web_group=?, contacts_at=NULL, audit_json='{}', audit_status='error', has_booking=CASE WHEN COALESCE(booking_link,'')='' THEN 'UNKNOWN' ELSE has_booking END, has_social='UNKNOWN', socials_json='{}' WHERE key=?`).run(url, kind.kind, kind.platform, kind.group, l.key);
     saveCheck(b, l.key, url, { ...d, last_at: now, user_id: user.id, chosen_at: now });
   }, r.text ? 'Address saved. Claude can write' : 'Address saved, but it still needs a look');
 }

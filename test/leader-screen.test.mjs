@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as parts from '../base/ui/parts.mjs';
 import { groupJobs, listHtml, nextJob } from '../base/ui/today.mjs';
 import { backlinkRows, downloadUrl, duration, estimate, findCode, findJob, findsQuery, gapLine, quickFilter, quickOf, quickOfBrands, searchProblems, workLine } from '../tools/leader/rules.mjs';
-import screen, { S, backlinksHtml, compareHtml, countsHtml, findHtml, list, repeatsHtml, rowsHtml, searchesHtml, work } from '../tools/leader/screen.mjs';
+import screen, { S, backlinksHtml, compareHtml, countsHtml, filtersHtml, findHtml, list, repeatsHtml, rowsHtml, searchesHtml, work } from '../tools/leader/screen.mjs';
 
 const row = (more = {}) => ({ key: 'maps/Sample Dental', name: 'Sample Dental', kind: 'Dentist', area: 'Sadar', rating: 4.5, reviews: 1200, grade: 'A', priority: 'P1', gaps: ['no_website', 'no_social', 'no_sitemap'], email: true, status: 'new', never: false, notFit: false, customerId: null, ...more });
 const find = (more = {}) => row({ email: 'hello@example.com', phone: '90000 10001', whatsapp: 'https://wa.me/919000010001', website: '', webKind: 'none', webName: '', mapsUrl: 'https://maps.example/x', booking: '', hasBooking: 'UNKNOWN',
@@ -167,6 +167,12 @@ test('a find shows every part of each score, what was not checked, and the label
   assert.doesNotMatch(html, /grade A|Contact first|Why it scored this way/); assert.match(html, /data-a="label" data-v="\[1\]"[^>]*aria-pressed="true"[^>]*>Demo Web</); assert.match(html, /data-v="\[1,2\]"[^>]*aria-pressed="false"[^>]*>Both</); assert.match(html, /data-v="\[\]"[^>]*>No label</); assert.doesNotMatch(html, /Let the scores decide/);
   assert.match(findHtml(parts, find({ label: [2, 1], labelBy: 'person', scores: SCORES }), {}, BRANDS), /data-v="\[1,2\]"[^>]*aria-pressed="true"[^>]*>Both<[\s\S]*Let the scores decide/);
   assert.match(findHtml(parts, find()), /grade A/, 'without them it is as before');
+});
+test('a find that was kept for another brand has a note and no status', () => {
+  const html = findHtml(parts, find({ customerId: 4, statusAtCustomer: true })); assert.doesNotMatch(html, /id="ld-status"/); assert.match(html, /id="ld-notes"/); assert.match(html, /Open the customer to change the status/);
+});
+test('"No email" does not tick the box "Has email"', () => {
+  const box = (email) => /<input type="checkbox"[^>]*id="ld-f-email"[^>]*>/.exec(filtersHtml(parts, { email }, [], BRANDS))?.[0] ?? /<input[^>]*ld-f-email[^>]*>/.exec(filtersHtml(parts, { email }, [], BRANDS))[0]; assert.doesNotMatch(box('0'), /checked/); assert.match(box('1'), /checked/);
 });
 test('quick filters and counts with the new scores', () => {
   const quick = quickOfBrands(BRANDS); assert.deepEqual(Object.values(quick).map(q => q[0]), ['All', 'Demo Web', 'Demo Booking', 'Both', 'Has email', 'No email']);

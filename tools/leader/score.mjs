@@ -1,6 +1,6 @@
 // The score of a find for one brand, part by part. Pure: no database, no internet and no clock. The steps are first guesses, and stand only here.
 // A part nobody could check has of: 0. It is left out, and never counts as 0 points.
-import { socialsOf } from '../../base/contacts.mjs';
+import { detectBooking, socialsOf } from '../../base/contacts.mjs';
 import { takesAppointments } from '../../base/lead-scores.mjs';
 import { isMobile, isUsableEmail } from '../../base/policy.mjs';
 import { classifyWeb } from '../../base/web-kind.mjs';
@@ -15,17 +15,24 @@ const got = (id, points, of, why) => ({ id, got: points, of, why }), unknown = (
 // The words of grade.mjs, but a word has to begin with them: "spare parts" is no spa. Short ones are whole words
 const starts = (w) => { const t = w.trim(); return `\\b${t}${t.length < 5 && (w !== t || t.length < 4) ? 's?\\b' : ''}`; };
 const RULES = CATEGORY_RULES.map(r => ({ group: r.group, tier: r.tier, re: new RegExp(r.kws.map(starts).join('|')) }));
-const PUBLIC = /\b(playground|park|temple|church|mosque|gurudwara|monument|museum|library|bus (stop|station)|police|post office|government|atm|cemetery)\b|^garden$/;
-const SHOP = /\b(stores?|shops?|supplier|wholesaler|dealer|showroom|pharmacy|mart|supermarket)\b/, SERVICE = /barber|tattoo|piercing|repair|service|salon/;
+// Google's names that those words miss or get wrong
+const MORE = [
+  { group: 'Other / Unclear', tier: 'UNCLEAR', re: /\blaser (cut|engrav|mark)|\bauditorium/ },
+  { group: 'Doctor / Clinic', tier: 'HIGH', re: /massage|optometr|\boptician|counsell?or|otolaryng|patholog|sonolog|x-ray|\bmri\b|blood test|dialysis|diabet|nursing home/ },
+  { group: 'Personal appointments', tier: 'HIGH', re: /pet groom|astrolog|numerolog|mehndi|henna|meditation|gymnast/ },
+  { group: 'Photography / Events', tier: 'HIGH', re: /\bcaterer/ },
+];
+const PUBLIC = /\b(playground|(?<!\b(water|amusement|theme|business|technology|software|industrial|it) )park|temple|church|mosque|gurudwara|monument|museum|library|bus (stop|station)|police|post office|government|atm|cemetery)\b|^garden$/;
+const SHOP = /\b(stores?|shops?|supplier|wholesaler|dealer|showroom|pharmacy|mart|supermarket|equipment|supplies|dental laborator(y|ies))\b/, SERVICE = /barber|tattoo|piercing|repair|service|salon(?! equipment)/;
 export function kindOf(category) {
   const c = String(category ?? '').toLowerCase().trim();
   if (PUBLIC.test(c)) return { group: 'Public place', tier: 'PUBLIC' };
   if (SHOP.test(c) && !SERVICE.test(c)) return { group: 'Retail / Store', tier: 'LOW' };
-  return RULES.find(r => r.re.test(c)) ?? { group: 'Other / Unclear', tier: 'UNCLEAR' };
+  return [...MORE, ...RULES].find(r => r.re.test(c)) ?? { group: 'Other / Unclear', tier: 'UNCLEAR' };
 }
 const BOOKS = { VERY_HIGH: 10, HIGH: 7, MEDIUM: 5, UNCLEAR: 3, LOW: 1, PUBLIC: 0 };
 const isRepair = (k) => k.group.startsWith('Repair'), usuallyBooks = (k) => ['VERY_HIGH', 'HIGH'].includes(k.tier) || (k.tier === 'MEDIUM' && !isRepair(k));
-const pointsOfKind = (k, sells) => (sells === 'booking' ? (isRepair(k) ? BOOKS.UNCLEAR : BOOKS[k.tier]) : k.tier === 'PUBLIC' ? 0 : k.tier === 'UNCLEAR' ? 5 : 10);
+const pointsOfKind = (k, sells, named) => (sells === 'booking' ? (isRepair(k) ? BOOKS.UNCLEAR : BOOKS[k.tier]) : k.tier === 'PUBLIC' ? 0 : named ? 10 : 5); // people look up any business that has a name for what it does
 
 // ---------- what the brand sells ----------
 const PROBLEMS = [['web', 'not_mobile', 5, 'not made for phones'], ['web', 'no_seo', 4, 'weak Google basics'], ['web', 'no_ssl', 3, 'not secure'], ['web', 'thin', 2, 'very little text'], ['geo', 'no_schema', 1, 'no details for search engines']];
@@ -41,10 +48,10 @@ function needsWebsite(l, check) {
 }
 function needsBooking(l, kind) {
   const yes = (points, why) => got('need', points, 25, why), says = takesAppointments(l);
-  if (l.booking_link || l.has_booking === 'YES') return yes(10, 'They use another booking tool');
+  if (l.booking_link || l.has_booking === 'YES' || detectBooking(l.website)) return yes(10, 'They use another booking tool');
   if (!says && !usuallyBooks(kind)) return yes(0, 'No sign of appointments');
-  if (['own', 'free_site'].includes(classifyWeb(l.website).kind) && !['social', 'directory'].includes(classifyWeb(l.website).group) && l.has_booking !== 'NO') return unknown('need', 'Their website could not be read');
-  return says ? yes(25, 'Google says they take appointments. No online booking found') : yes(18, 'This kind usually takes appointments. No online booking found');
+  if (l.website && classifyWeb(l.website).group !== 'social' && l.has_booking !== 'NO') return unknown('need', 'Their website could not be read');
+  return says ? yes(25, 'Google says they take appointments. We know of no online booking') : yes(18, 'This kind usually takes appointments. We know of no online booking');
 }
 
 // ---------- the same for every brand ----------
@@ -69,7 +76,7 @@ function reputation(l, lines) {
   if (!(l.review_count >= FEW)) return [unknown('stars', 'Fewer than 10 reviews'), unknown('bad', 'Fewer than 10 reviews')];
   const by = lines.findLast(x => x.by_star)?.by_star ?? {}, all = [1, 2, 3, 4, 5].reduce((n, s) => n + (by[s] ?? 0), 0), bad = all ? ((by[1] ?? 0) + (by[2] ?? 0)) / all : null;
   return [l.rating ? got('stars', step(l.rating, [[4.5, 8], [4, 6], [3.5, 3]]), 8, `${l.rating} stars`) : unknown('stars', 'Google shows no stars'),
-    all >= FEW ? got('bad', bad < 0.05 ? 7 : bad < 0.1 ? 5 : bad <= 0.2 ? 2 : 0, 7, `${Math.round(bad * 100)}% bad reviews`) : unknown('bad', 'The number for each star is not known')];
+    all >= FEW ? got('bad', bad < 0.05 ? 7 : bad < 0.1 ? 5 : bad <= 0.2 ? 2 : 0, 7, `${Math.floor(bad * 100)}% bad reviews`) : unknown('bad', 'The number for each star is not known')];
 }
 const ACCOUNTS = [[4, ['instagram']], [2, ['facebook']], [1, ['youtube', 'linkedin', 'twitter']]]; // 3 more for a post in the last 30 days, which nobody can check yet
 function social(l) {
@@ -85,7 +92,7 @@ function reach(l) {
 // l: a find. know: { near: { middle, where } or null, lines: its review history from old to new, check: what a person found about its website, now }
 // brand: { sells: 'websites' | 'booking' }. may: a score can give it the brand's label
 export function scoreFind(l, { near, lines, check, now }, { sells }) {
-  const kind = kindOf(l.category), parts = [sells === 'booking' ? needsBooking(l, kind) : needsWebsite(l, check), got('kind', pointsOfKind(kind, sells), 10, l.category || 'Kind not known'), demand(l, near), ...activity(lines, now), ...reputation(l, lines), social(l), reach(l)];
+  const kind = kindOf(l.category), parts = [sells === 'booking' ? needsBooking(l, kind) : needsWebsite(l, check), got('kind', pointsOfKind(kind, sells, !!String(l.category ?? '').trim()), 10, l.category || 'Kind not known'), demand(l, near), ...activity(lines, now), ...reputation(l, lines), social(l), reach(l)];
   const checked = parts.reduce((n, p) => n + p.of, 0), points = parts.reduce((n, p) => n + p.got, 0);
   return { score: checked >= LEAST ? Math.round(points / checked * 100) : null, checked, need: parts[0].got, may: sells !== 'booking' || !['LOW', 'PUBLIC'].includes(kind.tier), parts };
 }

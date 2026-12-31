@@ -35,7 +35,7 @@ export const scoreSome = (b, keys) => { if (keys.length) save(b, keys, neighbour
 // All of them, a few at a time, so the app goes on answering
 export async function scoreAll(b) {
   const near = neighbours(b), keys = b.db.prepare(`SELECT l.key FROM gmaps_leads l WHERE ${FINDS}`).all().map(r => r.key);
-  for (let i = 0; i < keys.length && !isOff(b); i += AT_ONCE) { save(b, keys.slice(i, i + AT_ONCE), near); await breathe(); }
+  for (let i = 0; i < keys.length; i += AT_ONCE) { if (isOff(b)) return; save(b, keys.slice(i, i + AT_ONCE), near); await breathe(); }
   b.setSetting('scoredDay', startOfIndiaDay(b.now()));
 }
 // Once a day, because time passes and neighbours change

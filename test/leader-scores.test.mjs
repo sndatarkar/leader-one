@@ -1,11 +1,11 @@
 // The scores of each brand as they are saved, the labels, and the lists once the owner switched them on. Invented businesses only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FITS, labelsOf, scoresOn } from '../base/lead-scores.mjs';
+import { BEST, FITS, labelsOf, scoresOn } from '../base/lead-scores.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
 import { stateOf } from '../tools/leader/db.mjs';
 import { toCSV } from '../tools/leader/export.mjs';
-import { withScores } from '../tools/leader/finds.mjs';
+import { select, withScores } from '../tools/leader/finds.mjs';
 import { nightly, scoreAll, scoreSome } from '../tools/leader/scores.mjs';
 import { makeOffice, MEET, RAJ } from './helpers/base.mjs';
 
@@ -42,6 +42,20 @@ test('the label follows the limits, and what a person chose stands above every s
   assert.ok(w.undo(none.undo).error, 'changed again since'); assert.equal(w.undo(back.undo).ok, true); assert.deepEqual(w.label('a'), []); assert.ok((await w.post(w.at('a') + '/label', { brands: [7] })).error); assert.ok((await w.post(w.at('a') + '/label', { brands: 'x' })).error); assert.ok((await w.post(w.at('zz') + '/label', { brands: [1] })).error);
   assert.deepEqual(w.db.prepare(`SELECT key FROM gmaps_leads l WHERE ${FITS(MEET)} ORDER BY key`).all().map(x => x.key), ['shop']);
 });
+test('60 gives the label and 59 does not. Of two equal scores the one that is needed more comes first', () => {
+  const w = office(), put = w.db.prepare('INSERT INTO lead_scores (key,brand_id,score,checked,need,may,parts_json,at) VALUES (?,?,?,80,?,?,?,1)'); for (const k of ['a', 'b', 'c', 'd']) w.find(k);
+  put.run('a', RAJ, 60, 5, 1, '[]'); put.run('a', MEET, 59, 5, 1, '[]'); put.run('b', RAJ, 70, 5, 1, '[]'); put.run('b', MEET, 70, 18, 1, '[]'); put.run('c', RAJ, 70, 5, 1, '[]'); put.run('c', MEET, 70, 5, 1, '[]'); put.run('d', RAJ, 61, 5, 1, '[]'); put.run('d', MEET, 99, 5, 0, '[]');
+  assert.deepEqual([w.label('a'), w.label('b'), w.label('c'), w.label('d')], [[RAJ], [MEET, RAJ], [RAJ, MEET], [RAJ]]); const fits = (id) => w.db.prepare(`SELECT key FROM gmaps_leads l WHERE ${FITS(id)} ORDER BY key`).all().map(x => x.key).join(''); assert.equal(fits(RAJ), 'abcd'); assert.equal(fits(MEET), 'bc');
+  assert.deepEqual(w.db.prepare(`SELECT key FROM gmaps_leads l ORDER BY ${BEST} DESC, key`).all().map(x => x.key), ['b', 'c', 'd', 'a'], 'a score that gives no label does not lift a find');
+});
+test('a run that was stopped is done again. The old page keeps its order', async () => {
+  const w = office(); w.street(); w.b.setSetting('toolsOff', ['leader']); await nightly(w.b); assert.equal(w.count('lead_scores'), 0); w.b.setSetting('toolsOff', []); await nightly(w.b); assert.equal(w.count('lead_scores'), 12);
+  w.db.exec(`UPDATE gmaps_leads SET tw_score=99 WHERE key='c'; UPDATE gmaps_leads SET review_count=400 WHERE key='e'`); await scoreAll(w.b); await w.post('scores/use', { on: true }); assert.equal(select(w.b, {}).rows[0].key, 'e'); assert.equal(select(w.b, {}, { old: true }).rows[0].key, 'c');
+});
+test('the status of a find that was kept for another brand is changed at the customer', async () => {
+  const w = office(); w.street(); await scoreAll(w.b); await w.post('scores/use', { on: true }); await w.post(w.at('a') + '/label', { brands: [MEET] }); const { customerId } = await w.post(w.at('a') + '/keep'); assert.equal((await w.get(w.at('a'))).statusAtCustomer, true); assert.equal((await w.get(w.at('b'))).statusAtCustomer, false);
+  assert.match((await w.post(w.at('a') + '/save', { status: 'won' })).error, /customer/); assert.equal((await w.post(w.at('a') + '/save', { notes: 'Nice people' })).ok, true); const c = w.b.customers.get(customerId, w.owner); assert.equal(c.brands[RAJ].status, 'new'); assert.equal(w.db.prepare('SELECT COUNT(*) n FROM customer_brands WHERE customer_id=? AND brand_id=1').get(customerId).n, 0);
+});
 test('until the owner switches them on, nothing changes. Only the owner sees the comparison', async () => {
   const w = office(); w.street(); w.db.exec(`UPDATE gmaps_leads SET tw_score=99 WHERE key='c'; UPDATE gmaps_leads SET email='', review_count=400 WHERE key='e'`); await scoreAll(w.b); const before = await w.get('new');
   assert.equal(before.rows[0].key, 'c'); assert.equal(before.rows[0].scores, undefined); assert.equal((await w.get(w.at('a'))).scores, undefined); assert.equal((await w.get('scores', w.gita)).code, 403); assert.equal((await w.post('scores/use', { on: true }, w.gita)).code, 403);
@@ -64,8 +78,8 @@ test('Keep makes a customer for the brand of the label. Only a brand with a list
 test('a search scores what it touched, and a new website address is judged again', async () => {
   const w = office({ google: { ready: async () => true, runCell: async (cell) => [{ key: 'g1', job_id: cell.job_id, name: 'Demo New', maps_url: '', place_id: 'g1', cid: '', address: '', locality: 'Sadar', lat: null, lng: null, phone: '919000077777', website: '', category: 'Dentist', rating: 4.6, review_count: 100, hours_json: '{}', description: '', services_json: '[]', doctor_name: '', socials_json: '{}', email: '', booking_link: '', whatsapp: '', branch_count: 1, areas_json: '{}', queries_json: '{}', found_count: 1, first_seen: 1, last_seen: 1, ts: 1 }] } });
   w.street(); await w.post('searches', { city: 'Sample City', areas: ['Sadar'], kinds: ['Dentist'], most: 5 }); await stateOf(w.b).end; assert.ok(w.row('g1', RAJ)); assert.equal(w.row('a', RAJ), undefined);
-  w.db.exec(`UPDATE gmaps_leads SET website='https://demo-old.example', audit_json='{"web":{"dead":true},"geo":{}}', audit_status='ok' WHERE key='a'`); w.db.prepare(`INSERT INTO site_checks (key,website,state) VALUES ('a','https://demo-old.example','person')`).run(); scoreSome(w.b, ['a']); assert.deepEqual(part(w.row('a', RAJ), 'need'), [22, 25]);
-  const r = await w.post('sites/a/address', { website: 'https://demo-new.example' }); assert.equal(r.ok, true); assert.deepEqual(part(w.row('a', RAJ), 'need'), [0, 0], 'nobody read the new one yet'); assert.equal(w.undo(r.undo).ok, true); assert.deepEqual(part(w.row('a', RAJ), 'need'), [22, 25]);
+  w.db.exec(`UPDATE gmaps_leads SET has_booking='NO', has_social='NO', socials_json='{"facebook":["https://facebook.com/old"]}', website='https://demo-old.example', audit_json='{"web":{"dead":true},"geo":{}}', audit_status='ok' WHERE key='a'`); w.db.prepare(`INSERT INTO site_checks (key,website,state) VALUES ('a','https://demo-old.example','person')`).run(); scoreSome(w.b, ['a']); assert.deepEqual(part(w.row('a', RAJ), 'need'), [22, 25]);
+  const r = await w.post('sites/a/address', { website: 'https://demo-new.example' }); assert.equal(r.ok, true); assert.deepEqual(part(w.row('a', RAJ), 'need'), [0, 0], 'nobody read the new one yet'); assert.deepEqual([part(w.row('a', MEET), 'need'), part(w.row('a', RAJ), 'social')], [[0, 0], [0, 0]]); assert.equal(w.undo(r.undo).ok, true); assert.deepEqual(part(w.row('a', RAJ), 'need'), [22, 25]); assert.deepEqual(part(w.row('a', MEET), 'need'), [18, 25]); assert.match(w.db.prepare(`SELECT socials_json s FROM gmaps_leads WHERE key='a'`).get().s, /old/);
 });
 test('a download has the label, both scores and the accounts, and only once they are switched on', async () => {
   const w = office(); w.street(); w.db.exec(`UPDATE gmaps_leads SET website='https://www.instagram.com/demoa' WHERE key='a'`); await scoreAll(w.b); const rows = () => withScores(w.b, w.db.prepare(`SELECT * FROM gmaps_leads WHERE key='a'`).all()), head = () => toCSV(rows(), false, 'timewheel').split('\n')[0];

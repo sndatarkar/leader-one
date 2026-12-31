@@ -80,7 +80,7 @@ export function findHtml(P, f, st = {}, brands = []) {
   h += `<h3 style="margin-top:22px">What is missing</h3>${gaps.length ? `<div class="fl" style="gap:6px">${gaps.map(g => P.chip(gapWord(g))).join('')}</div>` : `<p class="s">${f.grade ? 'Nothing was found missing.' : 'Not checked'}</p>`}`;
   if (f.say && !f.never) h += `<h3 style="margin-top:22px">What to say</h3><div class="say"><p${lang(f.say)}>${esc(f.say)}</p></div><div class="fl" style="margin-top:10px">${btn('Copy the text', { a: 'copy', v: f.say })}</div>`;
   const v = { status: f.status || 'new', notes: f.notes ?? '', ...st };
-  h += `<form novalidate data-f="save" style="margin-top:22px">${field({ id: 'ld-status', label: 'Status', value: v.status, options: options(STATUS) })}${field({ id: 'ld-notes', label: 'Note', type: 'textarea', value: v.notes, help: 'Such as who you spoke to.', more: `maxlength="4000"${lang(v.notes)}` })}<div class="fl">${btn('Save')}</div></form>`;
+  h += `<form novalidate data-f="save" style="margin-top:22px">${f.statusAtCustomer ? '<p class="s">Open the customer to change the status.</p>' : field({ id: 'ld-status', label: 'Status', value: v.status, options: options(STATUS) })}${field({ id: 'ld-notes', label: 'Note', type: 'textarea', value: v.notes, help: 'Such as who you spoke to.', more: `maxlength="4000"${lang(v.notes)}` })}<div class="fl">${btn('Save')}</div></form>`;
   return h + '</div>';
 }
 
@@ -133,7 +133,7 @@ async function openFind(el, url, ctx, leaves = () => false) {
       if (r.error) P.fieldError(el, 'ld-email', r.error); else if (S.typed[key]) delete S.typed[key].email;
       return;
     }
-    const typed = S.typed[key], body = { status: el.querySelector('#ld-status').value, notes: el.querySelector('#ld-notes').value };
+    const typed = S.typed[key], body = { status: el.querySelector('#ld-status')?.value ?? (f.status || 'new'), notes: el.querySelector('#ld-notes').value };
     delete S.typed[key];
     // a status nobody touched is not sent, or it would undo what someone else set meanwhile
     const r = await ctx.act(at(key) + '/save', body.status === (f.status || 'new') ? { notes: body.notes } : body);
@@ -161,10 +161,10 @@ export function countsHtml(P, c, brands = []) {
 export const rowsHtml = (P, rows, filtered) => (rows.length ? rows.map(r => P.row({ href: `/leader/all/${findCode(r.key)}`, mark: r.score ?? '', title: r.name, line: rowLine(r), time: r.rating ? `${r.rating} ★` : '', current: false })).join('')
   : P.empty('hello', filtered ? 'No finds match' : 'No finds yet', filtered ? 'Try All, or fewer filters.' : 'Search for businesses to start.', filtered ? '' : P.btn('Find businesses', { href: '/leader/find' })));
 
-function filtersHtml(P, f, searches, brands) {
+export function filtersHtml(P, f, searches, brands) {
   const s = (key, label, opts) => P.field({ id: 'ld-f-' + key, label, value: f[key] ?? '', options: opts });
   return P.field({ id: 'ld-f-q', label: 'Search', type: 'search', value: f.q ?? '', more: 'placeholder="Name, area, phone or email"' })
-    + `<details${S.more ? ' open' : ''} data-d="more"><summary>More filters</summary><div class="fr">${s('sort', 'Sort by', options(SORTS))}${s('status', 'State', [...any('Any', STATUS), ['notfit', 'Not a fit']])}${brands ? s('brand', 'For which brand', [['', 'Any'], ...brands.map(b => [b.id, b.name]), ['both', 'Both'], ['none', 'No label']]) + P.field({ id: 'ld-f-min', label: 'Lowest score', type: 'number', value: f.min ?? '', more: 'min="1" max="100"' }) : s('priority', 'Priority', any('Any', PRIO)) + s('grade', 'Grade', [['', 'Any'], ...GRADES.map(g => [g, g])])}${s('gap', "What's missing", any('Anything', GAPS))}${s('webkind', 'Website type', any('Any', WEBKIND))}${s('webgroup', 'Free page type', any('Any', WEBGROUP))}${s('search', 'From search', searchOptions(searches))}<label class="ck"><input type="checkbox" id="ld-f-email"${f.email ? ' checked' : ''}><span>Has email</span></label></div></details>`;
+    + `<details${S.more ? ' open' : ''} data-d="more"><summary>More filters</summary><div class="fr">${s('sort', 'Sort by', options(SORTS))}${s('status', 'State', [...any('Any', STATUS), ['notfit', 'Not a fit']])}${brands ? s('brand', 'For which brand', [['', 'Any'], ...brands.map(b => [b.id, b.name]), ['both', 'Both'], ['none', 'No label']]) + P.field({ id: 'ld-f-min', label: 'Lowest score', type: 'number', value: f.min ?? '', more: 'min="1" max="100"' }) : s('priority', 'Priority', any('Any', PRIO)) + s('grade', 'Grade', [['', 'Any'], ...GRADES.map(g => [g, g])])}${s('gap', "What's missing", any('Anything', GAPS))}${s('webkind', 'Website type', any('Any', WEBKIND))}${s('webgroup', 'Free page type', any('Any', WEBGROUP))}${s('search', 'From search', searchOptions(searches))}<label class="ck"><input type="checkbox" id="ld-f-email"${f.email === '1' ? ' checked' : ''}><span>Has email</span></label></div></details>`;
 }
 
 async function allPage(el, ctx, code) {
@@ -192,7 +192,7 @@ async function allPage(el, ctx, code) {
       r = await ctx.api(`${API}finds${findsQuery(S.f, got.length)}`);
       if (n !== asked || !el.isConnected) return stop();
       if (r.error) { stop(); return P.toast(r.error); }
-      if (!!r.scores !== !!S.on) { S.on = !!r.scores; for (const k of S.on ? ['grade', 'priority'] : ['brand', 'min']) S.f[k] = ''; q('#ld-quick').innerHTML = quick(); filters(); } // the owner switched them on or back
+      if (!!r.scores !== !!S.on) { S.on = !!r.scores; for (const k of S.on ? ['grade', 'priority'] : ['brand', 'min']) S.f[k] = ''; if (!S.on && S.f.email === '0') S.f.email = ''; stop(); filters(); return changed(); } // the owner switched them on or back
       got = [...got, ...r.rows];
     } while (r.rows.length && got.length < Math.min(S.shown, r.total));
     stop();
@@ -422,7 +422,7 @@ async function searchesPage(el, ctx) {
     const limit = Number(q('#ld-c-limit').value), ok = Number.isInteger(limit) && limit >= 1 && limit <= 500;
     P.fieldError(el, 'ld-c-limit', ok ? '' : 'Write a number from 1 to 500.');
     if (!ok) return;
-    const r = await ctx.api(API + 'contacts', { grade: q('#ld-c-grade').value, priority: q('#ld-c-priority').value, limit });
+    const r = await ctx.api(API + 'contacts', { ...(!q('#ld-c-grade').closest('.f').hidden && { grade: q('#ld-c-grade').value, priority: q('#ld-c-priority').value }), limit });
     if (r.error) return P.toast(r.error);
     P.toast(r.said ?? 'Looking for contact details');
     load();
