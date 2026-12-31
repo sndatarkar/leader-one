@@ -1,86 +1,126 @@
-// One brand at a time, and Rajmudra's list of first emails by label and score. Invented businesses only.
+// One person, two brands or two tools: no second first email, no answer from the wrong mailbox, no reply that nobody sees.
+// And what an Undo, or a deletion, may never leave behind. Invented people only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { otherBrand } from '../base/two-brands.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { giveAccess } from '../base/access.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
-import { listEmails, openDraft } from '../tools/mailer/drafts.mjs';
-import { approve, canSend } from '../tools/mailer/queue.mjs';
-import { scoreAll } from '../tools/leader/scores.mjs';
-import { makeOffice, MEET, RAJ } from './helpers/base.mjs';
+import { initOutreach } from '../outreach/db.mjs';
+import { makeRoutes } from '../outreach/routes.mjs';
+import { importRows } from '../tools/prospector/import.mjs';
+import { decide } from '../tools/prospector/review.mjs';
+import { MEET, RAJ } from './helpers/base.mjs';
+import { mailOffice, MONDAY } from './helpers/mail.mjs';
+import { makeDb } from './helpers/outreach.mjs';
 
-const { found } = await allTools(), DAY = 86400_000;
+const { found } = await allTools(), MIN = 60_000, DAY = 86_400_000, WHO = 'me@sample-coach.example';
+const meetBox = () => { const m = { ready: true, domain: 'meet.example', address: 'asha@meet.example', out: [], inbox: [], async send(x) { m.out.push(x); }, async findSent(id) { return m.out.some(x => x.messageId === id); },
+  async fetchNew() { return { messages: m.inbox.splice(0), state: { n: 1 }, more: false }; }, async check() { const ok = { ok: true, detail: 'Fine.' }; return { smtp: ok, imap: ok, spf: ok, dkim: ok, dmarc: ok }; } }; return m; };
 function office() {
-  const w = makeOffice(), tools = makeTools({ O: w.O, found, now: w.clock.now, outside: { web: { fetchText: async () => null, fetchStatus: async () => 0 }, readSite: async () => 'Demo Dental. We let children sit in the chair before any treatment. '.repeat(5), google: { ready: async () => false, runCell: async () => [] } }, log: (...a) => { throw new Error(a.join(' ')); } });
-  const call = async (method, path, body = {}, user = w.owner) => { const r = await tools.answer(user, method, new URL('http://x/api/leader/' + path), async () => JSON.stringify(body)); return r?.code === 200 ? r.data : { ...r?.data, code: r?.code }; };
-  const get = (path, user) => call('GET', path, {}, user), post = (path, body, user) => call('POST', path, body, user), at = (key) => `finds/${encodeURIComponent(key)}`;
-  const find = (key, d = {}) => w.lead({ key, name: 'Demo ' + key, email: `hello@${key}.example`, category: 'Dentist', locality: 'Sadar', rating: 4.6, review_count: 100, has_booking: 'UNKNOWN', has_social: 'UNKNOWN', ...d });
-  const list = () => listEmails(w.O, 'write').rows.map(r => r.key), claude = async (name, args = {}) => tools.claude.call(name, args);
-  // an email of the other brand to this address, some days ago
-  const meet = (email, ago, d = {}) => {
-    const had = w.db.prepare(`SELECT customer_id id FROM customer_contacts WHERE kind='email' AND same=?`).get(email)?.id, customerId = d.customerId ?? had ?? w.add({ name: 'Demo of ' + email, email, brandId: MEET }).id;
-    if (d.customerId) w.db.prepare(`INSERT INTO customer_contacts (customer_id,kind,value,same,tool,added_at) VALUES (?,'email',?,?,'mailer',1)`).run(customerId, email, email);
-    const contact = w.db.prepare(`SELECT id FROM customer_contacts WHERE kind='email' AND same=? AND customer_id=?`).get(email, customerId).id;
-    w.db.prepare(`INSERT INTO emails_out (tool,ref,customer_id,contact_id,to_email,brand_id,subject,body,approved_by,approved_at,leave_at,sent_at,state,first,test) VALUES ('mailer',?,?,?,?,2,'Hi','Hello',1,1,1,?,?,0,?)`).run(String(Math.random()), customerId, contact, email, w.clock.t - ago * DAY, d.state ?? 'sent', d.test ?? 0);
+  const meet = meetBox(), w = mailOffice({ only: found, outside: { meetMailer: meet, checksOff: true, reader: { read: async () => ({ ok: false }) } } });
+  w.O.setSetting('prospectSending', { live: true }); w.O.setSetting('prospectInbox', { lastOkAt: MONDAY }); w.O.setSetting('prospects', { ...w.O.getSetting('prospects', {}), senderName: 'Olive', business: 'Sample Meet', address: '2 Sample Road, Nagpur', testAddress: 'owner@meet.example' });
+  const ask = (tool, who) => async (p, body = {}) => { const r = await w.tools.answer(who, 'POST', new URL(`http://localhost/api/${tool}${p}`), async () => JSON.stringify(body)); return { code: r?.code ?? 404, ...r?.data }; };
+  const post = ask('prospector', w.ravi), mailer = ask('mailer', w.gita), get = async (p) => (await w.tools.answer(w.ravi, 'GET', new URL('http://localhost/api/prospector' + p), async () => '{}')).data;
+  const written = async (yes) => {
+    const id = w.prospect('sample-coach.example'), t = (await get('/settings')).templates.find(x => x.number === 1); await post(`/people/${id}/draft`, { template: t.id }); const e = (await get(`/people/${id}`)).sequence.open_id;
+    await post(`/emails/${e}/save`, { subject: 'Your bookings', body: 'Hello Asha,\n\nI saw your page.' }); if (yes) assert.ok(!(await post(`/emails/${e}/approve`)).error); return { id, e };
   };
-  const other = (key) => otherBrand(w.O, RAJ, w.clock.t)(w.db.prepare('SELECT * FROM gmaps_leads WHERE key=?').get(key));
-  // a draft Claude wrote, or one a person started
-  const draft = (key, by = 'claude') => { const id = openDraft(w.O, key, by === 'claude' ? null : w.owner).id; const note = by === 'claude' ? Number(w.db.prepare(`INSERT INTO analyses (lead_key,reason,facts_json,status,created_at) VALUES (?,'x','{"site":""}','claude',?)`).run(key, w.clock.t).lastInsertRowid) : null; w.db.prepare(`UPDATE messages SET status='draft', subject='Your clinic', body='Hello, a few words for you.', analysis_id=?, edited=? WHERE id=?`).run(note, by === 'claude' ? 0 : 1, id); return id; };
-  const yes = (id, user = w.owner) => approve(w.O, id, user, { warningsAck: true }), row = (id) => w.db.prepare('SELECT * FROM messages WHERE id=?').get(id);
-  return { ...w, tools, call, get, post, at, find, list, claude, meet, other, draft, yes, row, undo: (token) => w.b.undo.back(token, w.owner) };
+  // Prospector's first email has left, and a day later Mailer's email to the same address
+  const bothWrote = async () => { const x = await written(true); await post(`/emails/${x.e}/send`, { live: true }); w.clock.add(MIN); await w.go(2); const c = w.person({ email: WHO }); w.clock.add(DAY); w.O.setSetting('prospectInbox', { lastOkAt: w.clock.t }); w.queue(c, { brandId: MEET }); w.clock.add(MIN); await w.go(3); assert.equal(meet.out.length, 2); return { ...x, c }; };
+  const hear = async (d) => { meet.inbox.push({ messageId: `<m${Math.random()}@x>`, ids: [], subject: 'Re: Hi', text: 'Yes please, start the work', receivedAt: w.clock.t, ...d }); w.clock.add(10 * MIN); await w.go(2); };
+  return { ...w, meet, post, mailer, get, written, bothWrote, hear, undo: (r) => w.b.undo.back(r.undo, w.ravi), em: (e) => w.db.prepare('SELECT * FROM prospect_emails WHERE id=?').get(e), out: () => w.db.prepare('SELECT * FROM emails_out ORDER BY id').all() };
 }
 
-test('30 days after the last email of the other brand, and not before', () => {
-  const w = office(); for (const k of ['a', 'b', 'c', 'd', 'e']) w.find(k); w.meet('hello@a.example', 29); w.meet('hello@b.example', 60); w.meet('Hello@b.example'.toLowerCase(), 31); w.meet('hello@c.example', 5, { test: 1 }); w.meet('hello@d.example', 5, { state: 'back' });
-  assert.deepEqual(w.list(), ['b', 'c', 'd', 'e']); assert.equal(w.other('a').waits, true); assert.equal(w.other('b').waits, false); assert.equal(w.other('c'), null); assert.equal(w.other('e'), null); w.clock.add(DAY); assert.ok(w.list().includes('a'));
+test('one first email for each address: what Mailer wrote stops Prospector\'s, with the reason', async () => {
+  const w = office(), { id, e } = await w.written(true); w.queue(w.person({ email: WHO }), { brandId: MEET }); w.clock.add(MIN); await w.go(2); assert.equal(w.meet.out.length, 1);
+  const s = (await w.get(`/people/${id}`)).sequence; assert.equal(s.state, 'halted'); assert.match(s.why, /already got a first email/);
+  for (const p of ['send', 'copy']) assert.match((await w.post(`/emails/${e}/${p}`, { live: true })).error, /already got a first email/, p);
 });
-test('known by another address, by their customer, or only by Prospector', () => {
-  const w = office(); for (const k of ['a', 'b', 'c', 'd']) w.find(k); w.db.exec(`UPDATE gmaps_leads SET website='https://www.demo-site.example/' WHERE key='c'`);
-  const c = w.add({ name: 'Demo a', email: 'hello@a.example' }).id; w.meet('boss@elsewhere.example', 3, { customerId: c }); assert.equal(w.other('a').waits, true);
-  const p = w.prospect('b-coach.example', { email: 'hello@b.example' }), q = w.prospect('demo-site.example', { email: 'x@y.example' }), sent = w.db.prepare(`INSERT INTO prospect_emails (prospect_id,number,subject,body,status,created_by,approved_by,approved_at,copied_at,sent_at) VALUES (?,1,'Hi','Hello','sent',1,1,1,?,?)`); sent.run(p, w.clock.t - DAY, w.clock.t - DAY); sent.run(q, w.clock.t - DAY, null);
-  assert.deepEqual([w.other('b').waits, w.other('b').secret], [true, true]); assert.equal(w.other('c').waits, true, 'the same website'); assert.deepEqual(w.list(), ['d']);
+test('both approved before either left: one leaves, the other goes back to a person', async () => {
+  const w = office(), { e } = await w.written(true); await w.post(`/emails/${e}/send`, { live: true }); w.queue(w.person({ email: WHO }), { brandId: MEET }); w.clock.add(MIN); await w.go(6); assert.equal(w.meet.out.length, 1);
 });
-test('after an answer, a stop or a no to the other brand Claude leaves them alone, however long ago', () => {
-  const w = office(); for (const [k, status] of [['a', 'replied'], ['b', 'interested'], ['c', 'lost'], ['d', 'client'], ['e', 'contacted'], ['f', null]]) { w.find(k); const id = w.add({ name: 'Demo ' + k, email: `hello@${k}.example`, brandId: MEET }).id; if (status) w.b.customers.setStatus(id, MEET, status, w.owner); else w.b.customers.stopEmails(id, MEET, 'They asked', w.owner); }
-  w.clock.add(400 * DAY); assert.deepEqual(w.list(), ['e']); for (const k of ['a', 'b', 'c', 'd', 'f']) assert.equal(w.other(k).answered, true, k);
+test('an email approved after Prospector\'s left is not a first one, and goes', async () => { await office().bothWrote(); });
+
+test('an approval can\'t be undone once the email was copied or handed to the sender', async () => {
+  const a = office(), x = await a.written(), yes = await a.post(`/emails/${x.e}/approve`); assert.ok(!(await a.post(`/emails/${x.e}/copy`)).error); assert.ok(a.undo(yes).error); assert.equal(a.em(x.e).status, 'approved');
+  const b = office(), y = await b.written(), ok = await b.post(`/emails/${y.e}/approve`), sent = await b.post(`/emails/${y.e}/send`, { live: true }); assert.ok(b.undo(ok).error); assert.equal(b.em(y.e).status, 'approved');
+  assert.ok(b.undo(sent).ok, 'the last step can'); assert.equal(b.count('prospect_outbox'), 0);
 });
-test('the approval asks again. An answer stops what Claude wrote, and not what a person wrote', () => {
-  const w = office(); for (const k of ['a', 'b', 'c', 'd']) w.find(k); const [a, b, c, d] = [w.draft('a'), w.draft('b'), w.draft('c', 'person'), w.draft('d')];
-  w.meet('hello@a.example', 2); assert.match(w.yes(a).error, /Another brand wrote to them/); assert.equal(w.row(a).status, 'draft'); w.clock.add(28 * DAY); assert.equal(w.yes(a).ok, true);
-  for (const k of ['b', 'c']) w.b.customers.setStatus(w.add({ name: 'Demo ' + k, email: `hello@${k}.example`, brandId: MEET }).id, MEET, 'replied', w.owner);
-  assert.match(w.yes(b).error, /answered another brand/); assert.equal(w.yes(c).ok, true); w.db.prepare('UPDATE messages SET edited=1 WHERE id=?').run(b); assert.equal(w.yes(b).ok, true); assert.equal(w.yes(d).ok, true);
-});
-test('and so does the last check, when the other brand was quicker', () => {
-  const w = office(); for (const k of ['a', 'b', 'c']) w.find(k); const [a, b, c] = [w.draft('a'), w.draft('b'), w.draft('c')]; for (const id of [a, b, c]) assert.equal(w.yes(id).ok, true);
-  w.meet('hello@a.example', 0, { state: 'sending' }); w.b.customers.setStatus(w.add({ name: 'Demo b', email: 'hello@b.example', brandId: MEET }).id, MEET, 'replied', w.owner);
-  const why = (id) => { const r = canSend(w.O, w.row(id)); return [r.final, r.reason]; }; w.O.setSetting('sending', { live: true }); w.O.setSetting('inbox', { lastOkAt: w.clock.t }); w.O.setSetting('identity', { senderName: 'Olive', legalName: 'Sample Media', address: 'Sample Road' });
-  assert.deepEqual(why(a), [true, 'another brand wrote to them less than 30 days ago']); assert.equal(why(b)[0], true); assert.match(why(b)[1], /answered another brand/); assert.notEqual(why(c)[0], true);
-});
-test('what only Prospector knows is not told', () => {
-  const w = office(); w.find('a'); const a = w.draft('a'), p = w.prospect('a-coach.example', { email: 'hello@a.example' }); w.db.prepare(`INSERT INTO prospect_emails (prospect_id,number,subject,body,status,created_by,approved_by,approved_at,copied_at) VALUES (?,1,'Hi','Hello','sent',1,1,1,?)`).run(p, w.clock.t);
-  const said = w.yes(a, w.gita).error; assert.ok(said); assert.doesNotMatch(said, /brand|Prospector|Meeticulous/);
+test('"Marked as sent" can\'t be undone after someone else blocked the person', async () => {
+  const w = office(), { id, e } = await w.written(true); await w.post(`/emails/${e}/copy`); const r = await w.post(`/emails/${e}/sent`); await w.post(`/people/${id}/decide`, { decision: 'blocked' }); assert.ok(w.undo(r).error); assert.equal(w.em(e).status, 'sent');
 });
 
-// ---------- the list ----------
-test('switched on, only what is labelled for Rajmudra, best score first, and what a person kept', async () => {
-  const w = office(); for (const k of ['a', 'b', 'c', 'd', 'e', 'f']) w.find(k); w.find('shop', { category: 'Playground', review_count: 1, website: 'https://demo.wixsite.com/x' }); w.db.exec(`UPDATE gmaps_leads SET tw_score=99 WHERE key='c'; UPDATE gmaps_leads SET review_count=300 WHERE key='e'`);
-  await scoreAll(w.b); assert.equal(w.list()[0], 'c'); assert.equal(w.list().length, 7); await w.post('scores/use', { on: true }); assert.equal(w.list()[0], 'e'); assert.ok(!w.list().includes('shop'));
-  await w.post(w.at('a') + '/label', { brands: [MEET] }); await w.post(w.at('b') + '/label', { brands: [] }); assert.deepEqual(w.list(), ['e', 'c', 'd', 'f']); assert.deepEqual((await w.claude('businesses_to_write')).businesses.map(x => x.id), w.list());
-  await w.post(w.at('b') + '/keep'); assert.deepEqual(w.list().sort(), ['b', 'c', 'd', 'e', 'f'], 'kept by a person'); await w.post('scores/use', { on: false }); assert.equal(w.list()[0], 'c'); assert.equal(w.list().length, 7);
+test('an answer that names no email belongs to the last one that went there', async () => {
+  const w = office(); await w.bothWrote(); await w.hear({ from: WHO }); assert.deepEqual([w.count('replies'), w.count('prospect_replies')], [1, 0]); assert.ok(w.jobs().some(j => j.type === 'reply'));
+  const first = office(), x = await first.written(true); await first.post(`/emails/${x.e}/send`, { live: true }); first.clock.add(MIN); await first.go(2); await first.hear({ from: WHO }); assert.deepEqual([first.count('replies'), first.count('prospect_replies')], [0, 1]);
 });
-test('Claude gets facts in words, with where they come from, and no score, bad reviews, names or numbers', async () => {
-  const w = office(); for (const k of ['a', 'b', 'c', 'd', 'e', 'f']) w.find(k); w.db.exec(`UPDATE gmaps_leads SET review_count=300, socials_json='{"instagram":["https://instagram.com/demoa"],"facebook":["https://www.facebook.com/tr"]}', has_social='YES', website='https://demo-a.example', has_booking='NO', services_json='[{"options":[{"name":"Appointment required","enabled":true}]}]' WHERE key='a'`);
-  const put = w.db.prepare('INSERT INTO review_counts (key,day,count,stars,by_star,newest) VALUES (?,?,?,?,?,?)'); put.run('a', Date.UTC(2026, 8, 24), 280, 4.6, null, null); put.run('a', Date.UTC(2026, 11, 23), 300, 4.6, '{"1":60,"2":0,"3":0,"4":0,"5":240}', null);
-  await scoreAll(w.b); const of = async () => (await w.claude('businesses_to_write')).businesses.find(x => x.id === 'a'); assert.equal((await of()).what_we_know, undefined, 'not before the owner uses the scores'); await w.post('scores/use', { on: true });
-  const all = await w.claude('businesses_to_write'), known = all.businesses.find(x => x.id === 'a').what_we_know, text = known.join('\n'); assert.match(text, /more reviews than most similar businesses nearby.*Google Maps/i); assert.match(text, /New reviews came in since 24 September.*Google Maps/); assert.match(text, /Instagram/); assert.match(text, /not checked/i); assert.match(text, /No online booking/); assert.match(text, /appointment/i);
-  assert.doesNotMatch(text, /Facebook|score|bad|star|instagram\.com|%|\b\d{2,3}\b (new|points|reviews)/i); assert.match(all.rules, /what_we_know/); assert.match(all.rules, /active/);
-  assert.deepEqual((await w.claude('read_business', { id: 'a' })).what_we_know, known); assert.deepEqual(all.businesses.find(x => x.id === 'b').what_we_know, []);
+test('it is kept also when Prospector no longer keeps anything about the person', async () => {
+  const w = office(), { id } = await w.bothWrote(); assert.ok(!(await w.post(`/people/${id}/decide`, { decision: 'no', removeDetails: true })).error); await w.hear({ from: WHO }); assert.equal(w.count('replies'), 1);
+});
+test('"stop" without a number reaches both tools, and a bounce marks the newest email', async () => {
+  const w = office(), { id, c } = await w.bothWrote(); await w.hear({ from: WHO, text: 'Stop' }); assert.ok(w.b.customers.get(c, w.gita).never); assert.equal((await w.get(`/people/${id}`)).decision, 'blocked');
+  const x = office(); await x.bothWrote(); await x.hear({ from: 'mailer-daemon@x.example', bounce: { failed: true, code: '5.1.1', to: WHO } }); assert.ok(x.out()[0].bounced_at);
 });
 
-// ---------- an address a person found ----------
-test('a person adds an email address, the business joins the list, and Undo takes it back', async () => {
-  const w = office(); for (const k of ['a', 'b', 'c', 'd', 'e', 'f']) w.find(k); w.db.exec(`UPDATE gmaps_leads SET email='', has_email='NO' WHERE key='a'`); await scoreAll(w.b); await w.post('scores/use', { on: true }); assert.ok(!w.list().includes('a'));
-  for (const email of ['', 'nope', 'noreply@demo.example', 5]) assert.ok((await w.post(w.at('a') + '/email', { email })).error, String(email)); assert.ok((await w.post(w.at('b') + '/email', { email: 'x@demo.example' })).error, 'it has one');
-  const r = await w.post(w.at('a') + '/email', { email: ' Hi@Demo-A.example ' }, w.gita); assert.equal(r.ok, true); assert.ok(w.list().includes('a')); assert.equal((await w.get(w.at('a'))).email, 'hi@demo-a.example'); const reach = async () => (await w.get(w.at('a'))).scores[0].parts.find(p => p.id === 'reach').got; const now = await reach();
-  assert.equal(w.b.undo.back(r.undo, w.gita).ok, true); assert.ok(!w.list().includes('a')); assert.equal(await reach(), now - 1.5);
-  w.db.exec(`INSERT INTO dnc (email,reason) VALUES ('no@demo.example','Asked us to stop')`); assert.match((await w.post(w.at('a') + '/email', { email: 'no@demo.example' })).error, /Never contact/);
+test('"stop" without a number deletes what Prospector had, and stops others at that website', async () => {
+  const w = office(), { id } = await w.bothWrote(); w.prospect('x.sample-coach.example', { email: 'two@sample-coach.example' }); await w.hear({ from: WHO, text: 'Stop' });
+  assert.equal(w.count('prospect_contacts', `prospect_id=${id}`), 0); assert.equal(w.db.prepare('SELECT decision FROM prospects WHERE id=?').get(id).decision, 'blocked'); assert.ok(w.count('dnc', `domain='sample-coach.example'`)); assert.equal(w.count('prospect_replies'), 0);
+});
+test('a "yes" that lands in Mailer ends Prospector\'s emails too, also when the two are not joined', async () => {
+  const w = office(), { id } = await w.bothWrote(); w.db.exec('UPDATE customers SET joined_to=NULL'); await w.hear({ from: WHO }); assert.deepEqual([w.count('replies'), w.count('prospect_replies')], [1, 0]);
+  w.clock.add(10 * DAY); assert.notEqual((await w.get(`/people/${id}`)).sequence.state, 'write');
+});
+test('Prospector\'s first email, copied and sent by hand, holds back a waiting first email', async () => {
+  const w = office(), { e } = await w.written(true); w.queue(w.person({ email: WHO }), { brandId: MEET }); w.clock.add(1); assert.ok(!(await w.post(`/emails/${e}/copy`)).error); assert.ok(!(await w.post(`/emails/${e}/sent`)).error); w.clock.add(MIN); await w.go(3);
+  assert.equal(w.meet.out.length, 0); const o = w.out()[0]; assert.equal(o.state, 'back'); assert.match(o.error, /something about this customer changed/, 'and it does not say that Prospector wrote');
+});
+test('an answer that names an email the app doesn\'t know is Prospector\'s, and one that names Prospector\'s never lands in Mailer', async () => {
+  const w = office(); await w.bothWrote(); await w.hear({ from: WHO, ids: ['<by-hand@x>'] }); assert.deepEqual([w.count('replies'), w.count('prospect_replies')], [0, 1]);
+  const x = office(), { id } = await x.bothWrote(); await x.post(`/people/${id}/decide`, { decision: 'no', removeDetails: true }); await x.hear({ from: WHO, ids: [x.meet.out[0].messageId] }); assert.deepEqual([x.count('replies'), x.count('prospect_replies')], [0, 0]);
+});
+test('with Mailer switched off, Prospector shows the answer', async () => {
+  const w = office(); await w.bothWrote(); w.O.setSetting('toolsOff', ['mailer']); await w.hear({ from: WHO }); assert.deepEqual([w.count('replies'), w.count('prospect_replies')], [0, 1]);
+});
+
+// Someone who has an email of each brand, and answered the ones asked for
+async function twoTalks(...who) {
+  const w = office(), key = w.lead(); w.message(key, { sent_at: w.clock.t - 20 * DAY }); w.db.prepare(`UPDATE messages SET message_id='<raj@x>'`).run(); w.db.prepare(`UPDATE gmaps_leads SET outreach_status='contacted' WHERE key=?`).run(key); w.b.customers.fill(); const c = w.of('leader', key), from = 'hello@demo1.example';
+  w.b.history.add({ customerId: c, brandId: MEET, tool: 'caller', what: 'call', text: 'x', user: w.gita }); w.queue(c, { brandId: MEET, subject: 'Meet quote' }); w.clock.add(MIN); await w.go(2); assert.equal(w.meet.out.length, 1);
+  if (who.includes(MEET)) await w.hear({ from, ids: [w.meet.out[0].messageId], text: 'Meeticulous question?' }); if (who.includes(RAJ)) { w.incoming({ from, ids: ['<raj@x>'], text: 'Rajmudra question?' }); w.clock.add(10 * MIN); await w.go(); }
+  return { ...w, key, c, reply: (word) => w.db.prepare('SELECT * FROM replies WHERE body LIKE ?').get(word + '%') };
+}
+test('answering one brand leaves the question to the other brand open', async () => {
+  const w = await twoTalks(MEET, RAJ), r = await w.mailer(`/replies/${w.reply('Raj').id}/send`, { body: 'Answer about the website.' }); assert.ok(!r.error, r.error); assert.ok(w.reply('Raj').handled_at); assert.equal(w.reply('Meet').handled_at, null); assert.ok(w.jobs().some(j => j.type === 'reply' && j.brandId === MEET));
+});
+test('a reply to Meeticulous does not end Rajmudra\'s follow-ups', async () => {
+  const none = await twoTalks(), one = await twoTalks(MEET), due = (w) => w.jobs().filter(j => j.type !== 'reply').map(j => j.id); assert.ok(due(none).length); assert.deepEqual(due(one), due(none));
+  const fu = Number(one.db.prepare(`INSERT INTO messages (lead_key,kind,to_email,subject,body,status,approved_by,approved_at) VALUES (?,'followup1','hello@demo1.example','Re: Hi','Hello','approved',1,?)`).run(one.key, one.clock.t).lastInsertRowid); await one.go(2); assert.notEqual(one.msg(fu).status, 'cancelled', one.msg(fu).error);
+});
+test('the old page can\'t answer Meeticulous from Rajmudra\'s mailbox, and a label there goes to the right brand', async () => {
+  const w = await twoTalks(MEET), id = w.reply('Meet').id, routes = makeRoutes({ O: w.b, auth: {}, secrets: () => ({}), readBody: async (q) => q.body, now: w.clock.now });
+  const old = async (p, body) => { let out; await routes({ method: 'POST', body: JSON.stringify(body) }, { writeHead(code) { this.code = code; }, end(t) { out = { code: this.code, ...JSON.parse(t) }; } }, new URL('http://localhost/api/outreach' + p), w.gita); return out; };
+  const n = w.box.out.length; assert.match((await old(`/replies/${id}/send`, { body: 'Our answer' })).error, /another brand/); w.clock.add(MIN); await w.go(2); assert.equal(w.box.out.length, n);
+  await old(`/replies/${id}/label`, { label: 'no' }); const at = w.b.customers.get(w.c, w.gita).brands; assert.deepEqual([at[MEET].status, at[RAJ].status], ['lost', 'contacted']);
+});
+
+test('what only Prospector\'s people know is not told in the reason an email came back', async () => {
+  const w = office(), { id } = await w.written(); w.b.customers.fill(); const c = w.person({ email: WHO }); w.queue(c, { brandId: MEET }); w.clock.add(1); w.b.customers.setStatus(w.of('prospector', id), MEET, 'lost', w.ravi); w.clock.add(MIN); await w.go(2);
+  assert.equal(w.meet.out.length, 0); assert.match(w.out()[0].error, /something about this customer changed/);
+});
+
+test('deleted details leave the file on the disk as well', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'socket-gone-')), T = 1766300000000;
+  try {
+    for (const [n, p, body] of [[1, 'delete', { sure: true }], [2, 'decide', { decision: 'blocked' }], [3, 'decide', { decision: 'no', removeDetails: true }], [4, 'decide', { decision: 'no', removeDetails: true }]]) {
+      const file = path.join(dir, `${n}.db`), db = makeDb(file); db.exec('PRAGMA journal_mode=WAL'); const O = initOutreach(db, () => T); db.prepare(`INSERT INTO users (id,username,name,pass_hash,role) VALUES (1,'o','Sample','x','owner')`).run(); giveAccess(db, 1, 'prospector', true);
+      const owner = { id: 1, role: 'owner', active: 1, name: 'Sample' }, tools = makeTools({ O, found, now: () => T, outside: { checksOff: true, reader: {} }, log() {} }); importRows(O, [{ domain: 'sample-disk.example' }], owner); const { id } = db.prepare('SELECT id FROM prospects').get(); decide(O, id, { decision: 'fits', group: 'A' }, owner, T);
+      db.prepare(`INSERT INTO prospect_contacts (prospect_id,email,source_url,found_at,confirmed_by,first_name) VALUES (?,'zebrauniq@sample-disk.example','https://x/',?,1,'Zebra')`).run(id, T); tools.base.customers.fill();
+      const left = () => ['', '-wal'].filter(x => fs.existsSync(file + x) && fs.readFileSync(file + x).includes('zebrauniq')); assert.ok(left().length, 'it was there');
+      if (n === 4) { const r = decide(O, id, body, owner, T); assert.ok(r.ok); } // the old page calls it like this
+      else { const r = await tools.answer(owner, 'POST', new URL(`http://localhost/api/prospector/people/${id}/${p}`), async () => JSON.stringify(body)); assert.ok(!r.data.error, r.data.error); }
+      assert.deepEqual(left(), [], `${n} ${p}`); db.close();
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

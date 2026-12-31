@@ -2,6 +2,7 @@
 // The SQL is about a row l of gmaps_leads. A number comes only from brands.id, never from outside
 import { socialsOf } from './contacts.mjs';
 import { classifyWeb } from './web-kind.mjs';
+import { websiteOf } from './website.mjs';
 
 export const scoresOn = (O) => O.getSetting('newScores', false) === true; // the owner decides when the lists use them
 
@@ -14,15 +15,15 @@ export const FITS = (brand) => `(CASE WHEN EXISTS (SELECT 1 FROM lead_labels x W
   ELSE EXISTS (SELECT 1 FROM lead_scores s JOIN brands b ON b.id=s.brand_id WHERE s.key=l.key AND s.brand_id=${id(brand)} AND s.may=1 AND s.score>=json_extract(b.profile_json,'$.labelFrom')) END)`;
 
 // What Claude may know from the scores of a brand, in words and with where it comes from. Never a score, a number or the bad reviews
-const dayOf = (t) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' }).format(t);
 export function factsFor(O, key, brand) {
   const r = O.db.prepare('SELECT parts_json p FROM lead_scores WHERE key=? AND brand_id=?').get(key, brand), l = O.db.prepare('SELECT * FROM gmaps_leads WHERE key=?').get(key); if (!r || !l) return [];
-  const parts = Object.fromEntries(JSON.parse(r.p).map(p => [p.id, p])), out = [], { socials } = socialsOf(l), names = [...new Set(socials.map(s => NETWORK[s.name]))], own = classifyWeb(l.website).kind === 'own';
-  if (parts.demand?.got >= 15) out.push(`They have more reviews than most similar businesses ${/city/.test(parts.demand.why) ? 'in the city' : 'nearby'}. (Google Maps)`);
-  if (parts.growth?.got > 0 && parts.growth.since) out.push(`New reviews came in since ${dayOf(parts.growth.since)}. (Google Maps)`);
-  if (names.length) out.push(`They have an account on ${names.join(', ')}. Whether they still post there was not checked. (${own ? 'their website' : 'Google Maps or their page'})`);
+  const parts = Object.fromEntries(JSON.parse(r.p).map(p => [p.id, p])), out = [], { socials } = socialsOf(l), names = [...new Set(socials.map(s => NETWORK[s.name]))], gone = O.db.prepare(`SELECT 1 FROM site_checks WHERE key=? AND website=? AND state IN ('none','nomail')`).get(key, l.website ?? ''), own = classifyWeb(l.website).kind === 'own' && !!websiteOf(l.website).website && !gone;
+  const liked = l.rating >= 4 && !(parts.bad?.of && parts.bad.got < 5), HALF_A_YEAR = 183 * 86400_000; // nobody is told about reviews that hurt
+  if (liked && parts.demand?.got >= 15) out.push(`They have more reviews than most similar businesses ${/city/.test(parts.demand.why) ? 'in the city' : 'nearby'}. (Google Maps)`);
+  if (liked && parts.growth?.got > 0 && O.now() - parts.growth.since < HALF_A_YEAR) out.push('New reviews came in over the last months. (Google Maps)');
+  if (names.length && (own || classifyWeb(l.website).kind !== 'own')) out.push(`They have an account on ${names.join(', ')}. Whether they still post there was not checked. (${own ? 'their website' : 'Google Maps or their page'})`);
   if (takesAppointments(l)) out.push('They take appointments. (Google Maps)');
-  if (own && l.has_booking === 'NO') out.push('No online booking was found on their website. (their website)');
+  if (own && l.has_booking === 'NO' && !l.booking_link) out.push('No online booking was found on their website. (their website)');
   return out;
 }
 const NETWORK = { instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', linkedin: 'LinkedIn', twitter: 'X', telegram: 'Telegram' };

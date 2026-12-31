@@ -151,9 +151,12 @@ export const knownNumbers = oldFacts;
 const FIND = 'key,name,category,locality,address,phone,whatsapp,email,website,maps_url,rating,review_count,outreach_status,tw_gap_json';
 export const findOf = (O, key) => row(O, `SELECT ${FIND} FROM gmaps_leads WHERE key=?`, String(key ?? '')) ?? null;
 export const findsOf = (O, keys) => new Map(all(O, `SELECT ${FIND} FROM gmaps_leads WHERE key IN ${IN}`, json([...new Set(keys)])).map(l => [l.key, l]));
-// With the new scores: those with Rajmudra's label, by its score, and those a person kept for it, while the first email is an open step
-const OFFERED = `(${FITS(RAJMUDRA)} OR l.key IN (SELECT r.ref FROM customer_sources r JOIN next_actions n ON n.customer_id=r.customer_id WHERE r.tool='leader' AND n.type='email' AND n.brand_id=${RAJMUDRA} AND n.done_at IS NULL))`;
+// With the new scores: those with Rajmudra's label, by its score, and those a person kept for it, while the first email is an open step. Those somebody added by hand have no score, and stand at the end
+const OFFERED = `(${FITS(RAJMUDRA)} OR l.key IN (SELECT r.ref FROM next_actions n JOIN customers d ON d.id=n.customer_id JOIN customers c ON COALESCE(c.joined_to,c.id)=COALESCE(d.joined_to,d.id) JOIN customer_sources r ON r.customer_id=c.id WHERE r.tool='leader' AND n.type='email' AND n.brand_id=${RAJMUDRA} AND n.done_at IS NULL)
+  OR (l.key LIKE 'customer:%' AND l.key IN (SELECT r.ref FROM customer_brands x JOIN customers d ON d.id=x.customer_id JOIN customers c ON COALESCE(c.joined_to,c.id)=COALESCE(d.joined_to,d.id) JOIN customer_sources r ON r.customer_id=c.id WHERE r.tool='leader' AND x.brand_id=${RAJMUDRA})))`;
 // Those nobody wrote to, with an address, best first. One at a time, because the list is long and only the first ones are shown
+// Whether an email to this find was started, so what it goes to can't be taken away any more
+export const isWritten = (O, key) => !!row(O, `SELECT 1 FROM messages WHERE lead_key=? AND status NOT IN ('skipped','cancelled')`, String(key));
 export function* newFinds(O, search = '') {
   const on = scoresOn(O); yield* O.db.prepare(`SELECT ${FIND} FROM gmaps_leads l WHERE ${on ? `${OFFERED} AND ` : ''}email<>'' AND not_fit_at IS NULL AND COALESCE(outreach_status,'new') IN ('new','drafted')
     AND (name LIKE ?1 ESCAPE '\\' OR locality LIKE ?1 ESCAPE '\\' OR category LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\')

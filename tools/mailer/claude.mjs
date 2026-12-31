@@ -109,7 +109,8 @@ const SHAPE = { type: 'string', enum: Object.keys(SHAPES) };
 const KNOWN = `
 
 WHAT WE KNOW
-Each business has what_we_know: facts from Google Maps or their website, with the source at the end. They count as facts for step 1, also when no website could be read.
+Each business has what_we_know: facts from Google Maps or their website, with the source at the end. They count as facts when you choose what to say.
+- When a fact from Google Maps is all you have, the tier is "segment": speak of businesses like theirs. "personal" always needs words from website_text.
 - Use one only if it leads to the problem. Put it in your own words, and never copy the source.
 - Say it kindly and without figures: "people keep leaving you reviews". Never sound as if you had watched or counted.
 - An account on social media is only an account. Never say that it is active, quiet or good.
@@ -209,7 +210,7 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
     followups_to_write({ count: n = 3 }) {
       const rows = followupsDue(O, now()).slice(0, Math.min(5, Math.max(1, Math.trunc(n) || 3)));
       if (!rows.length) return { businesses: [], note: 'No follow-up is due.' };
-      return { rules: FOLLOW_RULES, writing_samples: hidePeople(O.getSetting('voice', '')) || 'None yet.', our_services: O.getSetting('services', '') || 'Websites', our_past_work: O.getSetting('proof', '') || 'None written down.', businesses: rows.map(r => {
+      return { rules: FOLLOW_RULES + (scoresOn(O) ? KNOWN : ''), writing_samples: hidePeople(O.getSetting('voice', '')) || 'None yet.', our_services: O.getSetting('services', '') || 'Websites', our_past_work: O.getSetting('proof', '') || 'None written down.', businesses: rows.map(r => {
         const f = factsOf(r.first), sent = earlier(O, { ...r.first, id: Infinity, status: 'sent' });
         return { ...about(find(r.lead_key)), email_number: r.number, email_1_was_about: f.insight || '', previous_emails: sent.map(mail), pointers_they_have: given(sent).map(x => x.note), website_text: f.site || '' };
       }) };

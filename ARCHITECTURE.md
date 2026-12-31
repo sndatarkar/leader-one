@@ -157,7 +157,7 @@ export default {
 | `base.customers.clients(user)` | Everyone who is a client now, for each brand, and since when. Null for a client from before the history |
 | `base.brands.prices(id)`, `.setPrice(id, item, user)` | The price list of a brand, in whole paise before GST, and changing it (owner). An item is switched off, never deleted. What is sold keeps its own copy of the name and the price |
 | `base.brands.setLabelFrom(id, from, user)` | The score from which a find gets the label of this brand (owner) |
-| `otherBrand(O, brandId, now)` in `base/two-brands.mjs` | For a first email: whether another brand wrote to a find in the last 30 days, or was answered. Mailer's list, the approval and the last check before sending ask it |
+| `otherBrand(O, brandId, now)` in `base/two-brands.mjs` | For a first email: whether another brand wrote to a find in the last 30 days, is about to, or was answered. What only Prospector knows never stands in the reason. Mailer's list, the approval and the last check before sending ask it |
 | `base.brands.logo(id)` | The logo as a picture inside a page we print, or null when it is on a website |
 | `base.brands.get(id)` | Name, colours, languages, voice, sender, prices, connections |
 | `base.busy(kind, fn)` | One lock for heavy work. Up to two Leader searches share it, as today. A check or a picture needs it alone, and its screen says "Waits for the search" |

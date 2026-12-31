@@ -1,11 +1,11 @@
 // The businesses Leader found: the list with its filters, one of them, and what a person decides about it.
 import { RAJMUDRA } from '../../base/brands.mjs';
-import { bySource, isOf, readContacts, visible } from '../../base/customers.mjs';
+import { bySource, isOf, matches, readContacts, visible } from '../../base/customers.mjs';
 import { chatOf, findCheck } from '../../base/dnc.mjs';
 import { socialsOf } from '../../base/contacts.mjs';
 import { labelsOf, scoresOn, scoring } from '../../base/lead-scores.mjs';
 import { firstLeft } from '../../base/email/out.mjs';
-import { followLead, haltedLeads, isOldWord, isUntouched, linkFind, noFirst, skipDrafts, untouched } from '../../base/old-work.mjs';
+import { followLead, haltedLeads, isOldWord, isUntouched, isWritten, linkFind, noFirst, skipDrafts, untouched } from '../../base/old-work.mjs';
 import { webOf } from '../../base/look.mjs';
 import { isMobile, isUsableEmail } from '../../base/policy.mjs';
 import { sameEmail } from '../../base/text.mjs';
@@ -131,10 +131,11 @@ export function keep(b, key, { customerId = null, asNew = false } = {}, user) {
 // An address a person found for a business without one. From then on it can get a first email
 export function addEmail(b, key, { email } = {}, user) {
   const l = oneOf(b, key), to = typeof email === 'string' ? sameEmail(email) : '', put = (v, has) => { b.db.prepare('UPDATE gmaps_leads SET email=?, has_email=? WHERE key=?').run(v, has, l.key); scoreSome(b, [l.key]); };
-  if (!l || l.key.startsWith('customer:')) return GONE; if (l.email) return { error: 'This business has an email address already.' }; if (customerOf(b, l.key, user)) return { error: 'They are a customer. Add the address there.' };
+  if (!l || l.key.startsWith('customer:')) return GONE; if (l.email) return { error: 'This business has an email address already.' }; if (bySource(b, 'leader', l.key)) return { error: 'They are a customer. Add the address there.' }; if (l.not_fit_at) return { error: 'Put this business back first.' };
   if (!isUsableEmail(to)) return { error: "This email address can't be used." }; if (findCheck(b)({ ...l, email: to })) return { error: 'They are on the Never contact list.' };
+  const theirs = matches(b, { site: null, contacts: [{ kind: 'email', same: to }] }).flatMap(c => visible(b, c.id, user))[0]; if (theirs) return { error: `This address belongs to ${theirs.name}, who is a customer already.` };
   return b.undo.around(user, () => { put(to, 'YES'); b.log({ userId: user.id, action: 'find email added', leadKey: l.key }); return { ok: true, said: 'Email address added' }; },
-    () => { if (oneOf(b, l.key)?.email !== to) return { error: "This can't be undone, because it was changed again since." }; put(l.email ?? '', l.has_email); });
+    () => { if (oneOf(b, l.key)?.email !== to || bySource(b, 'leader', l.key) || isWritten(b, l.key)) return { error: "This can't be undone, because it was changed again since." }; put(l.email, l.has_email); });
 }
 export function hide(b, key, user) {
   const l = oneOf(b, key); if (!l || l.key.startsWith('customer:')) return GONE; if (l.not_fit_at) return { ok: true, said: 'Not a fit' };
