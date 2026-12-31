@@ -3,10 +3,11 @@
 import { classifyWeb } from '../../base/web-kind.mjs';
 import { PLATFORM_PHRASE } from '../../base/pitch.mjs';
 import { checkText, shortName, withGoodbye, withPointers } from './compose.mjs';
-import { listEmails, openDraft } from './drafts.mjs';
+import { openDraft } from './drafts.mjs';
 import { earlier, followupsDue, openFollowup } from './followups.mjs';
 import { get as brandOf, RAJMUDRA } from '../../base/brands.mjs';
 import { findOf } from '../../base/old-work.mjs';
+import { foundByHand, lookAgain, toWrite, waitsFor } from '../../base/site-checks.mjs';
 import { hidePeople } from '../../base/text.mjs';
 import { NAME } from '../../base/name.mjs';
 import { flat, GUESS, GUILT, HARSH, noise, obj, QUOTED, SIGN_OFF, UNSEEN, UNSEEN_SAYS } from '../../base/writing.mjs';
@@ -227,18 +228,21 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
       return { saved: true, note: `Email ${n} waits in ${NAME}, in Today and in Mailer. A person must approve it.` };
     },
     businesses_to_write({ search = '', count = 10 }) {
-      const rows = listEmails(O, 'write', String(search), now()).rows.slice(0, Math.min(20, Math.max(1, Math.trunc(count) || 10)));
+      const rows = [...toWrite(O, String(search).trim()).filter(l => !waitsFor(O, l)).take(Math.min(20, Math.max(1, Math.trunc(count) || 10)))];
       return { businesses: rows.map(about), rules: RULES(brandOf(O, RAJMUDRA)?.city), shapes: SHAPES, we_are: O.getSetting('identity', {}).legalName || '', our_services: O.getSetting('services', '') || 'Websites', our_past_work: O.getSetting('proof', '') || 'None written down. Do not use the similar_work shape or claim any past work.',
         writing_samples: hidePeople(O.getSetting('voice', '')) || 'None yet. Follow the rules.', ...lessons() };
     },
     async read_business({ id }) {
       const l = find(id); if (!l) return { error: "Can't find that business. Use an id from businesses_to_write." };
-      const text = await readSite(l.website) || '', ok = text.length >= MIN_SITE || (text && classifyWeb(l.website).kind === 'own' && text.length > 80);
+      const waits = waitsFor(O, l); if (waits) { seen.delete(l.key); return { error: `This business waits: ${waits}. Skip it.` }; }
+      const hand = foundByHand(O, l), text = hand ? hand.lines ?? '' : await readSite(l.website) || '', ok = text.length >= MIN_SITE || (text && classifyWeb(l.website).kind === 'own' && text.length > 80);
+      if (!ok && !hand && lookAgain(O, l, now())) { seen.delete(l.key); return { error: `The website could not be read now. ${NAME} looks at it again. Skip this business.` }; }
       seen.set(l.key, ok ? text : '');
       return { ...about(l), website_text: ok ? text : classifyWeb(l.website).kind === 'own' ? 'The website could not be read. Use the segment tier, or skip this business. Do not guess what the website says.' : 'The page could not be read. Use only the facts above.' };
     },
     save_draft({ id, tier, insight, scores, shape, subject, alternate_subject, body, quotes, assumed_problem, notes, other_versions, critique }) {
       const l = find(id); if (!l) return { error: "Can't find that business." };
+      const waits = waitsFor(O, l); if (waits) return { error: `This business waits: ${waits}. Skip it.` };
       if (!seen.has(l.key)) return { error: 'Call read_business for this business first.' };
       const site = seen.get(l.key), own = classifyWeb(l.website).kind === 'own', q = (Array.isArray(quotes) ? quotes : []).map(s => String(s).trim()).filter(Boolean).slice(0, 3);
       const text = (v) => String(v ?? '').replace(/\s+/g, ' ').trim(), marks = Object.keys(SCORES).map(k => Number(scores?.[k])), total = marks.reduce((a, n) => a + n, 0);

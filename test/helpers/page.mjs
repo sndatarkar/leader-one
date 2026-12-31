@@ -39,6 +39,8 @@ export async function openPage(url, { cookie, width = 1366, height = 768, moving
       if (!at) throw new Error(`nothing to click: ${css}`);
       for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 });
     },
+    // Enter with its text, which presses the button the keyboard is on
+    async enter() { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r' }) }); },
     async key(key) {
       const code = KEYS[key] ?? key.toUpperCase().charCodeAt(0), text = key.length === 1 ? key : undefined;
       await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key.length === 1 && /\d/.test(key) ? 'Digit' + key : key, windowsVirtualKeyCode: code, text }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key, windowsVirtualKeyCode: code });

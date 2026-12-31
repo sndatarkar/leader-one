@@ -1,10 +1,10 @@
 // Leader's screens: one find, all finds, searches, the search form and the backlink lists.
 // What a person typed or opened lives in S, not in the page, so drawing again never loses it.
-import { BOOKING, GRADES, PRIO, QUICK, SORTS, STATUS, WEBGROUP, WEBKIND, GAPS, backlinkRows, busyState, coverLines, downloadUrl, estimate, findCode, findJob, findsQuery, foundLine, gapWord, lines, num, place, quickFilter, quickOf, rating, rowLine, searchBody, searchLine, searchProblems, stateWord, workLine, LINK_STATE } from './rules.mjs';
+import { BOOKING, GRADES, PRIO, QUICK, SORTS, STATUS, WEBGROUP, WEBKIND, GAPS, backlinkRows, busyState, coverLines, downloadUrl, estimate, findCode, findJob, findsQuery, foundLine, gapWord, lines, num, place, quickFilter, quickOf, rating, rowLine, searchBody, searchLine, searchProblems, stateWord, workLine, CHOSE, LINK_STATE, UNREAD } from './rules.mjs';
 
 const API = '/api/leader/';
 export const WAIT = { every: 3000 };
-export const S = { f: {}, shown: 50, more: false, search: null, typed: {}, form: {}, repeat: {}, contacts: {}, sort: 'score', dir: 'desc' };
+export const S = { f: {}, shown: 50, more: false, search: null, typed: {}, form: {}, repeat: {}, contacts: {}, sites: {}, sort: 'score', dir: 'desc' };
 const at = key => `${API}finds/${encodeURIComponent(key)}`;
 const web = u => /^https?:\/\//i.test(u ?? '');
 const out = (P, url, words) => (web(url) ? `<a class="lnk" href="${P.esc(url)}" target="_blank" rel="noopener noreferrer">${P.esc(words || String(url).replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))}</a>` : P.esc(url));
@@ -221,6 +221,64 @@ async function allPage(el, ctx, code) {
   });
   if (ctx.owner) scoring();
   await load();
+}
+
+// ---------- check website ----------
+let waits = []; // the rows of the list, to open the next one after an answer
+const siteHref = key => '/leader/website/' + findCode(key), unread = r => (Object.hasOwn(UNREAD, r) ? UNREAD[r] : 'Could not be read');
+export const siteRowsHtml = (P, rows) => (rows.length ? rows.map(r => P.row({ href: siteHref(r.key), title: r.name, line: [r.old ? 'Waits more than a week' : '', unread(r.reason), place(r)].filter(Boolean).join('. '), late: r.old, current: false })).join('')
+  : P.empty('done', 'Nothing to check', 'Websites that Leader can\'t read by itself come here.'));
+// st: what is open and typed: { open: 'works' | 'address', lines, address }
+export function siteHtml(P, r, st = {}) {
+  const { esc, btn, field } = P, days = [r.first, r.last].filter(Boolean).map(t => P.day(t)).filter((d, i, all) => all.indexOf(d) === i);
+  const pick = a => btn(CHOSE[a], { a, more: a === 'none' ? '' : `aria-expanded="${st.open === a}"` });
+  const form = st.open === 'works' ? field({ id: 'ld-lines', label: 'A few lines from the website', type: 'textarea', value: st.lines ?? '', help: 'At least 80 characters. Claude writes from these. Phone numbers and email addresses are taken out.', more: `maxlength="5000" rows="6"${lang(st.lines)}` })
+    : st.open === 'address' ? field({ id: 'ld-address', label: 'The right address', value: st.address ?? '', help: 'Such as sample.com. Leader opens it at once.', more: 'inputmode="url" autocomplete="off" spellcheck="false"' }) : '';
+  return `<div class="ld-find"><h2 tabindex="-1"${lang(r.name)}>${esc(r.name)}</h2><p>${esc(place(r))}</p>`
+    + P.msg('warn', unread(r.reason), days.length ? `Leader tried on ${days.join(' and ')}.` : '')
+    + `<div class="acts">${web(r.website) ? btn('Open website', { href: r.website, kind: 'go' }) : ''}${web(r.mapsUrl) ? btn('Open on Google Maps', { href: r.mapsUrl }) : ''}</div>${r.address ? `<p class="s">${esc(r.address)}</p>` : ''}`
+    + `<h3 style="margin-top:22px">What did you find?</h3><div class="fl">${pick('works')}${pick('address')}${pick('none')}${btn('Not a fit', { a: 'no' })}</div>`
+    + (form ? `<form novalidate data-f="site" style="margin-top:14px">${form}<p class="err" id="ld-site-err" role="alert" hidden></p><div class="fl">${btn('Save')}</div></form>` : '')
+    + (r.mail === false ? '<p class="s" style="margin-top:14px">Their email address is on the same domain, and it takes no email. With No working website they get no email.</p>' : '') + '</div>';
+}
+async function openSite(el, code, ctx) {
+  const P = ctx.parts, stop = P.waiting(el), r = await ctx.api(`${API}site/${encodeURIComponent(code)}`);
+  stop();
+  if (!el.isConnected) return;
+  if (r.error) return retry(el, P, r.error, () => openSite(el, code, ctx));
+  const { key } = r, st = () => (S.sites[key] ??= {}), draw = () => { el.innerHTML = siteHtml(P, r, st()); };
+  // The next one opens, unless the answer is refused
+  const send = async (path, body) => {
+    const i = waits.findIndex(x => x.key === key), next = waits[i + 1] ?? waits[i - 1], back = ctx.instead(next ? siteHref(next.key) : '/leader/website'), a = await ctx.act(path, body);
+    if (a.error) back(); else delete S.sites[key];
+    return a;
+  };
+  const answer = what => `${API}sites/${encodeURIComponent(key)}/${what}`;
+  draw();
+  el.oninput = e => { if (e.target.id === 'ld-lines') st().lines = e.target.value; if (e.target.id === 'ld-address') st().address = e.target.value; };
+  el.onclick = async e => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'works' || a === 'address') {
+      st().open = st().open === a ? '' : a;
+      draw();
+      (el.querySelector('#ld-lines, #ld-address') ?? el.querySelector(`[data-a="${a}"]`))?.focus();
+    } else if (a === 'none') await send(answer('none'), {});
+    else if (a === 'no') await send(at(key) + '/no', {});
+  };
+  el.onsubmit = async e => {
+    e.preventDefault();
+    const what = st().open, a = await send(answer(what), what === 'works' ? { lines: st().lines ?? '' } : { website: st().address ?? '' }), err = el.querySelector('#ld-site-err');
+    if (a.error && err) { err.textContent = a.error; err.hidden = false; }
+  };
+}
+async function sitesPage(el, ctx, code) {
+  if (code) return openSite(el, code, ctx);
+  const P = ctx.parts, stop = P.waiting(el), r = await ctx.api(API + 'sites');
+  stop();
+  if (!el.isConnected) return;
+  if (r.error) return retry(el, P, r.error, () => sitesPage(el, ctx));
+  waits = r.rows;
+  el.innerHTML = `<div class="po ld"><p class="s" role="status">${r.total ? `${num(r.total)} ${r.total === 1 ? 'business waits' : 'businesses wait'}. Claude writes to them after someone has looked.` : ''}</p><div>${siteRowsHtml(P, r.rows)}</div></div>`;
 }
 
 // ---------- the search form ----------
@@ -449,7 +507,7 @@ async function bringPage(el, ctx) {
 export default {
   band: ['find to check', 'finds to check'],
   start: { name: 'Find businesses', run: ctx => ctx.go('/leader/find') },
-  views: [{ id: 'all', name: 'All finds', line: 'Every business, with filters', opens: true, show: allPage }, { id: 'searches', name: 'Searches', line: 'Progress, repeats, contact details', show: searchesPage },
+  views: [{ id: 'website', name: 'Check website', line: 'Websites Leader could not read', opens: true, show: sitesPage }, { id: 'all', name: 'All finds', line: 'Every business, with filters', opens: true, show: allPage }, { id: 'searches', name: 'Searches', line: 'Progress, repeats, contact details', show: searchesPage },
     { id: 'bring', name: 'Bring a list', line: 'Backlink exports and saved lists', owner: true, show: bringPage }, { id: 'find', name: 'Find businesses', hidden: true, show: findPage }],
   list,
   work,

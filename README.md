@@ -187,6 +187,17 @@ Start small, so you can see it work before running a big search.
 
 **Contact details.** **Find contact details**, on the same page, visits the websites of finds without an email, up to 500 at a time.
 
+**Check website.** Before Claude writes to a business, Leader opens its website. The ones it can't read wait under **Leader > Check website**, with the reason, and Claude leaves them alone until someone has looked. Click **Open website**, then choose what you found:
+
+| Choose | What happens |
+|---|---|
+| **Website works** | Paste a few lines from it. Claude writes from those |
+| **New address** | Write the right address. Leader opens it at once |
+| **No working website** | Claude writes a general email, which never says that the website is down |
+| **Not a fit** | The business is hidden, as under New to check |
+
+A website that doesn't answer is tried again a day later before it comes on the list. At most 30 wait at a time, so on some mornings Claude writes fewer emails.
+
 ---
 
 ## 📊 Read the results

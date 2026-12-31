@@ -32,6 +32,7 @@ base/
   auth.mjs  backup.mjs  secrets.mjs  email/
   text.mjs  site.mjs    plain text helpers, and reading a website as text
   look.mjs              Google and website checks for one customer
+  site-checks.mjs       who may get a first email, and who waits because their website could not be read
   browser.mjs           pictures and PDFs, made with the Chrome or Edge on the PC
   words.mjs             what Claude may write to a customer, checked by code: no made-up number, hurry or boasting
   health.mjs            what works and what doesn't
@@ -196,6 +197,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 | `brands` | name and profile: colours, logo, city, languages, voice, facts, rules, sender, mailbox, `posts` (Poster's accounts, search questions and addresses), `calls` (off for Meeticulous), `quotes` (off for Meeticulous), and `prices`: `[{ id, name, pricePaise, taxRate, sac, on }]` | |
 | `tool_access` | person, tool, on | No line means the tool's own `access`. Copied from `users.prospects` for Prospector, until the old screens go |
 | `dnc` | today's do-not-contact table, unchanged | Today's guards stay |
+| `site_checks` | Leader's find, its website, state, why it could not be read, tries, when to try next, pasted lines, who chose what and when. Leader fills it, and Claude's first emails wait for it | One for each find. It goes when the find goes |
 | `changes_done` | tool, number, name, when | Each number once |
 | `job_runs` | tool, job, last run, worked or not, why not | |
 

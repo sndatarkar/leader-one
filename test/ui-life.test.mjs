@@ -22,7 +22,7 @@ test('the effects show what changed, once, and never for the keyboard', { skip: 
   await t.test('a click slides the details in from the right, and the next one only changes what stands in them', async () => {
     await p.click('.list .row'); await p.until('document.querySelector(".pane .work h2")');
     assert.deepEqual(await moved('pane'), [{ what: 'pane', copy: false, from: 'translateX(100%)', ms: 260, pill: '' }]); await still(); await watch();
-    await p.click('#pane-next'); await p.until('document.querySelector(".pane .work h2")'); await still();
+    await p.click('#pane-next'); await p.until('moves.some(m => m.what === "work")', 'the next one to come in'); await still(); // the one before still stands there until then
     assert.deepEqual([(await moved('pane')).length, (await moved('work')).map(m => m.ms)], [0, [200]]);
   });
 

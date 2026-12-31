@@ -7,6 +7,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { codeVersion } from '../base/version.mjs';
 import { makeDb, makeWorld, seedLead } from './helpers/outreach.mjs';
+import { saveCheck } from '../base/site-checks.mjs';
 import { initOutreach } from '../outreach/db.mjs';
 import { makeClaudeTools } from '../outreach/claude.mjs';
 import { readSite, hidePeople } from '../outreach/site.mjs';
@@ -65,7 +66,8 @@ test('made-up things are refused', async () => {
   assert.equal((await w.call('save_draft', { id: w.key, ...GOOD, body: mid('Open since 1998.') })).error, undefined); assert.equal(approve(w.O, msg(w).id, { id: 1 }).error, undefined); // 1998 is on the website
 });
 test('a website that cannot be read is never guessed at', async () => {
-  const w = world({ site: '' }), r = await w.call('read_business', { id: w.key }); assert.match(r.website_text, /could not/i); assert.match((await w.call('save_draft', { id: w.key, ...GOOD, quotes: [] })).error, /segment/i); assert.equal((await w.call('save_draft', { id: w.key, ...SEGMENT })).error, undefined);
+  const w = world({ site: '' }), r = await w.call('read_business', { id: w.key }); assert.match(r.error, /could not/i); assert.match((await w.call('save_draft', { id: w.key, ...SEGMENT })).error, /waits/);
+  saveCheck(w.O, w.key, 'https://smile.in', { state: 'none', reason: 'silent' }); assert.match((await w.call('read_business', { id: w.key })).website_text, /could not/i); assert.match((await w.call('save_draft', { id: w.key, ...GOOD, quotes: [] })).error, /segment/i); assert.equal((await w.call('save_draft', { id: w.key, ...SEGMENT })).error, undefined);
   w.db.prepare(`UPDATE gmaps_leads SET website='' WHERE key=?`).run(w.key); await w.call('read_business', { id: w.key }); assert.equal((await w.call('save_draft', { id: w.key, ...GOOD, quotes: [] })).error, undefined); // no website: the listing is enough
 });
 test('words a person wrote are never overwritten, and approved or blocked businesses are left alone', async () => {

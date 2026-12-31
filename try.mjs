@@ -42,6 +42,10 @@ const LEADS = [
   ['Demo Book Shop', 'Book shop', 'Sitabuldi', 44, 'hello@books.example', 4.4, 51, '', 'replied'],
   ['Example Tailors', 'Tailor', 'Itwari', 45, 'hello@tailors.example', 4.0, 17, '', 'lost'],
   ['Sample Flower Shop', 'Florist', 'Sadar', 46, 'hello@flowers.example', 4.3, 29, '', 'new'],
+  // Leader, Check website: one for each reason. What Leader found is in websiteWork below
+  ['Example Kids Dental', 'Dentist', 'Sadar', 47, 'hello@kidsdental.example', 4.7, 64, 'https://kidsdental.example', 'new'],
+  ['Demo Boxing Room', 'Gym', 'Laxmi Nagar', 48, 'hello@boxing.example', 4.5, 21, 'https://boxing.example', 'new'],
+  ['Sample Tuition Point', 'Coaching class', 'Manish Nagar', 49, 'hello@tuition.example', 4.2, 38, 'https://tuition.example', 'new'],
 ];
 const keyOf = (name) => `try-${LEADS.findIndex(l => l[0] === name) + 1}`;
 
@@ -304,6 +308,11 @@ function quoterWork(db) {
   quote('Example Skin Room', 'en', 'hello@skinroom.example', [['site', 1], ['care', 1]], { state: 'sent', number: 'DEMO-095', total_paise: 3_540_000, days: 8, sent_at: now - 8 * DAY, answer: 'yes' }, ready);
   quote('Demo Tuition Point', 'en', 'hello@tuition.example', [['listing', 1]], { state: 'sent', number: 'DEMO-094', total_paise: 295_000, days: 9, sent_at: now - 9 * DAY, answer: 'no' }, ready);
 }
+// Leader: websites it could not read
+function websiteWork(db) {
+  const put = db.prepare(`INSERT INTO site_checks (key,website,state,reason,tries,first_at,last_at,person_at) SELECT key,website,'person',?,?,?,?,? FROM gmaps_leads WHERE key=?`);
+  for (const [name, why, days] of [['Example Beauty Studio', 'silent', 1], ['Example Kids Dental', 'gone', 9], ['Demo Boxing Room', 'thin', 1], ['Sample Tuition Point', 'refused', 0]]) { const last = now - days * DAY, twice = ['silent', 'gone'].includes(why); put.run(why, twice ? 2 : 1, twice ? last - DAY : last, last, last, keyOf(name)); }
+}
 function fillRest(db) {
   const mail = db.prepare(`INSERT INTO messages (lead_key,kind,to_email,subject,body,status,approved_by,approved_at,sent_at,message_id) VALUES (?,?,?,?,?,?,?,?,?,?)`);
   mail.run('try-3', 'first', 'hello@dental.example', 'Sample Smile Dental online', 'Hello,\n\nThis is an invented email for trying the app.\n\nThree things I noticed:\n1. Your timings are missing.\n2. There is no website.\n3. People ask the same questions in reviews.', 'draft', null, null, null, null);
@@ -351,6 +360,7 @@ function fillRest(db) {
   db.exec('UPDATE users SET prospects=1');
   mailerWork(db);
   makerWork(db);
+  websiteWork(db);
   reporterWork(db);
   quoterWork(db);
   leaderWork(db);
