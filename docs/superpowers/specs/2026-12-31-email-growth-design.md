@@ -16,7 +16,8 @@ Approved by the owner on 31 December 2026 ("Build both").
 | After that | 200 |
 
 - The pauses get shorter as the limit grows, so that the number of the day fits in the sending hours. The hourly limit grows with it. Low limits keep the pauses they had.
-- **Bounces:** a day that ends with 3 or more of the last 50 emails come back doesn't count, so the limit stands still. It never falls. At 5, sending pauses, as before. Settings says when it stands still.
+- **No jump (added after the review):** the limit is never more than double the most emails that left on one good day. Days with only a few emails, also those from before this change, don't raise it to 200 at once.
+- **Bounces:** a day doesn't count if, at any moment of it, 3 or more of the last 50 emails had come back, so the limit stands still. It never falls. At 5, sending pauses, as before. Settings says when it stands still.
 - Follow-ups count too. A person approves every email. The Meeticulous mailbox stays at 20 new people a day.
 
 **Approaches.** Counting the good days again each time (chosen: nothing to save, and it is right after a restored backup), a saved number that a daily job raises (can drift), or a number the owner sets (easy to raise too fast).
