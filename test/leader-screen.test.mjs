@@ -171,11 +171,11 @@ test('a find shows every part of each score, what was not checked, and the label
 test('quick filters and counts with the new scores', () => {
   const quick = quickOfBrands(BRANDS); assert.deepEqual(Object.values(quick).map(q => q[0]), ['All', 'Demo Web', 'Demo Booking', 'Both', 'Has email', 'No email']);
   const f = quickFilter({ q: 'a', brand: '2', min: '70' }, 'brand1', quick); assert.equal(findsQuery(f), '?q=a&brand=1&min=70'); assert.equal(quickOf(f, quick), 'brand1'); assert.equal(quickOf({ email: '0' }, quick), 'noemail'); assert.match(downloadUrl(f, 'csv'), /brand=1&min=70/);
-  const html = countsHtml(parts, { total: 9, toCheck: 3, withEmail: 2, noWebsite: 1, notFit: 0, scores: true, labels: { 1: 4, 2: 1, both: 2, none: 2 }, kinds: [] }, BRANDS); assert.match(html, /4 for Demo Web, 1 for Demo Booking, 2 for both/); assert.doesNotMatch(html, /Grade|contact first/);
+  const html = countsHtml(parts, { total: 9, toCheck: 3, withEmail: 2, noWebsite: 1, notFit: 0, scores: true, labels: { 1: 4, 2: 1, both: 2, none: 2 }, kinds: [] }, BRANDS); assert.match(html, /4 only for Demo Web, 1 only for Demo Booking, 2 for both/); assert.doesNotMatch(html, /Grade|contact first/);
 });
 test('the comparison: both orders, how many each list gets, and the switch', () => {
   const one = (more) => ({ key: 'k"', name: '<b>Sample</b>', kind: 'Dentist', area: 'Sadar', old: 90, was: 1, place: 40, label: [1], scores: { 1: 79, 2: null }, ...more });
   const c = { on: false, at: 5, total: 3, brands: BRANDS.map(b => ({ ...b, from: 60 })), lists: { 1: { all: 3, email: 1 }, 2: { all: 0, email: 0 }, both: { all: 1200, email: 7 }, none: { all: 0, email: 0 }, unknown: { all: 5, email: 0 } }, now: [one()], next: [one({ was: 40, place: 1 })] };
-  const html = compareHtml(parts, c); assert.match(html, /Use the new scores/); assert.match(html, /1,200/); assert.match(html, /Not enough known/); assert.match(html, /40th now\. Demo Web 79, Demo Booking not scored/); assert.match(html, /1st with the new scores|40th with the new scores/); assert.doesNotMatch(html, /<b>Sample/); assert.match(html, /id="ld-from-1"[^>]*value="60"/);
+  const html = compareHtml(parts, c); assert.match(html, /Use the new scores/); assert.match(html, /1,200/); assert.match(html, /Not enough known/); assert.match(html, /Place 40 with the old grades\. Demo Web 79, Demo Booking not scored/); assert.match(html, /Place 40 with the new scores/); assert.doesNotMatch(html, /<b>Sample/); assert.match(html, /id="ld-from-1"[^>]*value="60"/);
   assert.match(compareHtml(parts, { ...c, on: true }), /Go back to the old grades/); assert.match(compareHtml(parts, { ...c, at: null }), /has not scored/);
 });
