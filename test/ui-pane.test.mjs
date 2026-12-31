@@ -15,6 +15,8 @@ test('the details of a call, by mouse, by keyboard and on a phone', { skip: exe 
   const open = async () => (await (await app.req('/api/base/today', { as })).json()).jobs.filter(j => j.tool === 'caller' && j.group === 'today').length;
   const p = await openPage(app.base + '/caller', { cookie: as }); t.after(() => p.stop());
   const cursor = () => p.run('document.activeElement.getAttribute("href") ?? document.activeElement.id ?? document.activeElement.tagName');
+  // The details go at once, and the list is drawn again a moment later. A click in between lands on a row that is gone, so wait until the cursor is on the row
+  const closed = () => p.until('!document.querySelector(".pane") && !!document.activeElement.closest(".list .row")', 'the details to close');
   const settled = () => p.run('new Promise(r => setTimeout(r, 900))'); // Caller waits 0.7 seconds before it takes a key. 6 is No answer, and saves at once
 
   await t.test('nothing is open when the page opens, and the band and the menu say the same number', async () => {
@@ -56,7 +58,7 @@ test('the details of a call, by mouse, by keyboard and on a phone', { skip: exe 
 
   await t.test('a number key does nothing for a call that was closed', async () => {
     await settled(); await p.key('6'); await settled(); assert.equal(await open(), 4);
-    await p.click('.list .row'); await p.until('document.activeElement.tagName === "H2"'); await settled(); await p.run('history.back()'); await p.until('!document.querySelector(".pane")'); await p.key('6'); await settled(); assert.equal(await open(), 4);
+    await p.click('.list .row'); await p.until('document.activeElement.tagName === "H2"'); await settled(); await p.run('history.back()'); await closed(); await p.key('6'); await settled(); assert.equal(await open(), 4);
     await p.click('.list .row'); await p.until('document.activeElement.tagName === "H2"'); await settled(); await p.click('#pane-shut'); await p.key('6'); await settled(); assert.equal(await open(), 4);
   });
 
@@ -65,14 +67,14 @@ test('the details of a call, by mouse, by keyboard and on a phone', { skip: exe 
     const first = await p.run('location.pathname'); await p.key('6');
     await p.until(`document.querySelector(".pane h2") && location.pathname !== ${JSON.stringify(first)} && location.pathname !== "/caller"`); await p.until('document.activeElement === document.querySelector(".pane h2")');
     assert.equal(await open(), 3); assert.equal(await p.run('document.querySelector("h1").textContent'), 'Caller: 3 calls to make'); assert.equal(await p.run('document.querySelector("#menu .on em").textContent'), '3');
-    await p.run('history.back()'); await p.until('!document.querySelector(".pane")'); assert.equal(await p.run('location.pathname'), '/caller');
+    await p.run('history.back()'); await closed(); assert.equal(await p.run('location.pathname'), '/caller');
   });
 
   await t.test('Next brings the open row into view', async () => {
     await p.size(1366, 360); await p.click('.list .row'); await p.until('document.activeElement.tagName === "H2"');
     for (let i = 0; i < 2; i++) { const at = await p.run('location.pathname'); await p.click('#pane-next'); await p.until(`location.pathname !== ${JSON.stringify(at)} && document.activeElement === document.querySelector(".pane h2")`); }
     assert.ok(await p.run('(() => { const r = document.querySelector(".list .row[aria-current]").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()'));
-    await p.size(1366, 768); await p.click('#pane-shut'); await p.until('!document.querySelector(".pane")');
+    await p.size(1366, 768); await p.click('#pane-shut'); await closed();
   });
 
   await t.test('the list fails while the details fill the page: the reason can be seen, and the call comes back as it was', async () => {
@@ -81,26 +83,26 @@ test('the details of a call, by mouse, by keyboard and on a phone', { skip: exe 
     await p.run('document.querySelector("#brand").dispatchEvent(new Event("change", { bubbles: true }))'); await p.until('document.querySelector("h1").textContent.includes("did not load")');
     assert.equal(await p.run('document.querySelector("[data-a=again]").checkVisibility({ visibilityProperty: true })'), true);
     await p.run('window.on()'); await p.click('[data-a=again]'); await p.until('document.querySelector(".pane h2")'); assert.ok(await p.run('document.querySelector(".pane").offsetWidth > 900'));
-    await p.click('#pane-shut'); await p.until('!document.querySelector(".pane")');
+    await p.click('#pane-shut'); await closed();
   });
 
   await t.test('in a half window the small message leaves the buttons of the details free', async () => {
     await p.size(960, 700); await p.click('.list .row'); await p.until('document.activeElement.tagName === "H2"');
     assert.equal(await p.run('getComputedStyle(document.querySelector("#live")).bottom'), '96px');
-    await p.size(1366, 768); assert.equal(await p.run('getComputedStyle(document.querySelector("#live")).bottom'), '24px'); await p.click('#pane-shut'); await p.until('!document.querySelector(".pane")');
+    await p.size(1366, 768); assert.equal(await p.run('getComputedStyle(document.querySelector("#live")).bottom'), '24px'); await p.click('#pane-shut'); await closed();
   });
 
   await t.test('on Today the cursor stays on the first row when the page draws itself again, also though the band has a button with the same address', async () => {
-    await p.go(app.base + '/today'); await p.until('document.querySelector(".list .row") && document.querySelector(".band .btn")');
+    await p.go(app.base + '/today'); await p.until('document.querySelector(".list .row") && document.querySelector(".band .btn") && document.activeElement.tagName === "H1"'); // the first drawing is done
     assert.equal(await p.run('document.querySelector(".list .row").getAttribute("href") === document.querySelector(".band .btn").getAttribute("href")'), true);
     for (const css of ['.list .row', '.band .btn']) {
       await p.run(`(() => { document.querySelector("main").old = 1; document.querySelector(${JSON.stringify(css)}).focus(); document.querySelector("#brand").dispatchEvent(new Event("change", { bubbles: true })); })()`);
-      await p.until('!document.querySelector("main").old && document.querySelector(".list .row")'); await settled(); assert.equal(await p.run(`document.activeElement === document.querySelector(${JSON.stringify(css)})`), true, css);
+      await p.until(`!document.querySelector("main").old && document.activeElement === document.querySelector(${JSON.stringify(css)})`, `the cursor on ${css}`); await settled(); assert.equal(await p.run(`document.activeElement === document.querySelector(${JSON.stringify(css)})`), true, css);
     }
   });
 
   await t.test('a phone: the bar, the menu, and back to the list after a result', async () => {
-    await p.size(375, 740); await p.go(app.base + '/caller'); await p.until('document.querySelectorAll(".list .row").length >= 3');
+    await p.size(375, 740); await p.run('window.old = 1'); await p.go(app.base + '/caller'); await p.until('!window.old && document.querySelectorAll(".list .row").length >= 3 && document.querySelectorAll(".subs a").length === 2');
     assert.equal(await p.run('document.documentElement.scrollWidth'), 375); assert.equal(await p.run('document.querySelector("#menu").checkVisibility()'), false);
     assert.equal(await p.run('document.querySelector("#tools .cut").textContent'), 'Caller'); assert.equal(await p.run('document.querySelectorAll(".subs a").length'), 2);
     await p.click('#tools'); assert.equal(await p.run('document.querySelector("#menu").checkVisibility()'), true); assert.ok(await p.run('[...document.querySelectorAll("#menu .it")].every(x => x.offsetHeight >= 44)'));
