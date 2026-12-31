@@ -1,6 +1,6 @@
 # Caller: a call screen that dials through Phone Link
 
-Status: **approved by the owner on 31 December 2026, with the pace of 30 ordinary calls and 40 in all.** The call screen is built. The message for a promised call comes next.
+Status: **approved by the owner on 31 December 2026, with the pace of 30 ordinary calls and 40 in all.** The call screen and the message for a promised call are built.
 It adds to [Caller's design](2026-12-29-caller-design.md). Everything there stays, unless it is named under "What changes in the approved rules".
 Lines marked **(my call)** were chosen by Claude and can be changed by the owner.
 
@@ -128,6 +128,10 @@ The last five lines of the customer's history, with the day. It comes from the b
 - At the promised time, Socket says "A promised call is due", with **Open**. It waits while someone is typing or on another call.
 - **Also show it in Windows** is a switch at the bottom of the call screen. It starts off, and the browser asks for permission once. The Windows message says only "A promised call is due", without a name or number, because others may see the screen.
 - It works while Socket is open in a browser tab, also in the background, where it can come up to a minute late. With no tab open, or the PC asleep, nothing is shown. The call then stands under Late.
+- An ordinary call that you moved to a time is not a promise, so it isn't said.
+- With one brand chosen, only that brand's promised calls are said **(my call)**.
+- With several tabs open, a tab where you are on a call holds the message back, and the tab in front says it.
+- A call without **Stop** or a result counts as over after an hour **(my call)**, so a forgotten timer doesn't hold back every message.
 - Only calls with a time the customer chose. Each is said once in each browser.
 
 ### The safe pace

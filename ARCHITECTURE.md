@@ -120,6 +120,8 @@ export default {
 // ctx: api(path, body), act(path, body), parts, user, brand, go('/poster/calendar'), here() → { page, sub } of the address that stands there
 // Links are /customers/3, never #. The rules for addresses are in base/ui/address.mjs, for the page and the server
 // ctx.instead(address): the address changes without a drawing, before an action that takes the open thing away. It gives back what undoes that, for a refusal
+// ctx.onCall: Caller puts a function there that says if someone is on a call now. The message "A promised call is due" waits for it. It is about jobs with promised: true,
+// looks each minute, also in a tab behind others, and is said once in each browser
 // ctx.act sends a change, shows "said" with Undo, then opens the next job
 // The page is drawn again each minute, but not while a box or a form is on it. A screen that keeps what was typed outside the page
 // sets data-kept on its element, and is drawn again too

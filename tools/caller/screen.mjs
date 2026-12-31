@@ -31,6 +31,12 @@ export function secondsOf(st, now) {
   return s > 14_400 ? undefined : s;
 }
 
+// Is the person on a call? The last one that was pressed counts, until Stop, a result, or an hour, because Stop is easily forgotten
+export function onCall(jobs, now) {
+  const last = Object.values(jobs).filter(x => x.from0 !== undefined).sort((a, b) => b.from0 - a.from0)[0];
+  return !!last && last.to0 === undefined && now - last.from0 < 3_600_000;
+}
+
 // The details to save: only what was changed. An email or a number is added, so an empty box there means nothing
 const BOXES = [['person', 'cl-person', 'Person'], ['email', 'cl-email', 'Another email'], ['phone', 'cl-number', 'Another number'], ['website', 'cl-web', 'Website']];
 export function detailsBody(j, st) {
@@ -145,6 +151,7 @@ export function workHtml(j, st, env) {
   let far = j.sofar.length ? `<h3>So far</h3>${j.sofar.map(x => P.historyLine({ ...x, text: short(x.text), said: short(x.said) }, env.tools.find(y => y.id === x.tool)?.name)).join('')}` : '';
   if (j.facts.length) far += `<h3>Good to know</h3><ul class="know">${j.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`;
   far += `<h3>On this PC, Call opens</h3><div class="fl" role="group" aria-label="On this PC, Call opens">${[['phone', 'Phone Link'], ['number', 'Only the number']].map(([v, text]) => btn(text, { a: 'opens', v, more: `aria-pressed="${(v === 'phone') === opensPhone()}"` })).join('')}</div>`;
+  far += `<h3>When a promised call is due</h3><p class="s">${esc(env.name)} says so while it is open in your browser.</p><div class="fl">${btn('Also show it in Windows', { a: 'windows', more: `aria-pressed="${P.inWindows()}"` })}</div>`;
   return `<div class="clw"><div class="clg"><section>${h}</section><section data-went>${went}</section><section>${talk}</section><section>${about}</section><section>${far}</section></div></div>`;
 }
 
@@ -208,6 +215,7 @@ export async function work(el, job, ctx) {
     el.onclick = e => { if (e.target.closest('[data-a="again"]')) work(el, job, ctx); };
     return;
   }
+  ctx.onCall = () => onCall(S.jobs, Date.now()); // the frame's message for a promised call waits for it
   const drawn = Date.now();
   let st = S.jobs[job.id] ??= {};
   const focus = sel => el.querySelector(sel)?.focus();
@@ -319,6 +327,15 @@ export async function work(el, job, ctx) {
     if (a === 'opens') {
       try { localStorage.setItem('clOpens', v); } catch { /* no storage */ }
       draw(); return focus(`[data-a="opens"][data-v="${v}"]`);
+    }
+    if (a === 'windows') {
+      const on = !P.inWindows();
+      try { // the browser asks only the first time
+        if (on && await Notification.requestPermission() !== 'granted') throw 0;
+        localStorage.setItem('dueWindows', on ? '1' : '0');
+      } catch { P.toast("Your browser doesn't allow messages from this page. Allow them in its settings, then try again."); }
+      if (!el.isConnected) return document.querySelector('[data-a="windows"]')?.setAttribute('aria-pressed', P.inWindows()); // the page was drawn again while the browser asked
+      draw(); return focus('[data-a="windows"]');
     }
     if (a === 'ans') { const i = Number(v); st.ans = st.ans === i ? undefined : i; draw(); return focus(`[data-a="ans"][data-v="${i}"]`); }
     if (a === 'note') { st.note = addNote(st.note, v); draw(); return focus(`[data-a="note"][data-v="${v}"]`); }

@@ -249,8 +249,10 @@ async function openSite(el, code, ctx) {
   const { key } = r, st = () => (S.sites[key] ??= {}), draw = () => { el.innerHTML = siteHtml(P, r, st()); };
   // The next one opens, unless the answer is refused
   const send = async (path, body) => {
-    const i = waits.findIndex(x => x.key === key), next = waits[i + 1] ?? waits[i - 1], back = ctx.instead(next ? siteHref(next.key) : '/leader/website'), a = await ctx.act(path, body);
-    if (a.error) back(); else delete S.sites[key];
+    const i = waits.findIndex(x => x.key === key), next = waits[i + 1] ?? waits[i - 1], back = ctx.instead(next ? siteHref(next.key) : '/leader/website'), was = waits;
+    waits = waits.filter(x => x.key !== key); // at once: the next answer may come before the new list does
+    const a = await ctx.act(path, body);
+    if (a.error) { back(); waits = was; } else delete S.sites[key];
     return a;
   };
   const answer = what => `${API}sites/${encodeURIComponent(key)}/${what}`;
