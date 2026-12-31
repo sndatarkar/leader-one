@@ -28,6 +28,8 @@ const STANDINS = [
   { m: 'dudaone',          label: 'duda',         group: 'free_builder' },
   { m: 'justdial',         label: 'justdial',     group: 'directory' },
   { m: 'practo',           label: 'practo',       group: 'directory' },
+  { m: 'lybrate.com',      label: 'lybrate',      group: 'directory' },
+  { m: 'fresha.com',       label: 'fresha',       group: 'directory' },
   { m: 'sulekha',          label: 'sulekha',      group: 'directory' },
   { m: 'indiamart',        label: 'indiamart',    group: 'directory' },
   { m: 'tradeindia',       label: 'tradeindia',   group: 'directory' },

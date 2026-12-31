@@ -6,7 +6,7 @@ const words = (s) => new Set(s.trim().split(/\s+/));
 // Never prospects, whatever the page or subdomain. Many businesses share a directory, and everyone shares a mail provider, so one of them is never one business
 const SOCIAL = [...words(`linkedin.com instagram.com facebook.com fb.com twitter.com x.com threads.net youtube.com youtu.be tiktok.com pinterest.com
   reddit.com quora.com whatsapp.com wa.me t.me telegram.me calendly.com g.page goo.gl g.co bit.ly
-  justdial.com jsdl.in sulekha.com practo.com urbanpro.com indiamart.com tradeindia.com exportersindia.com zomato.com swiggy.com magicpin.in dineout.co.in
+  justdial.com jsdl.in sulekha.com practo.com lybrate.com fresha.com urbanpro.com indiamart.com tradeindia.com exportersindia.com zomato.com swiggy.com magicpin.in dineout.co.in
   tripadvisor.com tripadvisor.in booking.com makemytrip.com yellowpages.com yellowpages.in 99acres.com magicbricks.com housing.com olx.in quikr.com near.in askme.com
   gmail.com googlemail.com yahoo.com yahoo.in yahoo.co.in ymail.com rocketmail.com rediffmail.com rediff.com outlook.com outlook.in hotmail.com live.com live.in msn.com
   icloud.com me.com mac.com aol.com proton.me protonmail.com zohomail.com zohomail.in gmx.com mail.com yandex.com`)];

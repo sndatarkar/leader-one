@@ -1,8 +1,10 @@
 // Who may get a first email, and which of them wait because their website could not be read. For Leader, where a person
 // looks at those websites, and Mailer, where Claude leaves them alone until then.
+import { RAJMUDRA } from './brands.mjs';
 import { findCheck } from './dnc.mjs';
 import { haltedLeads, newFinds } from './old-work.mjs';
 import { isUsableEmail } from './policy.mjs';
+import { otherBrand } from './two-brands.mjs';
 import { classifyWeb } from './web-kind.mjs';
 
 // A test email went to the owner, so the business can still be written to.
@@ -11,8 +13,9 @@ const TAKEN = `(m.status IN ('draft','approved','sending','unsure') OR (m.status
 // The businesses without a first email, best first, one for each address
 export function* toWrite(O, search = '') {
   const halted = haltedLeads(O), isBlocked = findCheck(O), taken = O.db.prepare(`SELECT lead_key, lower(to_email) e FROM messages m WHERE ${TAKEN}`).all(), keys = new Set(taken.map(m => m.lead_key)), seen = new Set(taken.map(m => m.e));
+  const other = otherBrand(O, RAJMUDRA, O.now()); // the list of first emails is Rajmudra's
   for (const l of newFinds(O, search)) {
-    const e = l.email.toLowerCase(); if (keys.has(l.key) || seen.has(e) || !isUsableEmail(e) || halted.has(l.key) || isBlocked(l)) continue;
+    const e = l.email.toLowerCase(); if (keys.has(l.key) || seen.has(e) || !isUsableEmail(e) || halted.has(l.key) || isBlocked(l) || other(l)?.waits) continue;
     seen.add(e); yield l;
   }
 }

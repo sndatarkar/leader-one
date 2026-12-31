@@ -1,6 +1,7 @@
 // The score of a find for one brand, part by part. Pure: no database, no internet and no clock. The steps are first guesses, and stand only here.
 // A part nobody could check has of: 0. It is left out, and never counts as 0 points.
 import { detectBooking, socialsOf } from '../../base/contacts.mjs';
+import { takesAppointments } from '../../base/lead-scores.mjs';
 import { isMobile, isUsableEmail } from '../../base/policy.mjs';
 import { classifyWeb } from '../../base/web-kind.mjs';
 import { CATEGORY_RULES } from './grade.mjs';
@@ -45,9 +46,8 @@ function needsWebsite(l, check) {
   const has = PROBLEMS.filter(([where, what]) => audit[where]?.[what] === true);
   return yes(has.reduce((n, p) => n + p[2], 0), has.length ? `Their own website: ${has.map(p => p[3]).join(', ')}` : 'Their own website, without a problem we check');
 }
-const googleSaysBooks = (l) => { const about = json(l.services_json); return (Array.isArray(about) ? about : []).some(g => (Array.isArray(g?.options) ? g.options : []).some(o => o?.enabled === true && /^(online )?appointments?( (required|recommended))?$/i.test(String(o.name ?? '').trim()))); };
 function needsBooking(l, kind) {
-  const yes = (points, why) => got('need', points, 25, why), says = googleSaysBooks(l);
+  const yes = (points, why) => got('need', points, 25, why), says = takesAppointments(l);
   if (l.booking_link || l.has_booking === 'YES' || detectBooking(l.website)) return yes(10, 'They use another booking tool');
   if (!says && !usuallyBooks(kind)) return yes(0, 'No sign of appointments');
   if (l.website && classifyWeb(l.website).group !== 'social' && l.has_booking !== 'NO') return unknown('need', 'Their website could not be read');
@@ -64,12 +64,12 @@ function demand(l, near) {
 function growthOf(lines, now) {
   const last = lines.at(-1); if (!last || now - last.day > 90 * DAY) return null;
   const old = lines.filter(x => last.day - x.day >= 30 * DAY).sort((a, b) => Math.abs(last.day - a.day - 90 * DAY) - Math.abs(last.day - b.day - 90 * DAY))[0];
-  return old && last.count >= old.count ? { more: last.count - old.count, days: Math.round((last.day - old.day) / DAY) } : null;
+  return old && last.count >= old.count ? { more: last.count - old.count, days: Math.round((last.day - old.day) / DAY), since: old.day } : null;
 }
 function activity(lines, now) {
   const g = growthOf(lines, now), newest = Math.max(0, ...lines.map(x => x.newest ?? 0)), age = Math.floor((now - newest) / DAY), points = step(-age, [[-30, 5], [-90, 3], [-180, 1]]);
   const seen = newest && (points === 5 || (g?.more === 0 && now - lines.at(-1).day <= 30 * DAY)); // Google shows only a few, so an old one may not be the newest
-  return [g ? got('growth', step(Math.round(g.more * 90 / g.days), [[10, 10], [4, 7], [1, 4]]), 10, g.more ? `${g.more} new ${g.more === 1 ? 'review' : 'reviews'} in ${g.days} days` : `No new reviews in ${g.days} days`) : unknown('growth', 'We have not watched their reviews long enough'),
+  return [g ? { ...got('growth', step(Math.round(g.more * 90 / g.days), [[10, 10], [4, 7], [1, 4]]), 10, g.more ? `${g.more} new ${g.more === 1 ? 'review' : 'reviews'} in ${g.days} days` : `No new reviews in ${g.days} days`), since: g.since } : unknown('growth', 'We have not watched their reviews long enough'),
     seen ? got('latest', points, 5, age < 1 ? 'Latest review today' : `Latest review ${age} ${age === 1 ? 'day' : 'days'} ago`) : unknown('latest', 'The date of the latest review is not known')];
 }
 function reputation(l, lines) {

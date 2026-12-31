@@ -6,6 +6,7 @@ import { checkText, shortName, withGoodbye, withPointers } from './compose.mjs';
 import { openDraft } from './drafts.mjs';
 import { earlier, followupsDue, openFollowup } from './followups.mjs';
 import { get as brandOf, RAJMUDRA } from '../../base/brands.mjs';
+import { factsFor, scoresOn } from '../../base/lead-scores.mjs';
 import { findOf } from '../../base/old-work.mjs';
 import { foundByHand, lookAgain, toWrite, waitsFor } from '../../base/site-checks.mjs';
 import { hidePeople } from '../../base/text.mjs';
@@ -105,6 +106,15 @@ const STUDIED = /\byour (web)?(site|page|listing)\b|\bi (saw|noticed|read|looked
 const sentences = (b) => flat(b).split(/(?<=[.?])\s+/).filter(x => x.split(' ').length >= 7 && !OFFER.test(x)); // there are only so many ways to offer the notes
 
 const SHAPE = { type: 'string', enum: Object.keys(SHAPES) };
+const KNOWN = `
+
+WHAT WE KNOW
+Each business has what_we_know: facts from Google Maps or their website, with the source at the end. They count as facts when you choose what to say.
+- When a fact from Google Maps is all you have, the tier is "segment": speak of businesses like theirs. "personal" always needs words from website_text.
+- Use one only if it leads to the problem. Put it in your own words, and never copy the source.
+- Say it kindly and without figures: "people keep leaving you reviews". Never sound as if you had watched or counted.
+- An account on social media is only an account. Never say that it is active, quiet or good.
+- If the list is empty, we don't know more. Don't guess.`;
 const SCORE = obj(Object.fromEntries(Object.entries(SCORES).map(([k, v]) => [k, { type: 'integer', minimum: 0, maximum: 3, description: v }])), Object.keys(SCORES));
 const TOOLS = [
   { name: 'businesses_to_write', title: 'Businesses to write to', annotations: { readOnlyHint: true }, description: `Lists ${NAME} businesses that have not been contacted, best first, with everything about how to write: rules, shapes, our services and past work, the owner's own writing, and what was changed in earlier emails. Call this first, then read_business and save_draft for each one.`,
@@ -130,7 +140,7 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
   const seen = new Map(); // what was read since the Claude app started, to check drafts against
   const find = (id) => findOf(O, id);
   const about = (l) => { const w = classifyWeb(l.website); return { id: l.key, name: hidePeople(shortName(l.name)), type: hidePeople(l.category), area: hidePeople(l.locality), rating: l.rating, reviews: l.review_count,
-    website: w.kind === 'own' ? 'their own' : w.kind === 'none' ? 'none on the listing' : `only ${PLATFORM_PHRASE[w.platform] || 'a page on another site'}` }; };
+    website: w.kind === 'own' ? 'their own' : w.kind === 'none' ? 'none on the listing' : `only ${PLATFORM_PHRASE[w.platform] || 'a page on another site'}`, ...(scoresOn(O) && { what_we_know: factsFor(O, l.key, RAJMUDRA).map(hidePeople) }) }; };
 
   // what happened to Claude's earlier drafts
   const past = (where, n) => O.db.prepare(`SELECT m.lead_key, m.subject, m.body, a.facts_json FROM messages m JOIN analyses a ON a.id=m.analysis_id WHERE a.status='claude' AND ${where} ORDER BY m.id DESC LIMIT ${n}`).all().map(r => ({ ...r, facts: JSON.parse(r.facts_json) }));
@@ -200,7 +210,7 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
     followups_to_write({ count: n = 3 }) {
       const rows = followupsDue(O, now()).slice(0, Math.min(5, Math.max(1, Math.trunc(n) || 3)));
       if (!rows.length) return { businesses: [], note: 'No follow-up is due.' };
-      return { rules: FOLLOW_RULES, writing_samples: hidePeople(O.getSetting('voice', '')) || 'None yet.', our_services: O.getSetting('services', '') || 'Websites', our_past_work: O.getSetting('proof', '') || 'None written down.', businesses: rows.map(r => {
+      return { rules: FOLLOW_RULES + (scoresOn(O) ? KNOWN : ''), writing_samples: hidePeople(O.getSetting('voice', '')) || 'None yet.', our_services: O.getSetting('services', '') || 'Websites', our_past_work: O.getSetting('proof', '') || 'None written down.', businesses: rows.map(r => {
         const f = factsOf(r.first), sent = earlier(O, { ...r.first, id: Infinity, status: 'sent' });
         return { ...about(find(r.lead_key)), email_number: r.number, email_1_was_about: f.insight || '', previous_emails: sent.map(mail), pointers_they_have: given(sent).map(x => x.note), website_text: f.site || '' };
       }) };
@@ -229,7 +239,7 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
     },
     businesses_to_write({ search = '', count = 10 }) {
       const rows = [...toWrite(O, String(search).trim()).filter(l => !waitsFor(O, l)).take(Math.min(20, Math.max(1, Math.trunc(count) || 10)))];
-      return { businesses: rows.map(about), rules: RULES(brandOf(O, RAJMUDRA)?.city), shapes: SHAPES, we_are: O.getSetting('identity', {}).legalName || '', our_services: O.getSetting('services', '') || 'Websites', our_past_work: O.getSetting('proof', '') || 'None written down. Do not use the similar_work shape or claim any past work.',
+      return { businesses: rows.map(about), rules: RULES(brandOf(O, RAJMUDRA)?.city) + (scoresOn(O) ? KNOWN : ''), shapes: SHAPES, we_are: O.getSetting('identity', {}).legalName || '', our_services: O.getSetting('services', '') || 'Websites', our_past_work: O.getSetting('proof', '') || 'None written down. Do not use the similar_work shape or claim any past work.',
         writing_samples: hidePeople(O.getSetting('voice', '')) || 'None yet. Follow the rules.', ...lessons() };
     },
     async read_business({ id }) {

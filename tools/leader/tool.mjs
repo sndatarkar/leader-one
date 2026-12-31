@@ -23,6 +23,7 @@ export default {
         team('POST', '/finds/:key/no', ({ user, params }) => finds.hide(b, params.key, user)),
         team('POST', '/finds/:key/back', ({ user, params }) => finds.show(b, params.key, user)),
         team('POST', '/finds/:key/save', ({ user, params, body }) => finds.save(b, params.key, body, user)),
+        team('POST', '/finds/:key/email', ({ user, params, body }) => finds.addEmail(b, params.key, body, user)),
         team('POST', '/finds/:key/label', ({ user, params, body }) => scores.setLabel(b, params.key, body, user)),
         owner('GET', '/scores', () => scores.compare(b)),
         owner('POST', '/scores/limit', ({ user, body }) => scores.setLimit(b, body, user)),
