@@ -62,7 +62,7 @@ test('after Interested, the tools that are not here are named as reminders', () 
 async function open(more = {}, answer = {}, { dial = { ok: true, link: 'tel:+919000010005', number: '90000 10005' }, change = { ok: true } } = {}) {
   const sent = [], el = { isConnected: true, innerHTML: '', querySelector: () => null, lastElementChild: { scrollIntoView() {} }, dataset: {} };
   S.jobs = {};
-  await work(el, { id: 'step-12' }, { parts: { ...parts, waiting: () => () => {}, toast: () => {} }, name: 'Socket', tools: [], api: async (path, body) => { if (path.endsWith('/dial')) return dial; if (body) { sent.push([path, body]); return change; } return call(more); },
+  await work(el, { id: 'step-12' }, { parts: { ...parts, waiting: () => () => {}, toast: () => {} }, name: 'Socket', tools: [], api: async (path, body) => { if (path.endsWith('/dial')) return dial; if (body) { await null; sent.push([path, body, 'api']); return change; } return call(more); },
     act: async (path, body) => { await null; sent.push([path, body]); return answer; } });
   const click = (a, v) => el.onclick({ target: { closest: () => ({ dataset: { a, v } }) } });
   return { el, sent, click };
@@ -206,4 +206,27 @@ test('an answer opens and closes, and there is no heading without answers', asyn
 });
 test('the practice app says that nobody is called', async () => {
   const { el, click } = await open({}, {}, { dial: { ok: true, link: null, practice: true } }); await click('dial', '7'); assert.match(el.innerHTML, /This is the practice app, so nobody is called\./);
+});
+const two = { numbers: [{ id: 7, value: '90000 10005', person: null, mobile: true }, { id: 8, value: '90000 10006', person: null, mobile: true }] };
+test('Wrong number is about the number that was called or copied, and is asked when nobody knows', async () => {
+  const asked = await open(two); await asked.click('res', 'wrong'); assert.equal(asked.sent.length, 0); assert.match(asked.el.innerHTML, /Which number was wrong\?/); await asked.click('which', '8'); assert.equal(asked.sent[0][1].contactId, 8);
+  const copied = await open(two); await copied.click('copy', '8'); await copied.click('res', 'wrong'); assert.equal(copied.sent[0][1].contactId, 8); assert.equal(S.jobs['step-12'].dialled, 8, 'and still known after Undo');
+  const kept = await open(two); kept.el.oninput({ target: { id: 'cl-email', value: 'asha@example.com' } }); await kept.click('res', 'wrong'); await kept.click('leave'); await kept.click('which', '8');
+  assert.deepEqual(kept.sent.map(([p]) => p), ['/api/caller/jobs/12/result'], 'left out stays left out');
+});
+test('with two boxes filled, the reason stands beside the refused one', async () => {
+  const { el, click } = await open({}, {}, { change: { error: 'They are on the Never contact list.', field: 'email' } });
+  el.oninput({ target: { id: 'cl-person', value: 'Meera' } }); el.oninput({ target: { id: 'cl-email', value: 'no@example.com' } }); await click('res', 'later');
+  assert.match(el.innerHTML, /id="cl-email"[^>]*aria-invalid="true"/);
+});
+const saveForm = el => el.onsubmit({ preventDefault() {}, target: { matches: () => true } });
+test('Save details leaves the rest of the page alone, and shares the lock with a result', async () => {
+  const { el, sent, click } = await open(); el.oninput({ target: { id: 'cl-email', value: 'asha@example.com' } }); el.oninput({ target: { id: 'cl-note', value: 'Busy' } });
+  const form = saveForm(el); await click('res', 'later'); await form;
+  assert.deepEqual(sent.map(([p, , how]) => [p, how]), [['customers/3/change', 'api']], 'no new page, and one thing at a time'); assert.match(el.innerHTML, /Busy/);
+  await click('res', 'later'); assert.equal(sent.length, 2);
+});
+test('a refusal goes when its box is emptied', async () => {
+  const { el, click } = await open({}, {}, { change: { error: "This email address can't be used." } }); el.oninput({ target: { id: 'cl-email', value: 'x' } }); await click('res', 'interested'); assert.match(el.innerHTML, /can't be used|can&#39;t be used/);
+  el.oninput({ target: { id: 'cl-email', value: '' } }); await click('res', 'interested'); assert.doesNotMatch(el.innerHTML, /be used/);
 });

@@ -76,10 +76,10 @@ test('who said no has no call left for that brand, and gets none until the statu
   assert.match(w.b.next.add({ type: 'call', customerId: id, brandId: RAJ, dueAt: 1, when: 'day', user: w.owner, fill: { why: 'x' } }).error, /said no/);
   const client = w.person(); w.b.customers.setStatus(client, RAJ, 'client', w.owner); await w.save(w.call(client), { result: 'no' }); assert.equal(w.status(client).status, 'client', 'a client stays one');
 });
-test('late first, then the times, then try again, then new, and the rest folds outside hours and after the target', async () => {
+test('the times first, then what was left from before, then try again, then new, and the rest folds outside hours and after the target', async () => {
   const w = office(), t = w.clock.t, name = (id) => w.b.customers.get(id, w.owner).name; const [fresh, again, timed, late, tomorrow] = [1, 2, 3, 4, 5].map(() => w.person());
   w.call(fresh); w.call(again, { fill: { why: 'x', tries: 1 } }); w.call(timed, { dueAt: at('2026-12-23T18:00'), when: 'at' }); w.call(late, { dueAt: t - 2 * DAY }); w.call(tomorrow, { dueAt: t + DAY });
-  assert.deepEqual(w.jobs().map(j => [j.title, j.group]), [[name(late), 'late'], [name(timed), 'today'], [name(again), 'today'], [name(fresh), 'today'], [name(tomorrow), 'later']]); assert.equal(w.jobs()[0].id.startsWith('step-'), true);
+  assert.deepEqual(w.jobs().map(j => [j.title, j.group]), [[name(timed), 'today'], [name(late), 'today'], [name(again), 'today'], [name(fresh), 'today'], [name(tomorrow), 'later']]); assert.equal(w.jobs()[0].id.startsWith('step-'), true);
   const note = async () => (await w.tools.answer(w.gita, 'GET', new URL('http://localhost/api/base/today'), async () => '')).data.notes.caller; assert.equal(await note(), '0 of 30 calls today');
   const s = (await w.ask(w.owner, 'GET', '/settings'))[1]; assert.equal((await w.ask(w.owner, 'POST', '/settings', { ...s, target: 1 }))[0], 200); await w.save(w.call(w.person()), { result: 'later' }); assert.equal(await note(), '1 of 1 calls today');
   assert.deepEqual(w.jobs().filter(j => j.folded).map(j => j.title).sort(), [again, fresh, late].map(name).sort(), 'promised times stay'); assert.match(w.jobs().find(j => j.folded).folded, /Today's 1 ordinary calls are done/);
@@ -133,7 +133,7 @@ test('what someone changed meanwhile: Never contact always counts, and Wrong num
 });
 test('a mobile in Marathi digits, a day we do not call on, and a website Google showed', async () => {
   const w = office(), id = w.person({ phone: '९०००० १०००५' }), step = w.call(id, { dueAt: at('2026-12-27T00:00') }), [, j] = await w.ask(w.gita, 'GET', `/jobs/${step}`); assert.equal(j.numbers[0].mobile, true); assert.equal(j.whatsapp, '919000010005');
-  w.clock.t = at('2026-12-28T12:00'); assert.equal(w.jobs()[0].group, 'today', 'Sunday without a time means Monday, so it is not late'); w.clock.t = at('2026-12-29T12:00'); assert.equal(w.jobs()[0].group, 'late');
+  w.clock.t = at('2026-12-28T12:00'); assert.equal(w.jobs()[0].rank, 3, 'Sunday without a time means Monday, so nothing is left from before'); w.clock.t = at('2026-12-29T12:00'); assert.equal(w.jobs()[0].rank, 2.5);
   assert.equal(facts({ facts: { website: { value: 'https://demo.example' } }, contacts: [] })[0], 'Website: https://demo.example.'); assert.equal(facts({ facts: { website: { value: 'none on Google' } }, contacts: [] })[0], 'No website found on Google.');
 });
 test('the limits and the answers in Settings: lower is fine, higher is not', async () => {

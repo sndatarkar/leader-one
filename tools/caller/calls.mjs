@@ -15,11 +15,11 @@ export function countLine(b, user) { const n = used(b, user), { target, most } =
 export function jobs(b, user) {
   const now = b.now(), s = settings(b), tomorrow = startOfDay(now) + DAY, stop = stopFor(b, user, false), shut = openNow(now, s) ? '' : startsAgain(now, s), wrote = b.history.replies(now - LIMITS.window + 1, user);
   return b.next.open({ tool: 'caller', user }).filter(x => x.type === 'call').map(x => {
-    const tries = x.fill.tries ?? 0, free = x.when === 'day', day = callingDay(x.dueAt, s), due = (free ? day : x.dueAt) < tomorrow; // without a time, a Sunday means Monday
+    const tries = x.fill.tries ?? 0, free = x.when === 'day', day = callingDay(x.dueAt, s), due = (free ? day : x.dueAt) < tomorrow, old = free && day < tomorrow - DAY; // without a time, a Sunday means Monday
     return { id: `step-${x.id}`, type: 'call', customerId: x.customerId, brandId: x.brandId, title: x.name ?? '', ...(!free && { mark: shortTime(x.dueAt) }), line: [x.line ?? x.fill.why, tries && `Try ${tries + 1}`].filter(Boolean).join('. '), note: x.note, when: x.when,
-      dueAt: free ? day + DAY - 1 : x.dueAt, // behind that day's calls with a time
+      dueAt: free ? (old ? tomorrow : day + DAY) - 1 : x.dueAt, // behind that day's calls with a time. One left from before stands with today's, or it would come before a promise
       // Promises, then who wrote lately with the newest first, then the rest. A written question allows a business call for 7 days
-      rank: free && due ? (wrote.has(x.customerId) ? 1 + (now - wrote.get(x.customerId)) / LIMITS.window : 3) : 0,
+      rank: free && due ? (wrote.has(x.customerId) ? 1 + (now - wrote.get(x.customerId)) / LIMITS.window : old ? 2.5 : 3) : 0,
       order: tries ? 0 : 1, folded: free && due ? shut || stop : '' };
   });
 }
@@ -58,7 +58,7 @@ export function job(b, id, user) {
     numbers: phones(c).map(x => ({ id: x.id, value: x.value, person: x.person, mobile: isMobile(x.value) })), whatsapp: mobileOf(c), email: hasEmail(c),
     said: said && { at: said.at, text: said.said, language: said.language }, talk: talk && { at: talk.at, text: talk.text }, language: [c.language, said?.language].find(l => LANGUAGES.includes(l)) ?? null,
     say: note ? { mr: note.say_mr, hi: note.say_hi, en: note.say_en } : filled(words.say), message, from: note ? 'claude' : 'standard', facts: facts(c), next: NEXT(c, brand),
-    wrote: wrote ? { at: wrote.at, left: daysLeft(wrote.at, b.now()) } : null, client: c.brands[brand.id].status === 'client', triedAt: s.fill.triedAt ?? null, pace: { used: used(b, user), most: st.most, stop: stopFor(b, user, s.when === 'at'), held: held(b), quiet: quiet(b, user) },
+    wrote: wrote ? { at: wrote.at, left: daysLeft(wrote.at, b.now()) } : null, client: c.brands[brand.id].status === 'client', triedAt: s.fill.triedAt ?? null, pace: { used: used(b, user), most: st.most, stop: stopFor(b, user, s.when === 'at'), held: held(b) && used(b, user) < st.most, quiet: quiet(b, user) },
     answers: st.answers(brand.id), hours: { days: st.days, start: st.start, end: st.end }, about: { person: c.contacts.find(x => !x.wrong && x.person)?.person ?? null, emails: of('email'), website: siteOf(c) }, sofar: history.filter(h => !h.test).slice(0, 5) };
 }
 
@@ -88,6 +88,7 @@ export function saveResult(b, id, d, user) {
   const work = () => {
     const f = find(b, id, user); if (f.error) return f; const { s, c, brand } = f, numbers = phones(c), number = d.contactId == null || r.id === 'never' ? numbers[0] : numbers.find(x => x.id === Number(d.contactId));
     if (r.id !== 'never' && !numbers.length) return { error: 'There is no number to call. Add one to the customer first.' }; if (r.id !== 'never' && !number) return { error: 'That number was changed. Load this page again.' };
+    if (r.id === 'wrong' && d.contactId == null && numbers.length > 1) return { error: 'Choose which number was wrong.' };
     const next = r.id === 'interested' || r.id === 'details' ? d.next : undefined; if (r.id === 'interested' && !NEXT(c, brand).includes(next)) return { error: 'Choose what happens next.' };
     if (r.id === 'details' && next !== 'email' && !mobileOf(c)) return { error: 'WhatsApp needs a mobile number. Write an email instead.' }; if (r.id === 'details' && next === 'email' && !hasEmail(c)) return { error: 'There is no email address. Add one to the customer first.' };
 

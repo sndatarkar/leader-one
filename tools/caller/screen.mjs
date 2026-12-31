@@ -42,9 +42,9 @@ export function detailsBody(j, st) {
   return out;
 }
 // The box a refusal is about, '' when it isn't clear
-function detailBox(error, body) {
+function detailBox({ error, field }, body) {
   const about = [[/email/, 'email'], [/phone number/, 'phone'], [/website/, 'website']].find(([re, k]) => re.test(error) && k in body)?.[1], only = Object.keys(body);
-  const k = about ?? (only.length === 1 ? only[0] : '');
+  const k = field ?? about ?? (only.length === 1 ? only[0] : '');
   return BOXES.find(x => x[0] === k)?.[1] ?? '';
 }
 
@@ -89,6 +89,7 @@ function answer(j, st, env) {
   if (st.panel === 'yes') return `<p>Good. What happens next?</p><div class="fl">${j.next.map(t => btn(P.STEP[t] ?? t, { a: 'next', v: t })).join('')}${back}</div>${notHere(P, j.next, env.tools)}`;
   if (st.panel === 'back' || st.panel === 'nextcall') return `<p>When do they want a call?</p>${whenForm(P, st, env.now, j.hours)}`;
   if (st.panel === 'keep') return `<p>You typed new details. Save the details too?</p><div class="fl">${btn('Save them', { a: 'keep', kind: 'go' })}${btn('Leave them out', { a: 'leave' })}${back}</div>`;
+  if (st.panel === 'which') return `<p>Which number was wrong?</p><div class="fl">${j.numbers.map(n => btn(n.value, { a: 'which', v: n.id })).join('')}${back}</div>`;
   if (st.panel === 'details') {
     if (j.whatsapp) return `${P.field({ id: 'cl-msg', label: 'Message', type: 'textarea', value: st.msg?.[lang] ?? j.message[lang], more: `lang="${lang}"` })}<p class="s">WhatsApp opens with this message. You press send there.</p><div class="acts">${btn('Open WhatsApp', { a: 'wa', kind: 'go' })}${back}</div>`;
     const way = j.email ? btn('Write email', { a: 'email' }) : btn('Add a number or email', { href: '/customers/' + encodeURIComponent(j.customer.id) });
@@ -208,7 +209,14 @@ export async function work(el, job, ctx) {
   const drawn = Date.now();
   let st = S.jobs[job.id] ??= {};
   const focus = sel => el.querySelector(sel)?.focus();
-  const draw = () => { el.innerHTML = workHtml(j, st, { parts: P, name: ctx.name, tools: ctx.tools, owner: ctx.owner, now: Date.now() }); };
+  const draw = () => { // someone may be typing: the cursor stays where it is
+    const a = typeof document === 'undefined' ? null : document.activeElement, id = a?.id && el.contains(a) ? a.id : '', at = id ? [a.selectionStart, a.selectionEnd] : [];
+    el.innerHTML = workHtml(j, st, { parts: P, name: ctx.name, tools: ctx.tools, owner: ctx.owner, now: Date.now() });
+    const box = id && el.querySelector(`#${CSS.escape(id)}`);
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    if (at[0] != null) box.setSelectionRange(...at); // null in an email or a date box
+  };
   clearInterval(ticking);
   ticking = setInterval(() => { // only the text, so nothing typed or focused is touched
     if (!el.isConnected) return clearInterval(ticking);
@@ -220,30 +228,30 @@ export async function work(el, job, ctx) {
   // Typed and not saved yet: saved first, or the reason stands beside its box and nothing goes on
   async function saveDetails() {
     const body = detailsBody(j, st);
-    if (!Object.keys(body).length) return true;
     st.bad = undefined;
+    if (!Object.keys(body).length) return true;
     const r = await ctx.api(`customers/${encodeURIComponent(j.customer.id)}/change`, body);
-    if (r.error) return refused(r.error, body);
-    for (const k of Object.keys(body)) if (st.det[k].trim() === body[k]) delete st.det[k]; // typed on meanwhile: that stays
+    if (r.error) return refused(r, body);
+    for (const k of Object.keys(body)) if (st.det?.[k]?.trim() === body[k]) delete st.det[k]; // typed on meanwhile: that stays
     const now = await ctx.api(url);
     if (!now.error) j = now;
-    return true;
+    return r;
   }
-  function refused(error, body) {
-    const id = detailBox(error, body);
+  function refused(r, body) {
+    const { error } = r, id = detailBox(r, body);
     Object.assign(st, { bad: id ? { id, text: error } : undefined, error: id ? '' : error });
     if (el.isConnected) { draw(); focus(id ? `#${id}` : '.err[tabindex]'); }
     return false;
   }
 
-  // saved: only the note is kept, for Undo or the same call later. Refused: everything typed is still there
+  // saved: only the note and the number are kept, for Undo or the same call later. Refused: everything typed is still there
   async function send(path, body, leave) {
     if (sending.has(job.id)) return {};
     sending.add(job.id);
     try { if (!leave && !await saveDetails()) return { error: st.bad?.text ?? st.error }; } finally { sending.delete(job.id); }
     sending.add(job.id);
     const kept = st;
-    S.jobs[job.id] = { note: st.note };
+    S.jobs[job.id] = { note: st.note, ...(st.dialled && { dialled: st.dialled }) };
     let r;
     try { r = await ctx.act(path, body); } finally { sending.delete(job.id); }
     if (r.error) {
@@ -253,11 +261,14 @@ export async function work(el, job, ctx) {
     }
     return r;
   }
-  const result = (id, more, leave) => { const seconds = secondsOf(st, Date.now()); return send(url + '/result', resultBody(id, { ...st, dialled: st.dialled ?? j.numbers[0]?.id }, { ...(seconds !== undefined && { seconds }), ...more }), leave); };
+  const result = (id, more, leave) => {
+    if (id === 'wrong' && st.dialled === undefined && j.numbers.length > 1) { st.leave = leave; return open('which', '[data-a="res"][data-v="wrong"]'); } // a guess could lose their good number
+    const seconds = secondsOf(st, Date.now()); return send(url + '/result', resultBody(id, { ...st, dialled: st.dialled ?? j.numbers[0]?.id }, { ...(seconds !== undefined && { seconds }), ...more }), leave);
+  };
   const open = (panel, from) => {
     Object.assign(st, { panel, from, date: undefined, time: undefined, error: '' });
     draw();
-    focus(panel === 'yes' ? '[data-a="next"]' : panel === 'keep' ? '[data-a="keep"]' : panel === 'details' ? '#cl-msg, [data-a="email"], .msg a' : '#wd');
+    focus(panel === 'yes' ? '[data-a="next"]' : panel === 'keep' ? '[data-a="keep"]' : panel === 'which' ? '[data-a="which"]' : panel === 'details' ? '#cl-msg, [data-a="email"], .msg a' : '#wd');
     if (panel !== 'later') el.querySelector('[data-went]')?.scrollIntoView({ block: 'nearest' }); // a key works from the top of the page too
   };
   const never = leave => P.ask({
@@ -311,7 +322,9 @@ export async function work(el, job, ctx) {
     if (a === 'note') { st.note = addNote(st.note, v); draw(); return focus(`[data-a="note"][data-v="${v}"]`); }
     if (a === 'quick') return callBack({ dueAt: Number(v), when: 'at' });
     if (a === 'keep' || a === 'leave') { const leave = a === 'leave'; if (st.then !== 'never') return result(st.then, {}, leave); return never(leave); }
+    if (a === 'which') { st.dialled = Number(v); return result('wrong', {}, st.leave); }
     if (a === 'copy') {
+      st.dialled = Number(v); // dialled by hand
       try { await navigator.clipboard.writeText(j.numbers.find(x => x.id === Number(v)).value); P.toast('Number copied'); }
       catch { P.toast('Not copied. Select the number and copy it.'); }
       return;
@@ -342,18 +355,20 @@ export async function work(el, job, ctx) {
     if (id === 'wd') st.date = value;
     if (id === 'wt') st.time = value;
     const k = BOXES.find(x => x[1] === id)?.[0];
-    if (k) (st.det ??= {})[k] = value;
+    if (k) { (st.det ??= {})[k] = value; if (st.bad?.id === id) st.bad = undefined; }
     if (id === 'cl-msg') (st.msg ??= {})[langOf(j, st)] = value;
   };
   el.onsubmit = async e => {
     e.preventDefault();
     if (e.target.matches('[data-details]')) {
-      const body = detailsBody(j, st), kept = st.det;
-      if (!Object.keys(body).length) return P.toast('Nothing new to save');
-      Object.assign(st, { det: {}, bad: undefined }); // before the page is drawn again
-      const r = await ctx.act(`customers/${encodeURIComponent(j.customer.id)}/change`, body);
-      if (r.error) { st.det = { ...kept, ...st.det }; refused(r.error, body); }
-      return;
+      if (sending.has(job.id)) return;
+      if (!Object.keys(detailsBody(j, st)).length) return P.toast('Nothing new to save');
+      sending.add(job.id);
+      let r;
+      try { r = await saveDetails(); } finally { sending.delete(job.id); }
+      if (!r) return;
+      if (el.isConnected) draw(); // not the whole page: they are still talking and typing
+      return P.toast(r.said, { undo: r.undo && (async () => { const x = await ctx.api('undo', { token: r.undo }); P.toast(x.error || x.said); await ctx.refresh(); }) });
     }
     const later = st.panel === 'later', date = el.querySelector('#wd').value, time = el.querySelector('#wt').value;
     const t = (later ? laterTime : backTime)(P, date, time, Date.now());

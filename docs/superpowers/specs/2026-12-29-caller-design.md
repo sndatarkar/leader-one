@@ -49,7 +49,7 @@ while they are still interested. Caller gives one person one list, one button fo
                               |    Never contact
 ```
 
-- Order: promised times, then who wrote in the last 7 days, then the rest, late ones first. Caller's `rank` and `order` say so to the base.
+- Order: promised times, then who wrote in the last 7 days, then the rest, the ones left from before first. Caller's `rank` and `order` say so to the base.
 - At most 30 ordinary calls and 40 in all, for each person who calls. Settings can lower both. It counts every press of Call. Promised calls show even after it is reached **(my call)**.
 - Keys 1 to 7 choose a result, except while typing. **Never contact** has no key and asks first.
 - **Call** opens Phone Link and shows the number, with a button to copy it. See [the call screen](2026-12-31-caller-call-screen-design.md). Caller can't tell whether you really called.

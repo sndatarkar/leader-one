@@ -96,3 +96,18 @@ test('later days keep their order, also for someone who wrote', () => {
 test('the practice app never gives a link: its invented numbers could be somebody\'s', async (t) => {
   process.env.PRACTICE = '1'; t.after(() => { delete process.env.PRACTICE; }); const w = office(), [code, r] = await w.press(w.call(w.person())); assert.equal(code, 200); assert.equal(r.link, null); assert.equal(r.practice, true); assert.equal(w.count('dials'), 1);
 });
+test("yesterday's ordinary calls don't stand before a promise or someone who wrote", async () => {
+  const w = office(), t = w.clock.t, [cold, timed, warm, today] = [1, 2, 3, 4].map(() => w.person()); w.call(today); w.call(cold, { dueAt: t - DAY }); w.call(timed, { dueAt: t + 3 * 3_600_000, when: 'at' }); w.call(warm);
+  w.b.history.add({ customerId: warm, brandId: RAJ, tool: 'mailer', what: 'reply', text: 'Wrote back', said: 'Tell me more', at: t - 3_600_000 });
+  assert.deepEqual(w.jobs().map(j => j.customerId), [timed, warm, cold, today]);
+});
+test('Carry on is offered only when that is what stops the call', async () => {
+  const w = office(); for (let i = 0; i < 2; i++) await w.save(w.call(w.person()), { result: 'never' }); const step = w.call(w.person()), pace = async () => (await w.ask(w.owner, 'GET', `/jobs/${step}`))[1].pace;
+  assert.equal((await pace()).held, true); const s = (await w.ask(w.owner, 'GET', '/settings'))[1]; await w.ask(w.owner, 'POST', '/settings', { ...s, target: 1, most: 1 });
+  await w.press(step, undefined, w.owner); w.db.prepare('INSERT INTO dials (action_id,customer_id,user_id,at) VALUES (?,?,?,?)').run(step, w.b.next.get(step, w.owner).customerId, w.owner.id, w.clock.t);
+  const p = await pace(); assert.match(p.stop, /calls are done/); assert.equal(p.held, false);
+});
+test('with two numbers, a wrong one is never guessed', async () => {
+  const w = office(), id = w.person(); w.b.customers.change(id, { phone: '90000 30001' }, w.owner); const step = w.call(id), [code, r] = await w.save(step, { result: 'wrong' });
+  assert.equal(code, 400); assert.match(r.error, /which number was wrong/i); assert.ok(w.b.customers.get(id, w.owner).contacts.every(c => !c.wrong));
+});
