@@ -1,6 +1,6 @@
 # Technical reference
 
-Details for developers. To install and use the app, start with the [README](../README.md).
+Details for developers. To install and use the app, start with the [full guide](GUIDE.md).
 
 ## Google Maps mode
 
