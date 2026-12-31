@@ -4,11 +4,10 @@ import crypto from 'node:crypto';
 import { composeEmail } from './letter.mjs';
 import { composeLetter } from './meeticulous.mjs';
 import { checkMailDomain, defaultResolver } from './domains.mjs';
-import { bounced, pause, sendingState } from './limits.mjs';
+import { bounced, pause, pauseNow, sendingState } from './limits.mjs';
 
 const MIN = 60_000;
 const RETRY = [5 * MIN, 30 * MIN, 120 * MIN];
-const GAP = [2 * MIN, 9 * MIN]; // a random pause between emails to people who never talked to us
 
 // The design of the brand whose mailbox it is
 export const compose = (O, body) => ({ attachments: [], ...(O.box ? composeLetter : composeEmail)(body, O.getSetting('identity', {})) });
@@ -81,7 +80,7 @@ export function makeSender({ O, lists, mailer, resolver = defaultResolver(), now
       if (!r.ok) continue;
       let mail; try { mail = list.mail(m); } catch (e) { list.drop(m, String(e.message).slice(0, 200)); continue; }
       const mine = claim(list, m); if (!mine) continue;
-      if (spaced) O.setSetting('nextSendAt', now() + GAP[0] + Math.floor(random() * (GAP[1] - GAP[0])));
+      if (spaced) { const [from, to] = pauseNow(O, now()); O.setSetting('nextSendAt', now() + Math.floor(from + random() * (to - from))); } // people who never talked to us
       return deliver(list, mine, mail);
     }
   }

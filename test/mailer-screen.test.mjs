@@ -108,7 +108,7 @@ test('empty lists, sending words and results say what is so', () => {
   assert.match(rowsHtml(parts, 'done', [{ id: 9, name: 'Sample Gym', from: 'a@example.com', subject: 'Hi', at: 1 }]), /href="\/mailer\/done\/9"/);
   assert.doesNotMatch(rowsHtml(parts, 'write', [{ key: 'maps/Sample Gym', name: 'Sample Gym' }]), /href=/, 'its key can hold a name, so it never stands in an address');
   assert.match(statusWords({ paused: true, pausedReason: 'Too many bounces.' }), /paused\. Too many/);
-  assert.match(statusWords({ live: true, sent: 3, cap: 20 }), /3 of 20/);
+  assert.match(statusWords({ live: true, sent: 3, cap: 20 }), /3 of 20 sent today\.$/); assert.match(statusWords({ live: true, sent: 3, cap: 20, held: true }), /not growing now, because 3 or more/);
   assert.match(resultsHtml(parts, { rows: [], enough: false, need: 100 }), /Nothing to count yet/);
   assert.match(resultsHtml(parts, { rows: [{ ending: 'question', sent: 4, replied: 1, interested: 0, stopped: 0 }], enough: false, need: 100, tests: 1 }), /Too early to judge[\s\S]*\(25%\)[\s\S]*1 test email/);
 });

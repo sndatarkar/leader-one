@@ -167,7 +167,7 @@ export function replyHtml(j, st, env) {
 // ---------- the pages (pure) ----------
 export function statusWords(s) {
   if (s.paused) return `Sending is paused. ${s.pausedReason ?? ''}`.trim();
-  return s.live ? `Real sending is on: ${Number(s.sent)} of ${Number(s.cap)} sent today.` : 'Test mode: emails go to the owner only.';
+  return s.live ? `Real sending is on: ${Number(s.sent)} of ${Number(s.cap)} sent today.${s.held ? ' The limit is not growing now, because 3 or more of the last 50 emails came back.' : ''}` : 'Test mode: emails go to the owner only.';
 }
 
 const NONE = {
