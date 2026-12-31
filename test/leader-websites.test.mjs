@@ -130,6 +130,10 @@ test('an email address on the dead domain gets no email', async () => {
   const r = await w.post(w.at(w.key, 'none')); assert.match(r.said, /no email/i); assert.deepEqual(await w.offered(), []); assert.equal((await w.get('sites')).total, 0); assert.match((await w.claude('read_business', { id: w.key })).error, /no email/i);
   const x = await waiting(1, {}, { resolver }); assert.equal((await x.get('site/' + findCode(x.key))).mail, true, 'another domain has nothing to do with it');
 });
+test('a new address is read by the next search, and Undo takes that back too', async () => {
+  const w = await waiting(), at = () => w.db.prepare('SELECT contacts_at a FROM gmaps_leads WHERE key=?').get(w.key).a; w.db.prepare('UPDATE gmaps_leads SET contacts_at=7 WHERE key=?').run(w.key);
+  const r = await w.post(w.at(w.key, 'address'), { website: 'https://demo-bad.example' }); assert.equal(at(), null); assert.equal(w.undo(r.undo).ok, true); assert.equal(at(), 7);
+});
 test('New address: it is opened now. One that fails stays on the list with the new reason', async () => {
   const w = await waiting(); w.sites['https://demo-new.example/'] = { text: GOOD };
   assert.match((await w.post(w.at(w.key, 'address'), { website: 'not an address' })).error, /address/);

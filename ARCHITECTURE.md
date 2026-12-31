@@ -200,6 +200,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 | `tool_access` | person, tool, on | No line means the tool's own `access`. Copied from `users.prospects` for Prospector, until the old screens go |
 | `dnc` | today's do-not-contact table, unchanged | Today's guards stay |
 | `site_checks` | Leader's find, its website, state, why it could not be read, tries, when to try next, pasted lines, who chose what and when. Leader fills it, and Claude's first emails wait for it | One for each find. It goes when the find goes |
+| `review_counts` | Leader's find, day, count, stars, number for each star, the newest review seen | One line a day for each find. Only numbers and dates, never a reviewer. A count that falls doesn't mean that reviews were lost: an old one may come from another branch. It goes when the find goes |
 | `changes_done` | tool, number, name, when | Each number once |
 | `job_runs` | tool, job, last run, worked or not, why not | |
 

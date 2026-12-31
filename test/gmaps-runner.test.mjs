@@ -4,6 +4,7 @@ import { makeDb } from './helpers/outreach.mjs';
 import { initGmaps } from '../gmaps/db.mjs';
 import { createJob, runJob, coverageReport } from '../gmaps/runner.mjs';
 import { mapGosom } from '../gmaps/provider.mjs';
+import { extract } from '../base/contacts.mjs';
 
 function q() { return initGmaps(makeDb()); }
 
@@ -102,4 +103,44 @@ test('a cell error is counted, job still completes', async () => {
   assert.equal(job.status, 'done');
   assert.equal(job.errors, 1);
   assert.equal(d.allSearches.all(jobId).find(s => s.area === 'A').status, 'error');
+});
+
+// ---------- reading a website again ----------
+// One business, which each search finds. page(): what its homepage says now. The website check opens it too, but takes no contact details from it
+function again(page) {
+  const db = makeDb(), clock = { t: Date.UTC(2027, 0, 5) }, d = initGmaps(db, () => clock.t), w = { db, d, clock, reads: 0, page, website: 'https://demo-dental.example/' };
+  w.search = async () => {
+    const id = createJob(d, { city: 'Nagpur', areas: ['Sadar'], queries: ['Dentist'], cap: 5 });
+    await runJob(d, id, { runCell: async (cell) => [mapGosom({ place_id: 'P1', title: 'Demo Dental', web_site: w.website }, cell)], enrichDeps: { extract: (html, host) => { w.reads++; return extract(html, host); }, fetchStatus: async () => 0, fetchText: async (u) => w.page(u) } });
+    return { ...d.getLead.get('P1') };
+  };
+  w.days = (n) => { clock.t += n * 86400_000; };
+  return w;
+}
+const PAGE = '<a href="mailto:hi@demo-dental.example">M</a><a href="https://instagram.com/demodental">I</a>';
+const details = ({ email, socials_json, has_email, has_social, has_booking, has_whatsapp, enrich_status, contacts_at }) => ({ email, socials_json, has_email, has_social, has_booking, has_whatsapp, enrich_status, contacts_at });
+
+test('a find is read again after 30 days, and not before', async () => {
+  const w = again(() => PAGE), reads = []; for (const n of [0, 29, 1]) { w.days(n); await w.search(); reads.push(w.reads); } assert.deepEqual(reads, [1, 1, 2]);
+});
+test('a find from before this change is read when a search finds it again', async () => {
+  const w = again(() => PAGE); await w.search(); w.db.exec(`UPDATE gmaps_leads SET contacts_at=NULL, socials_json='{}'`); w.reads = 0;
+  const l = await w.search(); assert.equal(w.reads, 1); assert.match(l.socials_json, /demodental/);
+});
+test('a find without a website is read once Google shows one', async () => {
+  const w = again(() => PAGE); w.website = ''; assert.equal((await w.search()).contacts_at, null); w.website = 'https://demo-dental.example/';
+  const l = await w.search(); assert.equal(l.email, 'hi@demo-dental.example'); assert.equal(l.contacts_at, w.clock.t);
+});
+test('a website that is down on the second visit loses nothing', async () => {
+  const w = again(() => PAGE), before = details(await w.search()); assert.equal(before.has_booking, 'NO');
+  w.page = () => null; w.days(31); assert.deepEqual(details(await w.search()), before);
+});
+test('a website that never answered is tried at each search', async () => {
+  const w = again(() => null); assert.equal((await w.search()).enrich_status, 'error'); w.page = () => PAGE; assert.equal((await w.search()).email, 'hi@demo-dental.example');
+});
+test('what a person changed while Leader was reading stays', async () => {
+  const mail = again(() => { mail.db.exec(`UPDATE gmaps_leads SET email='right@demo-dental.example'`); return '<p>Nothing here</p>'; });
+  const l = await mail.search(); assert.equal(l.email, 'right@demo-dental.example'); assert.equal(l.has_email, 'YES');
+  const site = again(() => { site.db.exec(`UPDATE gmaps_leads SET website='https://demo-new.example/'`); return PAGE; });
+  const s = await site.search(); assert.equal(s.email, ''); assert.equal(s.contacts_at, null);
 });

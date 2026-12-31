@@ -3,7 +3,7 @@
 // `searches` for resume + coverage, per-job counters, and streams progress via an
 // injected broadcast. Everything external is injectable so tests need no Docker/network.
 import { ingestLead } from './dedup.mjs';
-import { enrichWebsite } from '../../base/contacts.mjs';
+import { readWebsite, readsAgain } from './read-contacts.mjs';
 import { scoreLead, loadScoringConfig } from './scoring.mjs';
 import { gradeLead } from './grade.mjs';
 import { classifyWeb } from '../../base/web-kind.mjs';
@@ -67,15 +67,12 @@ export async function runJob(q, jobId, deps) {
       if (res.inserted) uniq++; else dup++;
       touched.add(res.key);
     }
-    // enrich + score any lead not yet enriched (idempotent across cells/resume)
+    // read the website of any lead that is new or was read long ago, then score it (idempotent across cells/resume)
     for (const key of touched) {
       try {
         const row = q.getLead.get(key);
         if (!row) continue;
-        if (row.enrich_status === 'pending') {
-          const patch = await enrichWebsite(row, deps.enrichDeps);
-          q.updateEnrich.run({ key, ...patch });
-        }
+        if (readsAgain(row, q.now())) await readWebsite(q, row, deps.enrichDeps);
         const fresh = q.getLead.get(key);
         const scored = scoreLead(fresh, cfg);
         q.updateScore.run({ key, score: scored.score, score_reasons_json: JSON.stringify(scored.reasons) });

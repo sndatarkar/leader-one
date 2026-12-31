@@ -9,6 +9,7 @@ export const WEBGROUP = { social: 'Social media only', free_builder: 'Free websi
 export const GAPS = { no_website: 'No website', dead_site: 'Website not working', no_ssl: 'Website not secure', not_mobile: 'Not mobile-friendly', weak_seo: 'Weak search basics', thin: 'Very little website text',
   no_schema: 'No details for search engines', ai_crawlers_blocked: 'AI search blocked', no_llms_txt: 'No guide file for AI', no_answer_content: 'No common questions answered', no_sitemap: 'No sitemap', no_social: 'No social media' };
 export const BOOKING = { YES: 'Yes', NO: 'No' };
+export const SOCIAL = { instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', linkedin: 'LinkedIn', twitter: 'X', telegram: 'Telegram' };
 
 // Check website: why Leader couldn't read one, and what a person can answer
 export const UNREAD = { silent: "Doesn't answer", gone: "Address doesn't exist", refused: "Doesn't let programs in", thin: 'Almost no text' };

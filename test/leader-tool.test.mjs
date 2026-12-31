@@ -167,3 +167,15 @@ test('Keep cannot join a find to someone only Prospector knows, and an odd websi
 test('the New filter shows drafted ones too, and a page far too high is empty, not an error', async () => {
   const w = office(); w.find({ outreach_status: 'drafted' }); assert.equal((await w.get('finds?status=new')).total, 1); const r = await w.get('finds?offset=1e99'); assert.equal(r.code, undefined); assert.equal(r.rows.length, 0);
 });
+test('a find shows its social accounts, without share buttons, and never says none when that is all we saved', async () => {
+  const w = office(), read = (d) => w.get(at(w.find(d))), social = (o, has_social = 'YES') => ({ socials_json: JSON.stringify(o), has_social });
+  let f = await read(social({ facebook: ['https://www.facebook.com/tr'], instagram: ['https://www.instagram.com/demodental/'], whatsapp: ['https://wa.me/919000012345'] })); assert.deepEqual(f.socials, [{ name: 'instagram', url: 'https://instagram.com/demodental' }]); assert.equal(f.hasSocial, 'YES');
+  f = await read(social({ facebook: ['https://www.facebook.com/tr'] })); assert.deepEqual(f.socials, []); assert.equal(f.hasSocial, 'UNKNOWN');
+  assert.deepEqual((await read({ website: 'https://www.instagram.com/demodental', socials_json: '{}' })).socials, [{ name: 'instagram', url: 'https://instagram.com/demodental' }], 'their website is their account');
+  assert.equal((await read(social({ whatsapp: ['https://wa.me/919000012345'] }))).hasSocial, 'NO', 'their website was read, and shows only WhatsApp');
+  assert.equal((await read(social({}, 'NO'))).hasSocial, 'NO'); assert.equal((await read(social({}, 'UNKNOWN'))).hasSocial, 'UNKNOWN'); assert.equal((await read({ socials_json: 'odd', has_social: null })).hasSocial, 'UNKNOWN');
+});
+test('a find with a directory as its website does not show the accounts of that directory', async () => {
+  const w = office(), read = (website, socials, has_social) => w.get(at(w.find({ website, socials_json: JSON.stringify(socials), has_social }))).then(f => [f.socials.length, f.hasSocial]);
+  assert.deepEqual(await read('https://www.practo.com/demo', { facebook: ['https://facebook.com/practo'] }, 'YES'), [0, 'UNKNOWN']); assert.deepEqual(await read('https://www.facebook.com/share/1AbC/', {}, 'NO'), [0, 'UNKNOWN']);
+});

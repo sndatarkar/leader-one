@@ -33,6 +33,14 @@ export function parseGosomOutput(text) {
   return out;
 }
 
+// What Google showed about the reviews, without the people who wrote them. null when it showed none: that is unknown, not 0.
+// It shows only a few reviews, so the newest one is the newest we saw
+function reviewFacts(raw, now) {
+  const count = raw.review_count, by = raw.reviews_per_rating, whole = (n) => Number.isSafeInteger(n) && n >= 0; if (!whole(count) || !count) return null;
+  const dates = (Array.isArray(raw.user_reviews) ? raw.user_reviews : []).map(r => Math.trunc(Number(r?.posted_at_unix_micros) / 1000)).filter(t => t > 0 && t <= now);
+  return { count, stars: Number(raw.review_rating) || null, by_star: by && [1, 2, 3, 4, 5].every(n => whole(by[n])) ? Object.fromEntries([1, 2, 3, 4, 5].map(n => [n, by[n]])) : null, newest: dates.length ? Math.max(...dates) : null };
+}
+
 // map one gosom Entry -> our lead shape (discovery attribution seeded from the cell)
 export function mapGosom(raw, cell = {}) {
   const { area = '', query = '', job_id = null, now = Date.now() } = cell;
@@ -73,6 +81,7 @@ export function mapGosom(raw, cell = {}) {
     queries_json: JSON.stringify(query ? { [query]: 1 } : {}),
     found_count: 1,
     first_seen: now, last_seen: now, ts: now,
+    review_facts: reviewFacts(raw, now), // for the history, not a column of the find
   };
 }
 

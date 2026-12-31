@@ -74,7 +74,7 @@ test('the frame shows a tool\'s new ones in their own group, with the total, and
 
 test('text from outside is escaped everywhere', () => {
   const bad = '"><img src=x onerror=alert(1)>';
-  const f = find({ key: bad, name: bad, kind: bad, area: bad, address: bad, phone: bad, email: bad, website: 'javascript:alert(1)' + bad, mapsUrl: bad, booking: bad, whatsapp: bad, webName: bad, webKind: 'free_site', why: [bad], say: bad, notes: bad, gaps: [bad], grade: bad, search: { id: 1, name: bad } });
+  const f = find({ key: bad, name: bad, kind: bad, area: bad, address: bad, phone: bad, email: bad, website: 'javascript:alert(1)' + bad, mapsUrl: bad, booking: bad, whatsapp: bad, socials: [{ name: bad, url: bad }, { name: 'facebook', url: 'javascript:alert(1)' }], webName: bad, webKind: 'free_site', why: [bad], say: bad, notes: bad, gaps: [bad], grade: bad, search: { id: 1, name: bad } });
   const search = { id: 1, name: bad, city: bad, state: bad, done: 1, total: 2, now: bad };
   const all = [findHtml(parts, f), rowsHtml(parts, [row({ key: bad, name: bad, kind: bad, area: bad })], '', false),
     searchesHtml(parts, [search], { id: 1, kinds: [bad], areas: [{ name: bad }], failed: [{ area: bad, kind: bad, error: bad }] }),
@@ -86,6 +86,12 @@ test('text from outside is escaped everywhere', () => {
   }
 });
 
+test('social accounts on a find: links, none found, or not checked', () => {
+  const html = (socials, hasSocial) => findHtml(parts, find({ socials, hasSocial })), line = /<dt>Social media<\/dt><dd>(.*?)<\/dd>/s;
+  const two = line.exec(html([{ name: 'facebook', url: 'https://facebook.com/demo' }, { name: 'instagram', url: 'https://instagram.com/demodental' }], 'YES'))[1];
+  assert.match(two, /^<a [^>]*href="https:\/\/instagram\.com\/demodental"[^>]*rel="noopener noreferrer">Instagram<\/a>, <a [^>]*>Facebook<\/a>$/);
+  assert.equal(line.exec(html([], 'NO'))[1], 'None found'); assert.equal(line.exec(html([], 'UNKNOWN'))[1], 'Not checked'); assert.equal(line.exec(html(undefined, undefined))[1], 'Not checked');
+});
 test('a find: Keep first, facts in words, and not checked is never "no"', () => {
   const html = findHtml(parts, find());
   assert.match(html, /class="btn go" data-a="keep">Keep</);

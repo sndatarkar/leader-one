@@ -58,3 +58,28 @@ test('distinct businesses stay separate', () => {
   ingestLead(d, lead({ key: 'P2', place_id: 'P2', name: 'City Dental Care', phone: '912222222222', locality: 'Sadar' }));
   assert.equal(d.allLeads.all().length, 2);
 });
+
+// A clock that stands on 5 January 2027, 10:00 in India, and the saved lines of one find
+function history() {
+  const db = makeDb(), clock = { t: Date.UTC(2027, 0, 5, 4, 30) }, d = initGmaps(db, () => clock.t);
+  const facts = (count, more = {}) => ({ count, stars: 4.5, by_star: null, newest: null, ...more });
+  const see = (key, review_facts, more = {}) => ingestLead(d, lead({ key, place_id: key, name: 'Demo ' + key, review_facts, ...more }));
+  const lines = (key) => db.prepare('SELECT day, count, stars, by_star, newest FROM review_counts WHERE key=? ORDER BY day').all(key).map(r => ({ ...r }));
+  return { clock, facts, see, lines };
+}
+test('one line of reviews a day, and a poorer answer later that day erases nothing', () => {
+  const { clock, facts, see, lines } = history(), stars = { 1: 0, 2: 1, 3: 2, 4: 7, 5: 30 };
+  see('P1', facts(40, { newest: 9, by_star: stars })); see('P1', facts(41, { stars: null }));
+  assert.deepEqual(lines('P1'), [{ day: Date.UTC(2027, 0, 4, 18, 30), count: 41, stars: 4.5, by_star: JSON.stringify(stars), newest: 9 }]);
+  clock.t += 86400_000; see('P1', null); assert.equal(lines('P1').length, 1);
+  see('P1', facts(44)); assert.deepEqual(lines('P1').map(r => r.count), [41, 44]);
+});
+test('another branch joins the find, but its reviews are not counted as theirs', () => {
+  const { facts, see, lines } = history(); see('P1', facts(40), { phone: '919000011111' });
+  const second = see('P2', facts(300), { phone: '919000011111' });
+  assert.equal(second.key, 'P1'); assert.deepEqual(lines('P1').map(r => r.count), [40]);
+});
+test('the same place under another key is still the same place', () => {
+  const { facts, see, lines } = history(); see('P1', facts(40), { cid: '77' }); see('', facts(42), { cid: '77', name: 'Demo P1' });
+  assert.deepEqual(lines('P1').map(r => r.count), [42]);
+});

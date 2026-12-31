@@ -162,13 +162,13 @@ function leaderWork(db) {
   const KINDS = ['Dentist', 'Skin clinic', 'Gym', 'Yoga classes', 'Physiotherapist'], AREAS = ['Sadar', 'Dharampeth', 'Civil Lines', 'Wardha Road', 'Laxmi Nagar'];
   const finds = [ // name, kind, area, phone, email, rating, reviews, website, audit, more
     ['Sample City Dental Care', 'Dentist', 'Sadar', 201, 'hello@citydental.example', 4.7, 312, '', {}, { has_social: 'NO', whatsapp: '9000010201' }],
-    ['Demo Glow Skin Centre', 'Skin clinic', 'Dharampeth', 202, 'hello@glowskin.example', 4.6, 240, 'http://glowskin.example', no, { has_booking: 'NO' }],
-    ['Example Power Gym', 'Gym', 'Wardha Road', 203, '', 4.5, 410, 'https://www.instagram.com/example-power-gym', {}, {}],
+    ['Demo Glow Skin Centre', 'Skin clinic', 'Dharampeth', 202, 'hello@glowskin.example', 4.6, 240, 'http://glowskin.example', no, { has_booking: 'NO', has_social: 'YES', socials_json: JSON.stringify({ instagram: ['https://www.instagram.com/demoglowskin'], facebook: ['https://www.facebook.com/tr', 'https://www.facebook.com/demoglowskin'] }) }],
+    ['Example Power Gym', 'Gym', 'Wardha Road', 203, '', 4.5, 410, 'https://www.instagram.com/examplepowergym', {}, {}],
     ['नमुना आयुर्वेद आणि पंचकर्म चिकित्सालय, a very long name to see where the text ends on a small screen', 'Ayurvedic clinic', 'Trimurti Nagar', 204, 'hello@ayurveda.example', 4.8, 95, 'http://ayurveda.example', bad, {}],
     ['Demo Dance and Sweets', 'Dance classes', 'Wardha Road', 21, 'hello@sweets.example', 4.4, 130, '', {}, {}], // the phone of one customer and the email of another: Keep asks which one
     ['Sample No Phone Clinic', 'Dentist', 'Civil Lines', 0, '', 4.1, 60, '', {}, {}],
     ['Demo Stop Dental', 'Dentist', 'Sadar', 206, 'hello@stopdental.example', 4.5, 180, '', {}, {}], // on the Never contact list
-    ['Example Booking Physio', 'Physiotherapist', 'Laxmi Nagar', 207, 'hello@bookphysio.example', 4.9, 75, 'https://bookphysio.example', { web: {}, geo: { no_llms_txt: true } }, { has_booking: 'YES', booking_link: 'https://bookphysio.example/book' }],
+    ['Example Booking Physio', 'Physiotherapist', 'Laxmi Nagar', 207, 'hello@bookphysio.example', 4.9, 75, 'https://bookphysio.example', { web: {}, geo: { no_llms_txt: true } }, { has_booking: 'YES', booking_link: 'https://bookphysio.example/book', has_social: 'NO' }],
     ...Array.from({ length: 55 }, (_, i) => [`${['Demo', 'Sample', 'Example'][i % 3]} ${KINDS[i % 5]} ${i + 1}`, KINDS[i % 5], AREAS[(i * 2) % 5], 300 + i, i % 3 ? `hello@find${i + 1}.example` : '', 3.4 + (i % 16) / 10, 5 + i * 7, i % 4 === 1 ? `https://find${i + 1}.example` : '', i % 8 === 1 ? no : {}, {}]),
   ];
   const yes = (v) => (v ? 'YES' : 'NO'), columns = new Set(db.prepare('SELECT name FROM pragma_table_info(?)').all('gmaps_leads').map(c => c.name));

@@ -57,3 +57,16 @@ test('runCell uses injected exec, applies cap', async () => {
   assert.equal(leads.length, 1);
   assert.equal(leads[0].key, 'ChIJdentist1');
 });
+
+test('reviews: stars, date of the newest, and never who wrote them', () => {
+  const now = Date.UTC(2027, 0, 5), at = (d) => String(Date.UTC(2027, 0, d) * 1000);
+  const m = mapGosom({ place_id: 'P1', title: 'Sample Clinic', review_count: 40, review_rating: 4.4, reviews_per_rating: { 1: 1, 2: 0, 3: 3, 4: 10, 5: 26 },
+    user_reviews: [{ Name: 'Demo Person', Description: 'Secret words', posted_at_unix_micros: at(2) }, { posted_at_unix_micros: at(4) }, { posted_at_unix_micros: at(9) }, { posted_at_unix_micros: 'x' }, null] }, { now });
+  assert.deepEqual(m.review_facts, { count: 40, stars: 4.4, by_star: { 1: 1, 2: 0, 3: 3, 4: 10, 5: 26 }, newest: Date.UTC(2027, 0, 4) }); // the 9th is in the future
+  assert.doesNotMatch(JSON.stringify(m), /Demo Person|Secret words/);
+});
+
+test('reviews Google did not show are unknown, not 0', () => {
+  for (const raw of [{}, { review_count: 0 }, { review_count: 'many' }]) assert.equal(mapGosom({ place_id: 'P1', ...raw }).review_facts, null);
+  assert.deepEqual(mapGosom({ place_id: 'P1', review_count: 5, reviews_per_rating: { 5: 5 }, user_reviews: 'odd' }).review_facts, { count: 5, stars: null, by_star: null, newest: null }); // a part is not the whole
+});

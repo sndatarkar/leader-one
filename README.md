@@ -93,6 +93,8 @@ Each tool does one job, and has its own colour and face.
 
 **"Not checked" is not "no".** It only means that Socket couldn't find out.
 
+**Social media** on a business shows the accounts Leader found on its website. When a later search finds the same business again, Leader also brings its reviews, contact details and accounts up to date.
+
 ### Check a website that Socket couldn't read
 
 Claude reads a business's website before it writes. Some websites are down, moved, or closed to programs. Those wait for you, and Claude doesn't write to them until you have looked.
