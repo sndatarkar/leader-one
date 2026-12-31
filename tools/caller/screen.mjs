@@ -100,7 +100,7 @@ function answer(j, st, env) {
 // Pressing Call, or why not. The number always stands there, to dial by hand
 function callHtml(j, st, env) {
   const P = env.parts, { esc, btn } = P, { pace } = j, seconds = secondsOf(st, env.now), first = !st.panel || st.panel === 'later';
-  const now = !opensPhone() ? 'Dial it on your phone.' : st.noLink ? "This number can't be opened. Dial it on your phone." : 'Phone Link opens with this number. If it waits there, press Call in it. If it does not open, dial the number on your phone.';
+  const now = st.practice ? 'This is the practice app, so nobody is called.' : !opensPhone() ? 'Dial it on your phone.' : st.noLink ? "This number can't be opened. Dial it on your phone." : 'Phone Link opens with this number. If it waits there, press Call in it. If it does not open, dial the number on your phone.';
   let h = pace.stop ? P.msg('warn', pace.stop, '', pace.held && env.owner ? btn('Carry on', { a: 'carryon' }) : '') : '';
   h += `<div class="acts">${pace.stop ? '' : j.numbers.map((n, i) => btn(`Call ${n.value}`, { a: 'dial', v: n.id, icon: 'Call', kind: !i && first ? 'go' : '' })).join('')}${btn('Move to later', { a: 'later' })}</div>`;
   h += j.numbers.map(n => `<div class="fl"><span class="dial n">${esc(n.value)}</span>${btn('Copy number', { a: 'copy', v: n.id, icon: 'Copy' })}${n.person ? `<span>Ask for ${esc(n.person)}</span>` : ''}</div>`).join('');
@@ -296,7 +296,7 @@ export async function work(el, job, ctx) {
         if (now.error) return ctx.refresh();
         j = now; draw(); return focus('[data-a="copy"]');
       }
-      Object.assign(st, { dialled: Number(v), from0: Date.now(), to0: undefined, noLink: !r.link });
+      Object.assign(st, { dialled: Number(v), from0: Date.now(), to0: undefined, noLink: !r.link, practice: r.practice });
       if (r.link && opensPhone()) S.open(r.link);
       if (!el.isConnected) return;
       draw(); return focus(`[data-a="dial"][data-v="${Number(v)}"]`);

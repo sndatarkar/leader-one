@@ -66,7 +66,9 @@ export function job(b, id, user) {
 export const dial = (b, id, d, user) => b.together(() => {
   const f = find(b, id, user); if (f.error) return f; const all = phones(f.c), number = d.contactId == null ? all[0] : all.find(x => x.id === Number(d.contactId));
   if (!all.length) return { error: 'There is no number to call. Add one to the customer first.' }; if (!number) return { error: 'That number was changed. Load this page again.' };
-  const r = press(b, f.s, user); return !r.ok || r.again ? r : { ...r, link: telOf(number.value), number: number.value };
+  const r = press(b, f.s, user); if (!r.ok || r.again) return r;
+  if (process.env.PRACTICE === '1') return { ...r, link: null, practice: true }; // an invented number could be somebody's
+  return { ...r, link: telOf(number.value), number: number.value };
 });
 
 // ---------- a result ----------

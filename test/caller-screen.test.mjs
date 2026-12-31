@@ -204,3 +204,6 @@ test('an answer opens and closes, and there is no heading without answers', asyn
   const { el, click } = await open(); assert.doesNotMatch(el.innerHTML, /It depends\./); await click('ans', '0'); assert.match(el.innerHTML, /aria-expanded="true"[\s\S]*It depends\./); await click('ans', '0'); assert.doesNotMatch(el.innerHTML, /It depends\./);
   assert.doesNotMatch(html({ answers: [] }), /What they may say/);
 });
+test('the practice app says that nobody is called', async () => {
+  const { el, click } = await open({}, {}, { dial: { ok: true, link: null, practice: true } }); await click('dial', '7'); assert.match(el.innerHTML, /This is the practice app, so nobody is called\./);
+});

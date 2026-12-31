@@ -127,7 +127,7 @@ These decided something. Use them to settle an argument, not as decoration.
 
 ## Not doing
 
-Cloud hosting, a phone app, a second PC, dialling or recording calls, bulk WhatsApp, putting samples online, issuing invoices (Papertrail does),
+Cloud hosting, a phone app, a second PC, dialling by itself or recording calls, bulk WhatsApp, putting samples online, issuing invoices (Papertrail does),
 a plug-in shop and automatic updates. Each waits for a real need and the owner's yes.
 
 Before a first sale, a lawyer must answer the questions in the [architecture design](docs/superpowers/specs/2026-12-29-socket-architecture-design.md#if-it-is-sold).

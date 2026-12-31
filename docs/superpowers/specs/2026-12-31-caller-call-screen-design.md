@@ -1,6 +1,6 @@
 # Caller: a call screen that dials through Phone Link
 
-Status: **approved by the owner on 31 December 2026, with the pace of 30 ordinary calls and 40 in all.** Nothing is built yet.
+Status: **approved by the owner on 31 December 2026, with the pace of 30 ordinary calls and 40 in all.** The call screen is built. The message for a promised call comes next.
 It adds to [Caller's design](2026-12-29-caller-design.md). Everything there stays, unless it is named under "What changes in the approved rules".
 Lines marked **(my call)** were chosen by Claude and can be changed by the owner.
 

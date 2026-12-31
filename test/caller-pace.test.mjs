@@ -93,3 +93,6 @@ test('later days keep their order, also for someone who wrote', () => {
   const w = office(), [soon, far] = [w.person(), w.person()]; w.call(soon, { dueAt: w.clock.t + DAY }); w.call(far, { dueAt: w.clock.t + 5 * DAY }); w.b.history.add({ customerId: far, brandId: RAJ, tool: 'mailer', what: 'reply', said: 'Next week', user: w.owner });
   assert.deepEqual(w.jobs().map(j => j.customerId), [soon, far]);
 });
+test('the practice app never gives a link: its invented numbers could be somebody\'s', async (t) => {
+  process.env.PRACTICE = '1'; t.after(() => { delete process.env.PRACTICE; }); const w = office(), [code, r] = await w.press(w.call(w.person())); assert.equal(code, 200); assert.equal(r.link, null); assert.equal(r.practice, true); assert.equal(w.count('dials'), 1);
+});

@@ -49,10 +49,10 @@ while they are still interested. Caller gives one person one list, one button fo
                               |    Never contact
 ```
 
-- Order: late, then calls with a time, then try-again, then new. The base sorts by time, and Caller's `order` does the rest.
-- The target starts at 30 and is a setting. It counts every saved call. Promised calls show even after it is reached **(my call)**.
+- Order: promised times, then who wrote in the last 7 days, then the rest, late ones first. Caller's `rank` and `order` say so to the base.
+- At most 30 ordinary calls and 40 in all, for each person who calls. Settings can lower both. It counts every press of Call. Promised calls show even after it is reached **(my call)**.
 - Keys 1 to 7 choose a result, except while typing. **Never contact** has no key and asks first.
-- **Call** only shows the number, ready to dial from your own phone, and a button to copy it. Caller can't tell whether you really called.
+- **Call** opens Phone Link and shows the number, with a button to copy it. See [the call screen](2026-12-31-caller-call-screen-design.md). Caller can't tell whether you really called.
 - Outside 10:00 to 19:00, Monday to Saturday, calls without a time are folded away with the words "Calls start again at 10:00 am". A time the customer chose still shows **(my call)**. The hours are a setting.
 
 ## What each result does
@@ -126,7 +126,7 @@ Every result closes the step. If the person comes back on the list, a new step i
 
 ## Not in this version
 
-Dialling or recording from the app, bulk WhatsApp, importing a list of numbers, reading website enquiries automatically, and calls for
+Automatic dialling and recording, bulk WhatsApp, importing a list of numbers, reading website enquiries automatically, and calls for
 Meeticulous, which has its own calling desk.
 
 ## Finished when
