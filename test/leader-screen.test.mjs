@@ -179,3 +179,7 @@ test('the comparison: both orders, how many each list gets, and the switch', () 
   const html = compareHtml(parts, c); assert.match(html, /Use the new scores/); assert.match(html, /1,200/); assert.match(html, /Not enough known/); assert.match(html, /Place 40 with the old grades\. Demo Web 79, Demo Booking not scored/); assert.match(html, /Place 40 with the new scores/); assert.doesNotMatch(html, /<b>Sample/); assert.match(html, /id="ld-from-1"[^>]*value="60"/);
   assert.match(compareHtml(parts, { ...c, on: true }), /Go back to the old grades/); assert.match(compareHtml(parts, { ...c, at: null }), /has not scored/);
 });
+test('a find without an email has a box for one, unless nobody may write to it', () => {
+  const box = /<form novalidate data-f="email"[\s\S]*id="ld-email"[\s\S]*Add email address/; assert.match(findHtml(parts, find({ email: '' })), box); assert.match(findHtml(parts, find({ email: '' }), { email: '"><img' }), /value="&quot;&gt;&lt;img"/);
+  for (const more of [{}, { email: '', never: true }, { email: '', customerId: 4 }, { email: '', notFit: true }]) assert.doesNotMatch(findHtml(parts, find(more)), box);
+});

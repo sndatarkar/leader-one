@@ -2,7 +2,7 @@
 // has moved to tools/. Until then the shared list follows what happens in the old screens: at every start, and every minute.
 import { MEETICULOUS, RAJMUDRA } from './brands.mjs';
 import { addSource, bySource, emailsStopped, group, insert, link, matches, moveStatus, saveContacts, side, statusOf } from './customers.mjs';
-import { BEST, scoresOn } from './lead-scores.mjs';
+import { BEST, FITS, SCORE, scoresOn } from './lead-scores.mjs';
 import { websiteOf } from './website.mjs';
 import { sameEmail, samePhone, tidy } from './text.mjs';
 import { ask, together } from './together.mjs';
@@ -151,11 +151,13 @@ export const knownNumbers = oldFacts;
 const FIND = 'key,name,category,locality,address,phone,whatsapp,email,website,maps_url,rating,review_count,outreach_status,tw_gap_json';
 export const findOf = (O, key) => row(O, `SELECT ${FIND} FROM gmaps_leads WHERE key=?`, String(key ?? '')) ?? null;
 export const findsOf = (O, keys) => new Map(all(O, `SELECT ${FIND} FROM gmaps_leads WHERE key IN ${IN}`, json([...new Set(keys)])).map(l => [l.key, l]));
+// With the new scores: those with Rajmudra's label, by its score, and those a person kept for it, while the first email is an open step
+const OFFERED = `(${FITS(RAJMUDRA)} OR l.key IN (SELECT r.ref FROM customer_sources r JOIN next_actions n ON n.customer_id=r.customer_id WHERE r.tool='leader' AND n.type='email' AND n.brand_id=${RAJMUDRA} AND n.done_at IS NULL))`;
 // Those nobody wrote to, with an address, best first. One at a time, because the list is long and only the first ones are shown
 export function* newFinds(O, search = '') {
-  yield* O.db.prepare(`SELECT ${FIND} FROM gmaps_leads WHERE email<>'' AND not_fit_at IS NULL AND COALESCE(outreach_status,'new') IN ('new','drafted')
+  const on = scoresOn(O); yield* O.db.prepare(`SELECT ${FIND} FROM gmaps_leads l WHERE ${on ? `${OFFERED} AND ` : ''}email<>'' AND not_fit_at IS NULL AND COALESCE(outreach_status,'new') IN ('new','drafted')
     AND (name LIKE ?1 ESCAPE '\\' OR locality LIKE ?1 ESCAPE '\\' OR category LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\')
-    AND lower(email) NOT IN (SELECT lower(email) FROM outreach_sends WHERE status='sent' AND email IS NOT NULL) AND lower(trim(email)) NOT IN (${HALTED}) ORDER BY tw_score DESC, review_count DESC, key`).iterate('%' + search.replace(/[\\%_]/g, '\\$&') + '%');
+    AND lower(email) NOT IN (SELECT lower(email) FROM outreach_sends WHERE status='sent' AND email IS NOT NULL) AND lower(trim(email)) NOT IN (${HALTED}) ORDER BY ${on ? `COALESCE(${SCORE(RAJMUDRA)},-1)` : 'tw_score'} DESC, review_count DESC, key`).iterate('%' + search.replace(/[\\%_]/g, '\\$&') + '%');
 }
 // Addresses of customers who are lost, blocked or get no more emails. The same address on a second find of theirs gets no first email either
 const HALTED = `SELECT x.same FROM customer_contacts x JOIN customers c ON c.id=x.customer_id JOIN customers g ON g.id=COALESCE(c.joined_to,c.id) OR g.joined_to=COALESCE(c.joined_to,c.id)

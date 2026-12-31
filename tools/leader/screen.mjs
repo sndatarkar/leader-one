@@ -73,6 +73,7 @@ export function findHtml(P, f, st = {}, brands = []) {
   h += `<div class="acts">${acts.join('')}</div>`;
 
   h += `<dl style="margin-top:18px">${facts.map(([k, v]) => dd(k, v)).join('')}</dl>`;
+  if (!f.email && !f.never && !f.customerId && !f.notFit) h += `<form novalidate data-f="email" style="margin-top:14px">${field({ id: 'ld-email', label: 'Add an email address you found', type: 'email', value: st.email ?? '', help: 'Then this business can get a first email.', more: 'maxlength="200" autocomplete="off"' })}<div class="fl">${btn('Add email address')}</div></form>`;
   if (f.scores) h += scoresHtml(P, f, brands);
   else if (f.why?.length) h += `<h3 style="margin-top:22px">Why it scored this way</h3><ul class="know">${f.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
   const gaps = f.gaps ?? [];
@@ -105,7 +106,7 @@ async function openFind(el, url, ctx, leaves = () => false) {
   const { key } = f;
   el.innerHTML = findHtml(P, f, S.typed[key], ctx.brands ?? []);
   el.oninput = el.onchange = e => {
-    if (e.target.id !== 'ld-status' && e.target.id !== 'ld-notes') return;
+    if (!['ld-status', 'ld-notes', 'ld-email'].includes(e.target.id)) return;
     S.typed[key] = { ...S.typed[key], [e.target.id.slice(3)]: e.target.value };
   };
   el.onclick = async e => {
@@ -127,6 +128,11 @@ async function openFind(el, url, ctx, leaves = () => false) {
   };
   el.onsubmit = async e => {
     e.preventDefault();
+    if (e.target.dataset.f === 'email') {
+      const r = await ctx.act(at(key) + '/email', { email: el.querySelector('#ld-email').value });
+      if (r.error) P.fieldError(el, 'ld-email', r.error); else if (S.typed[key]) delete S.typed[key].email;
+      return;
+    }
     const typed = S.typed[key], body = { status: el.querySelector('#ld-status').value, notes: el.querySelector('#ld-notes').value };
     delete S.typed[key];
     // a status nobody touched is not sent, or it would undo what someone else set meanwhile

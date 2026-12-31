@@ -99,6 +99,12 @@ Each tool does one job, and has its own colour and face.
 
 **Go back to the old grades** is on the same page.
 
+**What it changes in Mailer.** Claude then writes to businesses with the Rajmudra label, best score first, and to those you kept. It also gets better facts, such as "more reviews than most similar businesses nearby". Meeticulous gets its own list later.
+
+**Only one brand writes at a time.** If Meeticulous wrote to a business, Rajmudra waits 30 days. If they answered Meeticulous, Claude leaves them alone, and only a person may start again.
+
+**No email address?** If you find one yourself, add it on the page of the business. It then joins the list.
+
 **"Not checked" is not "no".** It only means that Socket couldn't find out.
 
 **Social media** on a business shows the accounts Leader found on its website. When a later search finds the same business again, Leader also brings its reviews, contact details and accounts up to date.
