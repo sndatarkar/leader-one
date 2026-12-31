@@ -66,6 +66,7 @@ export default {
     return {
       today(user) { return [/* jobs */]; },
       note(user) {},                    // optional: one line at the top of its list, such as '12 of 30 calls today'
+      running(user) {},                 // optional: what works by itself, for "Running now" on Today: [{ name, line, button: { label, path } }]. path is a route of its own, and that route says who may use it
       routes: [{ method: 'POST', path: '/calls/:id/result', who: 'team', run({ user, params, query, body }) { /* ... */ } }],
       jobs: [{ name: 'tidy', every: 60_000, run() {} }],
       claude: [{ name: 'calls_to_prepare', description: '...', inputSchema: { type: 'object', properties: {} }, run(args) {} }],
@@ -93,11 +94,12 @@ export default {
 { id: 'step-12', type: 'call', customerId: 7, brandId: 1, title: 'Demo Hair Lounge', line: 'You promised to call',
   mark: 'Reply',                                         // optional: a short word, up to 6 letters, before the row on the tool's own page. On Today the tool's face stands there
   dueAt: 1798453800000, when: 'at', approve: false,      // when: 'at', 'after', 'by' or 'day'
+  rank: 0,                                               // optional: lower comes first inside its group, before the time. Caller puts who wrote lately before the rest
   order: 0, folded: '',                                  // optional: lower comes first among equals. Words here fold it away under them
   idle: true }                                           // optional: nobody has to do it, such as an old test. Reminder leaves it out. It tells about everything else, folded or not
 ```
 
-The base sorts them by group, then time, then `order`. A job is **late** once its day has passed. A promised exact time (`at`) is late 15 minutes after it **(my call)**. `approve: true` puts it under "Waiting for your approval".
+The base sorts them by group, then `rank`, then time, then `order`. A job is **late** once its day has passed. A promised exact time (`at`) is late 15 minutes after it **(my call)**. `approve: true` puts it under "Waiting for your approval".
 
 **A screen** draws only its own work. The frame draws the menu, the band, the list, the top of the details, the small message and the focus.
 
@@ -158,6 +160,7 @@ export default {
 | `base.email.queue({ tool, ref, customerId, contactId, brandId, subject, body, files, inReplyTo, approvedBy })` | Sends through the brand's mailbox. The one place that sends email. The same `tool` and `ref` is never sent twice |
 | `base.email.toOwner({ subject, text })`, `.stopOwner(id)` | To the address in the setting `owner.email`, or the one tests go to while there is none, and to nobody else. Needs no approval. It skips the pause, test mode, limits, sending hours, the check for new replies and the footer. Otherwise "email is broken" could never be told |
 | `tidyPdfs(b, tool, folder, kept)` in `base/email/files.mjs` | Deletes the PDFs of a tool that none of its rows and no email needs any more |
+| `base.history.replies(from, user)` | Who wrote to us since then, and when last: a Map of customer to time. One question for everyone, without tests and what this person may not see |
 | `base.history.since()` | The day the history began |
 | `base.history.count({ from, to, brandId, user })` | How many lines of each `what`, and the sum of `amount_paise`. Without tests and undone lines. Reporter's "Our week" uses only this, and "Done today" on Today through `GET /api/base/done-today` |
 | `base.look.google(customerId)`, `base.look.website(customerId)` | Rating and reviews, or how the website does, now. "Not checked", with the reason, if it couldn't look |

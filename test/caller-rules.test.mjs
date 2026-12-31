@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { countWords, inScript, LINK, madeUpNumber, pushy } from '../base/words.mjs';
-import { callingDay, fillIn, LANGUAGES, openNow, RESULTS, sayWhen, STANDARD, startsAgain, weekStart } from '../tools/caller/rules.mjs';
+import { addNote, ANSWERS, callingDay, clockOf, DAY, daysLeft, fillIn, HOURS, LANGUAGES, NOTES, openNow, quickTimes, RESULTS, sayWhen, STANDARD, startsAgain, telOf, weekStart } from '../tools/caller/rules.mjs';
 
 const at = (s) => Date.parse(s + '+05:30');
 
@@ -36,4 +36,33 @@ test('each language is in its own letters', () => {
 test('the words we suggest pass the same checks, and names are filled in without touching anything else', () => {
   for (const k of ['say', 'message']) for (const l of LANGUAGES) { const t = STANDARD[k][l], own = fillIn(t, { name: ' ', brand: ' ' }); assert.equal(pushy(own), null, t); assert.equal(madeUpNumber(own, []), null, t); assert.ok(inScript(own, l), t); assert.ok(countWords(t) < 40); assert.match(t, /\{name\}/); assert.match(t, /\{brand\}/); }
   assert.equal(fillIn('{name} and {brand} and {other}', { name: '$& {brand}', brand: 'Demo' }), '$& {brand} and Demo and {other}'); assert.equal(fillIn(null, { name: 'a', brand: 'b' }), '');
+});
+test('a number becomes a link only when it is surely a phone number', () => {
+  for (const v of ['90000 10005', '090000 10005', '+91 90000-10005', '919000010005', '९०००० १०००५', '0091 90000 10005']) assert.equal(telOf(v), 'tel:+919000010005', v);
+  assert.equal(telOf('0712 2900000'), 'tel:+917122900000');
+  assert.equal(telOf('+971 50 000 0000'), 'tel:+971500000000');
+  for (const v of ['', null, 'call reception', '12345', '0712 2900000 ext 12', '90000 10005 / 90000 10006', '+', 'tel:1;x=2']) assert.equal(telOf(v), null, String(v));
+});
+test('a written question counts for 7 days', () => {
+  const t = at('2026-12-29T10:00');
+  assert.equal(daysLeft(t, at('2026-12-31T12:00')), 5);
+  assert.equal(daysLeft(t, t), 7);
+  assert.equal(daysLeft(t, t + 7 * DAY - 1), 1);
+  assert.equal(daysLeft(t, t + 7 * DAY), 0);
+});
+test('quick times are inside the calling hours, still to come, and each once', () => {
+  const show = (s) => quickTimes(at(s), HOURS).map(x => x.label);
+  assert.deepEqual(show('2026-12-30T11:00'), ['In 1 hour', 'Today 5 pm', 'Tomorrow 11 am', 'Monday 11 am']); // Wednesday
+  assert.deepEqual(show('2027-01-02T18:30'), ['Monday 11 am']); // Saturday evening
+  assert.deepEqual(show('2027-01-03T12:00'), ['Tomorrow 11 am']); // Sunday: tomorrow is Monday
+  assert.equal(quickTimes(at('2026-12-30T11:00'), HOURS)[1].dueAt, at('2026-12-30T17:00'));
+});
+test('a quick note is added behind what stands there', () => {
+  assert.equal(addNote('', 'Asked the price'), 'Asked the price');
+  assert.equal(addNote('Busy. ', 'Asked the price'), 'Busy. Asked the price');
+  assert.equal(clockOf(134), '2:14'); assert.equal(clockOf(3700), '61:40');
+});
+test('the answers and notes we suggest are short, and promise nothing', () => {
+  assert.equal(ANSWERS.length, 4); assert.equal(NOTES.length, 6);
+  for (const { they, say } of ANSWERS) { assert.ok(they && say); assert.equal(pushy(say), null, say); assert.doesNotMatch(say, LINK); }
 });

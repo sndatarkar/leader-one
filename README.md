@@ -101,7 +101,7 @@ node server.mjs
 
 The app opens on the new page:
 
-- **Today** shows what needs you. **Open the first one** starts with the most urgent. Click a coloured tile to see one tool's work, or a line to open it beside the list. Press `Esc` to close it. When a customer replies while the app is open, it says **A reply came**. **Done today** counts what you got done.
+- **Today** shows what needs you. **Open the first one** starts with the most urgent. Click a coloured tile to see one tool's work, or a line to open it beside the list. Press `Esc` to close it. When a customer replies while the app is open, it says **A reply came**. **Running now** shows the searches and the mailboxes that work by themselves, with a button to stop one or carry on. A search that was cut off when the PC went off carries on by itself. **Done today** counts what you got done.
 - **The menu** shows the pages of the tool you are in. The **+** beside its name starts something new, and the button at the top folds the menu to icons.
 - **Customers** lists everyone. Click a name to open them beside the list. The arrows go to the one before and after. Finds, websites, sent emails, questions and quotes open the same way. **Search** (`Ctrl` + `K`) finds one quickly.
 - **Settings** has **People**, **Never contact**, **Backup**, **Brands** and **Tools**.
@@ -295,7 +295,7 @@ To use your own logo and seal, replace `logo.png` and `seal.png` in `outreach/br
 
 ### Send to real businesses
 
-Only the owner can do this. In **Settings > Mailer**, click **Turn on real sending**. The app checks your mailbox, domain, details and replies first, and you confirm two points. Anything already approved becomes a draft again, so nothing leaves by surprise. The daily limit starts at 20. **Switch back to test mode** works at any time.
+Only the owner can do this. In **Settings > Mailer**, click **Turn on real sending**. The app checks your mailbox, domain, details and replies first, and you confirm two points. Anything already approved becomes a draft again, so nothing leaves by surprise. The daily limit starts at 20 and grows with the days on which emails really left: 40 after 3 days, then 70 after 7, 100 after 11, 150 after 16 and 200 after 21. It is never more than double the most emails that left on one day, so it doesn't jump after quiet weeks. The pauses between emails get shorter with it, so the number of the day fits between 10 AM and 6 PM while the PC is on and awake. If 3 of the last 50 emails come back, the limit stops growing. At 5, sending pauses. **Switch back to test mode** works at any time.
 
 Once connected, the app reads the inbox and spam folder every 5 minutes. It never marks, moves or deletes your mail, and keeps only replies from businesses you emailed. Anyone who answers "stop" goes on the do-not-contact list.
 
@@ -477,11 +477,13 @@ Claude never gets anything about your leads here. Don't type private things abou
 
 ## 📞 Call customers with Caller
 
-Caller tells you who to call next, what they last said, and what to say. You dial on your own phone. Socket doesn't place or record calls.
+Caller tells you who to call next, what they last said, and what to say. **Call** hands the number to Phone Link, so you talk through your PC. Socket never calls by itself and doesn't record calls.
 
-1. In **Settings > Caller**, check the calls a day, the calling hours, and what you say in Marathi, Hindi and English. The words there now are only suggestions.
-2. Open **Caller**. Late and promised calls come first. To add someone, click **Call** at the top, choose the customer, and say why you call.
-3. Click the number and dial it. **Copy number** copies it.
+**Connect your phone once.** Turn on Bluetooth on the PC and the phone, open **Phone Link** in Windows, pair the phone, and set up **Calls** there. Windows may ask once which app opens phone numbers: choose Phone Link. Without Phone Link, choose **Only the number** at the bottom of a call, and dial on your phone.
+
+1. In **Settings > Caller**, check the calls a day, the calling hours, and what you say in Marathi, Hindi and English. Under **What they may say** you write your answers to what people often say. The words there now are only suggestions.
+2. Open **Caller**. Promised calls come first, then people who wrote to you in the last 7 days, then the rest. To add someone, click **Call** at the top, choose the customer, and say why you call.
+3. Click **Call**. The timer starts. During the call you can fill in the person, an email, another number and the website. **Quick notes** add words to your note.
 4. Click how the call went, or press its number on the keyboard:
 
 | Key | Result | What happens |
@@ -497,7 +499,11 @@ Caller tells you who to call next, what they last said, and what to say. You dia
 
 **Undo** stays for 10 seconds after each result.
 
-**When the day's target is reached, or outside your calling hours,** the other calls fold away. Calls promised for a time stay in sight.
+**30 ordinary calls a day, 40 in all.** This is for each person who calls, and it keeps your phone number safe: a number that many people complain about can lose its outgoing calls. After 30, only promised calls are left. After 40, **Call** stops until the next calling day. You can set both lower in Settings, never higher. Calls you make outside Socket aren't counted.
+
+**When two people say Never contact within 10 days,** ordinary calls wait until the owner has looked and clicked **Carry on**.
+
+**When the day's ordinary calls are done, or outside your calling hours,** the other calls fold away. Calls promised for a time stay in sight.
 
 **Let Claude prepare the calls.** In a new Claude chat, ask: *Prepare today's calls in Socket.* Claude writes an opening and a WhatsApp message for each call. It never sees phone numbers or email addresses, and it can't call or send anything. Without Claude, you get your own standard words.
 

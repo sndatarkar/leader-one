@@ -25,7 +25,7 @@ export function makeBase(O, now = Date.now, outside = {}) {
     together: (work) => together(b, work),
     customers: { ...calls(customers, 'get', 'add', 'change', 'setStatus', 'wrongContact', 'stopEmails', 'find', 'same', 'join', 'apart', 'separate', 'clients'), fill: () => fill(b) },
     dnc: calls(dnc, 'has', 'block', 'allow', 'check'),
-    history: calls(history, 'add', 'of', 'count', 'since'),
+    history: calls(history, 'add', 'of', 'count', 'since', 'replies'),
     next: calls(next, 'add', 'done', 'move', 'get', 'open'),
     brands: calls(brands, 'get', 'all', 'change', 'own', 'setPosts', 'logo', 'prices', 'setPrice'),
     numbers: calls(numbers, 'save', 'of'),

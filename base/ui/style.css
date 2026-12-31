@@ -115,6 +115,7 @@ kbd{font:400 13px 'Host Grotesk',sans-serif;min-width:20px;height:20px;border-ra
 .tiles .mod{width:34px;height:34px;--c:#fff!important;--k:#0c2b22;--p:#0c2b22;--h:#fff}.tiles b{font-size:26px;font-weight:600;line-height:1;letter-spacing:-.03em;justify-self:end}.tiles .cut{grid-column:1/-1}
 .beside{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:12px;align-items:start}@container(max-width:760px){.beside{grid-template-columns:minmax(0,1fr)}}
 .did{padding:24px 22px;display:grid;gap:12px}.did h2{font-size:15px}.did ul{display:grid;gap:10px}.did li{display:flex;gap:11px;align-items:center}.did .mod{width:24px;height:24px}
+.side2{display:grid;gap:12px}.now li{justify-content:space-between}.now li>div{min-width:0;overflow-wrap:anywhere}.now b{font-weight:600}.now .btn{flex:none}
 
 /* settings: the list and one part beside it */
 .day{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);gap:12px;flex:1;min-height:0}.day>*{overflow:auto;scrollbar-width:thin}
@@ -263,6 +264,9 @@ dialog{border:0;border-radius:16px;padding:26px 28px;max-width:460px;margin:auto
 
 /* a number to dial */
 .dial{font-size:28px;font-weight:600;user-select:all}
+/* the call screen: one column beside the list, two on the full page */
+.clw{container-type:inline-size}.clg{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}.clg>section>.acts,.clg>section>.fl,.clg>section>.msg{margin-top:12px}.clg section>h3+.fl{margin-top:0}.clg section>h3:first-child{margin-top:0}.clg .f+.fl,.clg .fl+.f,.clg .res+.f{margin-top:14px}.asks{display:grid;gap:8px}.asks .btn{white-space:normal;text-align:left}.asks .say{margin-top:8px}
+@container(min-width:860px){.clg{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:32px 44px}.clg>[data-went]{grid-area:1/2/3/3}}
 
 /* leader */
 .ld{container-type:inline-size;grid-template-columns:minmax(0,1fr)}.ld>*{min-width:0}.ld progress{width:100%;accent-color:var(--leader)}.ld summary{cursor:pointer;font-weight:600}.ld details>:not(summary){margin-top:10px}

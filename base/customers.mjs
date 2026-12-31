@@ -164,14 +164,21 @@ export function change(b, id, details, user, tool = 'base') {
   if ('name' in d && !d.name) return { error: 'Enter a name.' };
   if (tidy(details.person) && !read.contacts.length && !ask(b, 'SELECT 1 FROM customer_contacts WHERE customer_id=?').get(c.id)) return { error: 'Add a phone number or an email for this person too.' };
   if (d.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/.test(d.gstin = d.gstin.toUpperCase())) return { error: 'A GST number has 15 letters and digits. Check it.' };
-  if ('website' in details) { if (tidy(details.website) && websiteOf(details.website).skip === 'invalid') return { error: "This website address can't be used." }; d.website = tidy(details.website, 300) || null; d.site = siteOf(d.website); if (d.site && !c.never_at && has(b, { website: d.site })) return NEVER; }
-  if (!c.never_at && read.contacts.some(x => has(b, { [x.kind === 'email' ? 'email' : 'phone']: x.value }))) return NEVER;
+  if ('website' in details) { if (tidy(details.website) && websiteOf(details.website).skip === 'invalid') return { error: "This website address can't be used." }; d.website = tidy(details.website, 300) || null; d.site = siteOf(d.website); if (d.site && !c.never_at && has(b, { website: d.site })) return { ...NEVER, field: 'website' }; }
+  const no = !c.never_at && read.contacts.find(x => has(b, { [x.kind === 'email' ? 'email' : 'phone']: x.value })); if (no) return { ...NEVER, field: no.kind };
+  const known = contactsOf(b, idsOf(rows), closedTo(b.db, user)), alikeTo = (x) => known.filter(k => k.same === x.same && (k.kind === 'email') === (x.kind === 'email'));
+  if (read.contacts.some(x => x.kind === 'email' && alikeTo(x).some(k => k.wrong_at))) return { error: 'This email address was marked as wrong. Use another one.', field: 'email' };
   return together(b, () => {
     note(b, idsOf(group(b, id))); const cols = Object.keys(d);
     if (cols.length) ask(b, `UPDATE customers SET ${cols.map(k => `${k}=?`)} WHERE id=?`).run(...cols.map(k => d[k]), c.id);
     // emptied: a customer joined to this one may hold it too, and it would come back
     for (const k of cols.filter(x => Object.hasOwn(DETAILS, x) && d[x] === null)) for (const r of rows.slice(1)) ask(b, `UPDATE customers SET ${k}=NULL WHERE id=?`).run(r.id);
-    saveContacts(b, c.id, read.contacts, NAMED.has(c.tool) ? c.tool : tool); if ('person' in details && !read.contacts.length) ask(b, 'UPDATE customer_contacts SET person=? WHERE customer_id=?').run(tidy(details.person, 80) || null, c.id);
+    saveContacts(b, c.id, read.contacts, NAMED.has(c.tool) ? c.tool : tool);
+    // typed again: the number is right after all, and the person typed with it belongs to it
+    for (const x of read.contacts) for (const k of alikeTo(x)) ask(b, 'UPDATE customer_contacts SET wrong_at=NULL, person=COALESCE(?,person) WHERE id=?').run(x.person, k.id);
+    if ('person' in details && !read.contacts.length) { // the one that was shown gets the new name, others keep theirs
+      const shown = known.find(k => !k.wrong_at && k.person)?.person ?? null; for (const k of known.filter(y => (y.person || null) === shown)) ask(b, 'UPDATE customer_contacts SET person=? WHERE id=?').run(tidy(details.person, 80) || null, k.id);
+    }
     mirror(b, c.id); return { ok: true, said: 'Saved' };
   });
 }

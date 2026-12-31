@@ -4,7 +4,6 @@ const DAY = 86400_000, INDIA = 5.5 * 3600_000; // India has no daylight saving
 const india = (ts) => new Date(ts + INDIA);    // read with getUTC*, whatever zone the PC is in
 
 export const DEFAULT_HOURS = { days: [1, 2, 3, 4, 5, 6], start: 10, end: 18 }; // Mon-Sat
-export const HOURLY_CAP = 10;
 
 // Emails allowed in a day. Grows with days on which mail was really sent, so a new
 // mailbox earns its reputation slowly even if the PC is off for a while.
@@ -12,7 +11,18 @@ export function dailyCap(sentDays) {
   if (sentDays <= 2) return 20;
   if (sentDays <= 6) return 40;
   if (sentDays <= 10) return 70;
-  return 100;
+  if (sentDays <= 15) return 100;
+  if (sentDays <= 20) return 150;
+  return 200;
+}
+
+// Emails in one hour: half more than an even spread over the day, so a late start doesn't become a burst
+export const hourlyCap = (cap, { start, end } = DEFAULT_HOURS) => Math.max(10, Math.ceil(cap / (end - start) * 1.5));
+// The random pause between two emails, from and to. 2 to 9 minutes, shorter when the number of the day needs it: then they
+// fill four fifths of the hours. The half minute is what the app adds, because it looks once a minute
+export function pauseBetween(cap, { start, end } = DEFAULT_HOURS) {
+  const MIN = 60_000, share = Math.min(1, Math.max(0, (end - start) * 60 * 0.8 / cap - 0.5) / 5.5);
+  return [2 * MIN * share, 9 * MIN * share];
 }
 
 export const startOfIndiaDay = (ts) => Math.floor((ts + INDIA) / DAY) * DAY - INDIA;

@@ -12,6 +12,7 @@ export default {
     return {
       today: () => [], // new finds never fill Today
       note: () => sites.noteLine(b),
+      running: () => searches.running(b),
       routes: [
         team('GET', '/new', ({ user }) => finds.newOnes(b, user)),
         team('GET', '/finds', ({ user, query }) => finds.finds(b, query, user)),

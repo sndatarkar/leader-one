@@ -4,11 +4,10 @@ import crypto from 'node:crypto';
 import { composeEmail } from './letter.mjs';
 import { composeLetter } from './meeticulous.mjs';
 import { checkMailDomain, defaultResolver } from './domains.mjs';
-import { bounced, pause, sendingState } from './limits.mjs';
+import { bounced, FULL, pause, pauseNow, sendingState } from './limits.mjs';
 
 const MIN = 60_000;
 const RETRY = [5 * MIN, 30 * MIN, 120 * MIN];
-const GAP = [2 * MIN, 9 * MIN]; // a random pause between emails to people who never talked to us
 
 // The design of the brand whose mailbox it is
 export const compose = (O, body) => ({ attachments: [], ...(O.box ? composeLetter : composeEmail)(body, O.getSetting('identity', {})) });
@@ -67,21 +66,21 @@ export function makeSender({ O, lists, mailer, resolver = defaultResolver(), now
   }
 
   async function once(onlyOwner) {
-    await recover();
+    await recover(); let full = false; // the limit is reached: counting again for each email that waits would hold up the whole app
     const off = new Set(O.getSetting('toolsOff', [])), all = lists().flatMap(list => list.next(now()).map(m => ({ list, m, tool: m.tool ?? list.tool })));
     for (const { list, m: { id } } of all.filter(x => !off.has(x.tool)).sort((a, b) => a.m.rank - b.m.rank || a.m.approved_at - b.m.approved_at || a.m.id - b.m.id)) {
       let m = list.read(id); if (!m || (!m.owner && (onlyOwner || sendingState(O).paused))) continue;
-      const spaced = sendingState(O).live && list.spaced(m); if (spaced && now() < O.getSetting('nextSendAt', 0)) continue;
+      const spaced = sendingState(O).live && list.spaced(m); if (spaced && (full || now() < O.getSetting('nextSendAt', 0))) continue;
       let r = list.may(m, now());
       if (r.needsDomain) {
         if (await checkMailDomain(O, m.to_email, { resolver, now: now() }) === 'unknown') { list.later(m, now() + 30 * MIN); continue; }
         m = list.read(id); if (!m) continue; r = list.may(m, now()); // everything may have changed while we waited
       }
       if (r.final) { list.drop(m, r.reason); continue; }
-      if (!r.ok) continue;
+      if (!r.ok) { full ||= spaced && !O.box && Object.values(FULL).includes(r.reason); continue; } // Prospector's follow-ups may pass its limit
       let mail; try { mail = list.mail(m); } catch (e) { list.drop(m, String(e.message).slice(0, 200)); continue; }
       const mine = claim(list, m); if (!mine) continue;
-      if (spaced) O.setSetting('nextSendAt', now() + GAP[0] + Math.floor(random() * (GAP[1] - GAP[0])));
+      if (spaced) { const [from, to] = pauseNow(O, now()); O.setSetting('nextSendAt', now() + Math.floor(from + random() * (to - from))); } // people who never talked to us
       return deliver(list, mine, mail);
     }
   }
