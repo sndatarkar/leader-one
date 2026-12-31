@@ -3,7 +3,8 @@ import { starter } from './compose.mjs';
 import { isUsableEmail } from '../../base/policy.mjs';
 import { get as brandOf, RAJMUDRA } from '../../base/brands.mjs';
 import { addDnc, findCheck } from '../../base/dnc.mjs';
-import { findOf, findsOf, haltedLeads, meetLead, newFinds } from '../../base/old-work.mjs';
+import { findOf, findsOf, haltedLeads, meetLead } from '../../base/old-work.mjs';
+import { toWrite } from '../../base/site-checks.mjs';
 import { canSend } from './queue.mjs';
 import { earlier, followupsDue, numberOf } from './followups.mjs';
 
@@ -16,25 +17,12 @@ const message = (O, id) => O.db.prepare('SELECT * FROM messages WHERE id=?').get
 const waiting = (m) => ['draft', 'manual'].includes(m?.status);
 const GONE = { error: 'This email is no longer a draft.' };
 
-// A test email went to the owner, so the business can still be written to.
-// One that was skipped because Leader hid its find says nothing about another find with that address
-const TAKEN = `(m.status IN ('draft','approved','sending','unsure') OR (m.status='skipped' AND m.skip_reason IS NOT 'hidden in Leader') OR (m.status='sent' AND m.test=0))`;
-
-function toWrite(O, search) {
-  const out = [], halted = haltedLeads(O), isBlocked = findCheck(O), taken = O.db.prepare(`SELECT lead_key, lower(to_email) e FROM messages m WHERE ${TAKEN}`).all(), keys = new Set(taken.map(m => m.lead_key)), seen = new Set(taken.map(m => m.e));
-  for (const l of newFinds(O, search)) {
-    const e = l.email.toLowerCase(); if (keys.has(l.key) || seen.has(e) || !isUsableEmail(e) || halted.has(l.key) || isBlocked(l)) continue;
-    seen.add(e); out.push(l); if (out.length === LIMIT) break;
-  }
-  return out;
-}
-
 export function listEmails(O, tab, search = '', now = O.now()) {
   if (!['write', 'follow'].includes(tab) && !Object.hasOwn(TABS, tab)) return null;
   const counts = Object.fromEntries(Object.entries(TABS).map(([k, s]) => [k, O.db.prepare(`SELECT COUNT(*) n FROM messages WHERE ${kinds(k)} AND status IN (${s})`).get().n]));
   const due = followupsDue(O, now); counts.follow = due.length;
   if (tab === 'follow') return { rows: due.slice(0, LIMIT).map(({ first, last, ...r }) => ({ ...r, key: r.lead_key })), counts };
-  if (tab === 'write') return { rows: toWrite(O, String(search).trim()), counts };
+  if (tab === 'write') return { rows: [...toWrite(O, String(search).trim()).take(LIMIT)], counts };
   const rows = O.db.prepare(`SELECT m.* FROM messages m WHERE ${kinds(tab)} AND m.status IN (${TABS[tab]})
     ORDER BY ${tab === 'sent' ? 'm.sent_at DESC' : tab === 'problem' ? 'm.id DESC' : tab === 'queue' ? 'm.approved_at' : 'm.id'} LIMIT ${LIMIT}`).all();
   const finds = findsOf(O, rows.map(m => m.lead_key)), about = (m) => { const { name = null, locality = null, category = null } = finds.get(m.lead_key) ?? {}; return { name, locality, category }; };

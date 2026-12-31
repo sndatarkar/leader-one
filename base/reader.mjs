@@ -5,7 +5,7 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import zlib from 'node:zlib';
-import { isPrivate } from './site.mjs';
+import { asksHuman, isPrivate } from './site.mjs';
 import { htmlToText } from './text.mjs';
 import { hideDetails } from './details.mjs';
 import { isBookingPage, plainLink, websiteOf } from './website.mjs';
@@ -72,12 +72,12 @@ export function parseRobots(text) {
 // ---------- pages ----------
 const bare = (h) => h.replace(/\.$/, '').replace(/^www\./, '');
 const related = (a, b) => a === b || a.endsWith('.' + b) || b.endsWith('.' + a);
-const LOGIN_PATH = /\/(?:log-?in|sign-?in|wp-login\.php)(?:\/|$)/i, CHALLENGE = /cf-chl|challenge-platform|_Incapsula_Resource|sgcaptcha|px-captcha/i;
+const LOGIN_PATH = /\/(?:log-?in|sign-?in|wp-login\.php)(?:\/|$)/i;
 function stopSign(r, html, url) {
   if (r.headers['cf-mitigated'] === 'challenge') return new Stop('captcha', 'The website asks visitors to prove they are human.');
   if (r.status === 429) return new Stop('slow', 'The website asked us to slow down (429).');
-  const words = htmlToText(html), title = htmlToText(html.match(/<title[^>]{0,300}>([^<]{0,200})/i)?.[1] || '');
-  if (/^(just a moment|one moment|attention required|are you a robot|verify you are human)/i.test(title) || (words.length < 600 && (CHALLENGE.test(html) || /captcha|request is being verified|verify (?:that )?you(?:'re| are) (?:a )?human|are you a robot|checking your browser/i.test(words)))) return new Stop('captcha', 'The website asks visitors to prove they are human.');
+  const words = htmlToText(html);
+  if (asksHuman(html)) return new Stop('captcha', 'The website asks visitors to prove they are human.');
   if (r.status === 401 || r.status === 403) return new Stop('forbidden', `The website refused us (${r.status}).`);
   if (LOGIN_PATH.test(url.pathname) || (words.length < 800 && /<input[^>]{1,500}type=["']?password/i.test(html))) return new Stop('login', 'The website asks visitors to sign in.');
   return null;

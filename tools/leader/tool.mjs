@@ -3,6 +3,7 @@ import * as backlinks from './backlinks.mjs';
 import { changes, workOf } from './db.mjs';
 import * as finds from './finds.mjs';
 import * as searches from './searches.mjs';
+import * as sites from './sites.mjs';
 
 export default {
   id: 'leader', name: 'Leader', group: 'find', job: 'Finds new businesses', access: 'team', needs: ['docker'], takes: [], changes,
@@ -10,6 +11,7 @@ export default {
     const team = (method, path, run) => ({ method, path, who: 'team', run }), owner = (method, path, run) => ({ method, path, who: 'owner', run });
     return {
       today: () => [], // new finds never fill Today
+      note: () => sites.noteLine(b),
       routes: [
         team('GET', '/new', ({ user }) => finds.newOnes(b, user)),
         team('GET', '/finds', ({ user, query }) => finds.finds(b, query, user)),
@@ -19,6 +21,11 @@ export default {
         team('POST', '/finds/:key/no', ({ user, params }) => finds.hide(b, params.key, user)),
         team('POST', '/finds/:key/back', ({ user, params }) => finds.show(b, params.key, user)),
         team('POST', '/finds/:key/save', ({ user, params, body }) => finds.save(b, params.key, body, user)),
+        team('GET', '/sites', () => sites.list(b)),
+        team('GET', '/site/:code', ({ params }) => sites.read(b, params.code)),
+        team('POST', '/sites/:key/works', ({ user, params, body }) => sites.works(b, params.key, body, user)),
+        team('POST', '/sites/:key/address', ({ user, params, body }) => sites.address(b, params.key, body, user)),
+        team('POST', '/sites/:key/none', ({ user, params }) => sites.none(b, params.key, user)),
         team('GET', '/counts', () => finds.counts(b)),
         team('GET', '/form', () => searches.form(b)),
         team('GET', '/searches', () => searches.list(b)),
@@ -38,7 +45,8 @@ export default {
         owner('POST', '/backlinks/look', () => backlinks.lookNow(b)),
         owner('POST', '/backlinks/clear', ({ user }) => backlinks.clearAll(b, user)),
       ],
-      jobs: [{ name: 'start searches that wait', every: 15_000, run: () => searches.carryOn(b) }, { name: 'repeat searches', every: 60_000, run: () => searches.runDue(b) }],
+      jobs: [{ name: 'start searches that wait', every: 15_000, run: () => searches.carryOn(b) }, { name: 'repeat searches', every: 60_000, run: () => searches.runDue(b) },
+        { name: 'open the websites Mailer needs next', every: 3600_000, run: () => sites.look(b) }],
       claude: [],
     };
   },

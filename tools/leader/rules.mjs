@@ -10,6 +10,10 @@ export const GAPS = { no_website: 'No website', dead_site: 'Website not working'
   no_schema: 'No details for search engines', ai_crawlers_blocked: 'AI search blocked', no_llms_txt: 'No guide file for AI', no_answer_content: 'No common questions answered', no_sitemap: 'No sitemap', no_social: 'No social media' };
 export const BOOKING = { YES: 'Yes', NO: 'No' };
 
+// Check website: why Leader couldn't read one, and what a person can answer
+export const UNREAD = { silent: "Doesn't answer", gone: "Address doesn't exist", refused: "Doesn't let programs in", thin: 'Almost no text' };
+export const CHOSE = { works: 'Website works', address: 'New address', none: 'No working website', nomail: 'No working website' };
+
 const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 export const gapWord = g => (Object.hasOwn(GAPS, g) ? GAPS[g] : cap(String(g).replaceAll('_', ' ')));
 export function gapLine(gaps = []) {

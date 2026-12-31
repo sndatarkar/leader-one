@@ -5,13 +5,13 @@ import { extract } from './contacts.mjs';
 import { group, side } from './customers.mjs';
 import { fetchStatus, fetchText } from './fetch.mjs';
 import { dockerReady, runCell } from './google.mjs';
-import { readHtml } from './site.mjs';
+import { online, openSite, readHtml } from './site.mjs';
 import { ask } from './together.mjs';
 import { samePhone } from './text.mjs';
 import { websiteOf } from './website.mjs';
 
 // The way to the internet and to Google. A test gives stand-ins through outside
-export const webOf = (b) => ({ fetchText, fetchStatus, extract, readHtml, ...b.outside.web });
+export const webOf = (b) => ({ fetchText, fetchStatus, extract, readHtml, openSite, online, ...b.outside.web });
 export const googleOf = (b) => ({ ready: dockerReady, runCell, ...b.outside.google });
 
 const no = (why) => ({ error: `Not checked: ${why}` });

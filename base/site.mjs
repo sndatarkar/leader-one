@@ -3,7 +3,7 @@ import { hidePeople, htmlToText, smaller } from './text.mjs';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 
-const PAGES = 3, HOME_CHARS = 5000, PAGE_CHARS = 2500, MAX_BYTES = 1_500_000, TIMEOUT = 12_000, HOPS = 4;
+const PAGES = 3, HOME_CHARS = 5000, PAGE_CHARS = 2500, MAX_BYTES = 1_500_000, TIMEOUT = 12_000, HOPS = 4, LITTLE = 80; // LITTLE: with fewer characters there is nothing to write from
 const USEFUL = /about|service|treatment|course|product|menu|work|portfolio|project|speciali|facilit|why/i;
 
 // This PC, the home network and other private addresses. A listing must not lead us there.
@@ -26,15 +26,24 @@ export async function openPage(start, { get = fetch, lookup = dns.lookup, signal
   }
   return null;
 }
-// One page, or null when it can't be read
-export async function readHtml(start, { get = fetch, lookup = dns.lookup } = {}) {
+// One page: { url, html }, or { why } when it can't be read: 'gone' there is no such address, 'refused' it doesn't let programs in, 'silent' anything else
+async function askPage(start, { get = fetch, lookup = dns.lookup } = {}) {
   try {
-    const page = await openPage(start, { get, lookup, signal: AbortSignal.timeout(TIMEOUT), headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LeadBot/1.0)', Accept: 'text/html' } }); if (!page) return null;
-    const { url, r } = page; if (!r.ok || !(r.headers.get('content-type') || '').includes('text/html')) return null;
+    const page = await openPage(start, { get, lookup, signal: AbortSignal.timeout(TIMEOUT), headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LeadBot/1.0)', Accept: 'text/html' } }); if (!page) return { why: 'silent' };
+    const { url, r } = page; if ([401, 403, 429].includes(r.status)) return { why: 'refused' }; if (!r.ok || !(r.headers.get('content-type') || '').includes('text/html')) return { why: 'silent' };
     const parts = []; let size = 0; for await (const c of r.body) { parts.push(c); size += c.length; if (size > MAX_BYTES) break; }
     return { url, html: Buffer.concat(parts).toString('utf8') };
-  } catch { /* slow, broken or blocked */ }
-  return null;
+  } catch (e) { return { why: (e?.code ?? e?.cause?.code) === 'ENOTFOUND' ? 'gone' : 'silent' }; } // slow, broken or blocked
+}
+export async function readHtml(start, how) { const p = await askPage(start, how); return p.why ? null : p; }
+// Does this PC reach the internet at all? If not, no website can be blamed. The address is one that is kept for examples
+export const online = () => fetch('https://example.com/', { method: 'HEAD', signal: AbortSignal.timeout(8000) }).then(() => true, () => false);
+
+// A page that wants visitors to prove they are human
+const CHALLENGE = /cf-chl|challenge-platform|_Incapsula_Resource|sgcaptcha|px-captcha/i;
+export function asksHuman(html) {
+  const words = htmlToText(html), title = htmlToText(html.match(/<title[^>]{0,300}>([^<]{0,200})/i)?.[1] || '');
+  return /^(just a moment|one moment|attention required|are you a robot|verify you are human)/i.test(title) || (words.length < 600 && (CHALLENGE.test(html) || /captcha|request is being verified|verify (?:that )?you(?:'re| are) (?:a )?human|are you a robot|checking your browser/i.test(words)));
 }
 
 // Takes out comments and whole <script>, <style>... blocks in one pass, so no crafted page can make it slow
@@ -67,10 +76,20 @@ export function textOf(html) {
   return `${[titleOf(html), descriptionOf(html)].filter(Boolean).join('\n')}\n${htmlToText(dropHidden(html))}`.trim();
 }
 
-// '' when nothing useful could be read, so nobody has to guess what the website says
-export async function readSite(website, { get = fetch, lookup = dns.lookup } = {}) {
-  const start = parse(website || ''); if (!start) return '';
-  const home = await readHtml(start, { get, lookup }); if (!home) return '';
+// The same address with and without www, on https and http
+function otherForms(u) {
+  return ['https:', 'http:'].flatMap(p => [bare(u.hostname), `www.${bare(u.hostname)}`].map(h => { const x = new URL(u); x.protocol = p; x.hostname = h; return x; })).filter(x => x.href !== u.href);
+}
+// { text }, or { text: '', why } so nobody has to guess what the website says. why: as above, or 'thin' when the page has almost no text.
+// A website that refuses is not tried another way
+export async function openSite(website, { get = fetch, lookup = dns.lookup } = {}) {
+  const start = parse(website || ''); if (!start) return { text: '', why: 'gone' };
+  let home = await askPage(start, { get, lookup });
+  if (['gone', 'silent'].includes(home.why)) {
+    const others = await Promise.all(otherForms(start).map(u => askPage(u, { get, lookup })));
+    home = others.find(o => !o.why) ?? { why: ['refused', 'silent'].find(w => w === home.why || others.some(o => o.why === w)) ?? 'gone' };
+  }
+  if (home.why) return { text: '', why: home.why }; if (asksHuman(home.html)) return { text: '', why: 'refused' };
   const links = new Set();
   for (const [, href, label] of home.html.matchAll(/<a\b[^>]*\bhref=["']([^"'#]{1,300})[^>]*>([\s\S]{0,300}?)<\/a>/gi)) {
     const u = parse(href, home.url); if (!u || bare(u.hostname) !== bare(home.url.hostname) || /\.\w{2,4}$/.test(u.pathname) && !/\.(html?|php|aspx?)$/i.test(u.pathname)) continue;
@@ -78,5 +97,7 @@ export async function readSite(website, { get = fetch, lookup = dns.lookup } = {
     if (links.size === PAGES - 1) break;
   }
   const more = await Promise.all([...links].map(u => readHtml(new URL(u), { get, lookup })));
-  return hidePeople([textOf(home.html).slice(0, HOME_CHARS), ...more.filter(Boolean).map(p => `--- ${p.url.pathname}\n${textOf(p.html).slice(0, PAGE_CHARS)}`)].join('\n\n')).trim();
+  const text = hidePeople([textOf(home.html).slice(0, HOME_CHARS), ...more.filter(Boolean).map(p => `--- ${p.url.pathname}\n${textOf(p.html).slice(0, PAGE_CHARS)}`)].join('\n\n')).trim();
+  return text.length > LITTLE ? { text } : { text: '', why: 'thin' };
 }
+export const readSite = async (website, how) => (await openSite(website, how)).text;

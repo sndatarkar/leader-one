@@ -5,6 +5,9 @@ import { addColumns } from './changes.mjs';
 export const changes = [
   { n: 1, name: 'tables up to December 2026', up: tablesOf2026 },
   { n: 2, name: 'finds that are not a fit', up: (db) => addColumns(db, 'gmaps_leads', [['not_fit_at', 'INTEGER']]) }, // not a status: nobody talked to them
+  // Whether a find's own website could be read, and what a person found when it couldn't. The states are in base/site-checks.mjs
+  { n: 3, name: 'websites a person has to look at', up: (db) => db.exec(`CREATE TABLE IF NOT EXISTS site_checks (key TEXT PRIMARY KEY REFERENCES gmaps_leads(key) ON DELETE CASCADE, website TEXT NOT NULL, state TEXT NOT NULL, reason TEXT,
+    tries INTEGER NOT NULL DEFAULT 0, first_at INTEGER, last_at INTEGER, next_at INTEGER, person_at INTEGER, lines TEXT, user_id INTEGER, chosen_at INTEGER)`) },
 ];
 
 // Has shipped: never edit it, add another change. It also brings every older database up to date, so it looks before it adds.
