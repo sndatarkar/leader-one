@@ -213,6 +213,8 @@ function sayReplies() {
   return came;
 }
 
+const formOpen = () => [...$('#app main')?.querySelectorAll('form, input, textarea, select') ?? []].some(x => !x.closest('[data-kept]')); // data-kept: what is typed there outlives a new drawing
+
 async function everyMinute() {
   if (document.visibilityState !== 'visible' || typing() || $('dialog[open]')) return;
   const at = here;
@@ -220,7 +222,7 @@ async function everyMinute() {
   if (typing() || $('dialog[open]')) return;
   const main = $('#app main'), page = main?.dataset.page, came = sayReplies();
   // a form that is open is someone in the middle of something
-  if (at !== here || (page !== 'today' && !TOOL_IDS.includes(page)) || [...main.querySelectorAll('form, input, textarea, select')].some(x => !x.closest('[data-kept]'))) return; // data-kept: what is typed there outlives a new drawing
+  if (at !== here || (page !== 'today' && !TOOL_IDS.includes(page)) || formOpen()) return;
   await draw(false);
   for (const j of came) for (const base of ['today', j.tool]) { const r = $(`.list [href="${CSS.escape(address(base, j.id))}"]`); r?.style.setProperty('--new', `var(--${j.tool})`); r?.classList.add('new'); }
 }
@@ -232,20 +234,37 @@ function saidDue() {
   for (const [k, at] of saidHere) if (!(Date.now() - at < 86_400_000)) saidHere.delete(k);
   return saidHere;
 }
-async function dueCalls() {
-  const data = await api('today');
-  if (data.error) return;
-  const said = saidDue(), late = data.jobs.filter(j => waits.has(dueKey(j)) && !said.has(dueKey(j)));
-  const due = [...new Set([...late, ...promisesDue(data.jobs, said, Date.now(), ctx.brand)])], front = document.hasFocus(), seen = document.visibilityState === 'visible', win = !front && parts.inWindows();
-  if (!due.length || !(seen || win)) return; // a tab that nobody sees leaves it to another one, or to later
-  if (ctx.onCall?.() || (seen && $('#live [data-t]')) || (front && (typing() || $('dialog[open]')))) return due.forEach(j => waits.add(dueKey(j)));
-  const { sub } = parse(location.pathname, ids()), fresh = due.filter(j => !(front && j.id === sub)); // what is open in front of them needs no message
-  for (const j of due) { said.set(dueKey(j), Date.now()); waits.delete(dueKey(j)); }
+function markDue(due, on) {
+  const said = saidDue();
+  for (const j of due) { if (on) said.set(dueKey(j), Date.now()); else said.delete(dueKey(j)); waits[on ? 'delete' : 'add'](dueKey(j)); }
   try { localStorage.setItem('dueSaid', JSON.stringify(Object.fromEntries(said))); } catch { /* no storage */ }
+}
+// Other tabs are asked first: one where they are on a call holds the message back, and the one in front says it itself
+const tabs = new BroadcastChannel('due');
+let taken = false;
+tabs.onmessage = e => { if (e.data !== '?') taken = true; else if (ctx?.onCall?.() || document.hasFocus()) tabs.postMessage('busy'); };
+async function otherTab() {
+  taken = false; tabs.postMessage('?');
+  await new Promise(r => setTimeout(r, 150));
+  return taken;
+}
+async function dueCalls() {
+  const data = await fetch('/api/base/today').then(r => (r.ok ? r.json() : null)).catch(() => null); // not api(): when the sign-in has ended it loads the page again, and someone may be typing
+  if (!data?.jobs) return;
+  const find = () => { const said = saidDue(); return [...new Set([...data.jobs.filter(j => waits.has(dueKey(j)) && !said.has(dueKey(j))), ...promisesDue(data.jobs, said, Date.now(), ctx.brand)])]; };
+  if (!find().length) return;
+  const other = await otherTab(), due = find(), front = document.hasFocus(), seen = document.visibilityState === 'visible', win = !front && parts.inWindows();
+  if (!due.length) return;
+  if (other || !(seen || win) || ctx.onCall?.() || (seen && $('#live [data-t]')) || (front && (typing() || $('dialog[open]')))) return due.forEach(j => waits.add(dueKey(j)));
+  const { sub } = parse(location.pathname, ids()), fresh = due.filter(j => !(front && j.id === sub)); // what is open in front of them needs no message
+  markDue(due, true);
   if (!fresh.length) return;
   const text = fresh.length > 1 ? `${fresh.length} promised calls are due` : 'A promised call is due', show = () => go(fresh.length > 1 ? address(fresh[0].tool) : address(fresh[0].tool, fresh[0].id));
   if (seen) toast(text, { open: show });
-  if (win) try { const note = new Notification(text); note.onclick = () => { window.focus(); note.close(); show(); }; } catch { /* a phone's browser has none */ } // no name: others may see the screen
+  if (win) try { // no name: others may see the screen
+    const note = new Notification(text);
+    note.onclick = () => { window.focus(); note.close(); if ($('dialog[open]') || formOpen()) markDue(fresh, false); else show(); }; // something typed is open: the page says it again when they are done
+  } catch { /* a phone's browser has none */ }
 }
 
 async function runStart(id) {

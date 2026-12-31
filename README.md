@@ -503,7 +503,7 @@ Caller tells you who to call next, what they last said, and what to say. **Call*
 
 **When two people say Never contact within 10 days,** ordinary calls wait until the owner has looked and clicked **Carry on**.
 
-**When a promised call is due,** Socket says so while it is open in your browser. It waits while you type or are on a call. To see it over other windows too, click **Also show it in Windows** at the bottom of a call. That message has no name in it, because others may see your screen.
+**When a promised call is due,** Socket says so while it is open in your browser. It waits while you type or are on a call. If you chose one brand, it speaks only of that brand's calls. To see it over other windows too, click **Also show it in Windows** at the bottom of a call. That message has no name in it, because others may see your screen.
 
 **When the day's ordinary calls are done, or outside your calling hours,** the other calls fold away. Calls promised for a time stay in sight.
 

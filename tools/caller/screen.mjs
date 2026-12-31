@@ -334,7 +334,7 @@ export async function work(el, job, ctx) {
         if (on && await Notification.requestPermission() !== 'granted') throw 0;
         localStorage.setItem('dueWindows', on ? '1' : '0');
       } catch { P.toast("Your browser doesn't allow messages from this page. Allow them in its settings, then try again."); }
-      if (!el.isConnected) return;
+      if (!el.isConnected) return document.querySelector('[data-a="windows"]')?.setAttribute('aria-pressed', P.inWindows()); // the page was drawn again while the browser asked
       draw(); return focus('[data-a="windows"]');
     }
     if (a === 'ans') { const i = Number(v); st.ans = st.ans === i ? undefined : i; draw(); return focus(`[data-a="ans"][data-v="${i}"]`); }

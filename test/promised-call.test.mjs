@@ -50,5 +50,28 @@ test('a promised call that is due', { skip: exe ? false : 'no Chrome or Edge on 
     await p.run('window.seen = "visible"; window.focused = true; window.last.onclick()'); await p.until(`location.pathname === "/caller/${id}" && document.querySelector(".pane h2")?.textContent === "Call Sample Promise ${n}"`); await minute();
     await p.click('[data-a="windows"]'); await p.until('document.querySelector("[data-a=windows]").getAttribute("aria-pressed") === "false"');
   });
+  await t.test('a tab that was behind others for long still says it', async () => {
+    await promise(); await p.run('window.realNow = Date.now; window.seen = "hidden"; window.focused = false'); await minute(); await p.run('Date.now = () => realNow() + 16 * 60000; window.seen = "visible"; window.focused = true'); await minute(); assert.equal(await said(), 'A promised call is due'); await p.run('Date.now = realNow'); await quiet();
+  });
+  await t.test('another tab where they are on a call, or that is in front, goes first', async () => {
+    await p.run('window.other = new BroadcastChannel("due"); window.busy = true; window.got = []; other.onmessage = e => { got.push(e.data); if (e.data === "?" && busy) other.postMessage("busy"); }');
+    await promise(); await minute(); assert.equal(await said(), ''); await p.run('busy = false'); await minute(); assert.equal(await said(), 'A promised call is due'); await quiet();
+    const answers = async () => { await p.run('got.length = 0; other.postMessage("?")'); await p.run('new Promise(r => setTimeout(r, 200))'); return p.run('got'); };
+    assert.deepEqual(await answers(), ['busy'], 'in front'); await p.run('window.focused = false'); assert.deepEqual(await answers(), []);
+    await p.click('[data-a="dial"]'); await p.until('!!document.querySelector("[data-a=stop]")'); assert.deepEqual(await answers(), ['busy'], 'on a call'); await p.click('[data-a="stop"]'); await p.until('!document.querySelector("[data-a=stop]")'); assert.deepEqual(await answers(), []); await p.run('window.focused = true'); await quiet();
+  });
+  await t.test('a click on the Windows message leaves an open window with what was typed', async () => {
+    await p.run('Notification.permission = "granted"; localStorage.setItem("dueWindows", "1"); document.querySelector("#ask").innerHTML = "<input id=mine>"; document.querySelector("#ask").showModal(); document.querySelector("#mine").value = "Asha"'); const id = await promise(); await p.run('window.focused = false'); await minute();
+    const at = await p.run('location.pathname'); await quiet(); await p.run('window.focused = true; window.last.onclick()'); assert.deepEqual(await p.run('[document.querySelector("#ask").open, document.querySelector("#mine")?.value, location.pathname]'), [true, 'Asha', at]);
+    await p.run('document.querySelector("#ask").close(); document.activeElement.blur()'); await minute(); await p.until('!!document.querySelector("#live [data-t=open]")'); await p.click('#live [data-t="open"]'); await p.until(`location.pathname === "/caller/${id}" && document.querySelector(".pane h2")?.textContent === "Call Sample Promise ${n}"`); await minute();
+  });
+  await t.test('the switch is right also when the page was drawn again while the browser asked', async () => {
+    await p.run('localStorage.setItem("dueWindows", "0"); Notification.requestPermission = () => new Promise(r => { window.allow = () => { Notification.permission = "granted"; r("granted"); }; })'); await minute(); await p.click('[data-a="windows"]'); await p.until('!!window.allow'); await p.run('document.activeElement.blur()'); await minute(); await p.run('window.allow()');
+    await p.until('document.querySelector("[data-a=windows]")?.getAttribute("aria-pressed") === "true"');
+  });
+  await t.test('when the sign-in has ended, what someone types is not lost', async () => {
+    await p.run('window.stays = 1; document.querySelector("#cl-note").focus()'); await p.type('Ask for Asha'); app.open(db => db.exec('DELETE FROM sessions')); await minute();
+    assert.deepEqual(await p.run('[window.stays, document.querySelector("#cl-note")?.value]'), [1, 'Ask for Asha']);
+  });
   assert.deepEqual(p.errors, []);
 });
