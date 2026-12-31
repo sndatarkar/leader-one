@@ -3,6 +3,7 @@
 // A match merges discovery attribution (area/query counts, found_count, last_seen) and
 // backfills missing fields instead of inserting a new row.
 import { hostOf } from '../../base/google.mjs';
+import { startOfIndiaDay } from '../../base/policy.mjs';
 
 // Levenshtein ratio in [0,1]; 1 = identical.
 export function nameRatio(a, b) {
@@ -48,12 +49,16 @@ export function findExisting(q, lead, { fuzzy = 0.9 } = {}) {
   return null;
 }
 
+// Another branch joins a find by its phone, website or name. Its reviews are not theirs
+const samePlace = (a, b) => ['key', 'place_id', 'cid', 'maps_url'].some(k => a[k] && a[k] === b[k]);
+const saveReviews = (q, key, f) => { if (f) q.saveReviews.run({ key, day: startOfIndiaDay(q.now()), count: f.count, stars: f.stars, by_star: f.by_star && JSON.stringify(f.by_star), newest: f.newest }); };
+
 // insert new or merge into existing. Returns { inserted, merged, key }.
-export function ingestLead(q, lead, opts = {}) {
+export function ingestLead(q, { review_facts, ...lead }, opts = {}) {
   const existing = findExisting(q, lead, opts);
   const now = q.now();
   if (!existing) {
-    q.insertLead.run(lead);
+    q.insertLead.run(lead); saveReviews(q, lead.key, review_facts);
     return { inserted: true, merged: false, key: lead.key };
   }
   const areaKey = objKeys(lead.areas_json)[0] || '';
@@ -74,6 +79,6 @@ export function ingestLead(q, lead, opts = {}) {
     locality: existing.locality || lead.locality,
     last_seen: now,
   };
-  q.updateLeadMerge.run(merged);
+  q.updateLeadMerge.run(merged); if (samePlace(existing, lead)) saveReviews(q, existing.key, review_facts);
   return { inserted: false, merged: true, key: existing.key };
 }

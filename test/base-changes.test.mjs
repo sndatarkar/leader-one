@@ -95,3 +95,10 @@ for (const name of VERSIONS) test(`${name} with data in it: the customers are fo
   runChanges(db, TOOLS); const b = makeBase(initOutreach(db), () => 5), people = has(db, 'prospects') && db.prepare('SELECT COUNT(*) n FROM prospects').get().n; assert.equal(b.customers.fill(), 2 + people); assert.equal(b.customers.fill(), 0);
   const got = (ref) => b.customers.get(db.prepare(`SELECT customer_id id FROM customer_sources WHERE tool='leader' AND ref=?`).get(ref).id, null); assert.equal(got('b').brands[1].status, 'lost'); assert.equal(got('a').never, db.prepare('SELECT COUNT(*) n FROM dnc').get().n > 0); assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });
+test('the reviews Leader knew become the first line of the history, and go with their find', () => {
+  const db = old(LATEST), add = db.prepare('INSERT INTO gmaps_leads (key,name,review_count,rating,last_seen) VALUES (?,?,?,?,?)'), seen = Date.UTC(2026, 9, 1, 20); // 1:30 at night on 2 October in India
+  add.run('P1', 'Sample Clinic', 80, 4.6, seen); add.run('P2', 'Demo Gym', 0, 0, seen); add.run('P3', 'Demo Shop', 5, 0, seen); add.run('P4', 'Demo Cafe', 7, 4, null); add.run('customer:1', 'Demo Person', 9, 4, seen);
+  runChanges(db, TOOLS); const lines = () => db.prepare('SELECT * FROM review_counts ORDER BY key').all().map(r => ({ ...r })), day = Date.UTC(2026, 9, 1, 18, 30);
+  assert.deepEqual(lines(), [{ key: 'P1', day, count: 80, stars: 4.6, by_star: null, newest: null }, { key: 'P3', day, count: 5, stars: null, by_star: null, newest: null }]);
+  db.exec(`DELETE FROM gmaps_leads WHERE key='P1'`); assert.deepEqual(lines().map(r => r.key), ['P3']);
+});

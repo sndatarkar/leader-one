@@ -8,7 +8,15 @@ export const changes = [
   // Whether a find's own website could be read, and what a person found when it couldn't. The states are in base/site-checks.mjs
   { n: 3, name: 'websites a person has to look at', up: (db) => db.exec(`CREATE TABLE IF NOT EXISTS site_checks (key TEXT PRIMARY KEY REFERENCES gmaps_leads(key) ON DELETE CASCADE, website TEXT NOT NULL, state TEXT NOT NULL, reason TEXT,
     tries INTEGER NOT NULL DEFAULT 0, first_at INTEGER, last_at INTEGER, next_at INTEGER, person_at INTEGER, lines TEXT, user_id INTEGER, chosen_at INTEGER)`) },
+  { n: 4, name: 'review history', up: reviewHistory },
 ];
+
+// One line a day for each find: what Google showed about its reviews. day: midnight in India. The count we knew is the first line,
+// so growth can be seen at the next search. It may come from another branch that joined the find, so a count that falls says nothing
+function reviewHistory(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS review_counts (key TEXT NOT NULL REFERENCES gmaps_leads(key) ON DELETE CASCADE, day INTEGER NOT NULL, count INTEGER NOT NULL, stars REAL, by_star TEXT, newest INTEGER, PRIMARY KEY (key, day));
+    INSERT INTO review_counts (key,day,count,stars) SELECT key, CAST((last_seen+19800000)/86400000 AS INTEGER)*86400000-19800000, review_count, NULLIF(rating,0) FROM gmaps_leads WHERE review_count>0 AND last_seen>0 AND key NOT LIKE 'customer:%'`);
+}
 
 // Has shipped: never edit it, add another change. It also brings every older database up to date, so it looks before it adds.
 function tablesOf2026(db) {

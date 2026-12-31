@@ -73,6 +73,9 @@ export function initGmaps(db, now) {
       areas_json=@areas_json, queries_json=@queries_json, found_count=@found_count,
       name=@name, phone=@phone, website=@website, category=@category, rating=@rating,
       review_count=@review_count, address=@address, locality=@locality, last_seen=@last_seen WHERE key=@key`),
+    // the last answer of a day wins, but what it doesn't know erases nothing
+    saveReviews: db.prepare(`INSERT INTO review_counts (key,day,count,stars,by_star,newest) VALUES (@key,@day,@count,@stars,@by_star,@newest)
+      ON CONFLICT(key,day) DO UPDATE SET count=excluded.count, stars=COALESCE(excluded.stars,stars), by_star=COALESCE(excluded.by_star,by_star), newest=COALESCE(excluded.newest,newest)`),
     updateEnrich: db.prepare(`UPDATE gmaps_leads SET
       email=@email, socials_json=@socials_json, booking_link=@booking_link, whatsapp=@whatsapp,
       has_website=@has_website, has_phone=@has_phone, has_email=@has_email, has_social=@has_social,
