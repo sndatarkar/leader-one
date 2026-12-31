@@ -4,6 +4,7 @@
 // (no website, or fetch failed => UNKNOWN, not NO).
 
 import { jsonLdThings } from './site.mjs';
+import { classifyWeb } from './web-kind.mjs';
 
 const BOOKING_HOSTS = ['calendly.com','cal.com','setmore.com','topmate.io','zcal.co','tidycal.com',
   'acuityscheduling.com','squareup.com/appointments','book.squareup.com','practo.com','zocdoc.com',
@@ -15,12 +16,13 @@ const WHATSAPP_RE = /https?:\/\/(?:wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com
 export function detectBooking(html) { const m = String(html || '').match(BOOKING_RE); return m ? m[0] : ''; }
 export function detectWhatsapp(html) { const m = String(html || '').match(WHATSAPP_RE); return m ? m[0] : ''; }
 
+const parsed = (json) => { try { return JSON.parse(json || '{}'); } catch { return {}; } };
 const yn = (b) => (b ? 'YES' : 'NO');
 
 // derive flags from a lead's known fields + whether the website was observed.
 // observed=false => contact-derived flags stay UNKNOWN.
 export function deriveFlags(lead, observed) {
-  const hasSocial = (() => { try { return Object.keys(JSON.parse(lead.socials_json || '{}')).length > 0; } catch { return false; } })();
+  const hasSocial = Object.keys(parsed(lead.socials_json) ?? {}).length > 0;
   return {
     has_phone: yn(!!lead.phone),
     has_website: yn(!!lead.website),
@@ -29,6 +31,19 @@ export function deriveFlags(lead, observed) {
     has_booking: observed ? yn(!!lead.booking_link) : (lead.booking_link ? 'YES' : 'UNKNOWN'),
     has_whatsapp: observed ? yn(!!lead.whatsapp) : (lead.whatsapp ? 'YES' : 'UNKNOWN'),
   };
+}
+
+// The contact and about pages a page links to, on the same website. At most 2, contact first
+const A_RE = /<a\s[^<>]{0,500}?\bhref\s{0,5}=\s{0,5}["']([^"'<>]{1,300})["']/gi, FILE_RE = /\.(pdf|jpe?g|png|gif|webp|svg|docx?|zip)$/i;
+export function contactPages(html, url) {
+  let home; try { home = new URL(url); } catch { return []; }
+  const bare = (u) => u.hostname.replace(/^www\./, ''), found = [new Set(), new Set()];
+  for (const [, href] of html.matchAll(A_RE)) {
+    let u; try { u = new URL(href.replaceAll('&amp;', '&'), home); } catch { continue; }
+    u.hash = ''; if (!/^https?:$/.test(u.protocol) || bare(u) !== bare(home) || u.href === home.href || FILE_RE.test(u.pathname)) continue;
+    if (/contact|reach-?us|enquir/i.test(u.pathname)) found[0].add(u.href); else if (/about/i.test(u.pathname)) found[1].add(u.href);
+  }
+  return [...found[0], ...found[1]].slice(0, 2);
 }
 
 // enrich one lead in place. deps = { fetchText, extract } are given.
@@ -42,6 +57,12 @@ export async function enrichWebsite(lead, deps) {
   if (!lead.website) {
     return { ...base, ...deriveFlags({ ...lead, ...base }, false), enrich_status: 'skipped' };
   }
+  // Their website is a page on a network: that is their account. What the network shows strangers says nothing about them
+  const account = socialOf(lead.website);
+  if (account) {
+    const socials_json = JSON.stringify({ ...cleanSocials(parsed(base.socials_json)), [account.name]: [account.url] });
+    return { ...base, socials_json, ...deriveFlags({ ...lead, ...base, socials_json }, false), enrich_status: 'ok' };
+  }
   let host = ''; try { host = new URL(lead.website).hostname.replace(/^www\./, ''); } catch {}
   const html = await fetchText(lead.website);
   if (!html) {
@@ -51,12 +72,19 @@ export async function enrichWebsite(lead, deps) {
   const r = extract(html, host);
   const merged = {
     email: base.email || (r.emails[0] || ''),
-    socials_json: JSON.stringify(r.socials || {}),
     booking_link: base.booking_link || detectBooking(html),
     whatsapp: base.whatsapp || detectWhatsapp(html),
   };
+  let socials = r.socials || {}, phones = r.phones?.length;
+  // Many homepages have no email, but their contact page does. It only fills what the homepage didn't give
+  for (const page of merged.email || classifyWeb(lead.website).kind !== 'own' ? [] : contactPages(html, lead.website)) {
+    const more = await fetchText(page); if (!more) continue;
+    const x = extract(more, host); merged.email = x.emails[0] || ''; merged.booking_link ||= detectBooking(more); merged.whatsapp ||= detectWhatsapp(more);
+    socials = { ...x.socials, ...socials }; phones ||= x.phones?.length; if (merged.email) break;
+  }
+  merged.socials_json = JSON.stringify(socials);
   const flags = deriveFlags({ ...lead, ...merged }, true);
-  const hasContact = !!(merged.email || (r.phones && r.phones.length) || Object.keys(r.socials || {}).length);
+  const hasContact = !!(merged.email || phones || Object.keys(socials).length);
   return { ...merged, ...flags, enrich_status: hasContact ? 'ok' : 'no_contact' };
 }
 

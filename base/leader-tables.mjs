@@ -9,6 +9,7 @@ export const changes = [
   { n: 3, name: 'websites a person has to look at', up: (db) => db.exec(`CREATE TABLE IF NOT EXISTS site_checks (key TEXT PRIMARY KEY REFERENCES gmaps_leads(key) ON DELETE CASCADE, website TEXT NOT NULL, state TEXT NOT NULL, reason TEXT,
     tries INTEGER NOT NULL DEFAULT 0, first_at INTEGER, last_at INTEGER, next_at INTEGER, person_at INTEGER, lines TEXT, user_id INTEGER, chosen_at INTEGER)`) },
   { n: 4, name: 'review history', up: reviewHistory },
+  { n: 5, name: 'when a website was read', up: (db) => addColumns(db, 'gmaps_leads', [['contacts_at', 'INTEGER']]) }, // the last time it answered. Empty: never, or before this change
 ];
 
 // One line a day for each find: what Google showed about its reviews. day: midnight in India. The count we knew is the first line,

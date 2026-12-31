@@ -80,6 +80,7 @@ export function initGmaps(db, now) {
       email=@email, socials_json=@socials_json, booking_link=@booking_link, whatsapp=@whatsapp,
       has_website=@has_website, has_phone=@has_phone, has_email=@has_email, has_social=@has_social,
       has_booking=@has_booking, has_whatsapp=@has_whatsapp, enrich_status=@enrich_status WHERE key=@key`),
+    contactsRead: db.prepare(`UPDATE gmaps_leads SET contacts_at=@at WHERE key=@key`),
     updateScore: db.prepare(`UPDATE gmaps_leads SET score=@score, score_reasons_json=@score_reasons_json WHERE key=@key`),
     updateGrade: db.prepare(`UPDATE gmaps_leads SET grade=@grade, fit_score=@fit_score, priority=@priority,
       marketing_eligible=@marketing_eligible, opportunity=@opportunity, grade_confidence=@grade_confidence,

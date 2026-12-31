@@ -2,7 +2,6 @@
 import { RAJMUDRA } from '../../base/brands.mjs';
 import { bySource, readContacts, visible } from '../../base/customers.mjs';
 import { chatOf, findCheck } from '../../base/dnc.mjs';
-import { enrichWebsite } from '../../base/contacts.mjs';
 import { firstLeft } from '../../base/email/out.mjs';
 import { followLead, haltedLeads, isOldWord, isUntouched, linkFind, noFirst, skipDrafts, untouched } from '../../base/old-work.mjs';
 import { webOf } from '../../base/look.mjs';
@@ -11,6 +10,7 @@ import { stands } from '../../base/undo.mjs';
 import { classifyWeb } from '../../base/web-kind.mjs';
 import { websiteOf } from '../../base/website.mjs';
 import { isOff, stateOf, work } from './db.mjs';
+import { readWebsite } from './read-contacts.mjs';
 import { findCode } from './rules.mjs';
 import { gradeAll, isUngraded, regradeAll } from './regrade.mjs';
 
@@ -140,7 +140,7 @@ export function lookForContacts(b, { grade, priority, limit } = {}) {
     let i = 0, done = 0, found = 0; step({ total: rows.length }); const { q } = stateOf(b), deps = webOf(b);
     await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (i < rows.length && !isOff(b)) { 
       const l = rows[i++];
-      try { const patch = await enrichWebsite(l, deps), now = q.getLead.get(l.key); for (const k of ['email', 'whatsapp']) if (now?.[k]) patch[k] = now[k]; q.updateEnrich.run({ key: l.key, ...patch }); if ((patch.email && !l.email) || (patch.whatsapp && !l.whatsapp)) found++; }
+      try { if ((await readWebsite(q, l, deps)).found) found++; }
       catch (e) { console.error('Leader could not read a website:', e?.message ?? e); } // the others go on
       step({ done: ++done, found });
     } }));
