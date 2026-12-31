@@ -96,7 +96,7 @@ from the others at 24 px. The owner approves it.
 - **The page has a band, then its list.** A row opens the details at the right, 540 px wide. One button makes them the full page. Nothing is open when a page opens.
 - **The menu** has 14 px words, 18 px logos and rows of 30 px. The open tool is a white pill with its pages right under it, and a + for its main action. It folds to icons of 58 px. Settings, the person and the brand are always in view; when the rest doesn't fit, it scrolls. On 1366 × 700 that is only so with Mailer open.
 - **One number everywhere:** the menu, the band and Today count what is due the same way. A row for 12 emails counts as 12.
-- **Today has a tile for each tool with due work,** in its colour, with its face and its number, and "Done today" beside the list, or under it on a narrow page.
+- **Today has a tile for each tool with due work,** in its colour, with its face and its number, and "Running now" and "Done today" beside the list, or under it on a narrow page.
 - Only Settings keeps its list and one part side by side, under a low band.
 - **What stands in the details follows the width of the details,** not of the window: one column at 540 px, two on the full page.
 - From 821 to 1100 px the details lie over the list. **Under 820 px** there is a bar at the bottom (Today, Customers, Tools, Search), the pages of a tool are tabs, and the details fill the screen above the bar.

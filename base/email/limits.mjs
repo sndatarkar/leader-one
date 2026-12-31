@@ -74,6 +74,15 @@ export function overLimit(O, now) {
   return O.db.prepare(`SELECT COUNT(*) n FROM ${LEFT(O)} WHERE sent_at>?`).get(now - HOUR).n >= hourlyCap(cap, hours(O)) ? FULL.hour : null;
 }
 
+// The mailbox on Today, under "Running now". Its button is the owner's. s: { live, paused, pausedReason, checked, problem }, count: such as "3 of 20 sent today"
+const ago = (ms) => { const m = Math.max(0, Math.round(ms / MIN)), [n, what] = m < 60 ? [m, 'minute'] : m < 48 * 60 ? [Math.round(m / 60), 'hour'] : [Math.round(m / 1440), 'day']; return n ? `${n} ${what}${n === 1 ? '' : 's'} ago` : 'just now'; };
+export function mailRows(s, { emails, replies, ready, count, now, owner, path = '' }) {
+  if (!ready) return [{ name: emails, line: 'The mailbox is not connected' }];
+  const button = owner && (s.paused ? { label: 'Resume', path: `${path}/resume` } : s.live ? { label: 'Pause', path: `${path}/pause` } : null);
+  return [{ name: emails, line: s.paused ? s.pausedReason || 'Paused' : s.live ? count : 'Test mode: emails go to the owner only', ...(button && { button }) },
+    { name: replies, line: s.problem ? 'Could not be read. The owner can look in Settings' : s.checked ? `Checked ${ago(now - s.checked)}` : 'Not checked yet' }];
+}
+
 // An email came back. table: the list it was in. hard: the address doesn't exist, rather than a full mailbox
 export function bounced(O, table, m, { now = O.now(), hard = true } = {}) {
   if (!m || m.test) return; // a test went to the owner

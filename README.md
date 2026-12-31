@@ -101,7 +101,7 @@ node server.mjs
 
 The app opens on the new page:
 
-- **Today** shows what needs you. **Open the first one** starts with the most urgent. Click a coloured tile to see one tool's work, or a line to open it beside the list. Press `Esc` to close it. When a customer replies while the app is open, it says **A reply came**. **Done today** counts what you got done.
+- **Today** shows what needs you. **Open the first one** starts with the most urgent. Click a coloured tile to see one tool's work, or a line to open it beside the list. Press `Esc` to close it. When a customer replies while the app is open, it says **A reply came**. **Running now** shows the searches and the mailboxes that work by themselves, with a button to stop one or carry on. A search that was cut off when the PC went off carries on by itself. **Done today** counts what you got done.
 - **The menu** shows the pages of the tool you are in. The **+** beside its name starts something new, and the button at the top folds the menu to icons.
 - **Customers** lists everyone. Click a name to open them beside the list. The arrows go to the one before and after. Finds, websites, sent emails, questions and quotes open the same way. **Search** (`Ctrl` + `K`) finds one quickly.
 - **Settings** has **People**, **Never contact**, **Backup**, **Brands** and **Tools**.
