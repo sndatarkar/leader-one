@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, runChanges } from '../base/changes.mjs';
 import { held, quiet, used } from '../tools/caller/pace.mjs';
-import { RAJ } from './helpers/base.mjs';
+import { MEET, RAJ } from './helpers/base.mjs';
 import { at, DAY, office, TOOLS } from './helpers/caller.mjs';
 
 test('30 ordinary calls, 40 in all, counted for each person, and zero again the next day', async () => {
@@ -54,4 +54,42 @@ test('ten of the last twenty calls without an answer are said, nine are not', as
   const w = office(); for (let i = 0; i < 20; i++) await w.save(w.call(w.person()), { result: i < 9 ? 'no_answer' : 'later' }); assert.equal(quiet(w.b, w.gita), '');
   await w.save(w.call(w.person()), { result: 'no_answer' }); await w.save(w.call(w.person()), { result: 'no_answer' }); assert.equal(quiet(w.b, w.gita), ''); // the first two have gone out of the twenty
   for (let i = 0; i < 10; i++) await w.save(w.call(w.person()), { result: 'no_answer' }); assert.match(quiet(w.b, w.gita), /^12 of your last 20 calls weren't answered\. Try another time of day\.$/); assert.equal(quiet(w.b, w.owner), '');
+});
+test('promises first, then who wrote in the last 7 days with the newest first, then the rest', async () => {
+  const w = office(), name = (id) => w.b.customers.get(id, w.owner).name, [cold, old, first, second, promise] = [1, 2, 3, 4, 5].map(() => w.person());
+  const wrote = (id, days, d = {}) => w.db.prepare(`INSERT INTO history (at,tool,brand_id,customer_id,what,said,test) VALUES (?,'mailer',?,?,'reply','Call me',?)`).run(w.clock.t - days * DAY, RAJ, id, d.test ?? 0);
+  wrote(old, 7); wrote(first, 5); wrote(second, 1); wrote(cold, 1, { test: 1 }); for (const id of [cold, old, first, second]) w.call(id); w.call(promise, { dueAt: at('2026-12-23T18:00'), when: 'at' });
+  assert.deepEqual(w.jobs().map(j => j.title), [promise, second, first, cold, old].map(name));
+  const j = async (id) => (await w.ask(w.gita, 'GET', `/jobs/${w.steps(id)[0].id}`))[1];
+  assert.equal((await j(first)).wrote.left, 2); assert.equal((await j(old)).wrote, null); assert.equal((await j(cold)).wrote, null);
+});
+test('after 30 calls the ordinary ones fold and a promise stays', async () => {
+  const w = office(); for (let i = 0; i < 30; i++) await w.save(w.call(w.person()), { result: 'later' });
+  const plain = w.call(w.person()), promise = w.call(w.person(), { dueAt: at('2026-12-23T18:00'), when: 'at' }), job = (id) => w.jobs().find(j => j.id === `step-${id}`);
+  assert.match(job(plain).folded, /30 ordinary calls are done/); assert.equal(job(promise).folded, '');
+});
+test('who wrote is asked once for 500 calls, and a joined customer counts as one', async () => {
+  const w = office(), ids = Array.from({ length: 500 }, () => w.person()); for (const id of ids) w.call(id); let asked = 0; const own = w.b.history.replies; w.b.history.replies = (...a) => { asked++; return own(...a); };
+  assert.equal(w.jobs().length, 500); assert.equal(asked, 1);
+  const [stays, goes] = ids; w.b.history.add({ customerId: goes, brandId: RAJ, tool: 'mailer', what: 'reply', said: 'Call me', user: w.owner }); assert.ok(!w.b.customers.join(stays, goes, w.owner).error);
+  assert.equal(w.jobs()[0].customerId, stays); assert.equal(own(w.clock.t - DAY, w.owner).get(stays), w.clock.t);
+});
+test('what only Prospector knows is not shown to a team member', async () => {
+  const w = office(), id = w.prospect('sample-coach.example'), secret = w.of('prospector', id), open = w.person(); w.b.customers.fill();
+  const who = w.of('prospector', id) ?? secret; assert.ok(who); w.db.prepare(`INSERT INTO history (at,tool,brand_id,customer_id,what,said,test) VALUES (?,'prospector',?,?,'reply','Secret words',0)`).run(w.clock.t, MEET, open);
+  w.db.prepare(`INSERT INTO history (at,tool,brand_id,customer_id,what,said,test) VALUES (?,'mailer',?,?,'reply','Hello',0)`).run(w.clock.t, MEET, who);
+  const from = w.clock.t - DAY; assert.deepEqual([...w.b.history.replies(from, w.gita).keys()], []); assert.deepEqual([...w.b.history.replies(from, w.ravi).keys()].sort(), [open, who].sort());
+  const j = (await w.ask(w.gita, 'GET', `/jobs/${w.call(open)}`))[1]; assert.equal(j.wrote, null); assert.deepEqual(j.sofar, []);
+});
+test('the work side has the person, the addresses, what happened, the answers and the pace', async () => {
+  const w = office(), id = w.person({ website: 'https://sample.example' }), step = w.call(id), get = async (s = step) => (await w.ask(w.gita, 'GET', `/jobs/${s}`))[1]; let j = await get(); const { person, emails, website } = j.about;
+  assert.deepEqual([person, emails.length, website], [null, 1, 'https://sample.example']); assert.equal(j.answers.length, 4); assert.deepEqual(j.hours, { days: [1, 2, 3, 4, 5, 6], start: 10, end: 19 }); assert.equal(j.triedAt, null); assert.equal(j.client, false);
+  assert.deepEqual(j.pace, { used: 0, most: 40, stop: '', held: false, quiet: '' }); assert.ok(!('carriedOnAt' in j.hours));
+  for (let i = 0; i < 7; i++) w.b.history.add({ customerId: id, brandId: RAJ, tool: 'mailer', what: 'note', text: `Line ${i}`, test: i === 6, user: w.owner }); j = await get(); assert.deepEqual(j.sofar.map(h => h.text), ['Line 5', 'Line 4', 'Line 3', 'Line 2', 'Line 1']);
+  await w.save(step, { result: 'no_answer' }); j = await get(w.steps(id)[0].id); assert.equal(j.triedAt, w.clock.t); await w.save(j.id, { result: 'later' }); j = await get(w.steps(id)[0].id); assert.equal(j.triedAt, null);
+  w.b.customers.setStatus(id, RAJ, 'client', w.owner, { tool: 'caller' }); assert.equal((await get(w.steps(id)[0].id)).client, true);
+});
+test('later days keep their order, also for someone who wrote', () => {
+  const w = office(), [soon, far] = [w.person(), w.person()]; w.call(soon, { dueAt: w.clock.t + DAY }); w.call(far, { dueAt: w.clock.t + 5 * DAY }); w.b.history.add({ customerId: far, brandId: RAJ, tool: 'mailer', what: 'reply', said: 'Next week', user: w.owner });
+  assert.deepEqual(w.jobs().map(j => j.customerId), [soon, far]);
 });

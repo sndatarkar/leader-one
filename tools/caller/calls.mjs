@@ -3,23 +3,24 @@ import { reached } from '../../base/history.mjs';
 import { isMobile } from '../../base/policy.mjs';
 import { samePhone } from '../../base/text.mjs';
 import { settings } from './db.mjs';
-import { press } from './pace.mjs';
-import { callingDay, DAY, fillIn, LANGUAGES, openNow, RESULTS, sayWhen, shortTime, startOfDay, startsAgain, telOf, TRIES, UNANSWERED, weekStart } from './rules.mjs';
+import { held, press, quiet, stopFor, used } from './pace.mjs';
+import { callingDay, DAY, daysLeft, fillIn, LANGUAGES, LIMITS, openNow, RESULTS, sayWhen, shortTime, startOfDay, startsAgain, telOf, TRIES, UNANSWERED, weekStart } from './rules.mjs';
 
 const byId = new Map(RESULTS.map(r => [r.id, r])), STEP = { call: 'Call', email: 'Write email', sample: 'Make sample', quote: 'Write quote' };
 const calls = (b, where, ...a) => b.db.prepare(`SELECT * FROM calls WHERE undone_at IS NULL AND ${where}`).all(...a);
 const between = (b, from, to) => b.db.prepare(`SELECT COUNT(*) calls, COALESCE(SUM(result NOT IN (${UNANSWERED.map(() => '?')})),0) answered, COALESCE(SUM(result='interested'),0) interested FROM calls WHERE undone_at IS NULL AND at>=? AND at<?`).get(...UNANSWERED, from, to);
 
 // ---------- the list ----------
-const today = (b) => between(b, startOfDay(b.now()), startOfDay(b.now()) + DAY).calls;
-export const countLine = (b) => `${today(b)} of ${settings(b).target} calls today`;
+export function countLine(b, user) { const n = used(b, user), { target, most } = settings(b); return `${n} of ${n > target ? most : target} calls today`; }
 export function jobs(b, user) {
-  const now = b.now(), s = settings(b), tomorrow = startOfDay(now) + DAY, full = today(b) >= s.target ? `More calls. Today's ${s.target} are done` : '', shut = openNow(now, s) ? '' : startsAgain(now, s);
+  const now = b.now(), s = settings(b), tomorrow = startOfDay(now) + DAY, stop = stopFor(b, user, false), shut = openNow(now, s) ? '' : startsAgain(now, s), wrote = b.history.replies(now - LIMITS.window + 1, user);
   return b.next.open({ tool: 'caller', user }).filter(x => x.type === 'call').map(x => {
     const tries = x.fill.tries ?? 0, free = x.when === 'day', day = callingDay(x.dueAt, s), due = (free ? day : x.dueAt) < tomorrow; // without a time, a Sunday means Monday
     return { id: `step-${x.id}`, type: 'call', customerId: x.customerId, brandId: x.brandId, title: x.name ?? '', ...(!free && { mark: shortTime(x.dueAt) }), line: [x.line ?? x.fill.why, tries && `Try ${tries + 1}`].filter(Boolean).join('. '), note: x.note, when: x.when,
       dueAt: free ? day + DAY - 1 : x.dueAt, // behind that day's calls with a time
-      order: tries ? 0 : 1, folded: free && due ? shut || full : '' };
+      // Promises, then who wrote lately with the newest first, then the rest. A written question allows a business call for 7 days
+      rank: free && due ? (wrote.has(x.customerId) ? 1 + (now - wrote.get(x.customerId)) / LIMITS.window : 3) : 0,
+      order: tries ? 0 : 1, folded: free && due ? shut || stop : '' };
   });
 }
 
@@ -29,9 +30,9 @@ const mobileOf = (c) => { const x = c.contacts.filter(y => !y.wrong && y.kind !=
 const hasEmail = (c) => c.contacts.some(x => !x.wrong && x.kind === 'email');
 const NEXT = (c, brand) => ['call', ...(hasEmail(c) ? ['email'] : []), ...(brand.quotes ? ['sample', 'quote'] : [])];
 
+const NONE = 'none on Google', siteOf = (c) => c.website || (c.facts.website?.value !== NONE && c.facts.website?.value) || null;
 export function facts(c) {
-  const { rating, reviews, website } = c.facts;
-  const none = website?.value === 'none on Google', site = c.website || (!none && website?.value);
+  const { rating, reviews, website } = c.facts, none = website?.value === NONE, site = siteOf(c);
   return [site ? `Website: ${site}.` : none ? 'No website found on Google.' : 'Website not checked yet.',
     rating ? `Rated ${rating.value}${reviews ? ` by ${reviews.value} people` : ''} on Google.` : 'Google rating not checked yet.', ...(hasEmail(c) ? [] : ['No email address saved.'])];
 }
@@ -51,12 +52,14 @@ function find(b, id, user) {
   const c = b.customers.get(s.customerId, user), brand = b.brands.own(s.brandId); return c && brand ? { s, c, brand } : GONE;
 }
 export function job(b, id, user) {
-  const f = find(b, id, user); if (f.error) return f; const { s, c, brand } = f, history = b.history.of(c.id, user), said = lastSaid(history), talk = lastTalk(history), note = prepared(b, c, brand.id, history), words = settings(b).words(brand.id);
+  const f = find(b, id, user); if (f.error) return f; const { s, c, brand } = f, history = b.history.of(c.id, user), said = lastSaid(history), talk = lastTalk(history), note = prepared(b, c, brand.id, history), st = settings(b), words = st.words(brand.id), wrote = history.find(h => h.what === 'reply' && !h.test && daysLeft(h.at, b.now())), of = (kind) => c.contacts.filter(x => !x.wrong && x.kind === kind).map(x => x.value);
   const filled = (texts) => Object.fromEntries(LANGUAGES.map(l => [l, fillIn(texts[l], { name: c.name, brand: brand.name })])), message = filled(words.message); if (note) message[note.language] = note.whatsapp;
   return { id: s.id, why: s.fill.why ?? null, line: s.line, note: s.note, tries: s.fill.tries ?? 0, customer: { id: c.id, name: c.name, kind: c.kind, area: c.area }, brand: { id: brand.id, name: brand.name },
     numbers: phones(c).map(x => ({ id: x.id, value: x.value, person: x.person, mobile: isMobile(x.value) })), whatsapp: mobileOf(c), email: hasEmail(c),
     said: said && { at: said.at, text: said.said, language: said.language }, talk: talk && { at: talk.at, text: talk.text }, language: [c.language, said?.language].find(l => LANGUAGES.includes(l)) ?? null,
-    say: note ? { mr: note.say_mr, hi: note.say_hi, en: note.say_en } : filled(words.say), message, from: note ? 'claude' : 'standard', facts: facts(c), next: NEXT(c, brand) };
+    say: note ? { mr: note.say_mr, hi: note.say_hi, en: note.say_en } : filled(words.say), message, from: note ? 'claude' : 'standard', facts: facts(c), next: NEXT(c, brand),
+    wrote: wrote ? { at: wrote.at, left: daysLeft(wrote.at, b.now()) } : null, client: c.brands[brand.id].status === 'client', triedAt: s.fill.triedAt ?? null, pace: { used: used(b, user), most: st.most, stop: stopFor(b, user, s.when === 'at'), held: held(b), quiet: quiet(b, user) },
+    answers: st.answers(brand.id), hours: { days: st.days, start: st.start, end: st.end }, about: { person: c.contacts.find(x => !x.wrong && x.person)?.person ?? null, emails: of('email'), website: siteOf(c) }, sofar: history.filter(h => !h.test).slice(0, 5) };
 }
 
 // One press of Call, by a person: the link for their phone, or why not. Without a link they dial the number by hand
@@ -100,7 +103,7 @@ export function saveResult(b, id, d, user) {
     if (r.id === 'no_answer') {
       const tries = (s.fill.tries ?? 0) + 1; if (tries >= TRIES) return { said: `No answer saved. That was ${TRIES} times, so the calls stop` };
       const promised = s.dueAt >= startOfDay(now) + DAY, [day, when] = promised ? [s.dueAt, s.when] : [callingDay(now + DAY, hours), 'day']; // called too early: the day they were promised stays
-      again(day, when, { line: s.line, note: s.note, fill: { ...s.fill, tries } }); return { said: `No answer saved. ${back(day, when)}` };
+      again(day, when, { line: s.line, note: s.note, fill: { ...s.fill, tries, triedAt: now } }); return { said: `No answer saved. ${back(day, when)}` };
     }
     if (r.id === 'wrong') { must(b.customers.wrongContact(number.id, user)); if (numbers.length < 2) return { said: 'Wrong number saved. There is no other number, so the calls stop' }; again(s.dueAt, s.when, { line: s.line, note: s.note, fill: s.fill }); return { said: 'Wrong number saved. Their other number is next' }; }
     if (r.id === 'never') { must(b.dnc.block(c.id, words || 'Said so on the phone', user)); return { said: 'Never contact saved for every tool' }; }

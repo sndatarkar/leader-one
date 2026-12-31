@@ -78,6 +78,7 @@ test('numbers and addresses are hidden, in Marathi digits too', () => assert.equ
 test('late first, then what waits for a yes, today, later, and folded last', () => {
   const now = Date.parse('2026-12-29T10:00:00+05:30'), at = (h, when = 'day', d = {}) => ({ dueAt: now + h * HOUR, when, ...d }); assert.deepEqual([at(-1), at(-11), at(-0.2, 'at'), at(-0.3, 'at'), at(-9, 'by'), at(15), at(1, 'after'), at(-30, 'day', { approve: true }), at(-30, 'day', { folded: 'No answer' })].map(j => groupOf(j, now)), ['today', 'late', 'today', 'late', 'today', 'later', 'today', 'approve', 'folded']);
   assert.deepEqual(sortJobs([at(40, 'day', { id: 5 }), at(2, 'day', { id: 4, order: 1 }), at(2, 'day', { id: 3 }), at(0, 'day', { id: 2, approve: true }), at(-30, 'day', { id: 1 })], now).map(j => j.id), [1, 2, 3, 4, 5]);
+  assert.deepEqual(sortJobs([at(1, 'day', { id: 3, rank: 2 }), at(5, 'day', { id: 1 }), at(3, 'day', { id: 2, rank: 1 }), at(-30, 'day', { id: 0, rank: 9 })], now).map(j => j.id), [0, 1, 2, 3], 'rank comes before time, inside its group');
 });
 test('Today shows the jobs of the tools someone may open, and the steps of the others as reminders', () => {
   const w = makeOffice(), { id } = w.add({ name: 'Demo Salon' }), tool = (tid, access, d = {}) => ({ id: tid, name: tid, why: null, tool: { id: tid, name: tid, access, changes: [], start: () => ({ today: () => [{ id: tid + '-1', type: 'x', title: tid, dueAt: w.clock.t, when: 'day' }], routes: [], jobs: [], claude: [], ...d }) } });

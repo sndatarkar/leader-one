@@ -10,7 +10,7 @@ export default {
     const team = (method, path, run) => ({ method, path, who: 'team', run }), owner = (method, path, run) => ({ method, path, who: 'owner', run });
     return {
       today: (user) => jobs(b, user),
-      note: () => countLine(b),
+      note: (user) => countLine(b, user),
       routes: [
         team('GET', '/jobs/:id', ({ user, params }) => job(b, params.id, user)),
         team('POST', '/jobs/:id/dial', ({ user, params, body }) => dial(b, params.id, body, user)),
