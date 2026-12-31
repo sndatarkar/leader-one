@@ -88,7 +88,7 @@ export async function list(b) { const docker = await dockerUp(b); return { rows:
 // For "Running now" on Today: what goes on, and the last three that were cut short and have steps left. It never asks for Docker: what waits asks every 15 seconds
 export function running(b) {
   const s = stateOf(b), all = s.q.listJobs.all().slice(0, 200).map(j => shape(b, j)), on = all.filter(x => busyState(x.state)), due = s.docker?.up === false && !!s.q.dueSchedules.get({ now: b.now() });
-  const cut = all.filter(x => ['stopped', 'failed'].includes(x.state) && b.now() - (x.endedAt ?? 0) < 48 * HOUR && s.q.pendingSearches.get(x.id)).slice(0, 3), WAITS = { waiting: 'Waits for its turn', docker: 'Waits for Docker' };
+  const cut = all.filter(x => ['stopped', 'failed'].includes(x.state) && b.now() - (x.endedAt ?? x.startedAt ?? 0) < 48 * HOUR && s.q.pendingSearches.get(x.id)).slice(0, 3), WAITS = { waiting: 'Waits for its turn', docker: 'Waits for Docker' };
   const row = (x, line, button) => ({ name: `${x.name} in ${x.city}`, line, ...(button && { button: { label: button === 'stop' ? 'Stop' : 'Carry on', path: `/searches/${x.id}/${button}` } }) });
   return [...on.map(x => (x.state === 'stopping' ? row(x, stateWord(x.state)) : row(x, WAITS[x.state] ?? searchLine({ ...x, now: null }), 'stop'))), ...cut.map(x => row(x, `${stateWord(x.state)}. ${searchLine(x)}`, 'start')),
     ...(due || on.some(x => x.state === 'docker') ? [{ name: 'Docker', line: 'Not open. Open it, and the searches start by themselves' }] : [])];

@@ -30,7 +30,7 @@ test('without Docker the search waits, and the card says what to open', async ()
 
 test('nothing old: what is done, was stopped days ago, or has no steps left does not stand there', async () => {
   const w = office(); w.job({ status: 'done' }); w.job({ completed_at: w.clock.t - 3 * DAY }); const none = w.job(); w.db.prepare(`UPDATE searches SET status='ok' WHERE job_id=?`).run(none); assert.deepEqual(only(await w.rows(), 'leader'), []);
-  w.job({ status: 'error' }); assert.match(only(await w.rows(), 'leader')[0].line, /^Failed\. 1 of 2/); for (let i = 0; i < 5; i++) w.job(); assert.equal(only(await w.rows(), 'leader').length, 3, 'the last three');
+  const cut = w.job({ completed_at: null, started_at: w.clock.t - DAY }); assert.equal(only(await w.rows(), 'leader').length, 1, 'without an end, its start counts'); w.db.prepare('DELETE FROM jobs WHERE id=?').run(cut); w.job({ status: 'error' }); assert.match(only(await w.rows(), 'leader')[0].line, /^Failed\. 1 of 2/); for (let i = 0; i < 5; i++) w.job(); assert.equal(only(await w.rows(), 'leader').length, 3, 'the last three');
 });
 
 test('emails: how many left, and only the owner gets the button', async () => {
