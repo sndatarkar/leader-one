@@ -22,7 +22,7 @@ export async function checkRules(dir) {
   const owner = new Map([...schema(db).keys()].map(t => [t, 'the base or an older tool']));
   // Leader's changes and Mailer's first one stand in the old list, because the others need them. The tables are theirs all the same
   if (found.some(f => f.id === 'mailer')) for (const [name, sql] of schema(db)) if (/^(messages|replies|analyses|offers|api_usage)$/.test(name) || /\bON (messages|replies|analyses|offers|api_usage)\b/.test(sql ?? '')) owner.set(name, 'mailer');
-  if (found.some(f => f.id === 'leader')) for (const [name, sql] of schema(db)) if (/^(sources|jobs|searches|gmaps_leads|schedules|outreach_sends)$/.test(name) || /\bON (sources|jobs|searches|gmaps_leads|schedules|outreach_sends)\b/.test(sql ?? '')) owner.set(name, 'leader');
+  if (found.some(f => f.id === 'leader')) for (const [name, sql] of schema(db)) if (/^(sources|jobs|searches|gmaps_leads|schedules|outreach_sends|review_counts)$/.test(name) || /\bON (sources|jobs|searches|gmaps_leads|schedules|outreach_sends|review_counts)\b/.test(sql ?? '')) owner.set(name, 'leader');
   if (found.some(f => f.id === 'prospector')) for (const [name, sql] of schema(db)) if (/^prospects?(_\w+)?$/.test(name) || /\bON prospects?(_\w+)?\b/.test(sql ?? '')) owner.set(name, 'prospector');
   for (const f of found) {
     const before = schema(db); changeTools(db, [f], { log: quiet }); const after = schema(db);
