@@ -2,23 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, runChanges } from '../base/changes.mjs';
-import { allTools, makeTools } from '../base/tools.mjs';
 import { facts } from '../tools/caller/calls.mjs';
-import { STANDARD } from '../tools/caller/rules.mjs';
-import { makeOffice, MEET, RAJ } from './helpers/base.mjs';
+import { ANSWERS, STANDARD } from '../tools/caller/rules.mjs';
+import { MEET, RAJ } from './helpers/base.mjs';
+import { at, DAY, found, office, TOOLS } from './helpers/caller.mjs';
 
-const { found, all: TOOLS } = await allTools(), DAY = 86_400_000, at = (s) => Date.parse(s + '+05:30');
-// Wednesday 23 December 2026, 11:30 in India
-function office(only = found) {
-  const w = makeOffice(), said = [], tools = makeTools({ O: w.O, found: only, now: w.clock.now, log: (...a) => said.push(a.join(' ')) }), b = tools.base; let n = 0;
-  const ask = async (as, method, p, body = {}) => { const r = await tools.answer(as, method, new URL('http://localhost/api/caller' + p), async () => JSON.stringify(body)); return [r.code, r.data]; };
-  const person = (d = {}) => { n++; return w.add({ name: `Sample Clinic ${n}`, phone: `90000 ${20000 + n}`, email: `hello@sample${n}.example.com`, ...d }).id; };
-  const call = (id, d = {}) => { const r = b.next.add({ type: 'call', customerId: id, brandId: RAJ, dueAt: w.clock.t, when: 'day', line: 'Wants a website', fill: { why: 'They asked us to call' }, user: w.owner, ...d }); assert.ok(r.id, r.error); return r.id; };
-  const save = (step, d, as = w.gita) => ask(as, 'POST', `/jobs/${step}/result`, d), jobs = (as = w.gita) => tools.today(as).filter(j => j.tool === 'caller');
-  const steps = (id) => b.next.open({ user: w.owner }).filter(s => s.customerId === id), status = (id, brand = RAJ) => b.customers.get(id, w.owner).brands[brand];
-  const lines = (id) => b.history.of(id, w.owner).filter(h => h.what === 'call').map(h => h.text);
-  return { ...w, b, tools, ask, person, call, save, jobs, steps, status, lines, said };
-}
 const all = (w) => JSON.stringify(['next_actions', 'history WHERE undone_at IS NULL', 'calls WHERE undone_at IS NULL', 'customers', 'customer_contacts', 'customer_brands', 'dnc'].map(t => w.db.prepare(`SELECT * FROM ${t} ORDER BY id`.replace(/(FROM (?:customer_brands|dnc)) ORDER BY id/, '$1 ORDER BY rowid')).all()));
 
 test('Interested hands on to Quoter at once, and while Quoter is off as a plain reminder in Today', async () => {
@@ -94,7 +82,7 @@ test('late first, then the times, then try again, then new, and the rest folds o
   assert.deepEqual(w.jobs().map(j => [j.title, j.group]), [[name(late), 'late'], [name(timed), 'today'], [name(again), 'today'], [name(fresh), 'today'], [name(tomorrow), 'later']]); assert.equal(w.jobs()[0].id.startsWith('step-'), true);
   const note = async () => (await w.tools.answer(w.gita, 'GET', new URL('http://localhost/api/base/today'), async () => '')).data.notes.caller; assert.equal(await note(), '0 of 30 calls today');
   const s = (await w.ask(w.owner, 'GET', '/settings'))[1]; assert.equal((await w.ask(w.owner, 'POST', '/settings', { ...s, target: 1 }))[0], 200); await w.save(w.call(w.person()), { result: 'later' }); assert.equal(await note(), '1 of 1 calls today');
-  assert.deepEqual(w.jobs().filter(j => j.folded).map(j => j.title).sort(), [again, fresh, late].map(name).sort(), 'promised times stay'); assert.match(w.jobs().find(j => j.folded).folded, /Today's 1 are done/);
+  assert.deepEqual(w.jobs().filter(j => j.folded).map(j => j.title).sort(), [again, fresh, late].map(name).sort(), 'promised times stay'); assert.match(w.jobs().find(j => j.folded).folded, /Today's 1 ordinary calls are done/);
   w.clock.t = at('2026-12-23T19:05'); assert.match(w.jobs().find(j => j.folded).folded, /start again tomorrow at 10:00 am/); assert.equal(w.jobs().find(j => j.title === name(timed)).folded, '');
 });
 test('the work side has the words, the facts and what may follow, and nothing is made up', async () => {
@@ -107,7 +95,7 @@ test('the work side has the words, the facts and what may follow, and nothing is
 test('settings are the owner\'s, and every address refuses a stranger', async () => {
   const w = office(), [, s] = await w.ask(w.owner, 'GET', '/settings'); assert.deepEqual([s.target, s.days, s.start, s.end], [30, [1, 2, 3, 4, 5, 6], 10, 19]); assert.deepEqual(s.brands.map(x => x.id), [RAJ]); assert.equal(s.brands[0].say.mr, STANDARD.say.mr);
   for (const m of ['GET', 'POST']) assert.equal((await w.ask(w.gita, m, '/settings', s))[0], 403); const id = w.call(w.person()); for (const [m, p] of [['GET', `/jobs/${id}`], ['POST', `/jobs/${id}/result`], ['GET', '/numbers']]) { assert.equal((await w.ask({ ...w.gita, active: 0 }, m, p))[0], 403); assert.notEqual((await w.ask(w.gita, m, p))[0], 403); }
-  for (const [d, re] of [[{ target: 0 }, /1 to 200/], [{ target: '30' }, /1 to 200/], [{ start: 19, end: 10 }, /end after/], [{ days: [] }, /one day/], [{ days: [7] }, /one day/], [{ brands: [] }, /missing/], [{ brands: null }, /missing/], [{ brands: [{ ...s.brands[0], say: { mr: ' ', hi: 'x', en: 'x' } }] }, /opening/], [{ brands: [{ ...s.brands[0], message: { mr: 'x'.repeat(1001), hi: 'x', en: 'x' } }] }, /too long/]]) { const [code, r] = await w.ask(w.owner, 'POST', '/settings', { ...s, ...d }); assert.equal(code, 400, JSON.stringify(d)); assert.match(r.error, re); }
+  for (const [d, re] of [[{ target: 0 }, /1 to 30/], [{ target: '30' }, /1 to 30/], [{ start: 19, end: 10 }, /end after/], [{ days: [] }, /one day/], [{ days: [7] }, /one day/], [{ brands: [] }, /missing/], [{ brands: null }, /missing/], [{ brands: [{ ...s.brands[0], say: { mr: ' ', hi: 'x', en: 'x' } }] }, /opening/], [{ brands: [{ ...s.brands[0], message: { mr: 'x'.repeat(1001), hi: 'x', en: 'x' } }] }, /too long/]]) { const [code, r] = await w.ask(w.owner, 'POST', '/settings', { ...s, ...d }); assert.equal(code, 400, JSON.stringify(d)); assert.match(r.error, re); }
   const own = { ...s, days: [6, 1], brands: [{ ...s.brands[0], say: { ...s.brands[0].say, en: 'Hello {name}' } }] }; assert.equal((await w.ask(w.owner, 'POST', '/settings', own))[0], 200); const [, now] = await w.ask(w.owner, 'GET', '/settings'); assert.deepEqual(now.days, [1, 6]); assert.equal((await w.ask(w.gita, 'GET', `/jobs/${id}`))[1].say.en, 'Hello Sample Clinic 1');
 });
 test('the counts: today, this week, last week, without what was undone', async () => {
@@ -147,4 +135,13 @@ test('a mobile in Marathi digits, a day we do not call on, and a website Google 
   const w = office(), id = w.person({ phone: '९०००० १०००५' }), step = w.call(id, { dueAt: at('2026-12-27T00:00') }), [, j] = await w.ask(w.gita, 'GET', `/jobs/${step}`); assert.equal(j.numbers[0].mobile, true); assert.equal(j.whatsapp, '919000010005');
   w.clock.t = at('2026-12-28T12:00'); assert.equal(w.jobs()[0].group, 'today', 'Sunday without a time means Monday, so it is not late'); w.clock.t = at('2026-12-29T12:00'); assert.equal(w.jobs()[0].group, 'late');
   assert.equal(facts({ facts: { website: { value: 'https://demo.example' } }, contacts: [] })[0], 'Website: https://demo.example.'); assert.equal(facts({ facts: { website: { value: 'none on Google' } }, contacts: [] })[0], 'No website found on Google.');
+});
+test('the limits and the answers in Settings: lower is fine, higher is not', async () => {
+  const w = office(), [, s] = await w.ask(w.owner, 'GET', '/settings'), save = async (d) => (await w.ask(w.owner, 'POST', '/settings', { ...s, ...d }))[1], brand = (answers) => ({ brands: [{ ...s.brands[0], answers }] });
+  assert.equal(s.most, 40); assert.deepEqual(s.brands[0].answers, ANSWERS);
+  for (const [d, re] of [[{ target: 31 }, /1 to 30/], [{ most: 41 }, /up to 40/], [{ target: 20, most: 19 }, /up to 40/], [{ most: '40' }, /up to 40/], [brand([{ they: 'Too costly', say: ' ' }]), /both what they say/], [brand([{ they: '', say: 'Sample' }]), /both what they say/],
+    [brand(Array(9).fill({ they: 'a', say: 'b' })), /at most 8/], [brand([{ they: 'a'.repeat(121), say: 'b' }]), /too long/], [brand([{ they: 'a', say: 'b'.repeat(601) }]), /too long/], [brand(undefined), /missing/], [brand('x'), /missing/], [brand([null]), /missing/]]) assert.match((await save(d)).error ?? '', re, JSON.stringify(d).slice(0, 80));
+  assert.ok((await save({ target: 10, most: 12, ...brand([{ they: ' Too costly ', say: 'I see' }, { they: ' ', say: '' }]) })).ok); let now = (await w.ask(w.owner, 'GET', '/settings'))[1]; assert.deepEqual([now.target, now.most, now.brands[0].answers], [10, 12, [{ they: 'Too costly', say: 'I see' }]]);
+  assert.ok((await save(brand([]))).ok); now = (await w.ask(w.owner, 'GET', '/settings'))[1]; assert.deepEqual(now.brands[0].answers, []);
+  w.b.setSetting('caller', { target: 200 }); now = (await w.ask(w.owner, 'GET', '/settings'))[1]; assert.deepEqual([now.target, now.most], [30, 40], 'saved by an older version');
 });

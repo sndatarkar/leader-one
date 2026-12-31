@@ -3,7 +3,8 @@ import { reached } from '../../base/history.mjs';
 import { isMobile } from '../../base/policy.mjs';
 import { samePhone } from '../../base/text.mjs';
 import { settings } from './db.mjs';
-import { callingDay, DAY, fillIn, LANGUAGES, openNow, RESULTS, sayWhen, shortTime, startOfDay, startsAgain, TRIES, UNANSWERED, weekStart } from './rules.mjs';
+import { press } from './pace.mjs';
+import { callingDay, DAY, fillIn, LANGUAGES, openNow, RESULTS, sayWhen, shortTime, startOfDay, startsAgain, telOf, TRIES, UNANSWERED, weekStart } from './rules.mjs';
 
 const byId = new Map(RESULTS.map(r => [r.id, r])), STEP = { call: 'Call', email: 'Write email', sample: 'Make sample', quote: 'Write quote' };
 const calls = (b, where, ...a) => b.db.prepare(`SELECT * FROM calls WHERE undone_at IS NULL AND ${where}`).all(...a);
@@ -58,6 +59,13 @@ export function job(b, id, user) {
     say: note ? { mr: note.say_mr, hi: note.say_hi, en: note.say_en } : filled(words.say), message, from: note ? 'claude' : 'standard', facts: facts(c), next: NEXT(c, brand) };
 }
 
+// One press of Call, by a person: the link for their phone, or why not. Without a link they dial the number by hand
+export const dial = (b, id, d, user) => b.together(() => {
+  const f = find(b, id, user); if (f.error) return f; const all = phones(f.c), number = d.contactId == null ? all[0] : all.find(x => x.id === Number(d.contactId));
+  if (!all.length) return { error: 'There is no number to call. Add one to the customer first.' }; if (!number) return { error: 'That number was changed. Load this page again.' };
+  const r = press(b, f.s, user); return !r.ok || r.again ? r : { ...r, link: telOf(number.value), number: number.value };
+});
+
 // ---------- a result ----------
 const YEAR = 366 * DAY;
 // When they want the call: a time is theirs and is kept. A day alone moves to a day we call on
@@ -68,6 +76,7 @@ function asked(b, { dueAt, when }, hours) {
 }
 export function saveResult(b, id, d, user) {
   const r = byId.get(d.result); if (!r) return { error: 'Choose how the call went.' }; if (d.note != null && typeof d.note !== 'string') return { error: 'Write the note as words.' };
+  if (d.seconds != null && !(Number.isInteger(d.seconds) && d.seconds >= 0 && d.seconds <= 14_400)) return { error: "The time of this call isn't right. Load this page again." };
   const now = b.now(), hours = settings(b), words = (d.note ?? '').trim().slice(0, 2000); let callId;
   // What the base refuses in the middle takes everything back, and is said in the base's words
   const must = (x) => { if (x?.error) throw Object.assign(new Error(x.error), { said: x.error }); return x; };
@@ -78,7 +87,7 @@ export function saveResult(b, id, d, user) {
     if (r.id === 'details' && next !== 'email' && !mobileOf(c)) return { error: 'WhatsApp needs a mobile number. Write an email instead.' }; if (r.id === 'details' && next === 'email' && !hasEmail(c)) return { error: 'There is no email address. Add one to the customer first.' };
 
     // Before the customer is marked: afterwards the database refuses a call to someone who said never
-    callId = Number(b.db.prepare('INSERT INTO calls (action_id,customer_id,brand_id,user_id,contact_id,result,note,at) VALUES (?,?,?,?,?,?,?,?)').run(s.id, s.customerId, brand.id, user.id, number?.id ?? null, r.id, words || null, now).lastInsertRowid);
+    callId = Number(b.db.prepare('INSERT INTO calls (action_id,customer_id,brand_id,user_id,contact_id,result,note,at,seconds) VALUES (?,?,?,?,?,?,?,?,?)').run(s.id, s.customerId, brand.id, user.id, number?.id ?? null, r.id, words || null, now, d.seconds ?? null).lastInsertRowid);
     must(b.next.done(s.id, r.name, user)); must(b.history.add({ customerId: c.id, brandId: brand.id, tool: 'caller', what: 'call', text: [r.name, words].filter(Boolean).join('. '), user }));
     if (r.status) must(b.customers.setStatus(c.id, brand.id, r.status, user, { tool: 'caller' })); if (r.stop) must(b.customers.stopEmails(c.id, brand.id, `Phone call: ${r.name}`, user));
     const fill = { why: s.fill.why ?? 'We talked on the phone' }, again = (dueAt, when, more = {}) => must(b.next.add({ type: 'call', customerId: c.id, brandId: brand.id, dueAt, when, line: r.name, note: [s.note, words].filter(Boolean).join('\n') || null, fill, user, ...more }));
