@@ -35,3 +35,17 @@ test('a person answers for a website, and the next one opens', { skip: exe ? fal
   await p.size(1366, 700); for (const name of ['Example Smile', 'Sample Teeth', 'Sample Dental']) { await on(name); await press('No working website'); await p.until(`document.querySelector(".pane h2")?.textContent !== ${JSON.stringify(name)}`); }
   await p.until('document.querySelector(".view")?.innerText.includes("Nothing to check")'); assert.equal(await p.run('location.pathname'), '/leader/website'); await shot('empty'); assert.deepEqual(p.errors, []);
 });
+
+test('two quick answers never open one that is already done, also when the list comes late', { skip: exe ? false : 'no Chrome or Edge on this PC' }, async (t) => {
+  const app = await startApp(), as = await app.owner(); t.after(() => app.stop());
+  app.open((db) => {
+    const lead = db.prepare(`INSERT INTO gmaps_leads (key,name,category,locality,email,website,outreach_status,tw_score,first_seen,last_seen) VALUES (?,?,'Dentist','Sadar',?,?,'new',?,1,1)`), check = db.prepare(`INSERT INTO site_checks (key,website,state,reason,tries,first_at,last_at,person_at) VALUES (?,?,'person','thin',2,?,?,?)`), now = Date.now();
+    ['Sample One', 'Sample Two', 'Sample Three'].forEach((name, i) => { const site = `https://site${i}.example`; lead.run(`maps/${i}`, name, `hello@mail${i}.example`, site, 90 - i); check.run(`maps/${i}`, site, now - 86400_000, now, now); });
+  });
+  const p = await openPage(app.base + '/leader/website', { cookie: as }); t.after(() => p.stop());
+  const on = (name) => p.until(`document.querySelector(".pane h2")?.textContent === ${JSON.stringify(name)}`);
+  await p.until('document.querySelectorAll(".view a.row").length === 3'); await p.click('.view a.row:nth-of-type(2)'); await on('Sample Two');
+  await p.run('{ const real = window.fetch; window.fetch = async (url, ...a) => { if (/\\/sites$/.test(url)) await new Promise(r => setTimeout(r, 1500)); return real(url, ...a); }; }');
+  for (const [name, next] of [['Sample Two', 'Sample Three'], ['Sample Three', 'Sample One']]) { await on(name); await p.run('document.querySelector(\'.pane [data-a="none"]\').click()'); await on(next); }
+  assert.deepEqual(p.errors, []);
+});
