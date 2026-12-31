@@ -1,6 +1,6 @@
 // Leader's screens: one find, all finds, searches, the search form and the backlink lists.
 // What a person typed or opened lives in S, not in the page, so drawing again never loses it.
-import { BOOKING, GRADES, PRIO, QUICK, SORTS, STATUS, WEBGROUP, WEBKIND, GAPS, backlinkRows, busyState, coverLines, downloadUrl, estimate, findCode, findJob, findsQuery, foundLine, gapWord, lines, num, place, quickFilter, quickOf, rating, rowLine, searchBody, searchLine, searchProblems, stateWord, workLine, CHOSE, LINK_STATE, UNREAD } from './rules.mjs';
+import { BOOKING, GRADES, PRIO, QUICK, SOCIAL, SORTS, STATUS, WEBGROUP, WEBKIND, GAPS, backlinkRows, busyState, coverLines, downloadUrl, estimate, findCode, findJob, findsQuery, foundLine, gapWord, lines, num, place, quickFilter, quickOf, rating, rowLine, searchBody, searchLine, searchProblems, stateWord, workLine, CHOSE, LINK_STATE, UNREAD } from './rules.mjs';
 
 const API = '/api/leader/';
 export const WAIT = { every: 3000 };
@@ -42,10 +42,11 @@ export function findHtml(P, f, st = {}) {
   const dd = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   const copy = (v, what) => (v && !f.never ? ` ${btn('Copy', { a: 'copy', v, kind: 'quiet', more: `aria-label="Copy the ${what}"` })}` : '');
   const site = f.website ? `${out(P, f.website)}${f.webKind === 'free_site' ? `<br><span class="s">A free or social page${f.webName ? `: ${esc(f.webName)}` : ''}</span>` : f.webKind === 'own' ? '<br><span class="s">Their own website</span>' : ''}` : 'None found';
+  const social = options(SOCIAL).flatMap(([name, words]) => (f.socials ?? []).filter(s => s.name === name && web(s.url)).map(s => out(P, s.url, words))).join(', ') || (f.hasSocial === 'NO' ? 'None found' : 'Not checked');
   const score = f.grade ? [PRIO[f.priority], `grade ${esc(f.grade)}`, `scored ${Number(f.score) || 0} out of 100`].filter(Boolean).join(', ') : 'Not scored yet.';
   const facts = [['Kind', esc(f.kind || 'Not found')], ['Area', `<span${lang(f.area)}>${esc(f.area || 'Not found')}</span>`], ['Rating', esc(rating(f) || 'No rating found')],
     ['Phone', f.phone ? esc(f.phone) + copy(f.phone, 'phone number') : 'Not found'], ['Email', f.email ? esc(f.email) + copy(f.email, 'email address') : 'Not found'],
-    ['Website', site], ['Online booking', BOOKING[f.hasBooking] ?? 'Not checked'], ...(f.booking ? [['Booking page', out(P, f.booking)]] : []),
+    ['Website', site], ['Social media', social], ['Online booking', BOOKING[f.hasBooking] ?? 'Not checked'], ...(f.booking ? [['Booking page', out(P, f.booking)]] : []),
     ['Google Maps', f.mapsUrl ? out(P, f.mapsUrl, 'Open the map') : 'Not found'], ['Address', f.address ? `<span${lang(f.address)}>${esc(f.address)}</span>` : 'Not found'],
     ...(f.search ? [['From search', esc(f.search.name)]] : [])];
   let h = '<div class="ld-find">';

@@ -2,6 +2,7 @@
 import { RAJMUDRA } from '../../base/brands.mjs';
 import { bySource, readContacts, visible } from '../../base/customers.mjs';
 import { chatOf, findCheck } from '../../base/dnc.mjs';
+import { cleanSocials } from '../../base/contacts.mjs';
 import { firstLeft } from '../../base/email/out.mjs';
 import { followLead, haltedLeads, isOldWord, isUntouched, linkFind, noFirst, skipDrafts, untouched } from '../../base/old-work.mjs';
 import { webOf } from '../../base/look.mjs';
@@ -66,10 +67,16 @@ function whatsappOf(l) {
   const found = web(l.whatsapp); if (found && /^(wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)$/.test(new URL(found).hostname)) return found;
   const n = [l.whatsapp, l.phone].find(isMobile); return n ? `https://wa.me/91${n.replace(/\D/g, '').slice(-10)}` : null;
 }
+// Only share buttons were saved: then nobody looked for real accounts yet. WhatsApp has its own button
+function socialsOf(l) {
+  const saved = json(l.socials_json || '{}', {}), { whatsapp, ...clean } = cleanSocials(saved), socials = Object.entries(clean).flatMap(([name, urls]) => urls.map(url => ({ name, url })));
+  const names = Object.keys(saved), read = l.has_social === 'NO' || (l.has_social === 'YES' && names.length && names.every(n => n === 'whatsapp'));
+  return { socials, hasSocial: socials.length ? 'YES' : read ? 'NO' : 'UNKNOWN' };
+}
 export function read(b, key, user) {
   const l = oneOf(b, key); if (!l || l.key.startsWith('customer:')) return GONE;
   const row = shaper(b, user)(l), kind = classifyWeb(l.website), job = l.job_id && stateOf(b).q.getJob.get(l.job_id), why = json(l.grade_json || '{}', {}).reasons ?? json(l.score_reasons_json || '[]', []);
-  return { ...row, email: l.email || '', address: l.address || '', phone: l.phone || '', whatsapp: row.never ? null : whatsappOf(l), website: web(l.website), webKind: kind.kind, webName: kind.platform || '', mapsUrl: web(l.maps_url), booking: web(l.booking_link), hasBooking: l.has_booking || 'UNKNOWN',
+  return { ...row, email: l.email || '', address: l.address || '', phone: l.phone || '', whatsapp: row.never ? null : whatsappOf(l), website: web(l.website), webKind: kind.kind, webName: kind.platform || '', mapsUrl: web(l.maps_url), booking: web(l.booking_link), hasBooking: l.has_booking || 'UNKNOWN', ...socialsOf(l),
     why: Array.isArray(why) ? why.map(String) : [], say: row.never ? '' : l.tw_pitch || '', notes: l.notes || '', foundAt: l.first_seen, seenAt: l.last_seen, search: job ? { id: job.id, name: json(job.params_json || '{}', {}).queries?.[0] ?? 'Search' } : null };
 }
 
