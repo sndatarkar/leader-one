@@ -163,7 +163,7 @@ function leaderWork(db) {
   const finds = [ // name, kind, area, phone, email, rating, reviews, website, audit, more
     ['Sample City Dental Care', 'Dentist', 'Sadar', 201, 'hello@citydental.example', 4.7, 312, '', {}, { has_social: 'NO', whatsapp: '9000010201' }],
     ['Demo Glow Skin Centre', 'Skin clinic', 'Dharampeth', 202, 'hello@glowskin.example', 4.6, 240, 'http://glowskin.example', no, { has_booking: 'NO', has_social: 'YES', socials_json: JSON.stringify({ instagram: ['https://www.instagram.com/demoglowskin'], facebook: ['https://www.facebook.com/tr', 'https://www.facebook.com/demoglowskin'] }) }],
-    ['Example Power Gym', 'Gym', 'Wardha Road', 203, '', 4.5, 410, 'https://www.instagram.com/example-power-gym', {}, {}],
+    ['Example Power Gym', 'Gym', 'Wardha Road', 203, '', 4.5, 410, 'https://www.instagram.com/examplepowergym', {}, {}],
     ['नमुना आयुर्वेद आणि पंचकर्म चिकित्सालय, a very long name to see where the text ends on a small screen', 'Ayurvedic clinic', 'Trimurti Nagar', 204, 'hello@ayurveda.example', 4.8, 95, 'http://ayurveda.example', bad, {}],
     ['Demo Dance and Sweets', 'Dance classes', 'Wardha Road', 21, 'hello@sweets.example', 4.4, 130, '', {}, {}], // the phone of one customer and the email of another: Keep asks which one
     ['Sample No Phone Clinic', 'Dentist', 'Civil Lines', 0, '', 4.1, 60, '', {}, {}],
