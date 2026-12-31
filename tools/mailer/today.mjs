@@ -8,7 +8,7 @@ import { startOfIndiaDay } from '../../base/policy.mjs';
 import { listEmails } from './drafts.mjs';
 import { followupsDue, nth, numberOf, openFollowup } from './followups.mjs';
 import { draftOf, mailOf, message, notOurs, openStep, read, readReply, STATE } from './mails.mjs';
-import { canSend, sendingState, sentToday, todaysCap } from './queue.mjs';
+import { canSend, isHeld, sendingState, sentToday, todaysCap } from './queue.mjs';
 import { listReplies } from './replies.mjs';
 
 const DAY = 86_400_000, OPEN = 5, LIMIT = 100; // so many emails to approve have a line of their own
@@ -65,7 +65,7 @@ export function openJob(b, id, user) {
 // ---------- lists ----------
 export function status(b) {
   const s = sendingState(b), now = b.now(), box = b.getSetting('inbox') ?? {};
-  return { live: s.live, paused: s.paused, pausedReason: s.pausedReason ?? null, sent: sentToday(b, now), cap: todaysCap(b, now), checked: box.lastOkAt ?? null, problem: box.error ?? null, ready: !!b.email.ready() };
+  return { live: s.live, paused: s.paused, pausedReason: s.pausedReason ?? null, sent: sentToday(b, now), cap: todaysCap(b, now), held: s.live && isHeld(b, now), checked: box.lastOkAt ?? null, problem: box.error ?? null, ready: !!b.email.ready() };
 }
 export function countLine(b) {
   const s = status(b); return s.paused ? 'Sending is paused' : s.problem ? 'The mailbox has a problem. The owner can look in Settings' : s.live ? `${s.sent} of ${s.cap} sent today` : 'Test mode: emails go to the owner only';

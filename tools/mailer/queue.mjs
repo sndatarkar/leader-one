@@ -9,7 +9,7 @@ import { findOf, haltedLeads, leadStatus, meetLead, noFirst, oldSend, stoppedAt,
 import { together } from '../../base/together.mjs';
 import { checkText } from './compose.mjs';
 
-export { INBOX_FRESH, pause, resume, sendingState, sentToday, setSending, todaysCap } from '../../base/email/limits.mjs';
+export { INBOX_FRESH, isHeld, pause, resume, sendingState, sentToday, setSending, todaysCap } from '../../base/email/limits.mjs';
 const PREVIOUS = { followup1: 'first', followup2: 'followup1', followup3: 'followup2' };
 
 const message = (O, id) => O.db.prepare('SELECT * FROM messages WHERE id=?').get(Number(id) || 0);

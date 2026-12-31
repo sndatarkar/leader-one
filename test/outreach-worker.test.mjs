@@ -101,7 +101,7 @@ test('daily cap counts firsts and follow-ups together, follow-ups first', async 
   await w.go(5); assert.deepEqual(fu.map(id => w.msg(id).status), ['sent', 'sent']); assert.equal(w.msg(first.id).status, 'approved'); assert.match(canSend(w.O, w.msg(first.id), { now: w.clock.t }).reason, /daily limit/);
 });
 test('ramp counts days with real sends, not calendar days', async () => {
-  const w = world(); w.O.setSetting('sending', { live: true, liveSince: START - 60 * DAY }); for (const d of [21, 14, 7]) w.past(START - d * DAY); w.past(START - 3 * DAY, { test: 1 }); w.past(START - 2 * DAY, { kind: 'reply' });
+  const w = world(); w.O.setSetting('sending', { live: true, liveSince: START - 60 * DAY }); for (const d of [21, 14, 7]) for (let i = 0; i < 20; i++) w.past(START - d * DAY + i); w.past(START - 3 * DAY, { test: 1 }); w.past(START - 2 * DAY, { kind: 'reply' });
   for (let i = 0; i < 39; i++) w.past(START - 9 * HOUR); const a = w.ready(), b = w.ready(); await w.go(3); assert.equal(w.msg(a.id).status, 'sent'); assert.equal(w.msg(b.id).status, 'approved'); // 40 a day
 });
 test('replies ignore hours and cap but not do-not-contact, lost or pause', async () => {

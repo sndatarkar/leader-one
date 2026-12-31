@@ -1,11 +1,11 @@
 // What belongs to the mailbox and not to one tool: the pause, test mode, and how much may leave. All lists count together.
-import { DEFAULT_HOURS, HOURLY_CAP, dailyCap, inSendingHours, isUsableEmail, startOfIndiaDay } from '../policy.mjs';
+import { DEFAULT_HOURS, dailyCap, hourlyCap, inSendingHours, isUsableEmail, pauseBetween, startOfIndiaDay } from '../policy.mjs';
 import { addDnc, BOUNCED } from '../dnc.mjs';
 import { inBox } from './boxes.mjs';
 
 const MIN = 60_000, HOUR = 60 * MIN;
 export const INBOX_FRESH = 15 * MIN;
-const BOUNCES = 5, BOUNCE_WINDOW = 50;
+const BOUNCES = 5, HOLD = 3, BOUNCE_WINDOW = 50; // of the last 50: 3 stop the growth, 5 pause the sending
 // Real emails that left this mailbox, or may have left. Answers, tests and what goes to the owner don't count towards limits.
 // who: a person of Prospector counts once, however many emails they got
 const LEFT = (O) => `(${O.box ? `SELECT COALESCE(o.sent_at,o.created_at) sent_at, p.bounced_at, 'p'||p.id who FROM prospect_outbox o JOIN prospects p ON p.id=o.prospect_id WHERE o.test=0 AND o.email_id IS NOT NULL AND o.state IN ('sent','failed')`
@@ -27,10 +27,26 @@ export function resume(O, user, now = O.now()) {
 }
 
 export function sentToday(O, now) { return O.db.prepare(`SELECT COUNT(*) n FROM ${LEFT(O)} WHERE sent_at>=?`).get(startOfIndiaDay(now)).n; }
-export function todaysCap(O, now) {
-  const from = sendingState(O).liveSince ?? now;
-  return dailyCap(O.db.prepare(`SELECT COUNT(DISTINCT CAST((sent_at+19800000)/86400000 AS INTEGER)) n FROM ${LEFT(O)} WHERE sent_at>=? AND sent_at<?`).get(from, startOfIndiaDay(now)).n);
+// How far the mailbox has grown. A day counts when at no moment of it 3 of the last 50 had come back. A bounce that comes in
+// later changes no day that is over, so the limit never falls. most: the most emails on a day that counts. held: too many came back now
+function growth(O, now) {
+  const rows = O.db.prepare(`SELECT sent_at, bounced_at FROM ${LEFT(O)} WHERE sent_at>=? ORDER BY sent_at`).all(sendingState(O).liveSince ?? now), today = startOfIndiaDay(now); let days = 0, most = 0, held = false;
+  for (let first = 0, next; first < rows.length; first = next) {
+    const day = startOfIndiaDay(rows[first].sent_at), end = day + 24 * HOUR, back = []; for (next = first; next < rows.length && rows[next].sent_at < end;) next++;
+    for (let i = Math.max(0, first - BOUNCE_WINDOW + 1); i < next; i++) if (rows[i].bounced_at != null && rows[i].bounced_at < end) back.push(i);
+    held = back.some((at, i) => i + HOLD <= back.length && Math.max(back[i + HOLD - 1], first) - at < BOUNCE_WINDOW);
+    if (day < today && !held) { days++; most = Math.max(most, next - first); }
+  }
+  return { days, most, held: held || rows.slice(-BOUNCE_WINDOW).filter(r => r.bounced_at != null).length >= HOLD };
 }
+// Never more than double what really left on a day, so that many small days give no jump
+const capOf = ({ days, most }) => Math.min(dailyCap(days), Math.max(dailyCap(0), 2 * most));
+export const todaysCap = (O, now) => capOf(growth(O, now));
+// Does the limit stand still now, because too many came back?
+export const isHeld = (O, now) => { const g = growth(O, now); return g.held && capOf(g) < dailyCap(Infinity); };
+const hours = (O) => O.getSetting('hours', DEFAULT_HOURS);
+// The pause before the next email, from and to. The Meeticulous mailbox stays at 20 new people, so its pause stays too
+export const pauseNow = (O, now) => pauseBetween(O.box ? CAP : todaysCap(O, now), hours(O));
 
 // The Meeticulous mailbox has a limit of its own: so many new people a day, counted together with emails that a person copied.
 // From the log, so deleting a person doesn't free up a place
@@ -48,13 +64,14 @@ export function notReady(O, now) {
   if (!who.senderName?.trim() || !who.legalName?.trim() || !who.address?.trim()) return 'the sender name and postal address are missing';
   return !s.live && !isUsableEmail(s.testAddress) ? "test mode needs the owner's email address" : null;
 }
+export const FULL = { day: 'daily limit reached', hour: 'hourly limit reached' };
 // For people who never talked to us. A test need not wait
 export function overLimit(O, now) {
   if (!sendingState(O).live) return null;
-  if (!inSendingHours(now, O.getSetting('hours', DEFAULT_HOURS))) return 'outside sending hours';
-  if (O.box) return newToday(O, now) >= CAP ? 'daily limit reached' : null;
-  if (sentToday(O, now) >= todaysCap(O, now)) return 'daily limit reached';
-  return O.db.prepare(`SELECT COUNT(*) n FROM ${LEFT(O)} WHERE sent_at>?`).get(now - HOUR).n >= HOURLY_CAP ? 'hourly limit reached' : null;
+  if (!inSendingHours(now, hours(O))) return 'outside sending hours';
+  if (O.box) return newToday(O, now) >= CAP ? FULL.day : null;
+  const cap = todaysCap(O, now); if (sentToday(O, now) >= cap) return FULL.day;
+  return O.db.prepare(`SELECT COUNT(*) n FROM ${LEFT(O)} WHERE sent_at>?`).get(now - HOUR).n >= hourlyCap(cap, hours(O)) ? FULL.hour : null;
 }
 
 // An email came back. table: the list it was in. hard: the address doesn't exist, rather than a full mailbox

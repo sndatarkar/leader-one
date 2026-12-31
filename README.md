@@ -284,7 +284,7 @@ To use your own logo and seal, replace `logo.png` and `seal.png` in `outreach/br
 
 ### Send to real businesses
 
-Only the owner can do this. In **Settings > Mailer**, click **Turn on real sending**. The app checks your mailbox, domain, details and replies first, and you confirm two points. Anything already approved becomes a draft again, so nothing leaves by surprise. The daily limit starts at 20. **Switch back to test mode** works at any time.
+Only the owner can do this. In **Settings > Mailer**, click **Turn on real sending**. The app checks your mailbox, domain, details and replies first, and you confirm two points. Anything already approved becomes a draft again, so nothing leaves by surprise. The daily limit starts at 20 and grows with the days on which emails really left: 40 after 3 days, then 70 after 7, 100 after 11, 150 after 16 and 200 after 21. It is never more than double the most emails that left on one day, so it doesn't jump after quiet weeks. The pauses between emails get shorter with it, so the number of the day fits between 10 AM and 6 PM while the PC is on and awake. If 3 of the last 50 emails come back, the limit stops growing. At 5, sending pauses. **Switch back to test mode** works at any time.
 
 Once connected, the app reads the inbox and spam folder every 5 minutes. It never marks, moves or deletes your mail, and keeps only replies from businesses you emailed. Anyone who answers "stop" goes on the do-not-contact list.
 

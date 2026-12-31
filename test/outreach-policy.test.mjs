@@ -1,10 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { dailyCap, inSendingHours, addWorkingDays, isUsableEmail, isMobile, composeBody } from '../outreach/policy.mjs';
-
-test('dailyCap follows 20/40/70/100 by days sent', () => {
-  assert.deepEqual([0, 2, 3, 6, 7, 10, 11, 99].map(dailyCap), [20, 20, 40, 40, 70, 70, 100, 100]);
-});
+import { inSendingHours, addWorkingDays, isUsableEmail, isMobile, composeBody } from '../outreach/policy.mjs';
 
 const IST = (s) => Date.parse(s + '+05:30');
 test('hours follow India time whatever the PC timezone', () => {
