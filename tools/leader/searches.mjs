@@ -2,11 +2,13 @@
 // Which ones wait is in the setting "resumeJobs", so a restart loses nothing.
 import { RAJMUDRA } from '../../base/brands.mjs';
 import { SHARE } from '../../base/busy.mjs';
+import { scoresOn } from '../../base/lead-scores.mjs';
 import { googleOf, webOf } from '../../base/look.mjs';
 import { tidy } from '../../base/text.mjs';
 import { isOff, stateOf, tell } from './db.mjs';
 import { busyState, searchLine, stateWord } from './rules.mjs';
 import { coverageReport, createJob, runJob } from './runner.mjs';
+import { scoreSome } from './scores.mjs';
 
 export const AT_ONCE = SHARE.search;
 const HOUR = 3600_000, STEPS = 2000, GONE = { error: "Can't find that search." };
@@ -27,7 +29,7 @@ export async function dockerUp(b) {
 function run(b, id) {
   const s = stateOf(b), { q } = s, job = q.getJob.get(id); q.setJobStatus.run({ id, status: 'running', completed_at: null }); unwait(b, id); // in this order: if the app stops now, the search is carried on
   s.running.set(id, { at: b.now(), from: job.done_cells }); s.stop.delete(id);
-  const end = b.busy('search', () => runJob(q, id, { runCell: googleOf(b).runCell, enrichDeps: webOf(b), broadcast: (x) => tell(b, x), shouldStop: () => s.stop.has(id) || isOff(b),
+  const end = b.busy('search', () => runJob(q, id, { runCell: googleOf(b).runCell, enrichDeps: webOf(b), broadcast: (x) => tell(b, x), shouldStop: () => s.stop.has(id) || isOff(b), scored: (keys) => scoreSome(b, keys),
     ready: async () => { const up = await googleOf(b).ready(); s.docker = { up, at: b.now() }; return up; }, wait: () => wait(b, id) })) // busy: waits if other heavy work is going on
     .catch((e) => { console.error('Search:', e.message); q.setJobStatus.run({ id, status: 'error', completed_at: b.now() }); tell(b, { type: 'gmaps_error', job_id: id, error: String(e).slice(0, 200) }); })
     .finally(() => { s.running.delete(id); s.stop.delete(id); });
@@ -105,7 +107,7 @@ export function form(b) {
   const { q } = stateOf(b), jobs = q.listJobs.all(), p = jobs.length ? params(jobs[0]) : {};
   // how long a step took lately: the middle one of the pauses between steps that were done
   const at = (jobs.map(j => q.allSearches.all(j.id).filter(x => x.status === 'ok').map(x => x.ts).sort((x, y) => x - y)).find(x => x.length > 3) ?? []).slice(-30), gaps = at.slice(1).map((t, i) => t - at[i]).sort((x, y) => x - y);
-  return { city: jobs[0]?.city || b.brands.get(RAJMUDRA)?.city || '', areas: p.areas ?? [], kinds: p.queries ?? [], most: p.cap ?? 30, seconds: gaps.length ? Math.max(1, Math.round(gaps[gaps.length >> 1] / 1000)) : null };
+  return { ...(scoresOn(b) && { scores: true }), city: jobs[0]?.city || b.brands.get(RAJMUDRA)?.city || '', areas: p.areas ?? [], kinds: p.queries ?? [], most: p.cap ?? 30, seconds: gaps.length ? Math.max(1, Math.round(gaps[gaps.length >> 1] / 1000)) : null };
 }
 
 // ---------- repeats ----------

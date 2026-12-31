@@ -7,6 +7,9 @@ import { classifyWeb } from './base/web-kind.mjs';
 import { startApp } from './test/helpers/server.mjs';
 import { gradeLead } from './tools/leader/grade.mjs';
 import { gradeTimewheel } from './tools/leader/grade-timewheel.mjs';
+import { scoreSome } from './tools/leader/scores.mjs';
+import { makeBase } from './base/base.mjs';
+import { initOutreach } from './outreach/db.mjs';
 import { NAME } from './base/name.mjs';
 import { dayStart } from './tools/listener/rules.mjs';
 import { monthKey, weekStart } from './tools/reporter/rules.mjs';
@@ -363,9 +366,16 @@ function fillRest(db) {
   websiteWork(db);
   reporterWork(db);
   quoterWork(db);
-  leaderWork(db);
+  leaderWork(db); leaderScores(db);
   listenerWork(db);
   reminderWork(db);
+}
+
+// What Leader knows about reviews, and the new scores, which the owner can switch on under Leader > New scores
+function leaderScores(db) {
+  const put = db.prepare('INSERT OR REPLACE INTO review_counts (key,day,count,stars,by_star,newest) VALUES (?,?,?,?,?,?)'), today = dayStart(now), all = db.prepare(`SELECT key, review_count n, rating FROM gmaps_leads WHERE review_count>0 AND key NOT LIKE 'customer:%'`).all();
+  all.forEach(({ key, n, rating }, i) => { if (i % 5 === 4) return; const bad = Math.round(n * (i % 6) / 20); put.run(key, today - 95 * DAY, Math.max(1, n - i % 14), rating, null, null); put.run(key, today, n, rating, JSON.stringify({ 1: bad, 2: 0, 3: 0, 4: 0, 5: n - bad }), now - (i % 9) * 12 * DAY); });
+  const b = makeBase(initOutreach(db)); scoreSome(b, db.prepare('SELECT key FROM gmaps_leads').all().map(l => l.key));
 }
 
 const app = await startApp({ seed: fill, port: PORT, env: { PRACTICE: '1' } }).catch(e => { console.error(/already running/.test(e.message) ? `Port ${PORT} is taken. Is the practice app open already?` : e.message); process.exit(1); });

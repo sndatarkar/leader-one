@@ -1,6 +1,6 @@
 // Leader's screens: one find, all finds, searches, the search form and the backlink lists.
 // What a person typed or opened lives in S, not in the page, so drawing again never loses it.
-import { BOOKING, GRADES, PRIO, QUICK, SOCIAL, SORTS, STATUS, WEBGROUP, WEBKIND, GAPS, backlinkRows, busyState, coverLines, downloadUrl, estimate, findCode, findJob, findsQuery, foundLine, gapWord, lines, num, place, quickFilter, quickOf, rating, rowLine, searchBody, searchLine, searchProblems, stateWord, workLine, CHOSE, LINK_STATE, UNREAD } from './rules.mjs';
+import { BOOKING, GRADES, PRIO, QUICK, SOCIAL, SORTS, STATUS, WEBGROUP, WEBKIND, GAPS, PARTS, backlinkRows, busyState, coverLines, downloadUrl, estimate, findCode, findJob, findsQuery, foundLine, gapWord, lines, num, place, labelWord, quickFilter, quickOf, quickOfBrands, rating, rowLine, searchBody, searchLine, searchProblems, stateWord, workLine, CHOSE, LINK_STATE, UNREAD } from './rules.mjs';
 
 const API = '/api/leader/';
 export const WAIT = { every: 3000 };
@@ -37,7 +37,16 @@ function poll(el, load) {
 }
 
 // ---------- one find ----------
-export function findHtml(P, f, st = {}) {
+// The label as buttons, and each score with its parts
+function scoresHtml(P, f, brands) {
+  const { esc, btn } = P, ids = brands.map(b => Number(b.id)).filter(id => f.scores.some(s => s.brandId === id)).sort((x, y) => x - y), mine = JSON.stringify([...f.label].sort((x, y) => x - y));
+  const pick = (words, v) => btn(words, { a: 'label', v: JSON.stringify(v), more: `aria-pressed="${JSON.stringify(v) === mine}"` });
+  const points = p => (p.of ? `${p.got} of ${p.of}` : 'Not checked');
+  return `<h3 style="margin-top:22px">For which brand</h3><div class="fl" role="group" aria-label="For which brand">${ids.map(id => pick(brands.find(b => Number(b.id) === id).name, [id])).join('')}${ids.length > 1 ? pick('Both', ids) : ''}${pick('No label', [])}</div>`
+    + (f.labelBy === 'person' ? `<p class="s" style="margin-top:8px">A person chose this. New scores don't change it.</p><div class="fl">${btn('Let the scores decide', { a: 'label', v: 'null', kind: 'quiet' })}</div>` : '')
+    + f.scores.map((s, i) => `<details${i ? '' : ' open'} style="margin-top:14px"><summary>${esc(s.score == null ? `${s.name}: not enough known, ${s.checked} of 100 points` : `${s.name} ${s.score}, from ${s.checked} of 100 points`)}</summary><dl>${(s.parts ?? []).map(p => `<div><dt>${esc(PARTS[p.id] ?? p.id)}</dt><dd>${points(p)}<br><span class="s">${esc(p.why)}</span></dd></div>`).join('')}</dl></details>`).join('');
+}
+export function findHtml(P, f, st = {}, brands = []) {
   const { esc, btn, field } = P;
   const dd = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   const copy = (v, what) => (v && !f.never ? ` ${btn('Copy', { a: 'copy', v, kind: 'quiet', more: `aria-label="Copy the ${what}"` })}` : '');
@@ -52,7 +61,7 @@ export function findHtml(P, f, st = {}) {
   let h = '<div class="ld-find">';
   h += `<h2 tabindex="-1"${lang(f.name)}>${esc(f.name)}</h2><p class="s">Found by Leader${f.foundAt ? ` on ${P.day(f.foundAt)}` : ''}${f.customerId ? '. Kept as a customer' : ''}${f.notFit ? '. Not a fit' : ''}</p>`;
   if (f.never) h += P.msg('late', 'Never contact', 'Nobody may call or write to this business.');
-  h += `<p>${score}</p>`;
+  h += `<p>${f.scores ? esc([labelWord(f), ...f.scores.filter(s => s.score != null).map(s => `${s.name} ${s.score}`)].filter((w, i, all) => all.length > 1 || w).join('. ')) : score}</p>`;
 
   const acts = [];
   if (f.notFit) acts.push(btn('Put back', { a: 'putback', kind: 'go' }));
@@ -64,7 +73,8 @@ export function findHtml(P, f, st = {}) {
   h += `<div class="acts">${acts.join('')}</div>`;
 
   h += `<dl style="margin-top:18px">${facts.map(([k, v]) => dd(k, v)).join('')}</dl>`;
-  if (f.why?.length) h += `<h3 style="margin-top:22px">Why it scored this way</h3><ul class="know">${f.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
+  if (f.scores) h += scoresHtml(P, f, brands);
+  else if (f.why?.length) h += `<h3 style="margin-top:22px">Why it scored this way</h3><ul class="know">${f.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
   const gaps = f.gaps ?? [];
   h += `<h3 style="margin-top:22px">What is missing</h3>${gaps.length ? `<div class="fl" style="gap:6px">${gaps.map(g => P.chip(gapWord(g))).join('')}</div>` : `<p class="s">${f.grade ? 'Nothing was found missing.' : 'Not checked'}</p>`}`;
   if (f.say && !f.never) h += `<h3 style="margin-top:22px">What to say</h3><div class="say"><p${lang(f.say)}>${esc(f.say)}</p></div><div class="fl" style="margin-top:10px">${btn('Copy the text', { a: 'copy', v: f.say })}</div>`;
@@ -93,7 +103,7 @@ async function openFind(el, url, ctx, leaves = () => false) {
   if (!el.isConnected) return;
   if (f.error) return retry(el, P, f.error, () => openFind(el, url, ctx, leaves));
   const { key } = f;
-  el.innerHTML = findHtml(P, f, S.typed[key]);
+  el.innerHTML = findHtml(P, f, S.typed[key], ctx.brands ?? []);
   el.oninput = el.onchange = e => {
     if (e.target.id !== 'ld-status' && e.target.id !== 'ld-notes') return;
     S.typed[key] = { ...S.typed[key], [e.target.id.slice(3)]: e.target.value };
@@ -107,6 +117,8 @@ async function openFind(el, url, ctx, leaves = () => false) {
     } else if (a === 'keep') {
       const r = await ctx.act(at(key) + '/keep', {});
       if (r.matches) askWhich(ctx, key, r.matches);
+    } else if (a === 'label') {
+      await ctx.act(at(key) + '/label', { brands: JSON.parse(v) });
     } else if (a === 'no' || a === 'putback') {
       const back = leaves(a) && ctx.instead('/leader/all');
       const r = await ctx.act(`${at(key)}/${a === 'no' ? 'no' : 'back'}`, {});
@@ -133,24 +145,26 @@ export async function list(ctx) {
 }
 
 // ---------- all finds ----------
-export function countsHtml(P, c) {
+export function countsHtml(P, c, brands = []) {
   const { esc } = P, pairs = list => `<dl>${list.map(([k, n]) => `<div><dt>${esc(k)}</dt><dd>${num(n)}</dd></div>`).join('')}</dl>`;
+  if (c.scores) return `<p class="s">${num(c.total)} finds. ${[...brands.filter(b => c.labels[b.id] != null).map(b => `${num(c.labels[b.id])} for ${esc(b.name)}`), `${num(c.labels.both)} for both`, `${num(c.labels.none)} with no label`].join(', ')}. ${num(c.toCheck)} new to check, ${num(c.withEmail)} with email, ${num(c.noWebsite)} with no website, ${num(c.notFit)} not a fit.</p>`
+    + `<details><summary>More counts</summary><h4>Most common kinds of business</h4>${c.kinds?.length ? pairs(c.kinds.map(k => [k.name || 'Not known', k.n])) : '<p class="s">None yet.</p>'}</details>`;
   return `<p class="s">${num(c.total)} finds. ${num(c.first)} to contact first, ${num(c.toCheck)} new to check, ${num(c.withEmail)} with email, ${num(c.noWebsite)} with no website, ${num(c.notFit)} not a fit.</p>`
     + `<details><summary>More counts</summary><h4>Who to contact</h4>${pairs(Object.entries(PRIO).map(([k, w]) => [w, c.priorities?.[k]]))}<h4>Grades</h4>${pairs(GRADES.map(g => ['Grade ' + g, c.grades?.[g]]))}<h4>Most common kinds of business</h4>${c.kinds?.length ? pairs(c.kinds.map(k => [k.name || 'Not known', k.n])) : '<p class="s">None yet.</p>'}</details>`;
 }
 export const rowsHtml = (P, rows, filtered) => (rows.length ? rows.map(r => P.row({ href: `/leader/all/${findCode(r.key)}`, mark: r.score ?? '', title: r.name, line: rowLine(r), time: r.rating ? `${r.rating} ★` : '', current: false })).join('')
   : P.empty('hello', filtered ? 'No finds match' : 'No finds yet', filtered ? 'Try All, or fewer filters.' : 'Search for businesses to start.', filtered ? '' : P.btn('Find businesses', { href: '/leader/find' })));
 
-function filtersHtml(P, f, searches) {
+function filtersHtml(P, f, searches, brands) {
   const s = (key, label, opts) => P.field({ id: 'ld-f-' + key, label, value: f[key] ?? '', options: opts });
   return P.field({ id: 'ld-f-q', label: 'Search', type: 'search', value: f.q ?? '', more: 'placeholder="Name, area, phone or email"' })
-    + `<details${S.more ? ' open' : ''} data-d="more"><summary>More filters</summary><div class="fr">${s('sort', 'Sort by', options(SORTS))}${s('status', 'State', [...any('Any', STATUS), ['notfit', 'Not a fit']])}${s('priority', 'Priority', any('Any', PRIO))}${s('grade', 'Grade', [['', 'Any'], ...GRADES.map(g => [g, g])])}${s('gap', "What's missing", any('Anything', GAPS))}${s('webkind', 'Website type', any('Any', WEBKIND))}${s('webgroup', 'Free page type', any('Any', WEBGROUP))}${s('search', 'From search', searchOptions(searches))}<label class="ck"><input type="checkbox" id="ld-f-email"${f.email ? ' checked' : ''}><span>Has email</span></label></div></details>`;
+    + `<details${S.more ? ' open' : ''} data-d="more"><summary>More filters</summary><div class="fr">${s('sort', 'Sort by', options(SORTS))}${s('status', 'State', [...any('Any', STATUS), ['notfit', 'Not a fit']])}${brands ? s('brand', 'For which brand', [['', 'Any'], ...brands.map(b => [b.id, b.name]), ['both', 'Both'], ['none', 'No label']]) + P.field({ id: 'ld-f-min', label: 'Lowest score', type: 'number', value: f.min ?? '', more: 'min="1" max="100"' }) : s('priority', 'Priority', any('Any', PRIO)) + s('grade', 'Grade', [['', 'Any'], ...GRADES.map(g => [g, g])])}${s('gap', "What's missing", any('Anything', GAPS))}${s('webkind', 'Website type', any('Any', WEBKIND))}${s('webgroup', 'Free page type', any('Any', WEBGROUP))}${s('search', 'From search', searchOptions(searches))}<label class="ck"><input type="checkbox" id="ld-f-email"${f.email ? ' checked' : ''}><span>Has email</span></label></div></details>`;
 }
 
 async function allPage(el, ctx, code) {
   if (code) return openFind(el, `${API}find/${encodeURIComponent(code)}`, ctx, a => (a === 'no' ? S.f.status !== 'notfit' : S.f.status === 'notfit'));
   const P = ctx.parts, { esc, btn } = P;
-  const quick = () => Object.entries(QUICK).map(([k, [words]]) => btn(words, { a: 'quick', v: k, more: `aria-pressed="${quickOf(S.f) === k}"` })).join('');
+  const sorts = () => (S.on ? quickOfBrands(ctx.brands) : QUICK), quick = () => Object.entries(sorts()).map(([k, [words]]) => btn(words, { a: 'quick', v: k, more: `aria-pressed="${quickOf(S.f, sorts()) === k}"` })).join('');
   el.innerHTML = `<div class="po ld"><div id="ld-counts"></div><div class="fl" role="group" aria-label="Quick filters" id="ld-quick">${quick()}</div><form novalidate id="ld-filters"></form>`
     + (ctx.owner ? '<div class="fl" id="ld-owner"></div><p class="s" role="status" id="ld-score"></p>' : '')
     + `<p class="s" role="status" id="ld-count"></p><div id="ld-rows"></div><div id="ld-more" class="fl"></div></div>`;
@@ -158,7 +172,7 @@ async function allPage(el, ctx, code) {
   let asked = 0, timer, rows = [], total = 0, searches = [];
 
   const owner = () => { const box = q('#ld-owner'); if (box) box.innerHTML = btn('Score all again', { a: 'score' }) + (S.f.status === 'notfit' ? '' : btn('Download CSV', { href: downloadUrl(S.f, 'csv') }) + btn('Download JSON', { href: downloadUrl(S.f, 'json') })); };
-  const filters = () => { q('#ld-filters').innerHTML = filtersHtml(P, S.f, searches); };
+  const filters = () => { q('#ld-filters').innerHTML = filtersHtml(P, S.f, searches, S.on && ctx.brands); };
   const paint = () => {
     swap(q('#ld-rows'), rowsHtml(P, rows, Object.entries(S.f).some(([k, v]) => k !== 'sort' && v)));
     q('#ld-count').textContent = `${num(total)} ${total === 1 ? 'find' : 'finds'}${rows.length < total ? `, ${num(rows.length)} shown` : ''}`;
@@ -172,6 +186,7 @@ async function allPage(el, ctx, code) {
       r = await ctx.api(`${API}finds${findsQuery(S.f, got.length)}`);
       if (n !== asked || !el.isConnected) return stop();
       if (r.error) { stop(); return P.toast(r.error); }
+      if (!!r.scores !== !!S.on) { S.on = !!r.scores; for (const k of S.on ? ['grade', 'priority'] : ['brand', 'min']) S.f[k] = ''; q('#ld-quick').innerHTML = quick(); filters(); } // the owner switched them on or back
       got = [...got, ...r.rows];
     } while (r.rows.length && got.length < Math.min(S.shown, r.total));
     stop();
@@ -204,7 +219,7 @@ async function allPage(el, ctx, code) {
     const t = e.target.closest('[data-a]');
     if (!t) return;
     const { a, v } = t.dataset;
-    if (a === 'quick') { S.f = quickFilter(S.f, v); filters(); changed(); q(`[data-a="quick"][data-v="${v}"]`)?.focus(); }
+    if (a === 'quick') { S.f = quickFilter(S.f, v, sorts()); filters(); changed(); q(`[data-a="quick"][data-v="${v}"]`)?.focus(); }
     else if (a === 'moreRows') { const had = rows.length; S.shown = had + 50; await load(true); el.querySelectorAll('a.row')[had]?.focus(); }
     else if (a === 'score') P.ask({
       title: 'Score every find again?', body: '<p>This also checks their websites and can take a while.</p>', yes: 'Score all again',
@@ -213,7 +228,7 @@ async function allPage(el, ctx, code) {
   };
 
   filters(); owner();
-  ctx.api(API + 'counts').then(c => { if (el.isConnected && !c.error) q('#ld-counts').innerHTML = countsHtml(P, c); });
+  ctx.api(API + 'counts').then(c => { if (el.isConnected && !c.error) q('#ld-counts').innerHTML = countsHtml(P, c, ctx.brands); });
   // only the choices change, so what someone is typing in the other boxes stays
   ctx.api(API + 'searches').then(r => {
     if (!el.isConnected || r.error) return;
@@ -389,6 +404,7 @@ async function searchesPage(el, ctx) {
   const d = await ctx.api(API + 'form');
   if (!el.isConnected) return;
   const add = q('#ld-add'), values = { ...formValues(d.error ? {} : d), hours: 24, name: 'Daily refresh', ...S.repeat };
+  if (d.scores) for (const id of ['grade', 'priority']) q('#ld-c-' + id).closest('.f').hidden = true;
   add.innerHTML = searchFormHtml(P, values, true, d.seconds);
   wireSearchForm(add, ctx, true, d.seconds, loadRepeats);
   q('[data-d="add"]').open = Object.keys(S.repeat).length > 0;
@@ -417,6 +433,38 @@ async function searchesPage(el, ctx) {
     else if (a === 'delete') ctx.act(`${API}repeats/${encodeURIComponent(v)}/delete`, {});
   });
   await Promise.all([load(), loadRepeats()]);
+}
+
+// ---------- new scores: compare, and switch them on ----------
+export function compareHtml(P, c) {
+  const { esc, btn, field, msg } = P, name = id => c.brands.find(b => b.id === id)?.name, rows = [...c.brands.map(b => [b.id, `Only ${b.name}`]), ['both', 'Both'], ['none', 'No label'], ['unknown', 'Not enough known']];
+  if (!c.at) return msg('warn', 'Leader has not scored the finds yet', 'It does that within an hour after a start. Then you see here what changes.');
+  const line = r => [`${c.brands.map(b => `${b.name} ${r.scores[b.id] ?? 'not scored'}`).join(', ')}`, r.label.length > 1 ? 'Both' : name(r.label[0]) ?? 'No label', place(r)].filter(Boolean).join('. ');
+  const list = (all, at, other) => all.map(r => P.row({ href: '/leader/all/' + findCode(r.key), mark: r[at], title: r.name || 'No name', line: `${P.nth(r[other])} ${other === 'was' ? 'now' : 'with the new scores'}. ${line(r)}`, current: false })).join('');
+  return `${c.on ? msg('ok', 'The lists use the new scores', 'Nothing else changes when you go back.', btn('Go back to the old grades', { a: 'use', v: 'off' })) : msg('', 'The lists still use the old grades', 'Look at the changes below first. You can always go back.', btn('Use the new scores', { a: 'use', v: 'on', kind: 'go' }))}
+<h3 style="margin-top:22px">How many each list gets</h3><p class="s">${num(c.total)} finds.</p><dl>${rows.map(([k, words]) => `<div><dt>${esc(words)}</dt><dd>${num(c.lists[k].all)}<br><span class="s">${num(c.lists[k].email)} with email</span></dd></div>`).join('')}</dl>
+<h3 style="margin-top:22px">The lowest score for a label</h3><form novalidate data-f="limits"><div class="fr">${c.brands.map(b => field({ id: 'ld-from-' + b.id, label: b.name, type: 'number', value: b.from, more: 'min="1" max="100"' })).join('')}</div><div class="fl">${btn('Save')}</div></form>
+<h3 style="margin-top:22px">On top with the new scores</h3><div>${list(c.next, 'place', 'was')}</div><h3 style="margin-top:22px">On top with the old grades</h3><div>${list(c.now, 'was', 'place')}</div>`;
+}
+async function scoresPage(el, ctx) {
+  const P = ctx.parts, stop = P.waiting(el), c = await ctx.api(API + 'scores');
+  stop();
+  if (!el.isConnected) return;
+  if (c.error) return retry(el, P, c.error, () => scoresPage(el, ctx));
+  el.innerHTML = `<div class="po ld">${compareHtml(P, c)}</div>`;
+  el.onclick = e => {
+    const v = e.target.closest('[data-a="use"]')?.dataset.v;
+    if (v) P.ask({ title: v === 'on' ? 'Use the new scores?' : 'Go back to the old grades?', body: `<p>${v === 'on' ? 'The lists of Leader get the new order, the labels and new filters, for everyone.' : 'The lists get their old order, grades and filters back. Labels that people chose are kept.'}</p>`, yes: v === 'on' ? 'Use the new scores' : 'Go back to the old grades', no: 'Not now', onYes: async () => (await ctx.act(API + 'scores/use', { on: v === 'on' })).error });
+  };
+  el.onsubmit = async e => {
+    e.preventDefault();
+    for (const b of c.brands) {
+      const box = el.querySelector('#ld-from-' + b.id), from = Number(box.value), ok = Number.isInteger(from) && from >= 1 && from <= 100;
+      P.fieldError(el, 'ld-from-' + b.id, ok ? '' : 'Write a number from 1 to 100.');
+      if (!ok) return;
+    }
+    for (const b of c.brands) { const from = Number(el.querySelector('#ld-from-' + b.id).value); if (from !== b.from) { const r = await ctx.act(API + 'scores/limit', { brandId: b.id, from }); if (r.error) return; } }
+  };
 }
 
 // ---------- bring a list: backlinks ----------
@@ -511,7 +559,7 @@ export default {
   band: ['find to check', 'finds to check'],
   start: { name: 'Find businesses', run: ctx => ctx.go('/leader/find') },
   views: [{ id: 'website', name: 'Check website', line: 'Websites Leader could not read', opens: true, show: sitesPage }, { id: 'all', name: 'All finds', line: 'Every business, with filters', opens: true, show: allPage }, { id: 'searches', name: 'Searches', line: 'Progress, repeats, contact details', show: searchesPage },
-    { id: 'bring', name: 'Bring a list', line: 'Backlink exports and saved lists', owner: true, show: bringPage }, { id: 'find', name: 'Find businesses', hidden: true, show: findPage }],
+    { id: 'scores', name: 'New scores', line: 'Compare them, and switch them on', owner: true, show: scoresPage }, { id: 'bring', name: 'Bring a list', line: 'Backlink exports and saved lists', owner: true, show: bringPage }, { id: 'find', name: 'Find businesses', hidden: true, show: findPage }],
   list,
   work,
 };

@@ -156,6 +156,7 @@ export default {
 | `base.brands.own(id)`, `.setPosts(id, { facts, rules, posts }, user)` | What Poster needs of the brand, and saving it (owner) |
 | `base.customers.clients(user)` | Everyone who is a client now, for each brand, and since when. Null for a client from before the history |
 | `base.brands.prices(id)`, `.setPrice(id, item, user)` | The price list of a brand, in whole paise before GST, and changing it (owner). An item is switched off, never deleted. What is sold keeps its own copy of the name and the price |
+| `base.brands.setLabelFrom(id, from, user)` | The score from which a find gets the label of this brand (owner) |
 | `base.brands.logo(id)` | The logo as a picture inside a page we print, or null when it is on a website |
 | `base.brands.get(id)` | Name, colours, languages, voice, sender, prices, connections |
 | `base.busy(kind, fn)` | One lock for heavy work. Up to two Leader searches share it, as today. A check or a picture needs it alone, and its screen says "Waits for the search" |
@@ -196,11 +197,13 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 | `customer_sources` | customer, tool, ref: Leader's key or Prospector's id | One customer for each tool and ref. So the fill, the old column, `history()` and deleting always find the right one, also after a joining or a new phone number |
 | `customer_apart` | two customers the owner said are different | They are not offered as the same again |
 | `emails_out` | Email from Maker, Quoter, Reporter and Reminder, and Write email. Its columns are in the [old tools' design](docs/superpowers/specs/2026-12-29-old-tools-design.md#one-email-sender-baseemail) | The same `tool` and `ref` once among real emails that wait, leave, left or are not sure. None without an approval, except to the owner. None for a blocked customer |
-| `brands` | name and profile: colours, logo, city, languages, voice, facts, rules, sender, mailbox, `posts` (Poster's accounts, search questions and addresses), `calls` (off for Meeticulous), `quotes` (off for Meeticulous), and `prices`: `[{ id, name, pricePaise, taxRate, sac, on }]` | |
+| `brands` | name and profile: colours, logo, city, languages, voice, facts, rules, sender, mailbox, `posts` (Poster's accounts, search questions and addresses), `calls` (off for Meeticulous), `quotes` (off for Meeticulous), `sells` (`websites` or `booking`), `labelFrom` and `firstEmails` for Leader's scores, and `prices`: `[{ id, name, pricePaise, taxRate, sac, on }]` | |
 | `tool_access` | person, tool, on | No line means the tool's own `access`. Copied from `users.prospects` for Prospector, until the old screens go |
 | `dnc` | today's do-not-contact table, unchanged | Today's guards stay |
 | `site_checks` | Leader's find, its website, state, why it could not be read, tries, when to try next, pasted lines, who chose what and when. Leader fills it, and Claude's first emails wait for it | One for each find. It goes when the find goes |
 | `review_counts` | Leader's find, day, count, stars, number for each star, the newest review seen | One line a day for each find. Only numbers and dates, never a reviewer. A count that falls doesn't mean that reviews were lost: an old one may come from another branch. It goes when the find goes |
+| `lead_scores` | Leader's find, brand, score, points checked, points for need, whether it can give the label, parts, when | One for each find and brand. No score when too little is known. `base/lead-scores.mjs` is the only place that turns them into a label |
+| `lead_labels` | Leader's find, the brands a person chose, who, when | Stands above every score. An empty list means no label |
 | `changes_done` | tool, number, name, when | Each number once |
 | `job_runs` | tool, job, last run, worked or not, why not | |
 

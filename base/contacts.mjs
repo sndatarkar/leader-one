@@ -136,6 +136,14 @@ function accounts(links) {
   const out = {}; for (const { name, url } of links.map(socialOf).filter(Boolean)) { const had = out[name] ??= []; if (had.length < 3 && !had.some(x => x.toLowerCase() === url.toLowerCase())) had.push(url); }
   return out;
 }
+// The accounts of a find: [{ name, url }], and whether it has any. Only share buttons were saved: then nobody looked for real
+// accounts yet. WhatsApp has its own button
+export function socialsOf(l) {
+  const { group } = classifyWeb(l.website); if (group === 'directory') return { socials: [], hasSocial: 'UNKNOWN' }; // what was saved belongs to the directory
+  const saved = parsed(l.socials_json) ?? {}, { whatsapp, ...clean } = cleanSocials({ ...saved, website: [l.website] }), socials = Object.entries(clean).flatMap(([name, urls]) => urls.map(url => ({ name, url })));
+  const names = Object.keys(saved), read = l.has_social === 'NO' || (l.has_social === 'YES' && names.length && names.every(n => n === 'whatsapp'));
+  return { socials, hasSocial: socials.length ? 'YES' : read && group !== 'social' ? 'NO' : 'UNKNOWN' };
+}
 // What was saved for a find, without what is not an account. Before 2027 share buttons were saved too
 export function cleanSocials(saved) {
   const links = (v) => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : []), { whatsapp, ...rest } = saved && typeof saved === 'object' ? saved : {}, chats = links(whatsapp);

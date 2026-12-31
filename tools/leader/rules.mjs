@@ -15,6 +15,16 @@ export const SOCIAL = { instagram: 'Instagram', facebook: 'Facebook', youtube: '
 export const UNREAD = { silent: "Doesn't answer", gone: "Address doesn't exist", refused: "Doesn't let programs in", thin: 'Almost no text' };
 export const CHOSE = { works: 'Website works', address: 'New address', none: 'No working website', nomail: 'No working website' };
 
+// The parts of a score
+export const PARTS = { need: 'Need', kind: 'Kind of business', demand: 'Demand', growth: 'New reviews', latest: 'Latest review', stars: 'Stars', bad: 'Bad reviews', social: 'Social media', reach: 'Reach' };
+// Which brands a find is for, and its scores, better one first. scores: [{ brandId, name, score }]
+export const labelWord = r => (r.label.length > 1 ? 'Both' : r.scores.find(s => s.brandId === r.label[0])?.name ?? 'No label');
+export function scoreLine(r) {
+  if (!r.label) return '';
+  const of = r.scores.filter(s => s.score != null && (r.label.length < 2 ? s.brandId === r.label[0] : r.label.includes(s.brandId))).map(s => `${s.name} ${s.score}`).join(', ');
+  return r.label.length === 1 && of ? of : [labelWord(r), of].filter(Boolean).join('. ');
+}
+
 const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 export const gapWord = g => (Object.hasOwn(GAPS, g) ? GAPS[g] : cap(String(g).replaceAll('_', ' ')));
 export function gapLine(gaps = []) {
@@ -84,10 +94,13 @@ export function backlinkRows(grid) {
 }
 
 // The filters of All finds
-export const FILTERS = ['q', 'grade', 'priority', 'status', 'gap', 'webkind', 'webgroup', 'search', 'email', 'sort'];
+export const FILTERS = ['q', 'brand', 'min', 'grade', 'priority', 'status', 'gap', 'webkind', 'webgroup', 'search', 'email', 'sort'];
 export const QUICK = { all: ['All', {}], first: ['Contact first', { priority: 'P1' }], email: ['Has email', { email: '1' }], nosite: ['No website', { gap: 'no_website' }] };
-export const quickFilter = (f, name) => ({ ...f, priority: '', email: '', gap: '', ...QUICK[name][1] });
-export const quickOf = f => Object.keys(QUICK).find(k => ['priority', 'email', 'gap'].every(x => (f[x] || '') === (QUICK[k][1][x] || ''))) ?? '';
+// With the new scores: one for each brand
+export const quickOfBrands = brands => ({ all: QUICK.all, ...Object.fromEntries(brands.map(b => ['brand' + b.id, [b.name, { brand: String(b.id) }]])), ...(brands.length > 1 && { both: ['Both', { brand: 'both' }] }), email: QUICK.email, noemail: ['No email', { email: '0' }] });
+const QUICKS = ['priority', 'email', 'gap', 'brand'];
+export const quickFilter = (f, name, quick = QUICK) => ({ ...f, ...Object.fromEntries(QUICKS.map(k => [k, ''])), ...quick[name][1] });
+export const quickOf = (f, quick = QUICK) => Object.keys(quick).find(k => QUICKS.every(x => (f[x] || '') === (quick[k][1][x] || ''))) ?? '';
 
 const params = (f, names, offset) => {
   const p = new URLSearchParams();
@@ -105,7 +118,7 @@ export const place = r => [r.kind, r.area].filter(Boolean).join(' in ');
 export const rating = r => (r.rating ? `${r.rating} ★${r.reviews == null ? '' : ` from ${num(r.reviews)} reviews`}` : '');
 export function rowLine(r) {
   const state = r.never ? 'Never contact' : r.notFit ? 'Not a fit' : r.customerId ? 'Customer' : r.status && r.status !== 'new' ? STATUS[r.status] ?? r.status : '';
-  return [state, place(r), gapLine(r.gaps)].filter(Boolean).join('. ');
+  return [state, scoreLine(r), place(r), gapLine(r.gaps)].filter(Boolean).join('. ');
 }
 // A short code for a find's address. Its key can hold a Maps link, or a name and a street, and an address stays in the browser's history. This is cyrb53: the browser's own SHA can't answer at once
 export function findCode(key) {
