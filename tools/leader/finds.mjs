@@ -69,9 +69,10 @@ function whatsappOf(l) {
 }
 // Only share buttons were saved: then nobody looked for real accounts yet. WhatsApp has its own button
 function socialsOf(l) {
+  const { group } = classifyWeb(l.website); if (group === 'directory') return { socials: [], hasSocial: 'UNKNOWN' }; // what was saved belongs to the directory
   const saved = json(l.socials_json || '{}', {}), { whatsapp, ...clean } = cleanSocials({ ...saved, website: [l.website] }), socials = Object.entries(clean).flatMap(([name, urls]) => urls.map(url => ({ name, url })));
   const names = Object.keys(saved), read = l.has_social === 'NO' || (l.has_social === 'YES' && names.length && names.every(n => n === 'whatsapp'));
-  return { socials, hasSocial: socials.length ? 'YES' : read ? 'NO' : 'UNKNOWN' };
+  return { socials, hasSocial: socials.length ? 'YES' : read && group !== 'social' ? 'NO' : 'UNKNOWN' };
 }
 export function read(b, key, user) {
   const l = oneOf(b, key); if (!l || l.key.startsWith('customer:')) return GONE;

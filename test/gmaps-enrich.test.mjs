@@ -63,7 +63,7 @@ test('structured data in an odd shape never stops the reading', async () => {
 });
 test('a crafted page never makes reading it slow', async () => {
   const { auditHtml } = await import('../base/audit.mjs'), { citabilityScore } = await import('../tools/leader/geo-deep.mjs');
-  for (const part of ['a', 'a@', 'a.', '<', '<a', '<meta ', '<meta name="description" ', '<title', '<title>', '<script type="application/ld+json">', '<script', 'tel:1', 'tel:1 1 ', 'mailto:', 'https://', 'what ', '<h2 ', '<h2>  ', '<a ', '<a href="', '<a href="/contact">', '//facebook.com/a']) {
+  for (const part of ['a', 'a@', 'a.', '<', '<a', '<meta ', '<meta name="description" ', '<title', '<title>', '<script type="application/ld+json">', '<script', 'tel:1', 'tel:1 1 ', 'mailto:', 'https://', 'what ', '<h2 ', '<h2>  ', '<a ', '<a href="', '<a href="/contact">', '//facebook.com/a', 'placeholder="', 'placeholder="a"']) {
     const page = part.repeat(Math.ceil(2_000_000 / part.length));
     for (const [name, read] of Object.entries({ extract: (h) => extract(h, 'demo.example'), contactPages: (h) => contactPages(h, 'https://demo.example'), auditHtml: (h) => auditHtml(h, 'https://demo.example'), citabilityScore })) { const at = performance.now(); read(page); const ms = performance.now() - at; assert.ok(ms < 3000, `${name}, ${part}: ${Math.round(ms)} ms`); }
   }
@@ -106,4 +106,26 @@ test('a website that is a Facebook page is saved as their account, and not opene
   const { r, opened } = await visit({}, { website: 'https://www.facebook.com/DemoDental/' });
   assert.deepEqual(opened, []); assert.deepEqual(JSON.parse(r.socials_json), { facebook: ['https://facebook.com/DemoDental'] });
   assert.equal(r.has_social, 'YES'); assert.equal(r.has_email, 'UNKNOWN'); assert.equal(r.has_booking, 'UNKNOWN'); assert.equal(r.enrich_status, 'ok');
+});
+test('pages of the networks themselves are nobody\'s account', () => {
+  for (const u of ['http://www.facebook.com/2008/fbml', 'https://developers.facebook.com/docs/plugins', 'https://help.instagram.com/519522125107875', 'https://pic.twitter.com/Ab12Cd', 'https://help.twitter.com/en/using', 'https://business.facebook.com/latest', 'https://www.facebook.com/v18.0/plugins/page.php',
+    'https://facebook.com/legal/terms', 'https://facebook.com/about/privacy', 'https://facebook.com/settings', 'https://facebook.com/ads', 'https://facebook.com/reg', 'https://facebook.com/recover', 'https://facebook.com/pg', 'https://twitter.com/en/tos', 'https://twitter.com/settings', 'https://instagram.com/_u']) assert.equal(socialOf(u), null, u);
+  assert.equal(socialOf('https://www.facebook.com/pg/DemoDental/about/').url, 'https://facebook.com/DemoDental'); assert.equal(socialOf('https://instagram.com/_u/demodental').url, 'https://instagram.com/demodental');
+  assert.equal(socialOf('https://hi-in.facebook.com/DemoDental').url, 'https://facebook.com/DemoDental'); assert.equal(socialOf('https://facebook.com/100012345678').url, 'https://facebook.com/100012345678');
+});
+test('accounts from the contact page stay while that page is not read again', async () => {
+  const saved = JSON.stringify({ instagram: ['https://instagram.com/demo'], facebook: ['https://www.facebook.com/tr'] }), link = '<a href="/contact">C</a><a href="https://facebook.com/demo">F</a>';
+  const known = await visit({ [HOME]: link }, { email: 'hi@demo-dental.example', socials_json: saved }); assert.deepEqual(known.opened, [HOME]); assert.deepEqual(JSON.parse(known.r.socials_json), { instagram: ['https://instagram.com/demo'], facebook: ['https://facebook.com/demo'] }); assert.equal(known.r.has_social, 'YES');
+  assert.match((await visit({ [HOME]: link }, { socials_json: saved })).r.socials_json, /instagram/, 'the contact page is down');
+  assert.deepEqual(JSON.parse((await visit({ [HOME]: '<p>New website</p>' }, { socials_json: saved })).r.socials_json), {}, 'every page was read, and it is gone');
+});
+test('the accounts of a directory are not theirs, and a page on a network never says there is none', async () => {
+  const at = async (website, html) => { const { r, opened } = await visit({ [website]: html, 'https://www.practo.com/contact': 'support@practo.example' }, { website }); return [JSON.parse(r.socials_json), r.has_social, opened.length]; };
+  assert.deepEqual(await at('https://www.practo.com/sample-city/demo', '<a href="https://facebook.com/practo">F</a><a href="/contact">C</a>'), [{}, 'UNKNOWN', 1]);
+  assert.deepEqual(await at('https://www.facebook.com/share/1AbC/', '<p>Log in</p>'), [{}, 'UNKNOWN', 1]);
+  assert.deepEqual(await at('https://linktr.ee/demodental', '<a href="https://instagram.com/demodental">I</a>'), [{ instagram: ['https://instagram.com/demodental'] }, 'YES', 1]);
+});
+test('the example in an empty box of a form is not an email address', () => {
+  assert.deepEqual(extract(`<input type="email" placeholder="john@gmail.com"><input placeholder = 'name@company.com'>`, 'demo.example').emails, []);
+  assert.deepEqual(extract('<input placeholder="Your email"> Write to hi@demo-dental.example', 'demo.example').emails, ['hi@demo-dental.example']);
 });

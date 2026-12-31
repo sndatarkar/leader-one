@@ -75,15 +75,19 @@ export async function enrichWebsite(lead, deps) {
     booking_link: base.booking_link || detectBooking(html),
     whatsapp: base.whatsapp || detectWhatsapp(html),
   };
-  let socials = r.socials || {}, phones = r.phones?.length;
+  const { kind, group } = classifyWeb(lead.website), pages = kind === 'own' ? contactPages(html, lead.website) : [];
+  let socials = r.socials || {}, phones = r.phones?.length, unread = pages.length;
   // Many homepages have no email, but their contact page does. It only fills what the homepage didn't give
-  for (const page of merged.email || classifyWeb(lead.website).kind !== 'own' ? [] : contactPages(html, lead.website)) {
-    const more = await fetchText(page); if (!more) continue;
+  for (const page of merged.email ? [] : pages) {
+    const more = await fetchText(page); if (!more) continue; unread--;
     const x = extract(more, host); merged.email = x.emails[0] || ''; merged.booking_link ||= detectBooking(more); merged.whatsapp ||= detectWhatsapp(more);
     socials = { ...x.socials, ...socials }; phones ||= x.phones?.length; if (merged.email) break;
   }
+  if (unread) socials = { ...cleanSocials(parsed(base.socials_json)), ...socials }; // what we know may stand on a page that wasn't read now
+  if (group === 'directory') socials = {}; // those are the accounts of the directory
   merged.socials_json = JSON.stringify(socials);
   const flags = deriveFlags({ ...lead, ...merged }, true);
+  if (['directory', 'social'].includes(group) && flags.has_social === 'NO') flags.has_social = 'UNKNOWN'; // we saw no website of theirs
   const hasContact = !!(merged.email || phones || Object.keys(socials).length);
   return { ...merged, ...flags, enrich_status: hasContact ? 'ok' : 'no_contact' };
 }
@@ -106,22 +110,24 @@ const list = (s) => new Set(s.trim().split(/\s+/)), one = (no, ok = /^[\w.%-]+$/
 const after = (first, n = 2) => (p) => (first.has(p[0]?.toLowerCase()) && p.length >= n ? p.slice(0, n).join('/') : null);
 const BUILDERS = list('wix wixcom wordpress wordpressdotcom wordpresscom squarespace godaddy shopify'); // their own accounts stand in the pages people make with them
 // For each network its name, its address, and the part of a path that is an account. Share buttons, posts and tracking codes are not
-const facebookName = one(list('tr sharer share dialog plugins login home help policies privacy groups events watch hashtag photo photos story permalink reel media marketplace gaming business l people pages p'), /^(?!.*\.php$)[\w.%-]+$/i);
+const facebookName = one(list('tr sharer share dialog plugins login home help policies privacy groups events watch hashtag photo photos story permalink reel media marketplace gaming business l people pages p pg about legal settings ads reg recover docs latest'), /^(?!.*\.php$|\d{4}$|v\d+\.\d+$)[\w.%-]+$/i);
+const instagramName = one(list('p reel reels tv explore accounts stories share developer about legal'), /^[\w.]+$/);
 const NETWORKS = {
   'linkedin.com': ['linkedin', 'linkedin.com', after(list('in company school'))],
-  'instagram.com': ['instagram', 'instagram.com', one(list('p reel reels tv explore accounts stories share developer about legal'), /^[\w.]+$/)],
-  'x.com': ['twitter', 'x.com', one(list('intent share home hashtag search i login signup tos privacy explore'), /^\w+$/)],
+  'instagram.com': ['instagram', 'instagram.com', (p) => instagramName(p[0]?.toLowerCase() === '_u' ? p.slice(1) : p)],
+  'x.com': ['twitter', 'x.com', one(list('intent share home hashtag search i login signup tos privacy explore settings compose en'), /^\w+$/)],
   'facebook.com': ['facebook', 'facebook.com', (p, q) => { const id = q.get('id');
     if (p[0]?.toLowerCase() === 'profile.php') return /^\d+$/.test(id ?? '') ? `profile.php?id=${id}` : null;
-    return after(list('people pages'), p[1]?.toLowerCase() === 'category' ? 4 : 3)(p) ?? after(list('p'))(p) ?? facebookName(p); }],
+    return after(list('people pages'), p[1]?.toLowerCase() === 'category' ? 4 : 3)(p) ?? after(list('p'))(p) ?? facebookName(p[0]?.toLowerCase() === 'pg' ? p.slice(1) : p); }],
   'youtube.com': ['youtube', 'youtube.com', (p) => (/^@[\w.%-]+$/.test(p[0] ?? '') ? p[0] : after(list('channel c user'))(p))],
   't.me': ['telegram', 't.me', one(list('share joinchat addstickers s c iv proxy'), /^\w+$/)],
 };
 NETWORKS['twitter.com'] = NETWORKS['x.com']; NETWORKS['fb.com'] = NETWORKS['facebook.com'];
+const SAME_HOST = /^((www|m|mobile|web|mbasic|touch|[a-z]{2}(-[a-z]{2})?)\.)?$/; // help., developers. and pic. are not where accounts live
 // The account a link belongs to: { name, url }, or null when it is not one
 export function socialOf(link) {
   let u; try { u = new URL(String(link ?? '').replaceAll('&amp;', '&').replace(/^\/\//, 'https://')); } catch { return null; }
-  const host = u.hostname, short = host.split('.').slice(-2).join('.'); if (!/^https?:$/.test(u.protocol) || !Object.hasOwn(NETWORKS, short) || host.split('.').length > 3) return null;
+  const host = u.hostname, short = host.split('.').slice(-2).join('.'); if (!/^https?:$/.test(u.protocol) || !Object.hasOwn(NETWORKS, short) || !SAME_HOST.test(host.slice(0, -short.length))) return null;
   const [name, home, pick] = NETWORKS[short], path = pick(u.pathname.split('/').filter(Boolean), u.searchParams);
   return path && !BUILDERS.has(path.replace('@', '').toLowerCase()) ? { name, url: `https://${home}/${path}` } : null;
 }
@@ -161,8 +167,10 @@ function extractIdentity(html) {
   }
   return { name, company };
 }
+const EXAMPLE_RE = /\bplaceholder\s{0,5}=\s{0,5}(?:"[^"]{0,300}"|'[^']{0,300}')/gi; // the example in an empty box of a form
 export function extract(html, domain) {
   if (!html) return { emails: [], phones: [], socials: {}, title: '', name: '', company: '' };
+  html = html.replace(EXAMPLE_RE, '');
   const emails = new Set(), phones = new Set();
   let m;
   while ((m = MAILTO_RE.exec(html)) !== null) emails.add(m[1]);
