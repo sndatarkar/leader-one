@@ -70,15 +70,43 @@ const JUNK = [
 const EMAIL_RE  = /(?<![a-zA-Z0-9._%+\-])[a-zA-Z0-9._%+\-]{1,64}@[a-zA-Z0-9.\-]{1,255}\.[a-zA-Z]{2,24}/g; // the limits keep a crafted page from freezing the app
 const MAILTO_RE = /mailto:([^"'?<>\s]+)/gi;
 const TEL_RE    = /tel:([+\d][\d\s\-().]{6,40}\d)/gi;
-const SOCIAL_RES = {
-  linkedin:  /https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/(?:in|company)\/[A-Za-z0-9._%\-]+/gi,
-  instagram: /https?:\/\/(?:www\.)?instagram\.com\/[A-Za-z0-9._]+/gi,
-  twitter:   /https?:\/\/(?:www\.)?(?:twitter|x)\.com\/[A-Za-z0-9_]+/gi,
-  facebook:  /https?:\/\/(?:www\.)?facebook\.com\/[A-Za-z0-9.\-]+/gi,
-  youtube:   /https?:\/\/(?:www\.)?youtube\.com\/(?:@|channel\/|c\/)[A-Za-z0-9._\-]+/gi,
-  whatsapp:  /https?:\/\/(?:wa\.me|api\.whatsapp\.com)\/[^"'<>\s]+/gi,
-  telegram:  /https?:\/\/t\.me\/[A-Za-z0-9_]+/gi,
+const WHATSAPP_ALL_RE = /https?:\/\/(?:wa\.me|api\.whatsapp\.com)\/[^"'<>\s]+/gi;
+
+// ---------- social accounts ----------
+const SOCIAL_RE = /(?:https?:)?\/\/(?:[a-z0-9-]{1,20}\.)?(?:(?:linkedin|instagram|twitter|x|facebook|fb|youtube)\.com|t\.me)\/[^"'<>\s\\]{1,300}/gi;
+const list = (s) => new Set(s.trim().split(/\s+/)), one = (no, ok = /^[\w.%-]+$/) => (p) => (ok.test(p[0] ?? '') && !no.has(p[0].toLowerCase()) ? p[0] : null);
+const after = (first, n = 2) => (p) => (first.has(p[0]?.toLowerCase()) && p.length >= n ? p.slice(0, n).join('/') : null);
+const BUILDERS = list('wix wixcom wordpress wordpressdotcom wordpresscom squarespace godaddy shopify'); // their own accounts stand in the pages people make with them
+// For each network its name, its address, and the part of a path that is an account. Share buttons, posts and tracking codes are not
+const facebookName = one(list('tr sharer share dialog plugins login home help policies privacy groups events watch hashtag photo photos story permalink reel media marketplace gaming business l people pages p'), /^(?!.*\.php$)[\w.%-]+$/i);
+const NETWORKS = {
+  'linkedin.com': ['linkedin', 'linkedin.com', after(list('in company school'))],
+  'instagram.com': ['instagram', 'instagram.com', one(list('p reel reels tv explore accounts stories share developer about legal'), /^[\w.]+$/)],
+  'x.com': ['twitter', 'x.com', one(list('intent share home hashtag search i login signup tos privacy explore'), /^\w+$/)],
+  'facebook.com': ['facebook', 'facebook.com', (p, q) => { const id = q.get('id');
+    if (p[0]?.toLowerCase() === 'profile.php') return /^\d+$/.test(id ?? '') ? `profile.php?id=${id}` : null;
+    return after(list('people pages'), p[1]?.toLowerCase() === 'category' ? 4 : 3)(p) ?? after(list('p'))(p) ?? facebookName(p); }],
+  'youtube.com': ['youtube', 'youtube.com', (p) => (/^@[\w.%-]+$/.test(p[0] ?? '') ? p[0] : after(list('channel c user'))(p))],
+  't.me': ['telegram', 't.me', one(list('share joinchat addstickers s c iv proxy'), /^\w+$/)],
 };
+NETWORKS['twitter.com'] = NETWORKS['x.com']; NETWORKS['fb.com'] = NETWORKS['facebook.com'];
+// The account a link belongs to: { name, url }, or null when it is not one
+export function socialOf(link) {
+  let u; try { u = new URL(String(link ?? '').replaceAll('&amp;', '&').replace(/^\/\//, 'https://')); } catch { return null; }
+  const host = u.hostname, short = host.split('.').slice(-2).join('.'); if (!/^https?:$/.test(u.protocol) || !Object.hasOwn(NETWORKS, short) || host.split('.').length > 3) return null;
+  const [name, home, pick] = NETWORKS[short], path = pick(u.pathname.split('/').filter(Boolean), u.searchParams);
+  return path && !BUILDERS.has(path.replace('@', '').toLowerCase()) ? { name, url: `https://${home}/${path}` } : null;
+}
+// Links to { network: [address] }, at most 3 of each
+function accounts(links) {
+  const out = {}; for (const { name, url } of links.map(socialOf).filter(Boolean)) { const had = out[name] ??= []; if (had.length < 3 && !had.some(x => x.toLowerCase() === url.toLowerCase())) had.push(url); }
+  return out;
+}
+// What was saved for a find, without what is not an account. Before 2027 share buttons were saved too
+export function cleanSocials(saved) {
+  const links = (v) => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : []), { whatsapp, ...rest } = saved && typeof saved === 'object' ? saved : {}, chats = links(whatsapp);
+  return { ...accounts(Object.values(rest).flatMap(links)), ...(chats.length && { whatsapp: chats }) };
+}
 
 function cleanEmails(set, domain) {
   let list = [...set]
@@ -107,15 +135,12 @@ function extractIdentity(html) {
 }
 export function extract(html, domain) {
   if (!html) return { emails: [], phones: [], socials: {}, title: '', name: '', company: '' };
-  const emails = new Set(), phones = new Set(), socials = {};
+  const emails = new Set(), phones = new Set();
   let m;
   while ((m = MAILTO_RE.exec(html)) !== null) emails.add(m[1]);
   while ((m = EMAIL_RE.exec(html))  !== null) emails.add(m[0]);
   while ((m = TEL_RE.exec(html))    !== null) phones.add(m[1]);
-  for (const [k, re] of Object.entries(SOCIAL_RES)) {
-    const found = html.match(re);
-    if (found) socials[k] = [...new Set(found)].slice(0, 3);
-  }
+  const chats = [...new Set(html.match(WHATSAPP_ALL_RE))].slice(0, 3), socials = { ...accounts(html.match(SOCIAL_RE) ?? []), ...(chats.length && { whatsapp: chats }) };
   const t = html.match(/<title[^<>]{0,300}>([^<]{0,200})<\/title>/i);
   const id = extractIdentity(html);
   return { emails: cleanEmails(emails, domain), phones: cleanPhones(phones), socials, title: t ? t[1].trim() : '', ...id };
