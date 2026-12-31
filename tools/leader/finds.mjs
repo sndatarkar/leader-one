@@ -1,6 +1,6 @@
 // The businesses Leader found: the list with its filters, one of them, and what a person decides about it.
 import { RAJMUDRA } from '../../base/brands.mjs';
-import { bySource, readContacts, visible } from '../../base/customers.mjs';
+import { bySource, isOf, readContacts, visible } from '../../base/customers.mjs';
 import { chatOf, findCheck } from '../../base/dnc.mjs';
 import { socialsOf } from '../../base/contacts.mjs';
 import { labelsOf, scoresOn, scoring } from '../../base/lead-scores.mjs';
@@ -31,11 +31,12 @@ const FILTERS = {
 };
 const SORTS = { reviews: 'review_count DESC', rating: 'rating DESC, review_count DESC', name: 'name COLLATE NOCASE', fit: 'fit_score DESC, score DESC' };
 const FINDS = `key NOT LIKE 'customer:%'`; // those are people somebody added by hand
-export function select(b, f, { limit = -1, offset = 0, only = '1=1' } = {}) {
+// old: the page from before, which keeps its grades and its order
+export function select(b, f, { limit = -1, offset = 0, only = '1=1', old = false } = {}) {
   const where = [only], args = {};
   for (const [k, [sql, of = String]] of Object.entries(FILTERS)) if (String(f[k] ?? '').trim()) { where.push(sql); args[k] = of(f[k]); }
   if (['0', '1'].includes(String(f.email ?? ''))) where.push(`COALESCE(email,'')${String(f.email) === '1' ? '<>' : '='}''`);
-  const on = scoresOn(b), brand = on ? String(f.brand ?? '').trim() : '', best = on && orderBy(b, brand); // a brand, 'both' or 'none'
+  const on = !old && scoresOn(b), brand = on ? String(f.brand ?? '').trim() : '', best = on && orderBy(b, brand); // a brand, 'both' or 'none'
   if (brand) where.push(labelled(b, brand)); if (on && /^\d{1,3}$/.test(f.min ?? '')) where.push(`${best.replace(/ DESC$/, '')}>=${Number(f.min)}`);
   const from = `FROM gmaps_leads l WHERE ${where.join(' AND ')}`, sort = Object.hasOwn(SORTS, f.sort ?? '') ? SORTS[f.sort] : best || 'tw_score DESC';
   return { rows: b.db.prepare(`SELECT * ${from} ORDER BY ${sort}, key LIMIT @limit OFFSET @offset`).all({ ...args, limit, offset }), total: b.db.prepare(`SELECT COUNT(*) n ${from}`).get(args).n };
@@ -87,7 +88,7 @@ export function read(b, key, user) {
   const l = oneOf(b, key); if (!l || l.key.startsWith('customer:')) return GONE;
   const row = shaper(b, user, [l.key])(l), kind = classifyWeb(l.website), job = l.job_id && stateOf(b).q.getJob.get(l.job_id), why = json(l.grade_json || '{}', {}).reasons ?? json(l.score_reasons_json || '[]', []);
   return { ...row, email: l.email || '', address: l.address || '', phone: l.phone || '', whatsapp: row.never ? null : whatsappOf(l), website: web(l.website), webKind: kind.kind, webName: kind.platform || '', mapsUrl: web(l.maps_url), booking: web(l.booking_link), hasBooking: l.has_booking || 'UNKNOWN', ...socialsOf(l), ...(row.scores && partsOf(b, l.key)),
-    why: Array.isArray(why) ? why.map(String) : [], say: row.never ? '' : l.tw_pitch || '', notes: l.notes || '', foundAt: l.first_seen, seenAt: l.last_seen, search: job ? { id: job.id, name: json(job.params_json || '{}', {}).queries?.[0] ?? 'Search' } : null };
+    why: Array.isArray(why) ? why.map(String) : [], say: row.never ? '' : l.tw_pitch || '', notes: l.notes || '', statusAtCustomer: atCustomer(b, l.key), foundAt: l.first_seen, seenAt: l.last_seen, search: job ? { id: job.id, name: json(job.params_json || '{}', {}).queries?.[0] ?? 'Search' } : null };
 }
 
 // The one with this short code in its address. ponytail: works out the code of every find, about 0.1 seconds for ten thousand. A column when that gets slow
@@ -135,13 +136,16 @@ export function show(b, key, user) {
   const l = oneOf(b, key); if (!l) return GONE; if (!l.not_fit_at) return { ok: true, said: 'Back in the list' };
   return change(b, l.key, user, () => { b.db.prepare('UPDATE gmaps_leads SET not_fit_at=NULL WHERE key=?').run(l.key); return { ok: true, said: 'Back in the list' }; });
 }
+// Kept for another brand than Rajmudra: the status in Leader's table is Rajmudra's, so theirs is changed at the customer. Only with the new scores, which give the labels
+const atCustomer = (b, key) => { if (!scoresOn(b)) return false; const id = bySource(b, 'leader', key), { label } = labelsOf(b, [key]).get(key); return !!id && label.length > 0 && !label.includes(RAJMUDRA) && !isOf(b, id, RAJMUDRA); };
 // The status and the note. The shared list of customers follows
 export function save(b, key, { status, notes } = {}, user) {
   const l = oneOf(b, key); if (!l) return GONE; const was = l.outreach_status || 'new', to = String(status || was);
-  if (status && !isOldWord(to)) return { error: 'No such status.' }; const text = notes == null ? l.notes || '' : String(notes).slice(0, 10_000);
+  if (status && !isOldWord(to)) return { error: 'No such status.' }; if (status && atCustomer(b, l.key)) return { error: 'They belong to another brand. Open the customer to change the status.' }; const text = notes == null ? l.notes || '' : String(notes).slice(0, 10_000);
   return change(b, l.key, user, () => {
     const now = b.now(), next = to === 'new' && was === 'drafted' ? was : to; // the new screen shows "drafted" as not contacted
     stateOf(b).q.updateOutreach.run({ key: l.key, outreach_status: next, notes: text, contacted_at: next !== 'new' && !l.contacted_at ? now : l.contacted_at || null }); // the day of the first contact
+    if (atCustomer(b, l.key)) return { ok: true, said: 'Saved' }; // the status of the find says nothing about the other brand
     b.log({ userId: user.id, action: 'status', leadKey: l.key, detail: { from: was, to: next } }); followLead(b, l.key, user);
     return { ok: true, said: 'Saved' };
   });
@@ -152,7 +156,7 @@ const AT_ONCE = 5;
 // Reads the websites of finds without an email. At most 500 at a time, best first
 export function lookForContacts(b, { grade, priority, limit } = {}) {
   const max = Math.min(500, Math.max(1, Math.trunc(Number(limit)) || 100)), args = { limit: max }, where = [`enrich_status IN ('pending','no_contact','error')`, VISIBLE, `COALESCE(website,'')<>''`];
-  const on = scoresOn(b); if (on) grade = priority = null; // the new scores have no grades
+  const on = scoresOn(b);
   if (grade) { where.push('tw_grade=@grade'); args.grade = String(grade); } if (priority) { where.push('tw_priority=@priority'); args.priority = String(priority); }
   const rows = b.db.prepare(`SELECT * FROM gmaps_leads l WHERE ${where.join(' AND ')} ORDER BY ${on ? orderBy(b) : 'tw_score DESC'}, key LIMIT @limit`).all(args);
   const end = work(b, 'contacts', async (step) => {

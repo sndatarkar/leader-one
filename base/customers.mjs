@@ -186,6 +186,8 @@ export function change(b, id, details, user, tool = 'base') {
 // lost: from any but client. After lost, only a new talk moves on
 const forward = (from, to) => (to === 'lost' ? from !== 'client' : from === 'lost' ? ['replied', 'interested', 'client'].includes(to) : STEPS.indexOf(to) > STEPS.indexOf(from));
 
+// Whether this customer has something to do with a brand. Everyone else is "new" there
+export const isOf = (b, id, brandId) => !!ask(b, 'SELECT 1 FROM customer_brands WHERE brand_id=? AND customer_id IN (SELECT value FROM json_each(?))').get(brandId, JSON.stringify(group(b, id).map(c => c.id)));
 export function setStatus(b, id, brandId, status, user, { tool = 'base' } = {}) {
   if (!STATUSES.includes(status)) throw new Error(`"${status}" is not a status`); if (!ask(b, 'SELECT 1 FROM brands WHERE id=?').get(brandId)) throw new Error('no such brand');
   return visible(b, id, user).length ? moveStatus(b, id, brandId, status, { user, tool }) : GONE;

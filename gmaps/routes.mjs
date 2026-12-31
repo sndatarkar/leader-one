@@ -60,8 +60,8 @@ export function makeLeaderRoutes({ b, readBody, lists }) {
     if (is('POST', '/api/gmaps/grade-all')) { const id = Number(url.searchParams.get('job_id')) || 0; return json(200, { graded: gradeAll(q, id ? q.leadsByJob.all(id) : q.allLeads.all()), scope: id ? `job ${id}` : 'all' }); }
     if (is('POST', '/api/gmaps/tw-regrade-all')) return json(200, await regradeAll(q, webOf(b)));
     const page = { limit: Math.min(2000, Number(url.searchParams.get('limit')) || 500), offset: Number(url.searchParams.get('offset')) || 0 };
-    if (is('GET', '/api/gmaps/leads')) return json(200, select(b, { ...filters(url, booking), sort: 'fit' }, page));
-    if (is('GET', '/api/gmaps/tw-leads')) return json(200, select(b, filters(url, website), page));
+    if (is('GET', '/api/gmaps/leads')) return json(200, select(b, { ...filters(url, booking), sort: 'fit' }, { ...page, old: true }));
+    if (is('GET', '/api/gmaps/tw-leads')) return json(200, select(b, filters(url, website), { ...page, old: true }));
     const load = req.method === 'GET' && p.match(/^\/api\/gmaps\/(tw-)?export\.(csv|json)$/);
     if (load) {
       const raw = url.searchParams.get('raw') === '1', f = load[1] ? filters(url, website) : { ...filters(url, booking), sort: 'fit' }, product = load[1] ? 'timewheel' : undefined;
