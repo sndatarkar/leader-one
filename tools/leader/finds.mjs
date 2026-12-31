@@ -66,7 +66,7 @@ export function finds(b, query, user) {
 // New to check: nobody kept, hidden or worked on them, and they may be contacted
 function* fresh(b) { const isBlocked = findCheck(b); for (const l of untouched(b)) if (!isBlocked(l)) yield l; }
 export const toCheck = (b) => { let n = 0; for (const _ of fresh(b)) n++; return n; };
-export function newOnes(b, user) { const rows = []; let total = 0; for (const l of fresh(b)) { total++; if (rows.length < PAGE) rows.push(l); } return { rows: rows.map(shaper(b, user, rows.map(l => l.key))), total }; }
+export function newOnes(b, user) { const rows = []; let total = 0; for (const l of fresh(b)) { total++; if (rows.length < PAGE) rows.push(oneOf(b, l.key)); } return { rows: rows.map(shaper(b, user, rows.map(l => l.key))), total }; }
 
 export function counts(b) {
   const by = (col, more = '') => b.db.prepare(`SELECT ${col} name, COUNT(*) n FROM gmaps_leads WHERE ${VISIBLE} AND COALESCE(${col},'')<>'' GROUP BY 1 ORDER BY n DESC, 1 ${more}`).all().map(r => ({ ...r })), n = (cond, seen = VISIBLE) => b.db.prepare(`SELECT COUNT(*) n FROM gmaps_leads WHERE ${seen} AND ${cond}`).get().n;
