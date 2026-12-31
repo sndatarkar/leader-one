@@ -171,9 +171,9 @@ export function noFirst(O, email, key = '') {
   return oldSend(O, same) || !!row(O, `SELECT 1 FROM messages WHERE lower(to_email)=? AND kind='first' AND test=0 AND status IN ('sending','sent','unsure')`, same)
     || !!row(O, `${HALTED} AND x.same=?1 AND COALESCE(c.joined_to,c.id) NOT IN (SELECT COALESCE(o.joined_to,o.id) FROM customer_sources r JOIN customers o ON o.id=r.customer_id WHERE r.tool='leader' AND r.ref=?2) LIMIT 1`, same, String(key ?? ''));
 }
-// Finds that nobody has kept, hidden or worked on, best first. key: is this one still like that?
+// Finds that nobody has kept, hidden or worked on, best first, with only what the Never contact check reads, because a whole find is long. key: is this one still like that?
 const UNTOUCHED = `l.not_fit_at IS NULL AND l.key NOT LIKE 'customer:%' AND l.key NOT IN (SELECT ref FROM customer_sources WHERE tool='leader') AND NOT ${WORKED}`;
-export const untouched = (O) => O.db.prepare(`SELECT l.* FROM gmaps_leads l WHERE ${UNTOUCHED} ORDER BY ${scoresOn(O) ? `${BEST} DESC` : 'l.tw_score DESC'}, l.review_count DESC, l.key`).iterate();
+export const untouched = (O) => O.db.prepare(`SELECT l.key, l.email, l.phone, l.whatsapp, l.website FROM gmaps_leads l WHERE ${UNTOUCHED} ORDER BY ${scoresOn(O) ? `${BEST} DESC` : 'l.tw_score DESC'}, l.review_count DESC, l.key`).iterate();
 export const isUntouched = (O, key) => !!row(O, `SELECT 1 FROM gmaps_leads l WHERE l.key=? AND ${UNTOUCHED}`, String(key));
 // After a person kept a find: it belongs to that customer, also when they had another find already
 export function linkFind(b, id, key) {

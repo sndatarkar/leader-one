@@ -5,7 +5,7 @@ import { websiteOf } from './website.mjs';
 import { group, visible } from './customers.mjs';
 import { line } from './history.mjs';
 import { skipWaiting } from './old-work.mjs';
-import { together } from './together.mjs';
+import { ask, together } from './together.mjs';
 import { samePhone } from './text.mjs';
 import { note, noteRow } from './undo.mjs';
 
@@ -24,23 +24,32 @@ export function related(domains, alone = []) {
 }
 export const websiteBlocks = (O) => related(bySite(O), byEmail(O));
 
-const find = (O, email, phone) => O.db.prepare(`SELECT id FROM dnc WHERE (?1<>'' AND email=?1) OR (?2<>'' AND phone=?2) LIMIT 1`).get(email, phone);
+const find = (O, email, phone) => ask(O, `SELECT id FROM dnc WHERE (?1<>'' AND email=?1) OR (?2<>'' AND phone=?2) LIMIT 1`).get(email, phone);
 // Someone whose details were deleted is remembered only as a keyed hash of their email. The key is made once and
 // stays in leads.db, so a restored backup still knows them.
 export function hashOf(O, email, make = false) {
   let key = O.getSetting('dncKey'); if (!key && make) O.setSetting('dncKey', key = crypto.randomBytes(32).toString('hex'));
-  return key && email ? crypto.createHmac('sha256', key).update(email).digest('hex') : null;
+  return scramble(key, email);
 }
+const scramble = (key, same) => (key && same ? crypto.createHmac('sha256', key).update(same).digest('hex') : null);
 // Whether a number or an address is known only in its scrambled form: from someone who was deleted, or from a blocked private entry
-export function scrambled(O, same) { const h = hashOf(O, same); return !!h && !!O.db.prepare('SELECT 1 FROM dnc WHERE email_hash=?1 UNION ALL SELECT 1 FROM never_sites WHERE website=?1').get(h); }
+export const scrambled = (O, same) => scrambledCheck(O)(same);
+// The same for many: the key and the scrambled entries are read one time
+function scrambledCheck(O) {
+  let all, key;
+  return (same) => {
+    if (!same) return false; all ??= new Set(ask(O, `SELECT email_hash h FROM dnc WHERE email_hash IS NOT NULL UNION SELECT website FROM never_sites WHERE instr(website,'.')=0`).all().map(r => r.h));
+    return all.size > 0 && all.has(scramble(key ??= O.getSetting('dncKey'), same));
+  };
+}
 export const isDnc = (O, who) => dncCheck(O)(who);
-// The same for many people at once: the list of websites is read one time
+// The same for many people at once: the websites and the scrambled entries are read one time. So make a new one for each task, and never keep it
 export function dncCheck(O) {
-  let blocks, at;
+  let blocks, at; const known = scrambledCheck(O);
   return ({ email, phone, domain } = {}) => {
     const site = websiteOf(domain).website, e = mail(email), p = last10(phone);
-    return !!find(O, e, p) || scrambled(O, e) || scrambled(O, p) || (!!site && (blocks ??= websiteBlocks(O))(site))
-      || (!!domain && !!O.db.prepare('SELECT 1 FROM dnc WHERE domain=?').get(mail(domain))) // a directory that Prospector blocked before those were left out
+    return !!find(O, e, p) || known(e) || known(p) || (!!site && (blocks ??= websiteBlocks(O))(site))
+      || (!!domain && !!ask(O, 'SELECT 1 FROM dnc WHERE domain=?').get(mail(domain))) // a directory that Prospector blocked before those were left out
       || (e.includes('@') && (at ??= related(bySite(O)))(e.split('@').pop())); // an address at a blocked website
   };
 }

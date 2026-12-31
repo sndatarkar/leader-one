@@ -36,7 +36,7 @@ const BACKUP_DIR = path.join(path.dirname(path.resolve(DB_FILE)), 'backups');
 const { old, found } = MAIN ? await allTools(process.env.TOOLS_DIR || TOOLS_DIR) : { old: TOOLS, found: [] }; // another folder is for tests
 const VERSION = MAIN ? codeVersion() : ''; // of the files as they are now, while they are being loaded
 const db = openDb(DB_FILE);
-db.exec('PRAGMA journal_mode = WAL');
+db.exec('PRAGMA journal_mode = WAL; PRAGMA cache_size = -65536'); // up to 64 MB of the file stays in memory. With the usual 2 MB every list read all finds from the disk again
 const fresh = !db.prepare('SELECT 1 FROM sqlite_master').get(); // a new database has nothing to save
 let copied = false; // one copy is enough: it is from before all of them
 function saveCopy([first]) {

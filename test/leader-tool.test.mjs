@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { block } from '../base/dnc.mjs';
+import { addDnc, block, hashOf } from '../base/dnc.mjs';
 import { newFinds } from '../base/old-work.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
 import { stateOf, workOf } from '../tools/leader/db.mjs';
@@ -31,6 +31,22 @@ test('new to check: best first, 50 at a time, without the ones that are kept, hi
   assert.deepEqual(Object.keys(r.rows[0]).sort(), ['area', 'customerId', 'email', 'gaps', 'grade', 'key', 'kind', 'name', 'never', 'notFit', 'priority', 'rating', 'reviews', 'score', 'status']); assert.equal(r.rows[0].score, 54); assert.equal(r.rows[0].email, true, 'only that there is one');
   assert.equal((await w.post(`${at('ChIJ/54')}/no`)).ok, true); r = await w.get('new'); assert.equal(r.total, 54); assert.equal(r.rows[0].key, 'ChIJ/53'); assert.equal(r.rows.at(-1).key, 'ChIJ/4', 'the next one came in');
   assert.equal(w.tools.today(w.gita).length, 0, 'never in Today'); assert.equal((await w.get('counts')).toCheck, 54);
+});
+
+test('counting the new ones makes ready as many statements, and reads the settings as often, for ten finds as for sixty', async (t) => {
+  const w = office(); addDnc(w.O, { email: 'gone@demo.example', hide: true }); let made = 0, asked = 0; const { prepare } = w.db, statement = Object.getPrototypeOf(w.db.prepare('SELECT 1')), { get } = statement;
+  for (let i = 0; i < 10; i++) w.find({ whatsapp: '90000 77777', website: `https://demo-${i}.example` }); await w.get('counts');
+  w.db.prepare = function (...a) { made++; return prepare.apply(this, a); }; t.after(() => { statement.get = get; }); statement.get = function (...a) { if (/FROM settings/.test(this.sourceSQL)) asked++; return get.apply(this, a); };
+  const cost = async (n) => { made = asked = 0; assert.equal((await w.get('counts')).toCheck, n); return [made, asked]; }, ten = await cost(10); delete w.db.prepare;
+  for (let i = 0; i < 50; i++) w.find({ whatsapp: '90000 77777', website: `https://more-${i}.example` }); w.db.prepare = function (...a) { made++; return prepare.apply(this, a); };
+  assert.deepEqual(await cost(60), ten);
+});
+test('someone who is known only in a scrambled form is never new to check: an address, a phone, a WhatsApp number, or a block that came a moment ago', async () => {
+  const w = office(), keep = w.find({ email: 'yes@demo.example' }), gone = w.find({ email: 'Gone@Demo.example' }), phone = w.find({ phone: '90000 55501', email: '' }), chat = w.find({ phone: '', email: '', whatsapp: 'https://wa.me/919000055502' }), site = w.find({ email: '', website: 'https://www.no-thanks.example/contact' }), late = w.find({ email: 'late@demo.example' });
+  const never = (website) => w.db.prepare('INSERT INTO never_sites (website,at) VALUES (?,1)').run(website), shown = async () => { const r = await w.get('new'); assert.equal((await w.get('counts')).toCheck, r.total); return r.rows.map(x => x.key).sort(); };
+  assert.equal((await shown()).length, 6); addDnc(w.O, { email: 'gone@demo.example', hide: true }); for (const n of ['9000055501', '9000055502']) never(hashOf(w.O, n)); never('no-thanks.example');
+  assert.deepEqual(await shown(), [keep, late].sort()); addDnc(w.O, { email: 'late@demo.example', hide: true }); assert.deepEqual(await shown(), [keep]);
+  const all = Object.fromEntries((await w.get('finds')).rows.map(x => [x.key, x.never])); assert.deepEqual([gone, phone, chat, site, late, keep].map(k => all[k]), [true, true, true, true, true, false]);
 });
 
 test('Keep makes one customer and one step for Mailer, also twice or by two people, and one Undo takes both back', async () => {
