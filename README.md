@@ -28,14 +28,10 @@ It finds businesses on Google Maps and shows which ones could use your help. Cla
 
 ## How a business becomes a client
 
-```mermaid
-flowchart LR
-    A["Find<br/>businesses nearby"] --> B["Write<br/>a personal email"]
-    B --> C["Talk<br/>answer and call"]
-    C --> D["Show<br/>a sample website"]
-    D --> E["Quote<br/>and follow up"]
-    E --> F["Report<br/>every month"]
-```
+| 1. Find | 2. Write | 3. Talk | 4. Show | 5. Quote | 6. Report |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| Businesses nearby | A personal email | Answer and call | A sample website | A price, and follow up | Every month |
+| **Leader** | **Mailer** | **Mailer, Caller** | **Maker** | **Quoter** | **Reporter** |
 
 **An example.** Leader finds *Sample Dental Care* in Sadar: 4.7 stars, no website. You click **Keep**. Claude drafts an email with three useful tips. You approve it. Two days later they answer "call me tomorrow". Caller puts the call on tomorrow's list, with what they said. They want to see something, so Maker prepares a sample website. They like it, Quoter sends the price, and they say yes. From then on, Reporter shows them each month what changed.
 
