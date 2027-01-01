@@ -12,7 +12,7 @@ export const withCheck = (text, language) => `${text}\n\n${CHECK[language]}`;
 const L = '[\\p{L}\\p{M}\\p{N}]', START = `(?<!${L})`, END = `(?!${L})`;
 const whole = (words, ends = '') => new RegExp(`${START}(?:${words.trim().split(/\s+/).map(plain).join('|')})${ends}${END}`, 'u');
 // Any ending fits a long stem. A short one takes only these, because "दर" is a rate and "दरवाजा" is a door
-const ANY = '[\\p{L}\\p{M}]*', CASE = '(?:(?:ां?)?(?:चा|ची|चे|चं|च्या|ला|ने|नी|शे|साठी|पर्यंत|पासून|मध्ये|बद्दल|नंतर|पूर्वी|भर|भरात)|ां?त)?(?:च|ही)?';
+const ANY = '[\\p{L}\\p{M}]*', CASE = '(?:(?:ां?)?(?:चा|ची|चे|चं|च्या|ला|ने|नी|शे|साठी|पर्यंत|पासून|मध्ये|बद्दल|नंतर|पूर्वी|भर|भरात|अखेर)|ां?त)?(?:च|ही)?';
 
 const BANNED = [
   /[\p{N}%\p{Sc}]/u,
@@ -21,32 +21,38 @@ const BANNED = [
   whole(`इक्कीस बाईस बाइस तेईस तेइस छब्बीस सत्ताईस सत्ताइस अट्ठाईस अठ्ठाईस अट्ठाइस अठ्ठाइस अठाईस अठाइस उनतीस उन्तीस इकतीस इकत्तीस बत्तीस तैंतीस तेंतीस तैतीस चौंतीस चौतीस पैंतीस पैतीस छत्तीस सैंतीस सैतीस अड़तीस
     उनचास उन्चास इक्यावन बावन तिरपन तिरेपन चौवन चौअन पचपन छप्पन सत्तावन अट्ठावन अठ्ठावन अठावन उनासी उन्यासी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी सतासी अट्ठासी अठ्ठासी अठासी नवासी
     एकवीस बावीस तेवीस सव्वीस सत्तावीस अठ्ठावीस अट्ठावीस अठावीस एकोणतीस एकतीस एकत्तीस तेहेतीस तेहतीस तेहत्तीस चौतिस पस्तीस सदतीस सदोतीस अडतीस एकोणपन्नास
-    एक्कावन्न एकावन्न बावन्न त्रेपन्न चोपन्न पंचावन्न छप्पन्न सत्तावन्न अठ्ठावन्न अट्ठावन्न अठावन्न एकोणसाठ एकोणसत्तर एकोणनव्वद
-    दोन तीन चार पाच सहा सात आठ नऊ दहा वीस पन्नास शंभर हजार लाख कोटी दोनदा तीनदा`, CASE), // these last ones only for their endings, such as "चारला" and "हजारांत"
-  whole('twice thrice zero'),
+    एक्कावन्न एकावन्न बावन्न त्रेपन्न चोपन्न पंचावन्न छप्पन्न सत्तावन्न अठ्ठावन्न अट्ठावन्न अठावन्न एकोणसाठ एकोणसत्तर एकोणनव्वद उन्नासी
+    हजार लाख कोटी दोनदा तीनदा तीनों चारों पांचों पाँचों सातों आठों दसों सवा सव्वा पौने पाऊण दर्जन टक्के टक्का`, CASE),
+  // The ones base does have, with an ending or joined: "चारला", "दोनशेपर्यंत", "दोनतीन"
+  new RegExp(`${START}(?:दोन|तीन|चार|पाच|सहा|सात|आठ|नऊ|दहा|अकरा|बारा|तेरा|चौदा|पंधरा|सोळा|सतरा|अठरा|एकोणीस|वीस|चोवीस|पंचवीस|तीस|पन्नास|साठ|सत्तर|नव्वद|शंभर)+(?:शे)?${CASE}${END}`, 'u'),
+  whole('साडे साढे पावणे दोघ तिघ चौघ टक्क्य टक्केवारी डझन', ANY), whole('twice thrice zero'),
   // Money
-  whole('price pricing priced cost costing costly rupee rs inr paisa paise fee charge charged charging payment pay paid paying advance budget amount rate money gst tax taxes dollar rupaye rupye rupaya hazar hazaar hajar muft', 's?'),
+  whole('price pricing priced cost costing costly rupee rs inr paisa paise fee charge charged charging payment pay paid paying advance budget amount rate money gst tax taxes bill billing invoice dollar rupaye rupye rupaya hazar hazaar hajar muft', 's?'),
   whole('किंमत किमत कीमत रुपय रुपए रुपै रूपय रूपए पैसे पैसा पैसो पैशा खर्च शुल्क निःशुल्क निशुल्क विनाशुल्क विनामूल्य बजेट बजट पेमेंट पेमेन्ट भुगतान रक्कम रकम ॲडव्हान्स अॅडव्हान्स ऍडव्हान्स एडवांस अडवांस आगाऊ चार्ज जीएसटी', ANY),
-  whole('दाम दामों दर दरें दरों भाव भावों फी फीस रु रू रेट टैक्स टॅक्स मूल्य', CASE),
+  whole('दाम दामों दर दरें दरों भाव भावों फी फीस रु रू रेट टैक्स टॅक्स मूल्य बिल बिलों', CASE),
   // Days and times
-  whole('monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun today tomorrow tonight day week weekend month year hour minute morning afternoon evening night deadline delivery deliveries daily weekly monthly yearly hourly soon shortly asap kal aaj parso udya', 's?'),
-  whole('सोमवार मंगळवार मंगलवार बुधवार गुरुवार गुरूवार बृहस्पतिवार शुक्रवार शनिवार रविवार इतवार दिवस आठवड हफ्त हप्त सप्ताह महिन महीना महीने महीनो घंटा घंटे घंटो घंट्या मिनिट मिनीट मिनट सकाळ दुपार संध्याकाळ सुबह दोपहर लवकर जल्द वीकेंड डेडलाइन डिलिव्हरी डिलीवरी डिलिवरी', ANY),
-  whole('आज उद्या परवा कल परसों परसो दिन दिनों वर्ष वर्षे वर्षं वर्षों साल सालों तास शाम दररोज दरमहा', CASE),
+  whole('monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun today tomorrow tonight day week weekend month year hour minute morning afternoon evening night deadline delivery deliveries daily weekly monthly yearly hourly seconds sec min hr noon midnight fortnight quarter instantly soon shortly asap kal aaj parso udya', 's?'),
+  whole('सोमवार मंगळवार मंगलवार बुधवार गुरुवार गुरूवार बृहस्पतिवार शुक्रवार शनिवार रविवार इतवार दिवस आठवड हफ्त हप्त सप्ताह महिन महीना महीने महीनो घंटा घंटे घंटो घंट्या मिनिट मिनीट मिनट सकाळ दुपार संध्याकाळ सुबह दोपहर रात्र लवकर जल्द शीघ्र पटकन तातडी मुदत तारीख तारख सेकंड सेकंद सेकेंड दिवश पंधरवड दरवर्ष यावर्ष दरमहिन दरआठवड वीकेंड डेडलाइन डिलिव्हरी डिलीवरी डिलिवरी', ANY),
+  whole('आज उद्या परवा कल परसों परसो दिन दिनों वर्ष वर्षे वर्षं वर्षों साल सालों तास शाम रात रातों रोज रोजाना काल दररोज दरमहा', CASE), whole('सोम मंगल बुध गुरु गुरू शुक्र शनि रवि', '\\s+को'), // "मंगल जी" is a name
   // Months. "May" is looked at on its own below
   whole('january february march april june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec'),
   whole('जनवरी फरवरी अप्रैल जुलाई अगस्त सितंबर सितम्बर अक्टूबर अक्तूबर नवंबर नवम्बर दिसंबर दिसम्बर जानेवारी फेब्रुवारी मार्च एप्रिल जुलै ऑगस्ट सप्टेंबर ऑक्टोबर नोव्हेंबर डिसेंबर', ANY),
-  whole('जून मई', CASE), whole('मे मेमध्ये मेच्या मेपर्यंत मेपासून'), // "मेला" is a fair
+  whole('जून मई', CASE), whole('मे मेमध्ये मेच्या मेपर्यंत मेपासून मेअखेर'), // "मेला" is a fair
   /(?<![\p{L}\p{N}])(?:in|by|until|till|before|after|since|early|mid|late|next|end of)[\s-]+may(?![\p{L}\p{N}])/u,
   // Promises
   whole('promise promises promised guarantee guaranteed assure assured assurance definitely certainly surely commit commitment committed pakka'),
   /(?<![\p{L}\p{N}])(?:i|we|team)(?:\s+will|\s+shall|'ll)(?![\p{L}\p{N}])/u, /(?:(?<![\p{L}\p{N}])will|(?<![\p{L}\p{N}])shall|'ll)\s+be\s+(?:\p{L}+\s+)?(?:ready|done|sent|delivered)(?![\p{L}\p{N}])/u,
+  /(?:(?<![\p{L}\p{N}])(?:am|are|is)|'m|'re|'s)\s+going\s+to(?![\p{L}\p{N}])/u,
   whole('निश्चित सुनिश्चित यकीन नक्की खात्री आश्वासन', ANY), whole('वादा वादे वचन', CASE), whole('जरूर जरुर पक्की पक्के'), // not with endings: "जरूरत" is a need
   // "I will" and "we will" are in the ending of the verb
   new RegExp(`${START}${ANY}[ऊू][ंँ]ग[ाी]${END}`, 'u'),
-  new RegExp(`${START}हम${END}[^।.!?\\n]*?(?<word>${START}${ANY}[ेए][ंँ]गे)${END}`, 'u'),
-  new RegExp(`${START}मी(?:च|ही)?${END}[^।.!?\\n]*?(?<word>${START}${ANY}(?:ईन|ेन|हीन))${END}`, 'u'),
-  // "करू शकतो" is "can", "करू इच्छितो" is "would like to", "करू का?" asks. The words that are left out aren't verbs
-  new RegExp(`${START}आम्ही(?:च|ही)?${END}[^।.!?\\n]*?(?<word>${START}(?!(?:सुरू|चालू|लागू|वस्तू|बाजू|मेनू)${END})${ANY}[ूऊ])${END}(?!\\s+(?:शक|इच्छ|का\\s*\\?))`, 'u'),
+  // Hindi often leaves "we" out ("भेज देंगे"), so it is refused unless "आप" does it. "आपको" and "आप को" are no doer, and a later "हम" takes over. चाहेंगे is "would like to"
+  new RegExp(`(?<!${START}आप(?:लोग)?${END}(?!\\s+(?:सब\\s*|सभी\\s*)?(?:को|से|का|के|की|तक|पर|में)${END})(?:(?!${START}हम(?:लोग|सब)?${END})[^।.!?\\n])*)${START}(?!चाहे[ंँ]ग)${ANY}[ेएो][ंँ]ग[ेी]${END}`, 'u'),
+  // After "मी" and "आम्ही". The words that are left out aren't verbs
+  new RegExp(`${START}(?:मी|आम्ही)(?:च|ही)?${END}[^।.!?\\n]*?(?<word>${START}${ANY}णार)${END}`, 'u'),
+  new RegExp(`${START}मी(?:च|ही)?${END}[^।.!?\\n]*?(?<word>${START}(?!(?:नवीन|मशीन|जमीन|प्राचीन|रंगीन|शौकीन|तल्लीन|विलीन|अधीन|स्वाधीन|शालीन|मलीन|चीन|सीन|स्क्रीन|ग्रीन|क्लीन|रुटीन|कॅन्टीन|नमकीन|डिझाईन|डिजाईन|साईन|फाईन|${ANY}लाईन|पेन|ट्रेन|चेन|मेन)${END})${ANY}(?:ईन|ेन|[क-ह]ीन)च?)${END}`, 'u'),
+  // "करू शकतो" is "can", "करू इच्छितो" is "would like to", "करू का" and "करू?" ask
+  new RegExp(`${START}आम्ही(?:च|ही)?${END}[^।.!?\\n]*?(?<word>${START}(?!(?:सुरू|चालू|लागू|वस्तू|बाजू|मेनू|हळू|हळूहळू|भाऊ|बंधू|हेतू|गुरू|हिंदू|लघू|धातू)च?${END})${ANY}[ूऊ]च?)${END}(?!\\s*\\?|\\s+(?:शक|इच्छ|का${END}))`, 'u'),
 ];
 // "May" in the middle of a sentence, in the letters Claude wrote. "May I" asks
 const MAY = /(?<=[^\s.!?:।][ \t]+["'“‘(]*)M(?:ay|AY)(?![\p{L}\p{N}])(?!\s+(?:I|we)\b)/u;
@@ -70,7 +76,7 @@ function wrongText(text) {
   if (guilt) return `Take out "${guilt}". Don't make them feel guilty.`;
   const word = banned(text);
   if (word) return `Take out "${word}". Name no price, day, month, time or promise. If they ask about one, set must_check.`;
-  const push = pushy(text);
+  const push = pushy(text.replace(/\bfeel free to (?=(ask|write|call|reply)\b)/gi, '')); // an invitation, not a gift
   if (push) return `Take out "${push}". No hurry, offer or boasting.`;
   return noise(text) || null;
 }
