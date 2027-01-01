@@ -43,6 +43,18 @@ test('long texts are cut first, at a space, and never in half a number', async (
   for (const at of [1480, 1490, 2980, 2990]) for (const tail of ['90000 12345', '98 76 54 32 10', '₹ 18 765', '20 thousand']) { say(pad(at) + tail + ' end'.repeat(900)); const t = await last(); assert.ok(t.length <= 1500); assert.doesNotMatch(t, /\d|₹/, `${at} ${tail}`); assert.match(t, /(word|end|\])$/); }
   say('x'.repeat(2995) + '9000012345'); assert.equal((await w.fill()).quotes[0].said.length, 11, 'the one without a space is gone'); for (let i = 0; i < 10; i++) say('1 से '.repeat(3200)); const from = performance.now(); assert.equal((await w.fill()).quotes.length, 1); await w.put(a.step, [w.one()]); assert.ok(performance.now() - from < 2000, `${performance.now() - from} ms`);
 });
+test('a price from our own list is hidden, also as a bare number', async () => {
+  const w = await desk(); await w.price({ name: 'Story', pricePaise: 200_000 }); await w.price({ name: 'Poster', pricePaise: 80_000, on: false }); await w.price({ name: 'Logo 3000', pricePaise: 300_000 }); await w.price({ name: 'Small 5', pricePaise: 500 });
+  w.askFor('A story is 2000 each, a poster 800, a website 18765 and 5 pages since 2019'); const [q] = (await w.fill()).quotes; assert.equal(q.said[1].text, 'A story is [amount] each, a poster [amount], a website [amount] and 5 pages since 2019'); assert.deepEqual(q.items.map(i => i.name), ['Website with 5 pages', 'Reel', 'Story', 'Logo [amount]', 'Small 5']);
+});
+test('a number cut out of a longer one is not sure', async () => {
+  for (const [note, because, qty, out] of [['We want twenty five reels', 'five reels', 5, 1], ['two or three reels', 'three reels', 3, 1], ['two or three reels', 'two', 2, 1], ['दोन किंवा तीन रील', 'तीन रील', 3, 1], ['a website and two reels for the shop', 'two reels', 2, 2], ['2 reels and 3 websites', '2 reels', 2, 2], ['two reels', 'two reels', 2, 2]]) {
+    const w = await desk(), a = w.askFor(note), r = await w.put(a.step, [w.one(1, { because, qty })]); assert.ok(r.ok, r.error); assert.deepEqual([w.lines(ofStep(w.b, a.step).id)[0].qty, r.check_the_number.length], [out, out === 1 ? 1 : 0], `${note}: ${because}`);
+  }
+});
+test('after two customers are joined, the same wish is not filled twice', async () => {
+  const w = await desk(), a = w.askFor(), b = w.askFor('We want a website'); assert.ok((await w.put(a.step, [w.one()])).ok); assert.deepEqual(w.refs(), [`quote:${b.step}`]); assert.ok(w.b.customers.join(b.customer, a.customer, w.owner).ok); assert.deepEqual(w.refs(), []); await w.refused(b.step, [w.one()], GONE);
+});
 test('looking writes nothing', async () => {
   const w = await desk(), a = w.askFor(), was = w.dump(); w.db.exec('PRAGMA query_only=ON'); const refs = w.refs(), r = await w.fill(); w.db.exec('PRAGMA query_only=OFF'); assert.deepEqual(refs, [`quote:${a.step}`]); assert.equal(r.quotes[0].id, a.step); assert.equal(w.count('quotes'), 0); assert.equal(w.dump(), was);
   assert.equal((await w.claude('quotes_to_fill', { count: 1 })).more, 0); w.askFor(); w.askFor(); const two = await w.claude('quotes_to_fill', { count: 1 }); assert.deepEqual([two.quotes.length, two.more], [1, 2]);
