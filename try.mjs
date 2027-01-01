@@ -378,7 +378,7 @@ function leaderScores(db) {
   const b = makeBase(initOutreach(db)); scoreSome(b, db.prepare('SELECT key FROM gmaps_leads').all().map(l => l.key));
 }
 
-const app = await startApp({ seed: fill, port: PORT, env: { PRACTICE: '1' } }).catch(e => { console.error(/already running/.test(e.message) ? `Port ${PORT} is taken. Is the practice app open already?` : e.message); process.exit(1); });
+const app = await startApp({ seed: fill, port: PORT, env: { PRACTICE: '1', ...(process.env.TRY_AGENTS === '1' && { AGENTS_OFF: '' }) } }).catch(e => { console.error(/already running/.test(e.message) ? `Port ${PORT} is taken. Is the practice app open already?` : e.message); process.exit(1); });
 await app.owner(); app.open(fillRest);
 fs.mkdirSync(path.join(app.dir, 'lists', 'demo'), { recursive: true });
 fs.writeFileSync(path.join(app.dir, 'lists', 'demo', '2026-12.csv'), 'name,website,email\nDemo Blog,https://demo-blog.example,asha@demo-blog.example\n"Sample & Sons <Shop>",https://sons.example/?a=1&b=2,hello@sons.example\n');

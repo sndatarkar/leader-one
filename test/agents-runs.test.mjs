@@ -81,6 +81,14 @@ test('a lost run is stopped and its work is free', () => {
   const again = take(); assert.deepEqual(again.refs, ['call:1']); stopLost(b); assert.equal(isRunning(b, again.id), true);
   stopLost(b, { all: true }); assert.equal(run(again.id).state, 'stopped'); assert.deepEqual(leftToday(b, 'caller'), new Set(['call:1']), 'stopped twice counts as left twice');
 });
+test('a run older than 15 minutes saves nothing, also before anyone stopped it', () => {
+  const { b, clock, take, work } = office(), r = take(); clock.t += 15 * MINUTE; assert.equal(isRunning(b, r.id), true); clock.t += 1; // the PC slept, and the connector woke up first
+  assert.equal(isRunning(b, r.id), false); assert.deepEqual(takenRefs(b, 'caller'), new Set()); assert.equal(saved(b, r.id, 'call:1'), false); refused(b, r.id, 'call:1', 'Late'); assert.deepEqual(work(r.id), [{ ref: 'call:1', state: 'taken', note: null }]);
+});
+test('work that Claude never got to is given back, and does not count as left', () => {
+  const { b, take, work } = office(); for (let i = 0; i < 3; i++) { const r = take(['call:1', 'call:2']); saved(b, r.id, 'call:2'); end(b, r.id, { state: 'stopped', back: true }); assert.deepEqual(work(r.id).map(x => x.state), ['back', 'saved']); }
+  assert.deepEqual(leftToday(b, 'caller'), new Set()); end(b, take().id, { state: 'failed' }); assert.equal(leftToday(b, 'caller').size, 0); end(b, take().id, { state: 'failed' }); assert.equal(leftToday(b, 'caller').size, 1);
+});
 test('saved stays saved when the run is stopped', () => {
   const { b, take, work } = office(), r = take(['call:1', 'call:2']); saved(b, r.id, 'call:1'); stopLost(b, { all: true });
   assert.deepEqual(work(r.id).map(x => x.state), ['saved', 'left']);
@@ -104,6 +112,10 @@ test('the day counts every run, and failures count since the last good one or Re
 test('a failure and a good run in the same moment are kept in their order', () => {
   const { b, take } = office(); end(b, take().id, { state: 'failed' }); end(b, take().id, { state: 'done' }); assert.equal(counts(b, 'caller').failedInARow, 0);
   end(b, take().id, { state: 'failed' }); assert.equal(counts(b, 'caller').failedInARow, 1);
+});
+test('counting stays quick after 90 days of failed runs', () => {
+  const { b, db } = office(), add = db.prepare(`INSERT INTO agent_runs (lane,tool,kind,state,started_at,ended_at) VALUES ('work','caller','call',?,?,?)`); db.exec('BEGIN'); for (let i = 0; i < 5400; i++) add.run(i === 2999 ? 'done' : 'failed', i + 1, i + 1); db.exec('COMMIT');
+  const began = performance.now(); for (let i = 0; i < 10; i++) assert.equal(counts(b, 'caller').failedInARow, 2400); const each = (performance.now() - began) / 10; assert.ok(each < 10, `${each} ms`);
 });
 test('runs older than 90 days are deleted with their work', () => {
   const { b, db, clock, ended, take } = office(); assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);

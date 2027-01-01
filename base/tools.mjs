@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mayOpen, NAMED } from './access.mjs';
+import { makeAgents } from './agents/agents.mjs';
 import { makeBase } from './base.mjs';
 import { pending, runChanges } from './changes.mjs';
 import { health } from './health.mjs';
@@ -16,7 +17,7 @@ export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)),
 const ORDER = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder']; // in the menu
 const GROUPS = ['find', 'talk', 'sell', 'keep'], ACCESS = ['team', 'owner', 'named'], NEEDS = ['mailbox', 'docker', 'chrome', 'papertrail', 'x'], METHODS = ['GET', 'POST', 'DELETE'];
 const TAKEN = ['base', 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset']; // ids in use, and addresses that server.mjs answers
-const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'running', 'history', 'health', 'routes', 'jobs', 'claude'];
+const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'running', 'history', 'health', 'routes', 'jobs', 'claude', 'agent'], AGENT = ['job', 'kinds'], KIND = ['id', 'says', 'most', 'list', 'uses', 'saves', 'hours', 'gather', 'work'];
 const text = (s) => typeof s === 'string' && s.trim() !== '', fn = (f) => typeof f === 'function', words = (a) => Array.isArray(a) && a.every(text), object = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const BASE = OLD.find(t => t.id === 'base');
 const reason = (e) => { try { return String(e?.message || e || '').slice(0, 300) || 'unknown problem'; } catch { return 'unknown problem'; } }; // a tool can throw anything
@@ -54,7 +55,27 @@ function checkParts(p) {
   const same = twice(p.routes.map(r => `${r.method} ${r.path.replace(/:[^/]+/g, ':')}`)); if (same) return `two routes are the same: ${same}`;
   if (p.jobs.some(j => !text(j?.name) || !(j.every >= 1000) || !fn(j.run)) || twice(p.jobs.map(j => j.name))) return 'each job needs its own name, every (at least 1000) and run()';
   if (p.claude.some(c => !/^[a-z][a-z_]*$/.test(c?.name) || !text(c.description) || c.inputSchema?.type !== 'object' || !jsonable(c.inputSchema) || !fn(c.run)) || twice(p.claude.map(c => c.name))) return 'each Claude action needs its own name, a description, an inputSchema of type object and run()';
-  return null;
+  return p.agent === undefined ? null : checkAgent(p.agent, p.claude.map(c => c.name));
+}
+
+// What is wrong with the agent of a tool, or null. names: the tool's own Claude actions, because an agent gets no others
+function checkAgent(a, names) {
+  if (!object(a) || !text(a.job)) return 'its agent needs a job';
+  const extra = Object.keys(a).find(k => !AGENT.includes(k)); if (extra) return `"${extra}" is not part of an agent`;
+  if (!Array.isArray(a.kinds) || !a.kinds.length) return 'the kinds of work of its agent must be a list with one or more'; const actions = (o) => object(o) && Object.values(o).every(fn);
+  for (const k of a.kinds) {
+    if (!object(k) || !/^[a-z][a-z0-9-]*$/.test(k.id)) return 'each kind of work of its agent needs an id';
+    const more = Object.keys(k).find(x => !KIND.includes(x)), h = k.hours ?? 'always'; if (more) return `"${more}" is not part of a kind of work`;
+    if (!words(k.says) || k.says.length !== 2) return `says of ${k.id} must be two texts, for one and for more`;
+    if (!Number.isInteger(k.most) || k.most < 1) return `most of ${k.id} must be a whole number from 1`;
+    if (!actions(k.uses)) return `uses of ${k.id} must be functions by the name of an action`;
+    if (!actions(k.saves) || !Object.keys(k.saves).length) return `saves of ${k.id} must be one or more functions by the name of an action`;
+    const other = [k.list, ...Object.keys(k.uses), ...Object.keys(k.saves)].find(n => !names.includes(n)); if (other !== undefined) return `its agent uses a Claude action it doesn't have: ${other}`;
+    if (h !== 'always' && !(Array.isArray(h.days) && h.days.length && h.days.every(d => Number.isInteger(d) && d >= 0 && d <= 6) && h.from >= 0 && h.from < h.to && h.to <= 1440)) return `hours of ${k.id} need days from 0 to 6, and from and to in minutes`;
+    if (k.gather !== undefined && typeof k.gather !== 'boolean') return `gather of ${k.id} must be true or false`;
+    if (!fn(k.work)) return `work() of ${k.id} is missing`;
+  }
+  return twice(a.kinds.map(k => k.id)) ? 'each kind of work of its agent needs its own id' : null;
 }
 
 // Every folder in dir, in order: { id, tool, why }. why: what is wrong. Such a tool is shown, and not used
@@ -76,8 +97,8 @@ export function changeTools(db, found, { before = () => {}, now, log = console.e
   for (const f of found) if (!f.why) try { runChanges(db, [f.tool], { before, now }); } catch (e) { f.why = reason(e); log(`${f.name} couldn't start: ${f.why}`); }
 }
 
-// outside: see makeBase
-export function makeTools({ O, found, now = Date.now, outside, log = console.error }) {
+// outside: see makeBase. program, connector and version: see makeAgents
+export function makeTools({ O, found, now = Date.now, outside, log = console.error, program, connector, version }) {
   const { db } = O, base = makeBase(O, now, outside), names = new Set(), running = new Set();
   const own = { id: 'base', name: NAME, tool: { id: 'base', access: 'team' }, parts: null };
   const isOn = (id) => !O.getSetting('toolsOff', []).includes(id); // asked each time: the app and Claude's connection are two programs
@@ -177,12 +198,15 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
 
   // Claude works for the owner, so a tool with named people is open to it only when an active owner is one of them
   const owners = () => db.prepare(`SELECT id, role, active FROM users WHERE role='owner' AND active=1`).all();
-  const forClaude = (t) => { const p = parts(t); return p && owners().some(u => mayOpen(db, u, t.tool)) ? p.claude.map(c => ({ t, c })) : []; };
+  const forOwner = (t) => owners().some(u => mayOpen(db, u, t.tool)), forClaude = (t) => { const p = parts(t); return p && forOwner(t) ? p.claude.map(c => ({ t, c })) : []; };
   const claude = {
     list: () => all.flatMap(forClaude).map(({ c: { run, ...c } }) => c),
     // null: no tool has it now
     async call(name, args = {}) { const hit = all.flatMap(forClaude).find(x => x.c.name === name); if (!hit) return null; try { return await hit.c.run(object(args) ? args : {}) ?? { ok: true }; } finally { tidy(hit.t); } },
   };
+
+  // Claude's connection makes these too, but starts nothing: only the app calls look(), and only a person runNow()
+  const agents = makeAgents(base, { toolsWithAgent: () => all.filter(t => parts(t)?.agent && forOwner(t)).map(t => ({ id: t.id, name: t.name, access: t.tool.access, agent: t.parts.agent })), program, connector, version, log });
 
   // For the menu and Settings: every tool this person may open
   function menu(user) {
@@ -197,10 +221,11 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     const t = all.find(x => x.id === id); if (!t) return { error: "Can't find that tool." };
     O.setSetting('toolsOff', [...O.getSetting('toolsOff', []).filter(x => x !== id), ...(on ? [] : [id])]);
     O.log({ userId: user.id, action: on ? 'tool switched on' : 'tool switched off', detail: { tool: id } });
+    if (!on) agents.stop(user, id); // off means off: what its agent is doing ends too
     parts(t); return { ok: true };
   }
   own.parts = { routes: baseRoutes(base, { menu, able, today, notes, running: runningNow, switchTool, nameOf: (id) => all.find(t => t.id === id)?.name ?? id }) };
 
-  return { base, answer, runJobs, claude, today, menu, screen, switchTool,
+  return { base, answer, runJobs, claude, agents, today, menu, screen, switchTool,
     list: () => all.map(t => ({ id: t.id, name: t.name, on: isOn(t.id), why: t.why || null })) };
 }

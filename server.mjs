@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stopLost } from './base/agents/runs.mjs';
 import { openDb, runChanges } from './base/changes.mjs';
 import { TOOLS } from './base/old-tools.mjs';
 import { allTools, changeTools, makeTools, TOOLS_DIR } from './base/tools.mjs';
@@ -174,7 +175,7 @@ if (MAIN) {
 
 // Ctrl + C or closing the window: fold recent changes back into leads.db, so that one file is complete
 for (const signal of MAIN ? ['SIGINT', 'SIGTERM', 'SIGHUP'] : []) {
-  process.once(signal, () => { try { db.close(); } catch { /* already closed */ } process.exit(0); });
+  process.once(signal, () => { tools.agents.shutdown(); try { db.close(); } catch { /* already closed */ } process.exit(0); });
 }
 
 function startWork() {
@@ -183,6 +184,10 @@ function startWork() {
   const follow = () => { try { tools.base.customers.fill(); } catch (e) { console.error('Bringing the customers up to date:', e.message); } }; follow(); setInterval(follow, 60_000);
 
   tools.runJobs(); setInterval(() => tools.runJobs(), 1000);
+
+  // Agents. No run outlives the app, so what still stands as going is over. AGENTS_OFF is for tests and the practice app
+  try { stopLost(tools.base, { all: true }); } catch (e) { console.error('Ending the runs of last time:', e.message); }
+  if (process.env.AGENTS_OFF !== '1') setInterval(() => tools.agents.look(), 10_000);
 
   // daily backup: at start, then hourly so a new day or a returning drive is picked up
   backups.run();
