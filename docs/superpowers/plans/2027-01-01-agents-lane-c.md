@@ -34,7 +34,7 @@
 | A quantity of 1 nobody said | Also marked "Check the number" | The design: otherwise it is 1 and marked |
 | Money in what people said | Shown as `[amount]`, and so is every price of our own list, also as a bare number from 100. **A number in the name of an item stays,** in names and in what was said, unless it carries a sign of money | Notes hold prices too, but the right item matters more |
 | An item with a price in its name | Kept from Claude. A person adds it | The name would show the price |
-| Items that differ only by a number, such as 5,000 and 10,000 views | The reason must hold the number of the chosen one. Otherwise refused, and it goes in `missing` | Nobody could tell which one was meant |
+| Items that differ only by a number, such as 5,000 and 10,000 views | The reason must hold the number of the chosen one, and its sentence not the number of the other, also of one that is switched off. Otherwise refused, and it goes in `missing` | Nobody could tell which one was meant |
 | Another quote of the same customer | Holds up a new one while its step is open, or while it is sent, valid and not answered | After a joining, the notes of both are in one step |
 | An address of more than 400 letters | Like a wrong GST number: left to a person with the reason | It would be offered and refused for ever |
 | A wrong GST number | Not on the list, named under `left_to_a_person` with the reason. Saving is refused with the same reason, and the quote shows it | Otherwise an agent tries the same quote all day |

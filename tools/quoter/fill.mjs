@@ -23,7 +23,7 @@ export const RULES = `You choose what goes in a quote, from our price list. A pe
 
 // ---------- money in what people said ----------
 const L = '[\\p{L}\\p{M}]', NUM = '\\p{Nd}(?:[.,]*\\p{Nd}|\\s\\p{Nd}{3}(?!\\p{Nd}))*', RANGE = `(?<!\\p{Nd}|\\p{Nd}[.,])${NUM}(?:\\s*(?:-|–|to|ते|से)\\s*${NUM}){0,2}`; // "20 000" is one number
-const SMALL = `(?:rup(?:ees?|a[iy][a-z]*)|per ?cent|रुप[यए]${L}*|टक्क${L}*|प्रतिशत${L}*|फ\u093c?ीसदी)`, BIG = `(?:thousands?|ha[jz]aa?r|lakhs?|lacs?|crores?|millions?|हज\u093c?ार${L}*|लाख${L}*|कोटी${L}*|करोड\u093c?${L}*)`, SHORT = '(?:rs|inr|usd|रु)';
+const CASH = `(?:rup(?:ees?|a[iy][a-z]*)|रुप[यए]${L}*)`, SMALL = `(?:${CASH}|per ?cent|टक्क${L}*|प्रतिशत${L}*|फ\u093c?ीसदी)`, BIG = `(?:thousands?|ha[jz]aa?r|lakhs?|lacs?|crores?|millions?|हज\u093c?ार${L}*|लाख${L}*|कोटी${L}*|करोड\u093c?${L}*)`, SHORT = '(?:rs|inr|usd|रु)';
 const AND = `(?:\\s*(?:and|आणि|और)\\s*(?=[\\p{Nd}.,]{3})${NUM})?`; // "₹500 and 900", but not "₹500 and 2 reels"
 const UNIT = `(?:\\s*(?:/-|%|(?:k|l|cr|${SMALL}|${BIG})(?!${L})|(?:[₹$€£]|${SHORT}(?!${L}))(?![\\s.:]*\\p{Nd})\\.?))`;
 const MONEY = new RegExp(`(?:[₹$€£]|(?<!${L})(?:${SHORT}|${SMALL}))\\s*[.:-]?\\s*${RANGE}${AND}${UNIT}*|${RANGE}${UNIT}+`, 'giu');
@@ -32,13 +32,15 @@ const BARE = new RegExp(NUM, 'gu'), large = (n) => { const t = plain(n); return 
 // What a number with its word is worth: "10,000", "10k" and "10 thousand" are the same. Never one with a sign of money
 const SIGN = new RegExp(`[₹$€£%]|/-|(?<!${L})(?:${SHORT}|${SMALL})(?!${L})`, 'iu'), TIMES = [[/^(k|thousand|ha[jz]|हज)/u, 1e3], [/^(l|लाख)/u, 1e5], [/^million/u, 1e6], [/^(cr|कोटी|करोड)/u, 1e7]];
 const WORTH = new RegExp(`(?<!\\p{Nd}|\\p{Nd}[.,])(${NUM})(?:\\s*(k|l|cr|${BIG})(?!${L}))?`, 'giu'), toNumber = (n) => Number(plain(n).replace(/[,\s]/g, ''));
-const worths = (s) => [...s.normalize('NFC').matchAll(WORTH)].map(([, n, word]) => toNumber(n) * (word ? TIMES.find(([re]) => re.test(plain(word)))[1] : 1));
-// A price stands in the name of an item itself
-const priced = (name) => [...name.normalize('NFC').matchAll(MONEY), ...name.normalize('NFC').matchAll(IN_WORDS)].some(m => SIGN.test(m[0]) && (/\p{Nd}/u.test(m[0]) || isNumber(m[0])));
+const worths = (s) => [...s.normalize('NFC').matchAll(WORTH)].map(([, n, word]) => Math.round(toNumber(n) * (word ? TIMES.find(([re]) => re.test(plain(word)))[1] : 1) * 100) / 100);
+// A price stands in the name of an item itself, however it is written
+const COIN = new RegExp(`\\p{Sc}|/-|(?<!${L})(?:${SHORT}|aed|eur|gbp|${CASH})(?!${L})`, 'iu'), priced = (name) => COIN.test(name) && (/\p{Nd}/u.test(name) || [...name.normalize('NFC').matchAll(IN_WORDS)].some(m => isNumber(m[0])));
 // named: numbers in the names of our items. They tell two items apart, so they stay, unless they carry a sign of money. ours: our prices, hidden also as a bare number
 export function noMoney(s, named = new Set(), ours = new Set()) {
   const stays = (m) => !SIGN.test(m) && worths(m).every(n => named.has(n));
-  const t = s.normalize('NFC').replace(MONEY, m => (stays(m) ? m : '[amount]')).replace(IN_WORDS, (all, before, unit, at, whole) => {
+  // "₹500 and 10000 views": only the first one is money
+  const hide = (m) => { if (stays(m)) return m; const before = [...m.matchAll(WORTH)].at(-2), rest = before && m.slice(before.index + before[0].length); return rest && stays(rest) ? `[amount]${rest}` : '[amount]'; };
+  const t = s.normalize('NFC').replace(MONEY, hide).replace(IN_WORDS, (all, before, unit, at, whole) => {
     if (/\p{Nd}\s?$/u.test(whole.slice(0, at))) return all; // the "thousand" of a "10 thousand" that stays
     const words = before.split(/(?<=[\s-])(?=[^\s-])/).filter(Boolean), had = words.length; while (words.length && isNumber(words.at(-1))) words.pop(); return words.length < had || HAS_BIG.test(unit) ? `${words.join('')}[amount]` : all;
   });
@@ -53,25 +55,32 @@ const cut = (s, max) => (s.length <= max ? s : s.slice(0, max).replace(/\s\S*$|(
 export const itemNumber = (place, { id, name }) => Number(`${place}${String(parseInt(crypto.createHash('sha256').update(JSON.stringify([id, name])).digest('hex').slice(0, 8), 16) % 10_000).padStart(4, '0')}`);
 const begun = (b, q) => q.state !== 'draft' || q.begun_at || q.chosen_json || q.look_first || q.discount || q.own_words || linesOf(b, q.id).length > 0;
 // What they want is in another quote that still goes on, such as after two customers were joined: their notes are in this step too then. "joined": that step opens again in a moment
-const filled = (b, ids, brandId) => b.db.prepare(`SELECT * FROM quotes q WHERE brand_id=? AND state IN ('draft','asking','approved','issued','sent') AND customer_id IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM quote_lines WHERE quote_id=q.id)`).all(brandId, JSON.stringify(ids))
+const filled = (b, ids, brandId) => b.db.prepare(`SELECT * FROM quotes q WHERE brand_id=? AND state IN ('draft','asking','approved','issued','sent') AND customer_id IN (SELECT value FROM json_each(?)) AND (chosen_json IS NOT NULL OR EXISTS (SELECT 1 FROM quote_lines WHERE quote_id=q.id))`).all(brandId, JSON.stringify(ids))
   .some(q => { if (q.state === 'sent') return !ranOut(q.valid_until, b.now()); const s = b.next.get(q.action_id, TEAM); return !!s && (!s.doneAt || s.how === 'joined'); });
-// The name without its numbers. Two items with the same one are told apart by their numbers alone
-const shape = (name) => name.normalize('NFC').toLowerCase().replace(WORTH, '#');
+// What a text says in numbers, in digits or words
+const values = (s) => [...worths(s), ...numbers(s).filter(Number.isFinite)];
+// The price list as Claude gets it. Two items whose names differ only in their numbers, or in a comma or an "s", are told apart by their numbers alone
+function shelf(b, brandId) {
+  const list = pricesOf(b, brandId), all = list.map((p, i) => {
+    const name = line(b.hidePeople(p.name)), bare = priced(name) ? name.replace(MONEY, ' ') : name, shape = bare.toLowerCase().replace(WORTH, ' # ').split(/[^\p{L}\p{M}\p{N}#]+/u).filter(Boolean).map(w => (isNumber(w) ? '#' : w.replace(/(?<=\p{L}{2})s$/u, ''))).join(' ');
+    return { p, item: itemNumber(i + 1, p), name, open: p.on && !priced(name), shape, own: new Set(values(bare)) };
+  }), twins = Map.groupBy(all, x => x.shape), lacks = (x, y) => [...x.own].filter(n => !y.own.has(n));
+  // tells: the numbers that must have been said for this one. others: those of a twin, also of one that is switched off or for a person. None of its own: nobody could tell which one was meant
+  const items = all.filter(x => x.open).flatMap(x => { const like = twins.get(x.shape).filter(y => y !== x), now = like.filter(y => y.p.on); return now.some(y => !lacks(x, y).length) ? [] : [{ ...x, tells: [...new Set(now.flatMap(y => lacks(x, y)))], others: like.map(y => lacks(y, x)).filter(o => o.length) }]; });
+  return { items, some: all.some(x => x.p.on), named: new Set(all.flatMap(x => [...x.own])), prices: new Set(list.map(p => p.pricePaise / 100).filter(n => n >= 100)) }; // under 100 it may be a number of pages
+}
 // Null when there is nothing for Claude to do. why: only a person can go on
-function look(b, step) {
+function look(b, step, shelves = new Map()) {
   if (step.type !== 'quote' || notOurs(b, step) || step.madeAt <= b.getSetting('quoterRestoredAt', 0)) return null; const c = b.customers.get(step.customerId, TEAM), brandId = step.brandId ?? RAJMUDRA; if (!c || c.never || !b.brands.own(brandId)?.quotes) return null;
-  const list = pricesOf(b, brandId), q = ofStep(b, step.id), on = list.map((p, i) => ({ p, item: itemNumber(i + 1, p), name: line(b.hidePeople(p.name)) })).filter(x => x.p.on && !priced(x.name));
-  const named = new Set(on.flatMap(x => worths(x.name))), prices = new Set(list.map(p => p.pricePaise / 100).filter(n => n >= 100)); // under 100 it may be a number of pages
+  const q = ofStep(b, step.id); if (!shelves.has(brandId)) shelves.set(brandId, shelf(b, brandId)); const { items, some, named, prices } = shelves.get(brandId);
+  if (!some || (q && begun(b, q)) || filled(b, c.ids, brandId)) return null;
   const clean = (s) => cut(noMoney(line(b.hidePeople(cut(String(s ?? ''), RAW))), named, prices), LETTERS);
-  // tells: the numbers that tell it from an item with the same name otherwise. Left out when there are none, such as "5 reels, 10 posts" and "10 reels, 5 posts": nobody could tell which one was meant
-  const items = on.flatMap(x => { const like = on.filter(y => y !== x && shape(y.name) === shape(x.name)).map(y => worths(x.name).filter(n => !worths(y.name).includes(n))); return like.some(own => !own.length) ? [] : [{ ...x, tells: [...new Set(like.flat())] }]; });
-  if (!items.length || (q && begun(b, q)) || filled(b, c.ids, brandId)) return null;
   const ours = /^(Write the quote|New version of quote .*)$/.test(step.line ?? '') ? [step.note] : [step.line, step.note];
   const past = b.history.of(c.id, TEAM).filter(h => !h.test && (h.brandId == null || h.brandId === brandId)).flatMap(h => [['customer', h.said], ['we', (['note', 'interested'].includes(h.what) || reached(h)) && h.text]].map(([who, text]) => ({ who, at: h.at, text: text || '' }))).filter(x => line(x.text)).slice(0, LINES);
   const said = [...ours.map(text => ({ who: 'we', at: step.madeAt, text })), ...past].map(({ who, at, text }) => ({ who, when: longDay(at), text: clean(text) })).filter(x => x.text); if (!said.length) return null;
-  return { ref: `quote:${step.id}`, step, q, items, named, why: gstWrong(c.gstin ?? '', stateNamed(c.state) ?? '') ?? addressWrong(c.billingAddress ?? c.address), shown: { id: step.id, name: clean(c.name), said, items: items.map(({ item, name }) => ({ item, name })) } };
+  return { ref: `quote:${step.id}`, step, q, items, named, why: gstWrong(c.gstin ?? '', stateNamed(c.state) ?? '') ?? addressWrong(c.billingAddress ?? c.address) ?? (items.length ? null : 'Every item on the price list has a price in its name, or nearly the same name as another one.'), shown: { id: step.id, name: clean(c.name), said, items: items.map(({ item, name }) => ({ item, name })) } };
 }
-const waiting = (b) => b.next.open({ tool: 'quoter', user: TEAM }).map(step => look(b, step)).filter(Boolean);
+const waiting = (b) => { const shelves = new Map(); return b.next.open({ tool: 'quoter', user: TEAM }).map(step => look(b, step, shelves)).filter(Boolean); };
 export const quotesToFill = (b) => waiting(b).filter(x => !x.why);
 
 // ---------- what may be saved ----------
@@ -84,7 +93,8 @@ const DOZEN = /^(doz|डझन|दर्जन|pairs?|जोडी|couple|amount
   const n = /^[\p{L}\p{M}]+$/u.test(t) ? Array.from({ length: LIMITS.qty }, (_, i) => i + 1).find(x => madeUpNumber(t, [String(x)]) === null) : null; return [n ?? t];
 });
 // The whole sentence around it, wherever it stands: "five reels" may be cut out of "twenty five reels" or "two, maybe five reels"
-const sentences = (because, texts) => texts.flatMap(t => places(because, t).map(({ index: from }) => { const to = from + because.length, end = t.slice(to).search(/[.!?।](\s|$)/); return t.slice(0, from).split(/[.!?।]\s/).at(-1) + t.slice(from, end < 0 ? t.length : to + end); }));
+const END = '(?<!(?<!\\p{L})(?:max|min|approx|nos?))[.!?।]', BEFORE = new RegExp(`${END}\\s`, 'iu'), AFTER = new RegExp(`${END}(?:\\s|$)`, 'iu');
+const sentences = (because, texts) => texts.flatMap(t => places(because, t).map(({ index: from }) => { const to = from + because.length, end = t.slice(to).search(AFTER); return t.slice(0, from).split(BEFORE).at(-1) + t.slice(from, end < 0 ? t.length : to + end); }));
 // Only when it is the one number there, besides those of the item's own name: "a website with 5 pages" is not five websites
 function says(because, name, qty) { const left = numbers(because); for (const n of numbers(name)) { const i = left.indexOf(n); if (i >= 0) left.splice(i, 1); } return left.length === 1 && left[0] === qty; }
 
@@ -95,8 +105,9 @@ function choose(b, x, { items, missing = [] }) {
     const at = x.items.find(y => y.item === i?.item), no = (what) => ({ error: `item ${at?.item ?? (['number', 'string'].includes(typeof i?.item) ? String(i.item).slice(0, 20) : '')}${what}`.replace('  ', ' ') }), because = typeof i?.because === 'string' ? line(i.because) : ''; if (!at) return no(' is not on the list. Use a number from "items", or leave it out.'); if (chosen.some(y => y.p === at.p)) return no(' is in here twice. Keep one.');
     if (!Number.isInteger(i.qty) || i.qty < 1 || i.qty > LIMITS.qty) return no(`: qty is a whole number from 1 to ${LIMITS.qty}.`);
     if (because.length < 3 || because.length > BECAUSE || !/\p{L}/u.test(because.replace(/\[(amount|phone|email)\]/g, '')) || !texts.some(t => places(because, t).length)) return no(`: because must be 3 to ${BECAUSE} letters, copied word for word from one text in "said". Or leave the item out.`);
-    if (!at.tells.every(n => [...worths(because), ...numbers(because)].includes(n))) return no(': because must hold the number that tells it from an item with nearly the same name. Nobody said it? Then put what they want in missing.');
-    const sure = [because, ...sentences(because, texts)].every(t => says(t, at.p.name, i.qty)); chosen.push({ ...at, qty: sure ? i.qty : 1, because, check: !sure });
+    if (!at.tells.every(n => values(because).includes(n))) return no(': because must hold the number that tells it from an item with nearly the same name. Nobody said it? Then put what they want in missing.');
+    const around = sentences(because, texts); if (around.some(t => at.others.some(o => o.every(n => values(t).includes(n))))) return no(': the same sentence holds the number of an item with nearly the same name, so nobody can tell which one they want. Put it in missing.');
+    const sure = [because, ...around].every(t => says(t, at.p.name, i.qty)); chosen.push({ ...at, qty: sure ? i.qty : 1, because, check: !sure });
   }
   for (const [n, m] of missing.entries()) {
     const t = typeof m === 'string' ? line(m) : '', no = (what) => ({ error: `missing ${n + 1}: ${what}` }); if (!/\p{L}/u.test(t) || t.length > MISSING.letters) return no(`say what it is, in 1 to ${MISSING.letters} letters.`); if (b.hidePeople(t) !== t) return no('leave out phone numbers and email addresses.');
