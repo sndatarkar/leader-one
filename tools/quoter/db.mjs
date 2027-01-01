@@ -34,6 +34,12 @@ export const changes = [{ n: 1, name: 'quotes', up(db) {
   addColumns(db, 'quotes', [['begun_at', 'INTEGER'], ['chosen_json', 'TEXT']]);
   if (db.prepare('SELECT 1 FROM quotes LIMIT 1').get()) db.exec('UPDATE quotes SET begun_at=created_at'); // an older trigger reads customers, so without that table even an empty update fails
   db.exec(`${refuse('chosen', 'quotes', `NEW.chosen_json IS NOT NULL AND NEW.chosen_json IS NOT OLD.chosen_json AND (NEW.state<>'draft' OR OLD.begun_at IS NOT NULL)`, 'the agent only fills a quote nobody began')}`);
+} }, { n: 3, name: 'who wrote it', up(db) {
+  // agent, agent_run: who chose the items, or wrote the words that stand in an email now. Empty in older rows: nobody knows
+  // filled_text: the items as the agent chose them, without a price. version: one higher each time Claude wrote, or a person put the earlier text back
+  // touched_at: when a person first changed, approved or commented on what an agent wrote. back_why: what the checker found wrong, until it is written again. written_json: see written.mjs
+  addColumns(db, 'quotes', [['agent', 'TEXT'], ['agent_run', 'INTEGER'], ['filled_text', 'TEXT']]);
+  addColumns(db, 'quote_mails', [['agent', 'TEXT'], ['agent_run', 'INTEGER'], ['touched_at', 'INTEGER'], ['back_why', 'TEXT'], ['version', 'INTEGER NOT NULL DEFAULT 0'], ['written_json', 'TEXT']]);
 } }];
 
 // An old copy doesn't know what left since. A quote without a number is approved again, one with a number keeps it, and a person looks first whether it left.
