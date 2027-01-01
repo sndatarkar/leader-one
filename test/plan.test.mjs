@@ -105,8 +105,9 @@ test('a limit of nothing, or a rate of nothing, has no later day', () => {
 });
 test('a goal far too large is answered at once', () => { const at = performance.now(), r = ask({ goal: { clients: 9_000_000_000, have: 0 } }); assert.equal(r.can, false); assert.equal(r.fewer, 6); assert.ok(performance.now() - at < 500); });
 test('a goal can also be answers or calls held', () => {
-  const r = ask({ goal: { calls: 16, have: 0 }, rates: { answers: { guess: 0.5 }, emails: { guess: 0.1 }, finds: { guess: 0.5 } } }); assert.deepEqual(ns(r), { answers: 3, emails: 40, finds: 80 }); assert.match(r.says, /16 calls/);
-  assert.deepEqual(Object.keys(ask({ goal: { answers: 32, have: 0 } }).week), ['emails', 'finds']); assert.match(ask({ goal: { clients: 1, have: 0 } }).says, /1 client by/);
+  const r = ask({ goal: { calls: 16, have: 0 }, rates: { answers: { guess: 0.5 }, emails: { guess: 0.1 }, finds: { guess: 0.5 } } }); assert.deepEqual(ns(r), { calls: 2, answers: 3, emails: 40, finds: 80 }); assert.match(r.says, /16 calls/); assert.equal(r.week.calls.guess, false, 'the goal itself is no guess');
+  const much = ask({ goal: { calls: 100, have: 0 }, by: from + 14 * DAY, rates: {}, open: {}, limits: { calls: 30 } }); assert.equal(much.can, null); const over = ask({ goal: { calls: 100, have: 0 }, by: from + 14 * DAY, rates: { ...guesses, answers: { guess: 1 } }, open: { answers: 100 } }); assert.equal(over.can, false, 'also the goal has a limit'); assert.equal(over.stops, 'calls'); assert.equal(over.fewer, 60); assert.match(over.says, /50 calls a week, and the most is 30/);
+  assert.deepEqual(Object.keys(ask({ goal: { answers: 32, have: 0 } }).week), ['answers', 'emails', 'finds']); assert.match(ask({ goal: { clients: 1, have: 0 } }).says, /1 client by/);
 });
 test('what can not be read is refused', () => {
   const bad = [{ goal: null }, { goal: { clients: 0, have: 0 } }, { goal: { clients: 1.5, have: 0 } }, { goal: { clients: 2, have: -1 } }, { goal: { clients: 2 } }, { goal: { clients: 2, calls: 3, have: 0 } }, { by: from }, { by: NaN }, { from: null }, { waits: -1 },

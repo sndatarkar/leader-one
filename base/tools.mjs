@@ -65,7 +65,7 @@ function checkParts(p, id) {
   }
   const same = twice(p.routes.map(r => `${r.method} ${r.path.replace(/:[^/]+/g, ':')}`)); if (same) return `two routes are the same: ${same}`;
   if (p.jobs.some(j => !text(j?.name) || !(j.every >= 1000) || !fn(j.run)) || twice(p.jobs.map(j => j.name))) return 'each job needs its own name, every (at least 1000) and run()';
-  if (p.claude.some(c => !text(c?.name) || !/^[a-z][a-z_]*$/.test(c?.name) || !text(c.description) || c.inputSchema?.type !== 'object' || !jsonable(c.inputSchema) || !fn(c.run)) || twice(p.claude.map(c => c.name))) return 'each Claude action needs its own name, a description, an inputSchema of type object and run()';
+  if (p.claude.some(c => !text(c?.name) || !/^[a-z][a-z_]*$/.test(c?.name) || !text(c.description) || c.inputSchema?.type !== 'object' || !jsonable(c.inputSchema) || !fn(c.run) || ![undefined, true].includes(c.onlyInRun)) || twice(p.claude.map(c => c.name))) return 'each Claude action needs its own name, a description, an inputSchema of type object and run()';
   return p.agent === undefined ? null : checkAgent(p.agent, p.claude.map(c => c.name), id);
 }
 
@@ -248,7 +248,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   // It stands here and not in the tools, so that no tool can forget it
   const over = () => runId !== null && !isRunning(base, runId);
   function actions() { // { t, c, kind }
-    if (runId === null) return all.flatMap(forClaude);
+    if (runId === null) return all.flatMap(forClaude).filter(x => !x.c.onlyInRun); // what only an agent needs never lengthens the list of the Claude app
     if (over()) return [];
     const r = db.prepare('SELECT tool, kind FROM agent_runs WHERE id=?').get(runId), mine = agentsNow().find(x => x.id === r?.tool), kind = mine?.agent.kinds.find(k => k.id === r.kind); if (!kind) return [];
     const t = all.find(x => x.id === mine.id), names = [kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves)], own = (c) => ({ t: mine, c, kind });

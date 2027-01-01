@@ -10,10 +10,15 @@ import { notOwner } from './about.mjs';
 import { dayOf } from './rules.mjs';
 
 const GROUPS = Object.keys(SEARCH_WORDS); // a public place or an unclear kind is never in a plan
+const stale = (now) => ({ error: now ? 'Another plan is in force now than the one this was made for. Look at that one first.' : 'The plan this was made for is no longer in force.' });
 const inForce = (b, brandId) => ask(b, 'SELECT * FROM agent_plans WHERE brand_id=? AND ended_at IS NULL').get(Number(brandId) || 0);
 const endRow = (b, r, why, user) => { noteRow(b, 'agent_plans', r.id); ask(b, 'UPDATE agent_plans SET ended_at=?, ended_by=?, ended_why=? WHERE id=?').run(b.now(), user.id, why, r.id); };
-// { id, brandId, from, to, lowestScore, lines, calls, samples, quotes }, or null: none, not begun yet, or over
-export function planNow(b, brandId) { const r = inForce(b, brandId), now = b.now(); return r && r.from_at <= now && now < r.to_at ? { id: r.id, ...JSON.parse(r.plan_json) } : null; }
+// { id, brandId, from, to, lowestScore, lines, calls, samples, quotes }, or null: none, not begun yet, over, or the Manager is off. Its data stays, so it is back with the Manager
+export function planNow(b, brandId) { if (managerOff(b)) return null; const r = inForce(b, brandId), now = b.now(); return r && r.from_at <= now && now < r.to_at ? { id: r.id, ...JSON.parse(r.plan_json) } : null; }
+
+export const managerOff = (b) => b.getSetting('toolsOff', []).includes('manager');
+// The days of the week on which people call
+export const callDays = (b) => b.getSetting('caller', {}).hours?.days ?? CALLS.days;
 
 // The most that the limits of today allow in these days: searches for the plan, emails of the brand's mailbox, and calls of everyone who may call.
 // ponytail: as if the mailbox didn't grow meanwhile, and follow-ups need some of these emails too. Samples and quotes have no limit
@@ -22,12 +27,13 @@ export function limitsOf(b, { brandId, from, to }) {
   if (![from, to].every(Number.isFinite) || to <= from) return {}; // planWrong says what is wrong with them
   const days = []; for (let t = from; t < to && days.length < 8; t += DAY) days.push(dayOf(t)); const on = (list) => days.filter(d => list.includes(d)).length;
   const name = boxOfBrand(b, brandId), box = boxOf(b, name), caller = b.getSetting('caller', {}), people = ask(b, 'SELECT COUNT(*) n FROM users WHERE active=1').get().n;
-  return { searches: days.length * SEARCHES_A_DAY, emails: on(box.getSetting('hours', DEFAULT_HOURS).days) * (name === 'prospector' ? CAP : todaysCap(box, b.now())), calls: on(caller.hours?.days ?? CALLS.days) * (caller.most ?? CALLS.most) * people };
+  return { searches: days.length * SEARCHES_A_DAY, emails: on(box.getSetting('hours', DEFAULT_HOURS).days) * (name === 'prospector' ? CAP : todaysCap(box, b.now())), calls: on(callDays(b)) * (caller.most ?? CALLS.most) * people };
 }
 
+// plan.planId: the plan it was made for, or null for none. Refused when it is another one now. Without it that isn't asked
 // Takes the place of the one before. limits: the most in the plan's days, as planWrong reads them. Without them, those of limitsOf. { ok, id, said, undo } or { error }
 export function putInForce(b, plan, user, { limits = limitsOf(b, plan ?? {}), proposalId = null } = {}) {
-  const no = notOwner(b, user); if (no) return no; const wrong = planWrong(plan, { groups: GROUPS, limits }); if (wrong) return { error: wrong };
+  const no = notOwner(b, user); if (no) return no; const was = plan?.planId === undefined ? null : planNow(b, plan.brandId); if (plan?.planId !== undefined && plan.planId !== (was?.id ?? null)) return stale(was); const wrong = planWrong(plan, { groups: GROUPS, limits }); if (wrong) return { error: wrong };
   if (!b.brands.own(plan.brandId)) return { error: "Can't find that brand." }; const now = b.now(); if (plan.to <= now) return { error: 'The days of this plan are over.' };
   const { brandId, from, to, lowestScore, lines, calls, samples, quotes } = plan, kept = { brandId, from, to, lowestScore, lines: lines.map(({ group, city, areas, searches, emails }) => ({ group, city, areas, searches, emails })), calls, samples, quotes };
   return b.undo.around(user, () => {

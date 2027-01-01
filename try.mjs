@@ -15,6 +15,7 @@ import { mailerMail, mailerWork } from './test/practice/mailer.mjs';
 import { makerAsked, makerWork } from './test/practice/maker.mjs';
 import { posterWork } from './test/practice/poster.mjs';
 import { prospectorWork } from './test/practice/prospector.mjs';
+import { managerWork } from './test/practice/manager.mjs';
 import { quoterWork } from './test/practice/quoter.mjs';
 import { reminderWork } from './test/practice/reminder.mjs';
 import { reporterWork } from './test/practice/reporter.mjs';
@@ -40,6 +41,7 @@ function fillRest(db) {
   leaderWork(db); leaderScores(db);
   listenerWork(db);
   reminderWork(db);
+  managerWork(db);
 }
 
 const AGENTS = process.env.TRY_AGENTS === '1';

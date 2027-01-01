@@ -45,3 +45,8 @@ test('it only reads, with one or two questions for 2,000, and takes doubles and 
   const other = full(), w = full(), { ids } = w; let who, what; assert.equal(asked(other.db, () => { who = other.b.customers.many(other.ids, other.gita); }), 1); assert.equal(asked(w.db, () => { what = w.b.history.latest(ids, 0, w.gita); }), 2); assert.equal(who.size, 2000); assert.equal(what.size, 2000); assert.equal(what.get(ids[4]).length, 2);
   const odd = [ids[0], ids[0], String(ids[1]), null, undefined, 'x', -1, 1.5, NaN, Infinity, {}]; assert.deepEqual([...w.b.customers.many(odd, w.gita).keys()], [ids[0], String(ids[1])], 'by the id that was asked for'); assert.deepEqual([...w.b.history.latest(odd, 0, w.gita).keys()], [ids[0], String(ids[1])]);
 });
+test('replies for one brand, up to a moment, and only who never answered before, also from the older tools', () => {
+  const w = makeOffice(), key = w.lead(), t = w.clock.t, days = (from, o) => [...w.b.history.replies(t - from * DAY, w.gita, o).values()].map(at => (at - t) / DAY);
+  for (const d of [5, 1]) w.db.prepare(`INSERT INTO replies (message_id,lead_key,from_email,subject,body,received_at,test) VALUES (?,?,'hello@demo.example','x','y',?,0)`).run(`r${d}`, key, t - d * DAY); w.b.customers.fill();
+  assert.deepEqual(days(2), [-1]); assert.deepEqual(days(2, { brandId: RAJ }), [-1]); assert.deepEqual(days(2, { brandId: RAJ, first: true }), []); assert.deepEqual(days(9, { first: true }), [-5]); assert.deepEqual(days(9, { to: t - 2 * DAY }), [-5]); assert.deepEqual(days(9, { brandId: MEET }), []);
+});
