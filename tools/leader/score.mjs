@@ -1,35 +1,17 @@
 // The score of a find for one brand, part by part. Pure: no database, no internet and no clock. The steps are first guesses, and stand only here.
 // A part nobody could check has of: 0. It is left out, and never counts as 0 points.
 import { detectBooking, socialsOf } from '../../base/contacts.mjs';
+import { kindOf } from '../../base/business-kinds.mjs';
 import { takesAppointments } from '../../base/lead-scores.mjs';
 import { isMobile, isUsableEmail } from '../../base/policy.mjs';
 import { classifyWeb } from '../../base/web-kind.mjs';
-import { CATEGORY_RULES } from './grade.mjs';
+export { kindOf };
 
 const DAY = 86400_000, LEAST = 60, FEW = 10; // under 60 checked points there is no score. Under 10 reviews the stars say little
 const json = (text) => { try { return JSON.parse(text || '{}') ?? {}; } catch { return {}; } };
 const step = (n, steps) => steps.find(([from]) => n >= from)?.[1] ?? 0; // [[from, points], ...], the highest first
 const got = (id, points, of, why) => ({ id, got: points, of, why }), unknown = (id, why) => ({ id, got: 0, of: 0, why });
 
-// ---------- the kind of business ----------
-// The words of grade.mjs, but a word has to begin with them: "spare parts" is no spa. Short ones are whole words
-const starts = (w) => { const t = w.trim(); return `\\b${t}${t.length < 5 && (w !== t || t.length < 4) ? 's?\\b' : ''}`; };
-const RULES = CATEGORY_RULES.map(r => ({ group: r.group, tier: r.tier, re: new RegExp(r.kws.map(starts).join('|')) }));
-// Google's names that those words miss or get wrong
-const MORE = [
-  { group: 'Other / Unclear', tier: 'UNCLEAR', re: /\blaser (cut|engrav|mark)|\bauditorium/ },
-  { group: 'Doctor / Clinic', tier: 'HIGH', re: /massage|optometr|\boptician|counsell?or|otolaryng|patholog|sonolog|x-ray|\bmri\b|blood test|dialysis|diabet|nursing home/ },
-  { group: 'Personal appointments', tier: 'HIGH', re: /pet groom|astrolog|numerolog|mehndi|henna|meditation|gymnast/ },
-  { group: 'Photography / Events', tier: 'HIGH', re: /\bcaterer/ },
-];
-const PUBLIC = /\b(playground|(?<!\b(water|amusement|theme|business|technology|software|industrial|it) )park|temple|church|mosque|gurudwara|monument|museum|library|bus (stop|station)|police|post office|government|atm|cemetery)\b|^garden$/;
-const SHOP = /\b(stores?|shops?|supplier|wholesaler|dealer|showroom|pharmacy|mart|supermarket|equipment|supplies|dental laborator(y|ies))\b/, SERVICE = /barber|tattoo|piercing|repair|service|salon(?! equipment)/;
-export function kindOf(category) {
-  const c = String(category ?? '').toLowerCase().trim();
-  if (PUBLIC.test(c)) return { group: 'Public place', tier: 'PUBLIC' };
-  if (SHOP.test(c) && !SERVICE.test(c)) return { group: 'Retail / Store', tier: 'LOW' };
-  return [...MORE, ...RULES].find(r => r.re.test(c)) ?? { group: 'Other / Unclear', tier: 'UNCLEAR' };
-}
 const BOOKS = { VERY_HIGH: 10, HIGH: 7, MEDIUM: 5, UNCLEAR: 3, LOW: 1, PUBLIC: 0 };
 const isRepair = (k) => k.group.startsWith('Repair'), usuallyBooks = (k) => ['VERY_HIGH', 'HIGH'].includes(k.tier) || (k.tier === 'MEDIUM' && !isRepair(k));
 const pointsOfKind = (k, sells, named) => (sells === 'booking' ? (isRepair(k) ? BOOKS.UNCLEAR : BOOKS[k.tier]) : k.tier === 'PUBLIC' ? 0 : named ? 10 : 5); // people look up any business that has a name for what it does

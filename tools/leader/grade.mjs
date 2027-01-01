@@ -1,11 +1,13 @@
 // STEP 3: appointment-fit grading (stored, not shown in the UI).
 // Faithful Node/ESM port of Leader's deterministic grader (D:/My Development/Leader
 // src/lib/score.ts + the classifyCategory/detectStatus/config bits it needs).
-// Pure, zero-dep, synchronous. Input maps 1:1 from a gmaps_leads row.
+// Pure, synchronous; the category rules are in the base. Input maps 1:1 from a gmaps_leads row.
 //
 // Keep in sync with Leader/src/lib/{score,normalize,config}.ts. Ported verbatim
 // (types stripped) so behaviour matches; the parity test asserts the same
 // invariants Leader's scripts/selfcheck.ts checks.
+
+import { CATEGORY_RULES } from '../../base/business-kinds.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -20,24 +22,6 @@ export const DEFAULT_PROFILE = {
   booking_policy: 'equal',    // equal | lower | exclude
   review_weight: 'supporting', // supporting | strong | ignore
 };
-
-// Normalized category groups + appointment-fit tier, matched by keyword against
-// the raw category. First match wins; order matters (specific → general).
-export const CATEGORY_RULES = [
-  { group: 'Dental / Ortho', tier: 'VERY_HIGH', kws: ['dental', 'dentist', 'orthodont', 'endodont', 'prosthodont', 'periodont'] },
-  { group: 'Beauty & Salon', tier: 'VERY_HIGH', kws: ['beauty', 'salon', 'hairdress', 'hair salon', 'make-up', 'makeup', 'nail', 'spa', 'waxing', 'eyebrow', 'lash', 'barber', 'parlour', 'parlor', 'beautician', 'threading', 'tattoo', 'piercing'] },
-  { group: 'Skin / Derma', tier: 'VERY_HIGH', kws: ['skin', 'derma', 'cosmetolog', 'laser', 'aesthet', 'tricholog', 'hair transplant', 'slimming'] },
-  { group: 'Physio / Rehab', tier: 'VERY_HIGH', kws: ['physio', 'physical therap', 'rehab', 'chiroprac', 'occupational therap', 'speech therap', 'osteopath'] },
-  { group: 'Doctor / Clinic', tier: 'HIGH', kws: ['doctor', 'clinic', 'physician', 'surgeon', 'gynecolog', 'gynaecolog', 'pediatric', 'paediatric', 'orthoped', 'orthopaed', 'ophthalm', 'eye ', 'ent ', 'cardiolog', 'neurolog', 'nephrolog', 'urolog', 'oncolog', 'psychiat', 'psycholog', 'homeopath', 'ayurved', 'unani', 'diabetolog', 'endocrin', 'gastroenter', 'pulmonolog', 'nutrition', 'dietician', 'dietitian', 'veterinar', 'wellness', 'ivf', 'fertility', 'medical', 'hospital', 'diagnostic', 'pathology', 'radiolog', 'dental laborator'] },
-  { group: 'Fitness / Sports', tier: 'HIGH', kws: ['gym', 'fitness', 'yoga', 'pilates', 'zumba', 'crossfit', 'aerobic', 'sports club', 'sports complex', 'playground', 'stadium', 'arena', 'academy', 'coaching center', 'coaching centre', 'dance', 'martial', 'karate', 'swim', 'turf', 'badminton', 'cricket', 'basketball court', 'tennis court', 'football', 'skating', 'boxing', 'personal trainer'] },
-  { group: 'Accounting / Finance', tier: 'MEDIUM', kws: ['chartered accountant', 'accountant', 'accounting', 'tax consultant', 'tax ', 'cpa', 'certified public', 'audit', 'financial', 'gst', 'bookkeep', 'loan', 'insurance agen', 'investment', 'wealth', 'mutual fund'] },
-  { group: 'Legal / Consulting', tier: 'MEDIUM', kws: ['legal', 'lawyer', 'advocate', 'attorney', 'notary', 'consultant', 'consulting', 'immigration', 'architect', 'interior design', 'company secretar'] },
-  { group: 'Education / Tutoring', tier: 'HIGH', kws: ['tutor', 'tuition', 'coaching classes', 'education', 'institute', 'training', 'learning', 'music class', 'music school', 'driving school', 'preschool', 'play school'] },
-  { group: 'Photography / Events', tier: 'HIGH', kws: ['photograph', 'videograph', 'wedding', 'event', 'catering', 'banquet', 'studio'] },
-  { group: 'Repair / Home Services', tier: 'MEDIUM', kws: ['repair', 'service center', 'service centre', 'plumber', 'electrician', 'pest control', 'cleaning', 'car wash', 'auto '] },
-  { group: 'Retail / Store', tier: 'LOW', kws: ['store', 'shop', 'mart', 'supermarket', 'grocery', 'wholesale', 'dealer', 'showroom', 'boutique', 'goods'] },
-  { group: 'Food & Dining', tier: 'LOW', kws: ['restaurant', 'cafe', 'coffee', 'bakery', 'sweet', 'hotel', 'dhaba', 'fast food', 'bar ', 'pub', 'canteen', 'tiffin'] },
-];
 
 export function classifyCategory(cat) {
   const c = ` ${(cat || '').toLowerCase()} `;

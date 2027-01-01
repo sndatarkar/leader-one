@@ -1,9 +1,13 @@
 // What Leader asks its tables. They are made by numbered changes, which only the app runs. now: the clock.
-export { changes } from '../../base/leader-tables.mjs';
+import { changes as first } from '../../base/leader-tables.mjs';
+
+// Which search was for which line of a plan. grp: the group of business
+export const changes = [...first, { n: 7, name: 'searches of a plan', up: (db) => db.exec(`CREATE TABLE IF NOT EXISTS leader_plan_searches (job_id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL, line INTEGER NOT NULL, grp TEXT NOT NULL, city TEXT NOT NULL, area TEXT NOT NULL, at INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS idx_leader_plan_searches ON leader_plan_searches(plan_id, line);`) }];
 
 const states = new WeakMap(); // for each open database: what runs now, and who wants to hear about it
 export function stateOf(b) {
-  let s = states.get(b.db); if (!s) states.set(b.db, s = { q: initGmaps(b.db, b.now), running: new Map(), stop: new Set(), docker: null, listeners: new Set(), contacts: null, scoring: null, backlinks: null });
+  let s = states.get(b.db); if (!s) states.set(b.db, s = { q: initGmaps(b.db, b.now), running: new Map(), stop: new Set(), aside: new Set(), docker: null, listeners: new Set(), contacts: null, scoring: null, backlinks: null });
   return s;
 }
 export const tell = (b, what) => { for (const fn of stateOf(b).listeners) fn(what); };
