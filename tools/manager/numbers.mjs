@@ -20,6 +20,8 @@ function counts(b, brandId, from) {
   return { ...Object.fromEntries(Object.entries(COUNTED).map(([k, what]) => [k, n(what)])), answers: b.history.replies(from, TEAM).size, mails: n('email_sent') };
 }
 
+export const haveOf = (b, goal) => counts(b, goal.brandId, goal.from)[goal.what];
+
 // Who answers, by kind of business: each kind against all others together, never against each of them
 export function kindsOf(rows) {
   const own = rows.filter(r => Number.isInteger(r.n.wrote) && Number.isInteger(r.n.answered) && r.n.answered <= r.n.wrote), by = new Map(), all = { answered: sum(own, 'answered') ?? 0, of: sum(own, 'wrote') ?? 0 };

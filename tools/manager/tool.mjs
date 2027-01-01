@@ -4,7 +4,7 @@ import * as grants from '../../base/agents/grants.mjs';
 import { SEARCH_WORDS } from '../../base/business-kinds.mjs';
 import { managerAgent, managerTools } from './claude.mjs';
 import { changes, endGoal, goalBrand, goalNow, setGoal } from './db.mjs';
-import { keepPlan, lastLook, look, numbers } from './numbers.mjs';
+import { haveOf, keepPlan, lastLook, look, numbers } from './numbers.mjs';
 import { AGENTS, eveningLines, goalWords, isOver, leftWords, lookDue, proposalTitle, WRITERS } from './rules.mjs';
 import { way } from './way.mjs';
 
@@ -28,7 +28,7 @@ export default {
     function today() {
       const now = b.now(), brand = goalBrand(b), goal = brand && goalNow(b, brand.id), own = (id, title, line) => ({ id, type: 'plan', brandId: brand.id, title, line, dueAt: now, when: 'day' });
       return [...b.agents.proposals().map(p => ({ id: `proposal-${p.id}`, type: 'proposal', brandId: p.brandId, customerId: p.customerId, title: proposalTitle(p), line: p.tool === 'manager' ? 'The Manager proposes it' : 'An agent proposes it', dueAt: p.madeAt, when: 'day', approve: true })),
-        ...(goal && isOver(goal, now) ? [own('goal-over', 'The day of your goal has come', goalWords(goal, numbers(b).have))] : goal && !b.agents.planNow(brand.id) ? [own('no-plan', 'There is no plan for these days', leftWords(goal, now))] : [])];
+        ...(goal && isOver(goal, now) ? [own('goal-over', 'The day of your goal has come', goalWords(goal, haveOf(b, goal)))] : goal && !b.agents.planNow(brand.id) ? [own('no-plan', 'There is no plan for these days', leftWords(goal, now))] : [])];
     }
     function evening() {
       const brand = goalBrand(b), goal = brand && goalNow(b, brand.id), x = goal ? numbers(b) : null;
