@@ -16,6 +16,9 @@ export function opensAt(ts, { days, from } = HOURS) {
 // So ten things added in a row are one or two runs. firstSeen: when each was seen first
 export const gathered = (firstSeen, now) => firstSeen.length > 0 && (now - Math.max(...firstSeen) >= 2 * MINUTE || now - Math.min(...firstSeen) >= 4 * MINUTE);
 
+// Looking for work can take long, so each kind is asked at most once a minute. Earlier than at: the clock was put back
+export const askAgain = (at, now) => now < at || now - at >= MINUTE;
+
 // null, or why not. state: the agent's row, with the hours of the work. Without counts the limits of the day are not looked at yet
 export function mayStart({ state, now, counts = { agent: 0, all: 0 }, limitedUntil }) {
   if (!state.on_at) return 'off';

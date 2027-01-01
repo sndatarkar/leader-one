@@ -191,6 +191,35 @@ test('when the app closes, the run is marked and its program ended', async () =>
   const x = office(); x.waiting.caller = calls(1); await x.look(); await x.look(2 * MINUTE); x.b.together = () => { throw new Error('locked'); }; x.a.shutdown(); assert.equal(x.program.stops, 1, 'also when it can not be marked');
 });
 
+// Asks Caller for work and counts it. work: what waits, or throws
+const counted = (w, work = () => w.waiting.caller.map(ref => ({ ref })), more = {}) => { const n = { asked: 0 }; w.tools[0] = w.agent('caller', { ...more, work: () => { n.asked++; return work(); } }); return n; };
+test('a tool is asked for work once a minute, whatever comes of it', async () => {
+  const hour = async (w, n) => { const before = n.asked; await w.works(360); return n.asked - before; }, past = (w) => w.db.prepare(`INSERT INTO agent_runs (lane,tool,kind,state,started_at,ended_at) VALUES ('work','caller','call','done',?,?)`).run(NOON, NOON);
+  const none = office(); assert.equal(await hour(none, counted(none)), 60); assert.equal(none.runs().length, 0);
+  const limit = office(); limit.a.settings('caller', { runs: 1 }, limit.owner); past(limit); limit.waiting.caller = calls(1); assert.equal(await hour(limit, counted(limit)), 60, 'at its limit'); assert.equal(limit.runs().length, 1);
+  const old = office(); old.disk.version = 'v2'; old.waiting.caller = calls(1); assert.equal(await hour(old, counted(old)), 60, 'a restart is needed');
+  const odd = office(); odd.program.find = () => { throw new Error('no start'); }; odd.waiting.caller = calls(1); const n = await hour(odd, counted(odd)); assert.ok(n <= 61, `it can't start: ${n}`);
+  const bad = office(); assert.equal(await hour(bad, counted(bad, () => { throw new Error('odd'); })), 60, 'it fails');
+  const busy = office(); busy.waiting.caller = calls(1); const many = await hour(busy, counted(busy)); assert.ok(busy.runs().length > 0); assert.ok(many <= 60 + busy.runs().length, `once more before each start: ${many}`);
+});
+test('what was done, or came, between the question and the start counts', async () => {
+  const w = office(), n = counted(w); w.waiting.caller = calls(1, 2); await w.look(); await w.look(70 * SECOND); await w.look(40 * SECOND); assert.equal(n.asked, 2); w.waiting.caller = calls(2); await w.look(10 * SECOND); assert.equal(n.asked, 3); assert.deepEqual(w.refs(1), calls(2));
+  const all = office({ turnOn: ['caller', 'mailer'] }); counted(all); all.waiting.caller = calls(1); all.waiting.mailer = ['m:1']; await all.look(); await all.look(70 * SECOND); all.waiting.caller = []; await all.look(50 * SECOND); assert.deepEqual(all.runs().map(r => r.tool), ['mailer'], 'nothing left for the first, so the next one goes');
+  const more = office(); counted(more); more.waiting.caller = calls(1); await more.look(); await more.look(70 * SECOND); more.waiting.caller = calls(1, 2); await more.look(50 * SECOND); assert.equal(more.runs().length, 0, 'one came just now: it is gathered too'); await more.look(110 * SECOND); assert.equal(more.runs().length, 0); await more.look(10 * SECOND); assert.deepEqual(more.refs(1), calls(1, 2));
+});
+test('an agent that may start again is asked at the next look', async () => {
+  const w = office(), n = counted(w), next = async (what) => { const before = n.asked; await w.look(SECOND); assert.equal(n.asked, before + 1, what); await w.look(SECOND); assert.equal(n.asked, before + 1); }; await w.look();
+  w.a.pause('caller', w.owner); w.clock.t++; w.a.resume('caller', w.owner); await next('resumed between two looks');
+  w.a.turn('caller', { on: false }, w.owner); w.clock.t++; w.a.turn('caller', { on: true, paidOff: true }, w.owner); await next('turned on');
+  w.clock.t = Date.parse('2027-01-05T02:59:59Z'); await w.look(); await next('its hours begin');
+  await w.look(MINUTE); w.clock.t -= 20 * SECOND; await next('the clock was put back');
+  const before = n.asked; w.a.runNow('caller', w.owner); assert.equal(n.asked, before + 1, 'Run now');
+});
+test('when asking fails just before the start, nothing starts, and a minute later it does', async () => {
+  const w = office(); let broken = false; const n = counted(w, () => { if (broken) throw new Error('odd'); return [{ ref: 'call:1' }]; }); await w.look(); await w.look(70 * SECOND); broken = true; await w.look(50 * SECOND); assert.equal(n.asked, 3); assert.equal(w.runs().length, 0);
+  broken = false; await w.look(50 * SECOND); assert.equal(n.asked, 3); assert.equal(w.runs().length, 0); await w.look(10 * SECOND); assert.equal(n.asked, 4); assert.deepEqual(w.refs(1), calls(1), 'what was seen stays');
+});
+
 // ---------- through makeTools ----------
 const run = () => ({}), action = (name) => ({ name, description: 'x', inputSchema: { type: 'object' }, run });
 const KIND = { id: 'call', says: ['call to prepare', 'calls to prepare'], most: 5, list: 'a_list', uses: {}, saves: { a_save: (x) => x.id }, work: () => [{ ref: 'call:1' }] };
@@ -252,7 +281,7 @@ test('while a restart is needed, the files are read once a minute', async () => 
 });
 test('what a person stopped waits until tomorrow or Run now, and new work starts as usual', async () => {
   const w = office(); w.waiting.caller = calls(1, 2); await w.look(); await w.look(2 * MINUTE); saved(w.b, 1, 'call:2'); w.a.stop(w.owner); await settle(); w.waiting.caller = calls(1); await w.works(30); assert.equal(w.runs().length, 1); assert.equal(w.state().state, 'nothing to do');
-  w.waiting.caller = calls(1, 3); await w.look(); await w.look(2 * MINUTE); assert.deepEqual(w.refs(2), calls(3)); saved(w.b, 2, 'call:3'); w.waiting.caller = calls(1); w.program.started[1].finish(GOOD); await settle();
+  w.waiting.caller = calls(1, 3); await w.look(MINUTE); await w.look(2 * MINUTE); assert.deepEqual(w.refs(2), calls(3)); saved(w.b, 2, 'call:3'); w.waiting.caller = calls(1); w.program.started[1].finish(GOOD); await settle();
   for (const run of [3, 4]) { assert.equal(w.a.runNow('caller', w.owner).said, 'Started'); assert.deepEqual(w.refs(run), calls(1)); w.a.stop(w.owner); await settle(); await w.works(30); assert.equal(w.runs().length, run); }
   w.clock.t = NOON + 24 * HOUR; await w.look(); await w.look(2 * MINUTE); assert.deepEqual(w.refs(5), calls(1), 'the next day');
 });

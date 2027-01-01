@@ -269,6 +269,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - Jobs are listed in `tool.mjs`. The base runs them, one run of each at a time, and records the result in `job_runs`. One failure doesn't stop the others.
 - A job may be late or skipped, because PCs sleep. It looks at what is due now, not at how often it ran.
 - Heavy work goes through `base.busy`, because the PC has little memory.
+- **The agents look every 10 seconds, but ask each tool for work at most once a minute,** because with many customers `work()` takes long and holds up the app. In between, the look goes by what it last heard. Right before a run starts it asks anew, so nothing that was done or blocked meanwhile is taken. Run now asks at once, and so does the next look after an agent is turned on or resumed, or its hours begin.
 - `MAIL_OFF=1` and `CHECKS_OFF=1` keep a test copy from sending or visiting websites. New jobs that reach the internet obey the same kind of switch.
 
 ## Backup and going back

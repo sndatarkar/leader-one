@@ -7,7 +7,7 @@ import { startOfIndiaDay } from '../policy.mjs';
 import { hidePeople } from '../text.mjs';
 import { codeVersion } from '../version.mjs';
 import { findProgram, start } from './program.mjs';
-import { ALL_A_DAY, FAILURES, gathered, HOURS, LIMIT_REST, mayStart, opensAt } from './rules.mjs';
+import { ALL_A_DAY, askAgain, FAILURES, gathered, HOURS, LIMIT_REST, mayStart, opensAt } from './rules.mjs';
 import { claim, counts, end, isRunning, leftToday, stopLost } from './runs.mjs';
 
 const OWNER = { error: 'Only the owner can do this.' }, LATER = { error: 'Try again in a moment.' }, NONE = { error: "Can't find that agent." }, BY_HAND = 'Paused by hand.', MINUTE = 60_000, DAY = 86400_000;
@@ -23,7 +23,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   const claude = { find: () => { const file = findProgram(); return file && [file]; }, start, ...program };
   connector ??= (run) => ({ command: process.execPath, args: [CONNECTOR], env: { DB_FILE: String(b.db.location()), AGENT_RUN: String(run), ...(process.env.TOOLS_DIR && { TOOLS_DIR: path.resolve(process.env.TOOLS_DIR) }) } }); // never without DB_FILE: then it would open the real one
   let going = null;     // the run this app started, until its program is gone and its end is written: { id, tool, stop, result }
-  let seen = new Map(); // for each kind, the things that wait and when they were first seen
+  let seen = new Map(); // what each kind said when it was last asked: { at, resumed, times: when each thing that waits was first seen, good: false when asking or starting failed }
   let limitedUntil = 0, restartAt = null; // when the files were last seen to be newer than the app
   const told = new Set();    // what has a fault now, so it is logged once and not every ten seconds
   const stopped = new Map(); // what a person stopped, and on which day. ponytail: in memory, so a restart of the app forgets it
@@ -74,11 +74,19 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     } catch (e) { fault(key, t.name, `${kind.id}: looking for work failed`, e); return null; }
   }
 
-  // null when it started, or why not
-  function begin(t, kind, refs, { hours = kind.hours, user = null } = {}) {
+  // Asks a kind, and keeps when each thing was first seen. What no longer waits is forgotten, unless it couldn't say
+  function ask(t, kind, resumed, before) {
+    const now = b.now(), refs = waits(t, kind), times = refs ? new Map(refs.map(ref => [ref, Math.min(before?.times.get(ref) ?? now, now)])) : before?.times ?? new Map();
+    return { at: now, resumed, times, good: !!refs };
+  }
+  const ripe = (kind, { good, times }) => good && times.size > 0 && (kind.gather === false || gathered([...times.values()], b.now()));
+
+  // null when it started, or why not. wanted(): the refs that wait now. It is asked last, when nothing else is in the way
+  function begin(t, kind, wanted, { hours = kind.hours, user = null } = {}) {
     const row = rowOf(t.id), why = mayStart({ state: { ...row, hours }, now: b.now(), counts: counts(b, t.id), limitedUntil: limited() }); if (why) return why;
     if (restartAt !== null && Math.abs(b.now() - restartAt) < MINUTE) return 'restart'; // looking reads every file
     restartAt = version() !== b.getSetting('appVersion', null) ? b.now() : null; if (restartAt !== null) return 'restart'; // its connector would load the new files
+    const refs = wanted(); if (!refs.length) return 'none';
     const file = claude.find(); if (!file) { pauseAs('missing'); return 'missing'; }
     const mine = refs.slice(0, kind.most), r = claim(b, { tool: t.id, kind: kind.id, why: `${mine.length} ${kind.says[mine.length === 1 ? 0 : 1]}`, userId: user?.id ?? null, refs: mine }); if (!r) return 'busy';
     const over = (result) => { going.result = result; finish(); }, broken = (e) => over({ state: 'failed', why: 'broken', error: reason(e) }); // the next run waits for the next look
@@ -91,7 +99,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     return null;
   }
 
-  // Every ten seconds. Never throws
+  // Every ten seconds. Never throws. In between two questions it goes by what it last heard
   function look() {
     try {
       if (b.db.isTransaction) return;
@@ -100,16 +108,18 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
         const row = rowOf(t.id); let mine = null; // its first kind with work that may start
         for (const kind of t.agent.kinds) {
           if (mayStart({ state: { ...row, hours: kind.hours }, now, limitedUntil: limited() })) continue;
-          const key = `${t.id} ${kind.id}`, before = seen.get(key), refs = waits(t, kind); if (!refs) { if (before) next.set(key, before); continue; }
-          const times = new Map(refs.map(ref => [ref, Math.min(before?.get(ref) ?? now, now)])); next.set(key, times); // what no longer waits is forgotten
-          if (refs.length && (kind.gather === false || gathered([...times.values()], now))) mine ??= { t, kind, refs };
+          const key = `${t.id} ${kind.id}`, before = seen.get(key), due = !before || before.resumed !== row.resumed_at || askAgain(before.at, now), heard = due ? ask(t, kind, row.resumed_at, before) : before; next.set(key, heard);
+          if (ripe(kind, heard)) mine ??= { t, kind, key, due };
         }
         if (mine) ready.push(mine);
       }
       seen = next; if (wait || !ready.length) return; // during a run it only notes what is new
       const last = new Map(rows('SELECT tool, MAX(id) id FROM agent_runs GROUP BY tool').map(r => [r.tool, r.id])); ready.sort((x, y) => (last.get(x.t.id) ?? 0) - (last.get(y.t.id) ?? 0)); // they take turns
-      for (const { t, kind, refs } of ready) {
-        const key = `${t.id} (start)`; let why; try { why = begin(t, kind, refs); told.delete(key); } catch (e) { fault(key, t.name, 'starting its agent failed', e); continue; } // one broken tool never holds up the others
+      for (const { t, kind, key, due } of ready) {
+        const wanted = () => { if (!due) seen.set(key, ask(t, kind, seen.get(key).resumed, seen.get(key))); const heard = seen.get(key); return ripe(kind, heard) ? [...heard.times.keys()] : []; }; // it may be done or blocked since
+        const starting = `${t.id} (start)`; let why; try { why = begin(t, kind, wanted); told.delete(starting); } catch (e) { seen.get(key).good = false; fault(starting, t.name, 'starting its agent failed', e); continue; } // one broken tool never holds up the others
+        if (why === 'none') continue;
+        if (why) seen.get(key).good = false; // not again before it was asked again
         if (why !== 'agent-limit') return;
       }
     } catch (e) { log('Agents, looking for work:', reason(e)); }
@@ -168,7 +178,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     let failed = false;
     for (const kind of t.agent.kinds) {
       const refs = waits(t, kind, true); failed ||= !refs; if (!refs?.length) continue;
-      const not = begin(t, kind, refs, { hours: 'always', user }); if (not) return no(not);
+      const not = begin(t, kind, () => refs, { hours: 'always', user }); if (not) return no(not);
       b.log({ userId: user.id, action: 'agent started by hand', detail: { tool } }); return { ok: true, said: 'Started' };
     }
     return failed ? { error: "The app couldn't look for work. Try again." } : { ok: true, said: 'There is nothing to do' };
@@ -188,10 +198,10 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     const why = whys.find(w => w !== 'hours') ?? 'hours';
     return { state: 'resting', why, ...(why === 'hours' ? { until: Math.min(...t.agent.kinds.map(k => opensAt(now, k.hours ?? HOURS))) } : why === 'plan-limit' ? { until: limitedUntil } : { until: tomorrow, used: why === 'day-limit' ? n.all : n.agent, of: why === 'day-limit' ? ALL_A_DAY : row.runs_a_day }) };
   }
-  // Each agent and the last runs. waiting: the things seen at the last look
+  // Each agent and the last runs. waiting: the things it named when it was last asked
   function list(user) {
     if (!isOwner(user)) return OWNER; const tools = toolsWithAgent();
-    return { agents: tools.map(t => { const row = rowOf(t.id), n = counts(b, t.id); return { tool: t.id, name: t.name, job: t.agent.job, ...stateOf(tools, t, row, n), waiting: t.agent.kinds.reduce((sum, k) => sum + (seen.get(`${t.id} ${k.id}`)?.size ?? 0), 0), runs: n.agent, most: row.runs_a_day, model: row.model, rules: row.rules }; }),
+    return { agents: tools.map(t => { const row = rowOf(t.id), n = counts(b, t.id); return { tool: t.id, name: t.name, job: t.agent.job, ...stateOf(tools, t, row, n), waiting: t.agent.kinds.reduce((sum, k) => sum + (seen.get(`${t.id} ${k.id}`)?.times.size ?? 0), 0), runs: n.agent, most: row.runs_a_day, model: row.model, rules: row.rules }; }),
       runs: rows(`${RUNS} ORDER BY r.id DESC LIMIT 20`).map(r => lineOf(tools, r)) };
   }
   function one(id, user) {
