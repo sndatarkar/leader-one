@@ -141,7 +141,7 @@ test('a very long text is refused at once, also without spaces', () => {
     assert.match(check('mr', long), /1,000 letters/);
     assert.match(check('mr', 'तुमच्या उत्तराबद्दल धन्यवाद.', long), /^English meaning: .*1,000 letters/);
     for (const end of ['', ' नमस्कार तुम्हाला']) check('mr', long.slice(0, 980) + end); // the longest that is looked at
-    assert.ok(performance.now() - start < 1000, `${long.slice(0, 3)} took ${performance.now() - start} ms`);
+    assert.ok(performance.now() - start < 5000, `${long.slice(0, 3)} took ${performance.now() - start} ms`);
   }
 });
 

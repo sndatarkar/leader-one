@@ -64,6 +64,14 @@ test('a number that nobody gave is refused, in digits and in words', () => {
   assert.match(check({ body: TODAY.replace('a worried parent', 'three worried parents') }) || 'PASSED', /"three"/, 'three points are not three parents'); assert.match(check({ body: TODAY.replace('the three changes', 'the five changes') }), /"five"/);
   assert.match(check({ subject: '7 ideas' }), /"7"/); assert.match(say('You have 3 doctors.', { before: { subject: '', body: TODAY } }), /"3"/, 'the numbers of a list are not facts');
 });
+test('the Hindi and Marathi numbers from 21 to 99 too', () => {
+  for (const [line, word] of [['इसमें पैंतीस पेज हैं।', 'पैंतीस'], ['यात पस्तीस पाने आहेत.', 'पस्तीस'], ['यात पस्तीसच पाने आहेत.', 'पस्तीसच'], ['इसमें अड़तालीस पेज हैं।', 'अड़तालीस']]) {
+    refused(new RegExp(`"${word}"`), line); assert.equal(say(line, stood(line)), null, line); assert.equal(say(line, { known: `${KNOWN} ${line}` }), null, line);
+  }
+  assert.match(say('इसमें पैंतीस पेज हैं।', stood('इसमें छत्तीस पेज हैं।')) || 'PASSED', /पैंतीस/); assert.equal(say('तुमच्याकडे तीन डॉक्टर आहेत.', { known: 'We have 3 doctors.' }), null, 'a number the base knows goes by its value'); passes('दोन्ही ओळी छान आहेत.', 'दोनों लाइनें अच्छी हैं।');
+  assert.match(say('इसमें पैं\u200dतीस पेज हैं।') || 'PASSED', /not in what we know/, 'with a letter nobody can see');
+  const start = performance.now(); for (const long of ['क'.repeat(9900), 'मी,'.repeat(3300), 'चार'.repeat(3300)]) check({ body: long }); assert.ok(performance.now() - start < 5000, 'a long word is looked at once');
+});
 test('made-up words and made-up meetings are refused, unless they stood there', () => {
   refused(/quotation marks/, 'Your page says "we have the best lasers".', 'Your page says “gentle with everyone”.', "Your page says 'gentle with everyone'."); assert.equal(say('You say "gentle with everyone".', stood('Your sign says “Gentle with everyone”')), null);
   const met = ['I visited your clinic.', 'I recently visited your clinic.', 'I called your desk.', 'We met at the market.', "I've spoken to your desk.", 'I am a customer.', "I'm one of your patients.", 'My wife comes to you.', 'A patient told me about you.', 'As we discussed, here it is.', 'It was nice meeting you.'];

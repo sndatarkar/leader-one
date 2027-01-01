@@ -14,8 +14,7 @@ const whole = (words, ends = '') => new RegExp(`${START}(?:${words.trim().split(
 // Any ending fits a long stem. A short one takes only these, because "दर" is a rate and "दरवाजा" is a door
 const ANY = '[\\p{L}\\p{M}]*', CASE = '(?:(?:ां?)?(?:चा|ची|चे|चं|च्या|ला|ने|नी|शे|साठी|पर्यंत|पासून|मध्ये|बद्दल|नंतर|पूर्वी|भर|भरात|अखेर)|ां?त)?(?:च|ही)?';
 
-const BANNED = [
-  /[\p{N}%\p{Sc}]/u,
+const NUMBERS = [
   // Numbers that base/words.mjs doesn't have: 21 to 99 in Hindi and Marathi. From 40 on most share an ending, which also catches rare spellings
   new RegExp(`${START}${ANY}(?:ालीस|चाळीस|सठ|सष्ट|सष्ठ|हत्तर|हात्तर|ऐंशी|ण्णव|ानवे|ानबे)${CASE}${END}`, 'u'),
   whole(`इक्कीस बाईस बाइस तेईस तेइस छब्बीस सत्ताईस सत्ताइस अट्ठाईस अठ्ठाईस अट्ठाइस अठ्ठाइस अठाईस अठाइस उनतीस उन्तीस इकतीस इकत्तीस बत्तीस तैंतीस तेंतीस तैतीस चौंतीस चौतीस पैंतीस पैतीस छत्तीस सैंतीस सैतीस अड़तीस
@@ -25,7 +24,13 @@ const BANNED = [
     हजार लाख कोटी दोनदा तीनदा तीनों चारों पांचों पाँचों सातों आठों दसों सवा सव्वा पौने पाऊण दर्जन टक्के टक्का`, CASE),
   // The ones base does have, with an ending or joined: "चारला", "दोनशेपर्यंत", "दोनतीन"
   new RegExp(`${START}(?:दोन|तीन|चार|पाच|सहा|सात|आठ|नऊ|दहा|अकरा|बारा|तेरा|चौदा|पंधरा|सोळा|सतरा|अठरा|एकोणीस|वीस|चोवीस|पंचवीस|तीस|पन्नास|साठ|सत्तर|नव्वद|शंभर)+(?:शे|[ेए]क)?${CASE}${END}`, 'u'),
-  whole('साडे साढे पावणे दोघ तिघ चौघ टक्क्य टक्केवारी डझन', ANY), whole('twice thrice zero'),
+  whole('साडे साढे पावणे दोघ तिघ चौघ टक्क्य टक्केवारी डझन', ANY),
+];
+// Is this one word a number that base/words.mjs doesn't know? No number has more than 40 letters, and on a very long word the patterns are slow
+export const isRareNumber = (word) => word.length <= 40 && !madeUpNumber(word, []) && NUMBERS.some(re => re.test(plain(word)));
+const BANNED = [
+  /[\p{N}%\p{Sc}]/u,
+  ...NUMBERS, whole('twice thrice zero'),
   // Money
   whole('price pricing priced cost costing costly rupee rs inr paisa paise fee charge charged charging payment pay paid paying advance budget amount rate money gst tax taxes bill billing invoice dollar rupaye rupye rupaya hazar hazaar hajar muft', 's?'),
   whole('किंमत किमत कीमत रुपय रुपए रुपै रूपय रूपए पैसे पैसा पैसो पैशा खर्च शुल्क निःशुल्क निशुल्क विनाशुल्क विनामूल्य बजेट बजट पेमेंट पेमेन्ट भुगतान रक्कम रकम ॲडव्हान्स अॅडव्हान्स ऍडव्हान्स एडवांस अडवांस आगाऊ चार्ज जीएसटी', ANY),

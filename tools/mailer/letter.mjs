@@ -2,6 +2,7 @@
 // any length, shape or question is fine, but nothing made up, no address, no link, no guilt, no hurry and no sign-off. Pure.
 import { shortName } from './compose.mjs';
 import { OFFERS } from './claude.mjs';
+import { isRareNumber } from './words.mjs';
 import { LINK, madeUpNumber, plain, pushy } from '../../base/words.mjs';
 import { flat, GUILT, SIGN_OFF } from '../../base/writing.mjs';
 import { hidePeople } from '../../base/text.mjs';
@@ -35,6 +36,10 @@ function offered(sentence, known, old) {
 }
 // Words in quotation marks that stand nowhere. 'Single' ones from eight letters, because of apostrophes
 const invented = (text, known) => [...flat(text).matchAll(/"([^"]*)"|(?<!\w)'([^'"]{8,})'(?!\w)/g)].map(m => (m[1] ?? m[2]).replace(/^[\s.,;:!?…]+|[\s.,;:!?…]+$/g, '')).find(q => q && !flat(known).includes(q));
+
+// "पैंतीस" and the like. base/words.mjs has no value for them, so the same word has to stand in what we know
+const hindi = (t) => String(t ?? '').match(/[\p{Script=Devanagari}\u200b-\u200d]+/gu) ?? [];
+const rareNumber = (text, known) => { const have = new Set(known.flatMap(hindi).map(plain)); return [...new Set(hindi(text))].find(w => isRareNumber(w) && !have.has(plain(w))); };
 
 // ---------- addresses ----------
 const ROAD = 'Road|Rd|Street|St|Lane|Marg|Avenue|Ave|Path|Complex|Building|Tower|Plaza', AREA = 'Nagar|Colony|Layout|Chowk|Square'; // an area only becomes an address with a number
@@ -74,7 +79,8 @@ export function wrongLetter({ subject, body }, { lead, known = '', before = { su
   // The numbers of a list are not facts. How many points it has is known, but only where it counts them ("the two changes I noted"): "two doctors" is another thing
   const list = (t) => t.match(ITEM)?.length ?? 0, stood = open(before.body), points = list(said) || list(stood), old = `${before.subject ?? ''}\n\n${stood}`.replace(ITEM, '');
   const uncounted = (t, n) => t.replace(COUNTS, m => (n && !madeUpNumber(m, [n]) ? ' ' : m));
-  const number = madeUpNumber(uncounted(`${s}\n${said}`.replace(ITEM, ''), points).replace(/\bboth\b|दोनों|दोन्ही/gi, ' '), [l.name, l.category, l.rating, l.review_count, l.address, l.locality, known, uncounted(old, list(stood))]);
+  const facts = [l.name, l.category, l.rating, l.review_count, l.address, l.locality, known, uncounted(old, list(stood))], mine = uncounted(`${s}\n${said}`.replace(ITEM, ''), points).replace(/\bboth\b|दोनों|दोन्ही/gi, ' ');
+  const number = madeUpNumber(mine, facts) ?? rareNumber(mine, facts);
   if (number) return `Take out "${number}". That number is not in what we know about them.`;
   const quote = invented(whole, [known, old, l.name, l.category, l.locality].join('\n')); if (quote) return `"${quote}" stands in quotation marks, but nobody wrote it. Use their exact words, or no quotation marks.`;
 
