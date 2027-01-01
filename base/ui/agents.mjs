@@ -82,7 +82,7 @@ export async function show(box, ctx) {
   async function send(path, body, said) { const r = await ctx.api(`agents/${path}`, body); toast(r.error || said || r.said); if (!r.error) await look(); return r; }
   const turnOn = (a) => ask({ title: `Turn on ${a.name}'s agent?`, yes: 'Turn on',
     body: `<p>Open your Claude account and look under usage. Extra paid use must be off, or an agent could cost money.</p><p><a class="lnk" href="https://claude.ai/settings/usage" target="_blank" rel="noopener noreferrer">Open my Claude account</a></p><label class="ck"><input type="checkbox" id="paid-off"><span>Extra paid use is off</span></label>`,
-    onYes: async (form) => { if (!form.querySelector('#paid-off').checked) return 'Look at your Claude account first, then tick the box.'; const r = await ctx.api(`agents/${a.tool}/on`, { on: true, paidOff: true }); if (r.error) return r.error; toast(`${a.name}'s agent is on`); await look(); } });
+    onYes: async (form) => { if (!form.querySelector('#paid-off').checked) return 'Look at your Claude account first, then tick the box.'; const r = await ctx.api(`agents/${a.tool}/on`, { on: true, paidOff: true }); if (r.error) return r.error; toast(`${a.name}'s agent is on`); form.closest('dialog')?.addEventListener('close', () => box.querySelector(`[data-a="switch"][data-v="${a.tool}"]`)?.focus(), { once: true }); await look(); } }); // the switch was drawn again meanwhile, so the closing window can't give the focus back to it
   box.onclick = async (e) => {
     const b = e.target.closest('[data-a]'), a = b && data?.agents.find(x => x.tool === b.dataset.v); if (!b || b.disabled) return; const act = b.dataset.a;
     if (act === 'again') return look(true);
