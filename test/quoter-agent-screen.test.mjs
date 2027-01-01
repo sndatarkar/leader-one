@@ -23,7 +23,7 @@ test('the quote says who chose, why, and what to check', () => {
   const sure = html({ chosen: chosen({ items: [{ id: 'a', because: 'they want a website', check: false }] }) });
   assert.match(sure, /Because:/);
   assert.match(sure, /aria-label="How many of Sample website"/);
-  assert.doesNotMatch(sure, /Check the number|Not in the price list/);
+  assert.doesNotMatch(sure, /Check the number|Missing from this quote/);
   assert.match(quoteHtml(parts, sample()), /<p class="s">Chosen by the agent<\/p>/);
   for (const none of [null, undefined, chosen({ items: [], missing: ['Sample film'] })]) assert.doesNotMatch(quoteHtml(parts, sample({ chosen: none })), /Chosen by the agent/);
   assert.doesNotMatch(html({ chosen: undefined, gstProblem: undefined }), /Chosen by the agent|Because:|class="msg/);
@@ -31,7 +31,7 @@ test('the quote says who chose, why, and what to check', () => {
 
 test('what is missing stands there, also without items', () => {
   const out = html({ lines: [], chosen: chosen({ items: [], missing: ['Sample film', 'Sample song'] }) });
-  assert.match(out, /class="msg warn">.*Not in the price list<\/b><span>Sample film, Sample song<\/span>/);
+  assert.match(out, /class="msg warn">.*Missing from this quote<\/b><span>Sample film, Sample song<\/span>/);
   assert.doesNotMatch(out, /Chosen by the agent|Because:/);
 });
 
@@ -45,7 +45,7 @@ test('a reason is escaped, and a Marathi one has its lang', () => {
   assert.doesNotMatch(out, /<img/);
   assert.match(out, /Because: “&lt;img/);
   const mr = html({ chosen: chosen({ items: [{ id: 'a', because: 'त्यांना वेबसाइट हवी', check: false }], missing: ['नमुना चित्रफीत'] }) });
-  assert.match(mr, /<p class="s" style="overflow-wrap:anywhere" lang="mr">Because: “त्यांना वेबसाइट हवी”<\/p>/);
+  assert.match(mr, /<p class="s" style="overflow-wrap:anywhere;margin:-16px 0 8px" lang="mr">Because: “त्यांना वेबसाइट हवी”<\/p>/);
   assert.match(mr, /<span lang="mr">नमुना चित्रफीत<\/span>/);
 });
 
