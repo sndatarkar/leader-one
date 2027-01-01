@@ -67,15 +67,18 @@ export function foundHtml(f, now, names = {}) {
 }
 
 // ---------- a question of an agent ----------
+// What an agent asks stands in the list as a job too. tool is no tool, so it counts for Today and not as an email or a call. face: who asks
+export const askJob = q => { const name = q.asker ?? q.toolName; return { id: `ask-${q.id}`, tool: 'ask', face: q.asker ? 'checker' : q.tool, name, type: 'ask', customerId: q.customerId, title: q.name ?? q.find ?? `${name} has a question`, line: `${name} asks: ${q.question}`, dueAt: q.at, when: 'day', question: q }; };
 // q: as /api/base/agents/questions gives it. near: { href, name } of the draft it is about, when that waits beside it
 export function questionHtml(q, near) {
   const who = q.asker ?? q.toolName, name = q.name ?? q.find, words = Object.values(q.words ?? {}).filter(Boolean), also = `${near ? btn(`Open it in ${near.name}`, { href: near.href }) : ''}${q.customerId ? btn('Open customer', { href: `/customers/${Number(q.customerId)}` }) : ''}`;
-  return `<h2 tabindex="-1">${esc(name ? `${who} asks about ${name}` : `${who} has a question`)}</h2><div class="say ask-says"><p${lang(q.question)}>${esc(q.question)}</p></div>${q.forPerson ? `<p class="ask-why">It asked twice about this, so you do this one. The agent leaves it alone.</p>${also ? `<div class="acts">${also}</div>` : ''}`
+  return `<h2 tabindex="-1">${esc(name ? `${who} asks about ${name}` : `${who} has a question`)}</h2><div class="say ask-says"><p${lang(q.question)}>${esc(q.question)}</p></div>${q.forPerson ? `<p class="ask-why">It asked twice about this, so you do this one. The agent leaves it alone.</p><div class="acts">${btn('Put away', { a: 'ask-away' })}${also}</div>`
     : `<form novalidate class="ask-form">${field({ id: 'ask-answer', label: 'Your answer', type: 'textarea', help: 'The agent goes on with it. Phone numbers and email addresses are taken out.', more: 'maxlength="1000" rows="3"' })}<div class="fl">${btn('Answer', { kind: 'go' })}${also}</div></form>`}${words.length ? `<h3>The draft it is about</h3><div class="say ask-words">${words.map(w => `<p${lang(w)}>${esc(w)}</p>`).join('')}</div>` : ''}`;
 }
 // send(path, body): as ctx.act
 export function questionOn(box, q, ctx, send = ctx.act) {
   let busy = false;
+  box.onclick = async (e) => { if (!e.target.closest('[data-a="ask-away"]') || busy) return; busy = true; try { await send(`agents/questions/${Number(q.id)}/away`, {}); } finally { busy = false; } };
   box.onsubmit = async (e) => {
     e.preventDefault(); const text = box.querySelector('#ask-answer').value.trim(); fieldError(box, 'ask-answer', text ? '' : 'Write your answer.'); if (!text || busy) return;
     busy = true; try { const r = await send(`agents/questions/${Number(q.id)}/answer`, { text }); if (r.error) fieldError(box, 'ask-answer', r.error); } finally { busy = false; }

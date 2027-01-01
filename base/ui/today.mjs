@@ -18,14 +18,6 @@ export function bandLine({ note, job = '', folded = 0 }) {
   return `${note ? note.replace(/\.$/, '') + '. ' : ''}${folded} more ${folded === 1 ? 'stands' : 'stand'} folded below`;
 }
 
-// What an agent asks stands in the list as a job too. tool is no tool, so it counts for Today and not as an email or a call. face: who asks
-export const askJob = q => { const name = q.asker ?? q.toolName; return { id: `ask-${q.id}`, tool: 'ask', face: q.asker ? 'checker' : q.tool, name, type: 'ask', group: 'today', customerId: q.customerId, title: q.name ?? q.find ?? `${name} has a question`, line: `${name} asks: ${q.question}`, dueAt: q.at, when: 'day', question: q }; };
-// The jobs of Today with those questions. missing: the questions did not load
-export async function loadJobs(ctx) {
-  const [data, asked] = await Promise.all([ctx.api('today'), ctx.api('agents/questions')]);
-  return data.error ? data : { ...data, jobs: groupJobs([...(asked?.questions ?? []).map(askJob), ...(data.jobs ?? [])]).flatMap(g => g.jobs), missing: !!asked?.error };
-}
-
 const LABEL = { late: 'Late', approve: 'Waiting for your approval', today: 'Today', new: 'New to check', later: 'Later' };
 // The groups of the list in order. Folded jobs are gathered under their own words
 export function groupJobs(jobs) {
@@ -47,7 +39,6 @@ export const dueKey = j => `${j.id} ${j.dueAt}`;
 export const promisesDue = (jobs, said, now, brand) => brandJobs(jobs, brand).filter(j => j.type === 'call' && j.promised && j.dueAt <= now && now - j.dueAt <= 15 * 60_000 && !said.has(dueKey(j)));
 
 // ---------- Today ----------
-export const firstDue = jobs => groupJobs(jobs).flatMap(g => g.jobs).find(isDue);
 export function lateLine(jobs) { const n = total(jobs.filter(j => j.group === 'late')); return n ? `${n} ${n === 1 ? 'is' : 'are'} late` : ''; }
 // One for each tool that has due work. Plain reminders of a tool that is off stand in the list only
 export function tilesHtml(jobs, tools) {
@@ -236,7 +227,7 @@ async function drawView(box, view, ctx, id) {
 export async function board(el, sub, ctx, spec) {
   const at = viewFor(spec.views || [], sub, ctx.owner, spec.noJobs), thing = at?.opens ? sub.slice(at.id.length + 1) : '';
   if (at?.opens && el.querySelector('.page')?.live === at.id) { el.dataset.view = at.id; return drawPage(el, at, thing, ctx, spec.base); }
-  const [data, extra, aside = ''] = await Promise.all([loadJobs(ctx), spec.list?.(ctx).catch(e => { console.error(e); return { error: 'The new ones did not load. Try again.' }; }), spec.aside?.(ctx)]);
+  const [data, extra, aside = ''] = await Promise.all([ctx.api('today'), spec.list?.(ctx).catch(e => { console.error(e); return { error: 'The new ones did not load. Try again.' }; }), spec.aside?.(ctx)]);
   if (!el.isConnected) return;
   const { base } = spec, now = data.now ??= Date.now(), small = narrow(), view = at;
   // With an order of its own, the jobs stand as the list shows them, so that Previous, Next and the next job follow it too
@@ -272,7 +263,7 @@ export async function board(el, sub, ctx, spec) {
   if (!cur) await spec.blank?.();
   if (!el.isConnected) return;
   const rows = listHtml(jobs, cur, base, now, { new: extra?.total }) + spec.after(jobs);
-  el.innerHTML = `<div class="page">${bandHtml()}${extra?.error ? `<section class="card pad">${msg('warn', extra.error, '')}</section>` : ''}${data.missing && base === 'today' ? `<section class="card pad">${msg('warn', 'The questions of the agents did not load.', 'The page tries again by itself.')}</section>` : ''}${aside ? '<div class="beside">' : ''}${rows ? `<section class="card list" aria-label="To do">${rows}</section>` : ''}${aside ? `${aside}</div>` : ''}</div>${cur ? paneHtml(cur, jobs, ctx, base, now) : ''}`;
+  el.innerHTML = `<div class="page">${bandHtml()}${extra?.error ? `<section class="card pad">${msg('warn', extra.error, '')}</section>` : ''}${aside ? '<div class="beside">' : ''}${rows ? `<section class="card list" aria-label="To do">${rows}</section>` : ''}${aside ? `${aside}</div>` : ''}</div>${cur ? paneHtml(cur, jobs, ctx, base, now) : ''}`;
   shape(el);
   el.addEventListener('toggle', e => { const g = e.target.dataset?.g; if (g) e.target.open ? opened.add(g) : opened.delete(g); }, true);
   if (cur) await drawWork(el.querySelector('.pane .work'), cur, ctx, now, jobs);
@@ -285,8 +276,8 @@ export async function show(el, sub, ctx) {
   const brand = ctx.brand ? `, ${ctx.brands.find(b => Number(b.id) === ctx.brand)?.name || ''} only` : '';
   await board(el, sub, ctx, {
     base: 'today',
-    band: ({ n, failed, data, jobs }) => { const go = ctx.owner && n && !failed && day1.invite(ctx, n, data.now); return band({ tool: 'socket', name: 'Today', title: bandTitle({ n, failed, words: ['thing waits for you', 'things wait for you'], none: 'Nothing waits for you' }),
-      button: go ? go.button : n && !failed ? btn('Open the first one', { href: address('today', firstDue(jobs).id) }) : '',
+    band: ({ n, failed, data, jobs }) => { const go = n && !failed && day1.invite(ctx, n, data.now); return band({ tool: 'socket', name: 'Today', title: bandTitle({ n, failed, words: ['thing waits for you', 'things wait for you'], none: 'Nothing waits for you' }),
+      button: go ? go.button : '',
       line: `${lateLine(jobs) ? `${lateLine(jobs)}. ` : ''}${new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(data.now)}, ${day(data.now)}${brand}${go?.line ? `. ${go.line}` : ''}`, face: !failed, asleep: !n }) + (failed ? '' : tilesHtml(jobs, ctx.tools)); },
     aside: async () => { const [running, done] = await Promise.all([ctx.api('running'), ctx.api('done-today' + (ctx.brand ? `?brand=${Number(ctx.brand)}` : ''))]); return `<div class="side2">${runningHtml(running)}${doneHtml(done, ctx.tools)}</div>`; },
     // the empty words stand in the list, so a phone shows them too

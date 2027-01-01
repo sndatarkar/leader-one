@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { printOf } from '../base/agents/checks.mjs';
 import { RULES } from '../base/agents/check.mjs';
+import { refsWaiting } from '../base/agents/questions.mjs';
 import { claim, end } from '../base/agents/runs.mjs';
 import { allTools, changeTools, findTools, makeTools } from '../base/tools.mjs';
 import { makeOffice, RAJ } from './helpers/base.mjs';
@@ -55,6 +56,20 @@ test('a question about words that are gone is gone too, and one about a comment 
   const [q] = await open(); assert.deepEqual([q.tool, q.asker, q.words.body], ['writer', undefined, 'Other']); good(await w.ask(w.gita, 'POST', `/base/agents/questions/${q.id}/answer`, { text: 'Friday' })); const d = w.run('comment', ['comment:1:8'], { lane: 'talk' }), got = await d.call('comments_to_answer'); assert.equal(got.drafts[0].a_person_answered.a_person_says, 'Friday');
 });
 test('the question about a find names it, and never gives the key of Leader away', async () => { const w = office(), key = w.lead({ name: 'Demo Find' }); w.db.prepare(`INSERT INTO agent_questions (tool,ref,lead_key,question,run_id,at) VALUES ('writer','letter:99',?,'x?',1,1)`).run(key); const [q] = (await w.ask(w.gita, 'GET', '/base/agents/questions')).questions; assert.deepEqual([q.find, q.name], ['Demo Find', null]); assert.ok(!JSON.stringify(q).includes(key)); });
+
+test('a question that was asked twice can be put away by whoever may answer it, the agent still leaves the thing alone, and Undo brings it back', async () => {
+  const w = office(), { id } = w.letter({ state: 'empty' }), ref = `letter:${id}`, ask = async () => { const r = w.run('letter', [ref]); good(await r.call('ask_person', { ref, question: 'Which day?' })); r.stop(); }, open = async (as = w.gita) => (await w.ask(as, 'GET', '/base/agents/questions')).questions, away = (n, as = w.gita) => w.ask(as, 'POST', `/base/agents/questions/${n}/away`);
+  await ask(); fails(await away(1), /waits for an answer/); good(await w.ask(w.gita, 'POST', '/base/agents/questions/1/answer', { text: 'Friday' })); fails(await away(1), /Can't find/); await ask(); assert.equal((await open())[0].forPerson, true); const waits = () => [...refsWaiting(w.b, 'writer')];
+  const r = good(await away(2)); assert.equal(r.said, 'Put away'); assert.deepEqual([await open(), waits()], [[], [ref]]); fails(await away(2), /Can't find/); good(w.b.undo.back(r.undo, w.gita)); assert.equal((await open()).length, 1); good(await away(2, w.owner)); w.b.agents.close({ tool: 'writer', ref }); assert.deepEqual(waits(), [], 'the thing is done, so the next one is new');
+  const p = w.prospect('coach.example'); w.b.customers.fill(); w.db.prepare(`INSERT INTO agent_questions (tool,ref,customer_id,question,run_id,at,for_person) VALUES ('writer','letter:77',?,'x?',1,1,1)`).run(w.of('prospector', p)); fails(await away(3), /Can't find/); good(await away(3, w.ravi));
+});
+test('Today, the briefing and Reminder count the same questions, each person only their own, and no proposal for the team', async () => {
+  const w = office(), mine = w.letter({ name: 'Sample Mine' }), p = w.prospect('coach.example'); w.b.customers.fill(); const secret = w.of('prospector', p), put = (tool, ref, c) => w.db.prepare('INSERT INTO agent_questions (tool,ref,customer_id,question,run_id,at) VALUES (?,?,?,?,1,?)').run(tool, ref, c, 'Right?', w.clock.t); put('writer', 'letter:50', mine.customer); put('writer', 'letter:51', secret); put('manager', 'x:1', null); w.letter({ name: 'Sample Secret', customer_id: secret });
+  good(w.b.agents.propose({ kind: 'freedom', tool: 'writer', brandId: RAJ, topic: 'x', content: {} })); const see = async (as) => { const jobs = (await w.ask(as, 'GET', '/base/today')).jobs, b = await w.ask(as, 'GET', '/base/briefing'); assert.equal(b.code, 200); assert.deepEqual(b.items.filter(x => x.job).map(x => x.job.id).sort(), jobs.map(j => j.id).sort()); return { asks: jobs.filter(j => j.type === 'ask').map(j => j.title), parts: b.items.map(x => x.part), all: JSON.stringify([jobs, b]) }; };
+  const g = await see(w.gita); assert.deepEqual(g.asks, ['Sample Mine']); assert.ok(!g.parts.includes('proposals')); assert.ok(g.parts.includes('questions')); assert.doesNotMatch(g.all, /coach\.example|Asha|leadKey/); assert.equal((await see(w.ravi)).asks.length, 2); const o = await see(w.owner); assert.equal(o.asks.length, 2); assert.ok(o.parts.includes('proposals'));
+  assert.equal(w.b.today(w.owner).filter(j => j.type === 'ask').length, 2, 'what Reminder reads'); w.db.prepare('UPDATE agent_questions SET closed_at=1, closed_why=? WHERE id=1').run('done'); assert.deepEqual((await see(w.gita)).asks, []);
+  assert.deepEqual([w.tools.agents.list(w.owner).agents.find(a => a.tool === 'checker').found.days, w.tools.agents.list(w.owner).agents.find(a => a.tool === 'writer').found], [30, undefined]);
+});
 
 // ---------- what can be counted ----------
 test('what it found lately, and what people did with what it read: only when nobody wrote it again in between', async () => {

@@ -18,7 +18,7 @@ export function nextAt(s, now, sentToday) { if (!s.on || !s.days.length) return 
 // ---------- words. Only what is counted and the names of businesses. Never a title or a note, because those can hold a customer's words ----------
 const WORDS = { call: ['call', 'calls'], email: ['email', 'emails'], reply: ['reply to answer', 'replies to answer'], sample: ['sample', 'samples'], quote: ['quote', 'quotes'], quote_answer: ['quote to ask about', 'quotes to ask about'], invoice: ['invoice', 'invoices'], report: ['report', 'reports'], week: ['page about the week', 'pages about the week'],
   post: ['post', 'posts'], idea: ['idea', 'ideas'], question: ['question online', 'questions online'], result: ['online reply to check', 'online replies to check'], look: ['search for questions', 'searches for questions'], problem: ['common problem', 'common problems'],
-  proposal: ['proposal', 'proposals'], plan: ['goal or plan to set', 'goals or plans to set'] };
+  proposal: ['proposal', 'proposals'], ask: ['question from an agent', 'questions from agents'], plan: ['goal or plan to set', 'goals or plans to set'] };
 const OTHER = ['other step', 'other steps'], count = (n, [one, more]) => `${n} ${n === 1 ? one : more}`, total = (jobs) => jobs.reduce((n, j) => n + j.count, 0);
 // jobs: { type, count, name }. "2 calls (Sample Clinic, Demo Gym), 1 quote"
 export function summary(jobs) {

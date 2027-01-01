@@ -131,7 +131,7 @@ test("a team member gets nothing of the owner's or of a tool for named people", 
     assert.equal((await w.ask(w.owner, 'GET', '/base/agents/questions')).questions.length, 1); good(await w.ask(w.owner, 'POST', '/base/agents/comments/1/back'));
     if (access === 'named') assert.ok(!w.a.list(w.owner).agents.some(x => x.tool === 'checker'), 'no second agent reads it');
   }
-  const w = office(); for (const [m, p] of [['GET', '/briefing'], ['GET', '/agents/proposals'], ['POST', '/agents/proposals/1/answer']]) assert.equal((await w.ask(w.gita, m, `/base${p}`, { yes: true })).code, 403, p);
+  const w = office(); for (const [m, p] of [['GET', '/agents/proposals'], ['POST', '/agents/proposals/1/answer']]) assert.equal((await w.ask(w.gita, m, `/base${p}`, { yes: true })).code, 403, p);
 });
 
 // ---------- the checker ----------

@@ -47,7 +47,7 @@ export function agentsPart(b) {
     // ---------- a person's answers ----------
     questions: (user) => questions.waiting(b, user).flatMap(q => part.shown(q)),
     shown: (q) => [q], // what a person needs to answer. base/agents/actions.mjs puts the real one in, because it knows the tools
-    answerQuestion: (id, text, user) => questions.answer(b, id, text, user),
+    answerQuestion: (id, text, user) => questions.answer(b, id, text, user), putAway: (id, user) => questions.putAway(b, id, user),
     propose: (p) => proposals.propose(b, p),
     proposals: () => proposals.open(b), proposal: (id) => proposals.get(b, id),
     answer: (id, yes, user) => proposals.answer(b, id, yes, user, (p) => (Object.hasOwn(carry, p.kind) ? carry[p.kind](p, user) : LATER)),

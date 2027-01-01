@@ -4,7 +4,7 @@ import * as drafts from './ask.mjs';
 import * as parts from './parts.mjs';
 import { PAGES, TOOL_IDS, address, inView, isPage, parse, settle, takes } from './address.mjs';
 import { barHtml, menuHtml, startOf } from './menu.mjs';
-import { closePane, dueKey, loadJobs, newReplies, promisesDue, toggleFull } from './today.mjs';
+import { closePane, dueKey, newReplies, promisesDue, toggleFull } from './today.mjs';
 import { before, flip, follow, listen, out, pressed, tick } from './life.mjs';
 
 const { esc, btn, own, toast, wrong } = parts;
@@ -122,7 +122,7 @@ function keyOf(el) {
 
 let known; // the replies that stood there when the app was opened, and those that were said since
 async function counts() {
-  const data = await loadJobs(ctx);
+  const data = await api('today');
   if (data.error) return false;
   jobs = data.jobs;
   known ??= new Set(newReplies(jobs, new Set(), 0).map(j => address(j.tool, j.id)));

@@ -1,17 +1,17 @@
 // "Start the day", /today/start: what waits now, one thing at a time, in the order the server gives. It is another way through the list of Today, never a second list:
 // each thing is drawn by the same screen, and what is dealt with is gone from both. Which ones were left for later is known only in this browser, for this day.
-import { STEP, band, btn, day, esc, icon, mod, msg, own, row, socket, when, wrong } from './parts.mjs';
+import { STEP, band, btn, esc, icon, mod, own, row, socket, when, wrong } from './parts.mjs';
 import { address } from './address.mjs';
 import { stateLine } from './agents.mjs';
-import { askJob, brandJobs, dateOf, doneHtml, drawWork, timeOf, toolName, total } from './today.mjs';
+import { brandJobs, dateOf, doneHtml, drawWork, timeOf, toolName, total } from './today.mjs';
 
 const MINUTE = 60_000, LONG = 3 * MINUTE, CALM = 800, MORNINGS = 7;
 const PARTS = { answers: 'Customers who wait', quotes: 'Quotes and invoices', today: 'Late, or with a time', questions: 'Questions for you', proposals: 'Proposals', drafts: 'Drafts to approve', rest: 'Also for today' };
 const at = (id) => address('today', 'start', id);
 
 // ---------- where the person is (pure) ----------
-// One stop for each item of the server: a job of Today, a question, or a proposal, which the Manager's screen draws
-export const stopOf = (x) => ({ part: x.part, ...(x.job ?? (x.question ? askJob(x.question) : { id: `proposal-${x.proposal.id}`, tool: 'manager', type: 'proposal', brandId: x.proposal.brandId, customerId: x.proposal.customerId, title: 'A proposal', proposal: x.proposal })) });
+// One stop for each item of the server: a job of Today, or a proposal, which the Manager's screen draws
+export const stopOf = (x) => ({ part: x.part, ...(x.job ?? { id: `proposal-${x.proposal.id}`, tool: 'manager', type: 'proposal', brandId: x.proposal.brandId, customerId: x.proposal.customerId, title: 'A proposal', proposal: x.proposal }) });
 // was: the place from before, or nothing. want: the id in the address. { st, cur }: the place now, and the stop to show, or null at the end.
 // st: { on: the day, done: { id: part }, left: [id], open: { id, part, i: its place }, at, ms }. What was open and is gone was dealt with, and what Undo brought back was not
 export function walk(was, { on, stops, want = '', now }) {
@@ -61,12 +61,13 @@ export function shellHtml({ stops, st, cur, more, name, now }) {
     + `<template>${`<p class="br-who">${mod(cur.face ?? cur.tool, 24)}<b>${esc(name)}</b>${timeOf(cur, now) ? `<span class="${cur.group === 'late' ? 'lt' : 's'} n">${esc(timeOf(cur, now))}</span>` : ''}${st.left.includes(cur.id) ? '<span class="s">You left this for later</span>' : ''}</p>`}</template>`;
 }
 const many = (n) => `${num(n)} ${n === 1 ? 'thing' : 'things'}`;
+// agents: null for a team member, because the owner runs them
 export function endHtml({ stops, st, jobs, agents, done, tools, now }) {
-  const n = Object.keys(st.done).length, left = total(stops), on = (agents.agents ?? []).filter(a => a.state !== 'off');
-  const team = agents.error ? '<p class="s">This did not load. Look in Settings, Agents.</p>' : on.length ? `<ul class="br-team">${on.map(a => { const [pic, text, kind = ''] = stateLine(a, now); return `<li>${mod(a.tool, 28, a.state !== 'working')}<div class="g"><b>${esc(a.name)}</b><p class="ag-now ${kind}">${icon(pic)}<span>${esc(text)}</span></p></div></li>`; }).join('')}</ul>` : `<p>No agent is on, so nothing is written by itself. Every tool works without them.</p><div class="acts">${btn('Look at the agents', { href: '/settings/agents' })}</div>`;
+  const n = Object.keys(st.done).length, left = total(stops), on = (agents?.agents ?? []).filter(a => a.state !== 'off');
+  const team = !agents ? '' : agents.error ? '<p class="s">This did not load. Look in Settings, Agents.</p>' : on.length ? `<ul class="br-team">${on.map(a => { const [pic, text, kind = ''] = stateLine(a, now); return `<li>${mod(a.tool, 28, a.state !== 'working')}<div class="g"><b>${esc(a.name)}</b><p class="ag-now ${kind}">${icon(pic)}<span>${esc(text)}</span></p></div></li>`; }).join('')}</ul>` : `<p>No agent is on, so nothing is written by itself. Every tool works without them.</p><div class="acts">${btn('Look at the agents', { href: '/settings/agents' })}</div>`;
   return `<div class="page">${band({ tool: 'socket', name: 'Start the day', title: left ? `${many(left)} left for later` : n ? 'All done' : 'Nothing waits for you', line: n ? `You dealt with ${many(n)} today.` : left ? 'Go through them now, or come back at any time.' : 'Everything that waited is dealt with.', button: btn('Back to Today', { href: '/today' }), asleep: !left })}`
     + (left ? `<section class="card list" aria-label="Left for later"><h2>Left for later <span class="n">${num(left)}</span></h2><div class="acts">${btn('Go through them now', { a: 'br-again', kind: 'go' })}</div>${stops.map(x => row({ href: at(x.id), tool: x.face ?? x.tool, title: x.title, line: x.line || STEP[x.type] || '', time: x.dueAt ? when(x.dueAt, x.when, now) : x.time, late: x.group === 'late', current: false })).join('')}</section>` : '')
-    + `<div class="beside"><div class="side2"><section class="card pad"><h2>When to come back</h2><p>${esc(jobs ? comeBack(jobs, now) : 'The list did not load, so look in Today.')}</p></section><section class="card pad"><h2>What your team does</h2>${team}</section></div><div class="side2">${doneHtml(done, tools)}</div></div></div>`;
+    + `<div class="beside"><div class="side2"><section class="card pad"><h2>When to come back</h2><p>${esc(jobs ? comeBack(jobs, now) : 'The list did not load, so look in Today.')}</p></section>${team && `<section class="card pad"><h2>What your team does</h2>${team}</section>`}</div><div class="side2">${doneHtml(done, tools)}</div></div></div>`;
 }
 
 // ---------- doing ----------
@@ -81,7 +82,6 @@ function keys(e) {
 
 export async function show(el, sub, ctx) {
   const plain = (html) => { el.className = ''; el.innerHTML = `<div class="page">${band({ tool: 'socket', name: 'Start the day', low: true })}<section class="card pad">${html}</section></div>`; };
-  if (!ctx.owner) return plain(msg('warn', 'This page is for the owner.', 'Your own list is in Today.', btn('Open Today', { href: '/today' })));
   const data = await ctx.api('briefing'); if (!el.isConnected) return;
   if (data.error) { plain(wrong(data.error)); el.onclick = e => { if (e.target.closest('[data-a="again"]')) ctx.refresh(); }; return; }
   const now = data.now, was = read(dayKey(ctx)), want = sub.slice('start/'.length), stops = brandJobs(data.items.map(stopOf), ctx.brand), { st, cur } = walk(was, { on: dateOf(now), stops, want, now }), moved = was?.open && was.open.id !== cur?.id && was.open.id === want;
@@ -99,7 +99,7 @@ export async function show(el, sub, ctx) {
 
 async function theEnd(el, ctx, st, stops, now) {
   const n = Object.keys(st.done).length, list = past(ctx); if (n) write(pastKey(ctx), [...list.filter(m => m.on !== st.on), { on: st.on, n, ms: st.ms }].slice(-30));
-  const [today, agents, done] = await Promise.all([ctx.api('today'), ctx.api('agents'), ctx.api('done-today' + (ctx.brand ? `?brand=${Number(ctx.brand)}` : ''))]); if (!el.isConnected) return;
+  const [today, agents, done] = await Promise.all([ctx.api('today'), ctx.owner ? ctx.api('agents') : null, ctx.api('done-today' + (ctx.brand ? `?brand=${Number(ctx.brand)}` : ''))]); if (!el.isConnected) return;
   el.className = ''; el.innerHTML = endHtml({ stops, st, jobs: today.error ? null : brandJobs(today.jobs, ctx.brand), agents, done, tools: ctx.tools, now });
   el.onclick = e => { if (e.target.closest('[data-a="br-again"]')) { write(dayKey(ctx), { ...st, left: [] }); ctx.go('/today/start/' + encodeURIComponent(stops[0].id)); } };
   if (document.activeElement === document.body) el.querySelector('h1')?.focus({ preventScroll: true });

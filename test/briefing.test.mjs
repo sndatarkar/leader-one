@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { briefing } from '../base/briefing.mjs';
-import { agentHtml, foundHtml, questionHtml } from '../base/ui/agents.mjs';
+import { agentHtml, askJob, foundHtml, questionHtml } from '../base/ui/agents.mjs';
 import { comeBack, endHtml, shellHtml, stopOf, takes, walk, wayHtml } from '../base/ui/briefing.mjs';
-import { askJob, loadJobs, total } from '../base/ui/today.mjs';
+import { total } from '../base/ui/today.mjs';
 import { exe, openPage } from './helpers/page.mjs';
 import { startApp } from './helpers/server.mjs';
 import { keyOf } from './practice/shared.mjs';
@@ -24,7 +24,7 @@ test('time away is not counted, and nothing is said about time before seven morn
   const m = Array.from({ length: 7 }, () => ({ n: 10, ms: 600_000 })); assert.equal(takes(m.slice(1), 12), ''); assert.equal(takes(m, 0), ''); assert.match(takes(m, 12), /^About 12 minutes, going by your last 7 mornings$/);
 });
 test('a stop for each item, and the numbers are those of Today', () => {
-  const q = { id: 3, tool: 'mailer', toolName: 'Mailer', asker: 'Checker', question: 'Right?', find: 'Demo Find', name: null, at: NOW }, items = [{ part: 'rest', job: stop('x', undefined, { count: 12 }) }, { part: 'questions', question: q }, { part: 'proposals', proposal: { id: 4, brandId: 1 } }].map(stopOf);
+  const q = { id: 3, tool: 'mailer', toolName: 'Mailer', asker: 'Checker', question: 'Right?', find: 'Demo Find', name: null, at: NOW }, items = [{ part: 'rest', job: stop('x', undefined, { count: 12 }) }, { part: 'questions', job: askJob(q) }, { part: 'proposals', proposal: { id: 4, brandId: 1 } }].map(stopOf);
   assert.deepEqual(items.map(x => [x.id, x.part]), [['x', 'rest'], ['ask-3', 'questions'], ['proposal-4', 'proposals']]); assert.equal(total(items), 14); assert.deepEqual([items[1].title, items[1].line, items[1].face], ['Demo Find', 'Checker asks: Right?', 'checker']);
   const { st } = walk({ on: 'mon', done: { old: 'answers' }, left: [], open: null, at: 0, ms: 0 }, { on: 'mon', stops: items, now: NOW }), html = shellHtml({ stops: items, st, cur: items[0], more: 2, name: 'Mailer', now: NOW }); assert.match(html, /1 done, 14 left/); assert.match(html, /2 more drafts come up/); assert.match(wayHtml(items, st, items[0]), /class="ok">.*Customers who wait.*aria-current="step"/s);
   assert.equal(briefing({ jobs: [{ id: 'a', group: 'folded', approve: true }, { id: 'b', group: 'folded' }, { id: 'c', group: 'today' }], questions: [], proposals: [], now: NOW }).more, 1);
@@ -39,9 +39,9 @@ test('everything from outside is escaped', () => {
     foundHtml({ days: 30, read: 1, wrong: 1, lately: [{ tool: BAD, name: BAD, customerId: null, at: NOW, again: true, wrong: [{ quote: BAD, why: BAD }] }], after: { held: { same: 1, changed: 0, skipped: 0 }, wrong: { same: 1, changed: 0, skipped: 0 } } }, NOW)]) assert.doesNotMatch(html, /<img/);
 });
 test('what the checker found stands in Settings as soon as the list of agents brings it', () => { const a = { tool: 'checker', name: 'Checker', job: 'x', state: 'off', most: 12, model: 'sonnet', rules: '' }; assert.doesNotMatch(agentHtml(a, NOW), /What it found/); assert.match(agentHtml({ ...a, found: {} }, NOW), /What it found, and what people did<\/summary><div data-found="checker">/); });
-test('questions stand in Today, and when they do not load the page says so and keeps the jobs', async () => {
-  const job = { id: 'a', tool: 'mailer', group: 'late' }, api = (asked) => ({ api: async (p) => (p === 'today' ? { jobs: [job, { ...job, id: 'b', group: 'today' }], now: NOW } : asked) }), q = { id: 1, tool: 'caller', toolName: 'Caller', question: 'x?', at: NOW };
-  assert.deepEqual((await loadJobs(api({ questions: [q] }))).jobs.map(j => j.id), ['a', 'ask-1', 'b']); const r = await loadJobs(api({ error: 'x' })); assert.deepEqual([r.jobs.length, r.missing], [2, true]);
+test('a team member is told nothing about the agents at the end, and a question that was asked twice can be put away', () => {
+  const end = (agents) => endHtml({ stops: [], st: { done: {}, left: [] }, jobs: [], agents, done: { done: {} }, tools: [], now: NOW }); assert.doesNotMatch(end(null), /your team does/); assert.match(end({ agents: [] }), /your team does/);
+  const q = { id: 1, tool: 'caller', toolName: 'Caller', question: 'x?', at: NOW }; assert.doesNotMatch(questionHtml(q), /Put away/); assert.match(questionHtml({ ...q, forPerson: true }), /asked twice[\s\S]*Put away/);
 });
 
 test('a morning by keyboard alone, with every agent off', { skip: !exe && 'no Chrome or Edge on this PC' }, async t => {
@@ -62,10 +62,7 @@ test('a morning by keyboard alone, with every agent off', { skip: !exe && 'no Ch
   await calm(); await green(); await p.until(`document.querySelector('#ask').open`); await p.enter(); await on('नमुना'); assert.equal(app.open(db => db.prepare('SELECT state s FROM agent_proposals').get().s), 'yes');
   // the end: what was left, gone through, and all done
   await calm(); await green(); await has('2 things left for later', '.band'); await has('No agent is on'); await p.run(`document.querySelector('[data-a="br-again"]').focus()`); await p.enter(); for (const name of ['Demo Gym', 'Sample Cafe']) { await on(name); await calm(); await green(); } await has('All done', '.band'); await has('You dealt with 5 things today', '.band'); await p.until(`document.activeElement === document.querySelector('h1')`); assert.equal(open(), 0); assert.deepEqual(p.errors, []);
-  // a team member answers questions in Today, and has no briefing yet
-  app.open(db => db.exec(`INSERT INTO agent_questions (tool,ref,customer_id,question,run_id,at) VALUES ('caller','call:77',901,'Which gate?',1,1)`)); g = await openPage(app.base + '/today', { cookie: gita }); await g.until(`document.querySelector('.list')?.innerText.includes('Caller asks: Which gate?')`); assert.match(await g.run(`document.querySelector('.band').innerText`), /Open the first one/);
-  // the cursor stays on the first row when the page draws itself again, also though the band has a button with the same address
-  assert.equal(await g.run(`document.querySelector('.list .row').getAttribute('href') === document.querySelector('.band .btn').getAttribute('href')`), true); for (const css of ['.list .row', '.band .btn']) { await g.run(`(() => { document.querySelector('main').old = 1; document.querySelector('${css}').focus(); document.querySelector('#brand').dispatchEvent(new Event('change', { bubbles: true })); })()`); await g.until(`!document.querySelector('main').old && document.activeElement === document.querySelector('${css}')`, css); }
-  await g.click('.band .btn'); await g.until(`document.querySelector('.pane #ask-answer')`); await g.run(`document.querySelector('#ask-answer').focus()`); await g.type('The left one'); await g.click('.pane .btn.go'); await g.until(`!document.querySelector('.pane #ask-answer')`); assert.equal(app.open(db => db.prepare(`SELECT answer a FROM agent_questions WHERE ref='call:77'`).get().a), 'The left one');
-  await g.go(app.base + '/today/start'); await g.until(`document.body.innerText.includes('This page is for the owner')`);
+  // a team member: the same way, with a question to answer and one to put away
+  app.open(db => { const ask = db.prepare(`INSERT INTO agent_questions (tool,ref,customer_id,question,run_id,at,for_person) VALUES ('caller',?,901,?,1,?,?)`); ask.run('call:77', 'Which gate?', Date.now(), 0); ask.run('call:78', 'Which floor?', Date.now(), 1); }); g = await openPage(app.base + '/today', { cookie: gita }); await g.until(`document.querySelector('.list')?.innerText.includes('Caller asks: Which gate?')`); await g.until(`document.querySelector('.band').innerText.includes('2 things wait for you') && document.querySelector('.it.on em').innerText === '2'`); await g.click('.band .btn'); await g.until(`document.querySelector('.br #ask-answer')`); await g.run(`document.querySelector('#ask-answer').focus()`); await g.type('The left one'); await g.click('.br .btn.go');
+  await g.until(`document.querySelector('.br [data-a="ask-away"]')`); assert.equal(app.open(db => db.prepare(`SELECT answer a FROM agent_questions WHERE ref='call:77'`).get().a), 'The left one'); await g.click('.br [data-a="ask-away"]'); await g.until(`document.querySelector('.band')?.innerText.includes('All done')`); assert.doesNotMatch(await g.run('document.body.innerText'), /your team does/); await g.click('#live [data-t="undo"]'); await g.until(`document.querySelector('.br [data-a="ask-away"]')`); assert.deepEqual(g.errors, []);
 });

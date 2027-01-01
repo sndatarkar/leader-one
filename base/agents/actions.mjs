@@ -34,7 +34,7 @@ export const workOf = (b, id) => { const c = ask(b, 'SELECT id, length(text) n F
 export const commentKind = (b, tool, name, rewrite, fault = () => {}) => ({ id: COMMENT, asks: rewrite.asks === true, says: ['comment to answer', 'comments to answer'], most: 5, list: 'comments_to_answer', uses: {}, saves: { save_rewrite: (a, run) => inOrder(b, run)[a.id - 1] }, lane: 'talk', limit: 'comment', hours: 'always', gather: false,
   about(ref) { const c = commentOf(b, ref); return (c && rewrite.read(c.ref)) ?? {}; },
   work: () => comments.waiting(b, tool).filter(c => { const key = `comment ${tool} ${c.ref}`; try { const ok = !readDraft(rewrite, c.ref).error; fault(key); return ok; } catch (e) { fault(key, name, e); return false; } }).map(c => ({ ref: workOf(b, c.id) })) });
-const closeLike = (b, tool, start) => { for (const q of ask(b, 'SELECT DISTINCT ref FROM agent_questions WHERE tool=?1 AND substr(ref,1,length(?2))=?2 AND closed_at IS NULL').all(tool, start)) questions.close(b, { tool, ref: q.ref }); };
+const closeLike = (b, tool, start) => { for (const q of ask(b, 'SELECT DISTINCT ref FROM agent_questions WHERE tool=?1 AND substr(ref,1,length(?2))=?2').all(tool, start)) questions.close(b, { tool, ref: q.ref }); };
 // The questions about any comment on this draft
 export function closeComments(b, { tool, ref }) { for (const c of ask(b, 'SELECT id FROM agent_comments WHERE tool=? AND ref=?').all(tool, ref)) closeLike(b, tool, `comment:${c.id}:`); }
 // Those, and the checker's questions about its words
