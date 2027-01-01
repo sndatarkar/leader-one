@@ -1,6 +1,7 @@
 // Today: a band, the list, and the details of one job beside it. A tool's page is the same board with only its own jobs
 import { DONE, STEP, esc, band, btn, doneLine, icon, mod, row, own, empty, wrong, field, fieldError, msg, day, when, toTime } from './parts.mjs';
 import { address, inView } from './address.mjs';
+import { questionHtml, questionOn } from './agents.mjs';
 
 export const isDue = j => j.group === 'late' || j.group === 'approve' || j.group === 'today';
 const isFolded = j => j.group === 'folded';
@@ -15,6 +16,14 @@ export const bandTitle = ({ n, words = ['thing waits here', 'things wait here'],
 export function bandLine({ note, job = '', folded = 0 }) {
   if (!folded) return note || job;
   return `${note ? note.replace(/\.$/, '') + '. ' : ''}${folded} more ${folded === 1 ? 'stands' : 'stand'} folded below`;
+}
+
+// What an agent asks stands in the list as a job too. tool is no tool, so it counts for Today and not as an email or a call. face: who asks
+export const askJob = q => { const name = q.asker ?? q.toolName; return { id: `ask-${q.id}`, tool: 'ask', face: q.asker ? 'checker' : q.tool, name, type: 'ask', group: 'today', customerId: q.customerId, title: q.name ?? q.find ?? `${name} has a question`, line: `${name} asks: ${q.question}`, dueAt: q.at, when: 'day', question: q }; };
+// The jobs of Today with those questions. missing: the questions did not load
+export async function loadJobs(ctx) {
+  const [data, asked] = await Promise.all([ctx.api('today'), ctx.api('agents/questions')]);
+  return data.error ? data : { ...data, jobs: groupJobs([...(asked?.questions ?? []).map(askJob), ...(data.jobs ?? [])]).flatMap(g => g.jobs), missing: !!asked?.error };
 }
 
 const LABEL = { late: 'Late', approve: 'Waiting for your approval', today: 'Today', new: 'New to check', later: 'Later' };
@@ -75,9 +84,9 @@ export function nextJob(before, after, id, folded = false) {
   return '';
 }
 
-const india = ts => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(ts);
-export const tomorrow = now => india(now + 86_400_000);
-export const afterToday = (date, now) => !!date && date > india(now);
+export const dateOf = ts => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(ts);
+export const tomorrow = now => dateOf(now + 86_400_000);
+export const afterToday = (date, now) => !!date && date > dateOf(now);
 
 // A step without words of its own says what to do
 const lineOf = j => j.line || STEP[j.type] || '';
@@ -94,7 +103,7 @@ const opened = new Set(); // folded groups the person opened
 
 // totals: how many there are of a group, when the list shows only the first of them
 export function listHtml(jobs, cur, base, now, totals = {}) {
-  const one = j => row({ href: address(base, j.id), ...(base === 'today' ? { tool: j.tool } : { mark: j.mark }), title: j.title, line: lineOf(j), time: j.dueAt ? when(j.dueAt, j.when, now) : j.time, late: j.group === 'late', current: cur?.id === j.id });
+  const one = j => row({ href: address(base, j.id), ...(base === 'today' ? { tool: j.face ?? j.tool } : { mark: j.mark }), title: j.title, line: lineOf(j), time: j.dueAt ? when(j.dueAt, j.when, now) : j.time, late: j.group === 'late', current: cur?.id === j.id });
   return groupJobs(jobs).map(g => {
     const rows = g.jobs.map(one).join(''), head = `${esc(g.label)} <span class="n">${totals[g.key] ?? total(g.jobs)}</span>`;
     if (!g.folded) return `<h2 class="${g.key === 'late' ? 'lt' : ''}">${head}</h2>${rows}`;
@@ -103,7 +112,7 @@ export function listHtml(jobs, cur, base, now, totals = {}) {
   }).join('');
 }
 
-const toolName = (ctx, id) => ctx.tools.find(t => t.id === id)?.name || cap(id);
+export const toolName = (ctx, id) => ctx.tools.find(t => t.id === id)?.name || cap(id);
 const customerButton = job => (job.customerId ? btn('Open customer', { href: '/customers/' + encodeURIComponent(job.customerId) }) : '');
 const said = job => (job.said ? `<h3>What they said</h3><div class="say"><p>${esc(job.said)}</p></div>` : '');
 
@@ -133,13 +142,17 @@ const paneKey = (id, name, pic, to) => btn('', { icon: pic, href: to || undefine
 export const nearHtml = (before, after) => paneKey('back', 'Previous', 'Back', before) + paneKey('next', 'Next', 'Next', after);
 export const paneShell = ({ tool, name, time, href, before, after }) => `<section class="pane" style="${own(tool)}" data-job="${esc(href)}" aria-label="Details"><header class="hd">${mod(tool, 34)}<div class="g"><b>${esc(name)}</b>${time ? `<span class="s n">${esc(time)}</span>` : ''}</div><span class="near">${nearHtml(before, after)}</span>${paneKey('full', 'Full page', 'Full')}${paneKey('shut', 'Close', 'Close')}</header><div class="work"></div></section>`;
 
+export const timeOf = (job, now) => [job.group === 'late' && 'Late', job.dueAt ? when(job.dueAt, job.when, now) : job.time].filter(Boolean).join(', ');
 function paneHtml(job, jobs, ctx, base, now) {
-  const [before, after] = neighbours(jobs, job.id).map(id => id && address(base, id)), time = [job.group === 'late' && 'Late', job.dueAt ? when(job.dueAt, job.when, now) : job.time].filter(Boolean).join(', ');
-  return paneShell({ tool: job.tool, name: toolName(ctx, job.tool), time, href: address(base, job.id), before, after });
+  const [before, after] = neighbours(jobs, job.id).map(id => id && address(base, id));
+  return paneShell({ tool: job.face ?? job.tool, name: job.name ?? toolName(ctx, job.tool), time: timeOf(job, now), href: address(base, job.id), before, after });
 }
 
-// One job, drawn into the details
-async function drawWork(box, job, ctx, now) {
+// The draft that a question is about, among these jobs
+const draftJob = (q, jobs) => (q.words ? jobs.find(j => j.tool === q.tool && (q.customerId ? j.customerId === q.customerId : j.title === q.find)) : undefined);
+// One job, drawn into the details. jobs: those around it
+export async function drawWork(box, job, ctx, now, jobs = []) {
+  if (job.question) { const near = draftJob(job.question, jobs); box.innerHTML = questionHtml(job.question, near && { href: address(...(ctx.here().sub.startsWith('start/') ? ['today', 'start', near.id] : ['today', near.id])), name: toolName(ctx, job.question.tool) }); return questionOn(box, job.question, ctx); }
   const tool = toolName(ctx, job.tool);
   const head = `<h2 tabindex="-1">${esc(job.title)}</h2>${lineOf(job) ? `<p>${esc(lineOf(job))}</p>` : ''}`;
 
@@ -223,7 +236,7 @@ async function drawView(box, view, ctx, id) {
 export async function board(el, sub, ctx, spec) {
   const at = viewFor(spec.views || [], sub, ctx.owner, spec.noJobs), thing = at?.opens ? sub.slice(at.id.length + 1) : '';
   if (at?.opens && el.querySelector('.page')?.live === at.id) { el.dataset.view = at.id; return drawPage(el, at, thing, ctx, spec.base); }
-  const [data, extra, aside = ''] = await Promise.all([ctx.api('today'), spec.list?.(ctx).catch(e => { console.error(e); return { error: 'The new ones did not load. Try again.' }; }), spec.aside?.(ctx)]);
+  const [data, extra, aside = ''] = await Promise.all([loadJobs(ctx), spec.list?.(ctx).catch(e => { console.error(e); return { error: 'The new ones did not load. Try again.' }; }), spec.aside?.(ctx)]);
   if (!el.isConnected) return;
   const { base } = spec, now = data.now ??= Date.now(), small = narrow(), view = at;
   // With an order of its own, the jobs stand as the list shows them, so that Previous, Next and the next job follow it too
@@ -259,21 +272,22 @@ export async function board(el, sub, ctx, spec) {
   if (!cur) await spec.blank?.();
   if (!el.isConnected) return;
   const rows = listHtml(jobs, cur, base, now, { new: extra?.total }) + spec.after(jobs);
-  el.innerHTML = `<div class="page">${bandHtml()}${extra?.error ? `<section class="card pad">${msg('warn', extra.error, '')}</section>` : ''}${aside ? '<div class="beside">' : ''}${rows ? `<section class="card list" aria-label="To do">${rows}</section>` : ''}${aside ? `${aside}</div>` : ''}</div>${cur ? paneHtml(cur, jobs, ctx, base, now) : ''}`;
+  el.innerHTML = `<div class="page">${bandHtml()}${extra?.error ? `<section class="card pad">${msg('warn', extra.error, '')}</section>` : ''}${data.missing && base === 'today' ? `<section class="card pad">${msg('warn', 'The questions of the agents did not load.', 'The page tries again by itself.')}</section>` : ''}${aside ? '<div class="beside">' : ''}${rows ? `<section class="card list" aria-label="To do">${rows}</section>` : ''}${aside ? `${aside}</div>` : ''}</div>${cur ? paneHtml(cur, jobs, ctx, base, now) : ''}`;
   shape(el);
   el.addEventListener('toggle', e => { const g = e.target.dataset?.g; if (g) e.target.open ? opened.add(g) : opened.delete(g); }, true);
-  if (cur) await drawWork(el.querySelector('.pane .work'), cur, ctx, now);
+  if (cur) await drawWork(el.querySelector('.pane .work'), cur, ctx, now, jobs);
   if (advanced && el.isConnected) (el.querySelector('.pane h2') ?? el.querySelector('h1'))?.focus({ preventScroll: true });
 }
 
 export async function show(el, sub, ctx) {
+  const day1 = await import('./briefing.mjs'); if (sub === 'start' || sub.startsWith('start/')) return day1.show(el, sub, ctx);
   let first = false;
   const brand = ctx.brand ? `, ${ctx.brands.find(b => Number(b.id) === ctx.brand)?.name || ''} only` : '';
   await board(el, sub, ctx, {
     base: 'today',
-    band: ({ n, failed, data, jobs }) => band({ tool: 'socket', name: 'Today', title: bandTitle({ n, failed, words: ['thing waits for you', 'things wait for you'], none: 'Nothing waits for you' }),
-      button: n && !failed ? btn('Open the first one', { href: address('today', firstDue(jobs).id) }) : '',
-      line: `${lateLine(jobs) ? `${lateLine(jobs)}. ` : ''}${new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(data.now)}, ${day(data.now)}${brand}`, face: !failed, asleep: !n }) + (failed ? '' : tilesHtml(jobs, ctx.tools)),
+    band: ({ n, failed, data, jobs }) => { const go = ctx.owner && n && !failed && day1.invite(ctx, n, data.now); return band({ tool: 'socket', name: 'Today', title: bandTitle({ n, failed, words: ['thing waits for you', 'things wait for you'], none: 'Nothing waits for you' }),
+      button: go ? go.button : n && !failed ? btn('Open the first one', { href: address('today', firstDue(jobs).id) }) : '',
+      line: `${lateLine(jobs) ? `${lateLine(jobs)}. ` : ''}${new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(data.now)}, ${day(data.now)}${brand}${go?.line ? `. ${go.line}` : ''}`, face: !failed, asleep: !n }) + (failed ? '' : tilesHtml(jobs, ctx.tools)); },
     aside: async () => { const [running, done] = await Promise.all([ctx.api('running'), ctx.api('done-today' + (ctx.brand ? `?brand=${Number(ctx.brand)}` : ''))]); return `<div class="side2">${runningHtml(running)}${doneHtml(done, ctx.tools)}</div>`; },
     // the empty words stand in the list, so a phone shows them too
     blank: async () => { const d = await ctx.api('customers'); first = !d.error && !d.customers.length; },

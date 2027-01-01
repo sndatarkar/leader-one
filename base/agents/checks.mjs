@@ -26,9 +26,9 @@ export function verdict(b, { tool, draft, words }) { const r = ask(b, 'SELECT * 
 
 // For the owner: what it read and found in the last days, newest first, and what people did with a draft after its last verdict.
 // Only what is known to be about the same words. So these don't count: sent back to its writer, written again after a comment, tests, skipped because of the customer, and approved without reading.
-// { days, read, wrong, lately: [{ tool, name, customerId, at, again, wrong }], after: { held, wrong } }, each { same, changed, skipped }. again: it was wrong for the second time
+// read and wrong: how many drafts. { days, read, wrong, lately: [{ tool, name, customerId, at, again, wrong }], after: { held, wrong } }, each { same, changed, skipped }. again: it was wrong for the second time
 export function checked(b, user) {
-  const from = b.now() - DAYS * 86400_000, n = ask(b, 'SELECT COUNT(*) read, COALESCE(SUM(holds=0),0) wrong FROM agent_checks WHERE at>=?').get(from), none = () => ({ same: 0, changed: 0, skipped: 0 }), after = { held: none(), wrong: none() };
+  const from = b.now() - DAYS * 86400_000, n = ask(b, 'SELECT COUNT(DISTINCT tool||char(32)||draft) read, COUNT(DISTINCT CASE WHEN holds=0 THEN tool||char(32)||draft END) wrong FROM agent_checks WHERE at>=?').get(from), none = () => ({ same: 0, changed: 0, skipped: 0 }), after = { held: none(), wrong: none() };
   const lately = ask(b, `SELECT c.*, (SELECT name FROM gmaps_leads WHERE key=c.lead_key) find, EXISTS (SELECT 1 FROM agent_checks x WHERE x.tool=c.tool AND x.draft=c.draft AND x.holds=0 AND x.id<c.id) again FROM agent_checks c WHERE c.holds=0 AND c.at>=? ORDER BY c.id DESC LIMIT ${LATELY}`).all(from)
     .map(c => { const who = c.customer_id ? b.customers.get(c.customer_id, user) : null; return { tool: c.tool, name: who?.name ?? (c.customer_id ? null : c.find), customerId: who?.id ?? null, at: c.at, again: !!c.again, wrong: JSON.parse(c.wrong_json) }; });
   for (const d of ask(b, `SELECT d.result, c.holds FROM agent_decisions d JOIN agent_checks c ON c.id=(SELECT MAX(id) FROM agent_checks WHERE tool=d.tool AND draft=d.draft AND at<=d.decided_at)

@@ -41,9 +41,9 @@ export async function openPage(url, { cookie, width = 1366, height = 768, moving
     },
     // Enter with its text, which presses the button the keyboard is on
     async enter() { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r' }) }); },
-    async key(key) {
+    async key(key, modifiers = 0) { // 2: with Control
       const code = KEYS[key] ?? key.toUpperCase().charCodeAt(0), text = key.length === 1 ? key : undefined;
-      await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key.length === 1 && /\d/.test(key) ? 'Digit' + key : key, windowsVirtualKeyCode: code, text }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key, windowsVirtualKeyCode: code });
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key, modifiers, code: key.length === 1 && /\d/.test(key) ? 'Digit' + key : key, windowsVirtualKeyCode: code, text }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key, windowsVirtualKeyCode: code });
     },
     still: (on) => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] }),
     type: (text) => send('Input.insertText', { text }),

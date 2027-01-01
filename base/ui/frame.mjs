@@ -1,9 +1,10 @@
 // The frame: the menu, the addresses, ctx, and keeping the person's place. Each page draws into its own <main>
+import { foundHtml, questionHtml, questionOn, runLine, stateLine } from './agents.mjs';
 import * as drafts from './ask.mjs';
 import * as parts from './parts.mjs';
 import { PAGES, TOOL_IDS, address, inView, isPage, parse, settle, takes } from './address.mjs';
 import { barHtml, menuHtml, startOf } from './menu.mjs';
-import { closePane, dueKey, newReplies, promisesDue, toggleFull } from './today.mjs';
+import { closePane, dueKey, loadJobs, newReplies, promisesDue, toggleFull } from './today.mjs';
 import { before, flip, follow, listen, out, pressed, tick } from './life.mjs';
 
 const { esc, btn, own, toast, wrong } = parts;
@@ -121,7 +122,7 @@ function keyOf(el) {
 
 let known; // the replies that stood there when the app was opened, and those that were said since
 async function counts() {
-  const data = await api('today');
+  const data = await loadJobs(ctx);
   if (data.error) return false;
   jobs = data.jobs;
   known ??= new Set(newReplies(jobs, new Set(), 0).map(j => address(j.tool, j.id)));
@@ -203,9 +204,12 @@ async function refresh() {
 
 const typing = () => document.activeElement?.matches?.('input, textarea, select, [contenteditable="true"]');
 
+// The job that is open, by the address. In "Start the day" it stands after start/
+const openId = sub => sub.replace(/^start\//, '');
+
 // Says which replies came since the last look. A message with a button is never pushed away: then they wait for the next look
 function sayReplies() {
-  const { page, sub } = parse(location.pathname, ids()), open = jobs.find(j => j.id === sub && ['today', j.tool].includes(page));
+  const { page, sub } = parse(location.pathname, ids()), open = jobs.find(j => j.id === openId(sub) && ['today', j.tool].includes(page));
   if (open) known.add(address(open.tool, open.id)); // they are reading it
   const came = $('#live [data-t]') ? [] : newReplies(jobs, known, ctx.brand), at = came.map(j => address(j.tool, j.id)), [one] = came;
   if (!one) return [];
@@ -257,7 +261,7 @@ async function dueCalls() {
   const other = await otherTab(), due = find(), front = document.hasFocus(), seen = document.visibilityState === 'visible', win = !front && parts.inWindows();
   if (!due.length) return;
   if (other || !(seen || win) || ctx.onCall?.() || (seen && $('#live [data-t]')) || (front && (typing() || $('dialog[open]')))) return due.forEach(j => waits.add(dueKey(j)));
-  const { sub } = parse(location.pathname, ids()), fresh = due.filter(j => !(front && j.id === sub)); // what is open in front of them needs no message
+  const { sub } = parse(location.pathname, ids()), fresh = due.filter(j => !(front && j.id === openId(sub))); // what is open in front of them needs no message
   markDue(due, true);
   if (!fresh.length) return;
   const text = fresh.length > 1 ? `${fresh.length} promised calls are due` : 'A promised call is due', show = () => go(fresh.length > 1 ? address(fresh[0].tool) : address(fresh[0].tool, fresh[0].id));
@@ -288,7 +292,7 @@ async function load() {
 
 async function boot() {
   ctx = {
-    name: document.querySelector('meta[name="app"]').content, parts: { ...parts, ...drafts }, api, act, go, instead, menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
+    name: document.querySelector('meta[name="app"]').content, parts: { ...parts, ...drafts, foundHtml, questionHtml, questionOn, runLine, stateLine }, api, act, go, instead, menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
     reload: async () => { const s = await load(); if (s.error) return toast(s.error); await refresh(); loadScreens(); },
     setBrand(id) {
       ctx.brand = Number(id) || 0;
