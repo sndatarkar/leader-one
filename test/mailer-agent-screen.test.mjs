@@ -16,7 +16,7 @@ test('the suggestion stands above the answer box, in its language, with the Engl
   for (const language of ['mr', 'hi']) {
     const h = html({ suggestion: said({ language }) });
     assert.match(h, new RegExp(`<h3>Suggested</h3><div class="say"><p lang="${language}">हो, नक्की\\.\\nउद्या बोलूया\\.</p></div><p class="s">In English: Yes, sure\\.\\nLet us talk tomorrow\\.</p><p class="s">Claude wrote this\\. Nothing is sent before you press Send answer\\.</p>`));
-    assert.match(h, /data-a="use"[\s\S]*<form [^>]*data-f="answer"/);
+    assert.match(h, /data-a="use"[\s\S]*id="ml-answer"/);
     assert.doesNotMatch(h, /It suggests next|btn go"[^>]*data-a="use"/);
   }
   const h = html({ suggestion: said({ text: 'Yes, sure.', language: 'en', next: 'call' }) });

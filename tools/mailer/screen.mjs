@@ -158,8 +158,7 @@ export function replyHtml(j, st, env) {
   if (stopped) h += P.msg('late', 'They asked us to stop', 'Nobody can email them from here.');
   else if (onWay) h += `<p>Your answer is on its way.</p>${onWay.status === 'approved' ? `<div class="acts">${btn('Take back', { a: 'back' })}</div>` : ''}`;
   else {
-    h += suggested(P, j.suggestion);
-    h += `<form novalidate class="po" data-f="answer">${field({ id: 'ml-answer', label: 'Your answer', type: 'textarea', value: body, help: 'Your signature is added at the end.', more: `maxlength="10000" rows="8" placeholder="Hello,"${lang(body)}` })}<div class="fl">${btn('Send answer', { a: 'send', kind: green === 'send' ? 'go' : '' })}${web(j.booking) ? btn('Offer a call', { a: 'book' }) : ''}${j.notes?.length && j.ending !== 'three_pointers' ? btn('Put in the three notes', { a: 'notes' }) : ''}</div></form>`;
+    h += `<form novalidate class="po" data-f="answer">${suggested(P, j.suggestion)}${field({ id: 'ml-answer', label: 'Your answer', type: 'textarea', value: body, help: 'Your signature is added at the end.', more: `maxlength="10000" rows="8" placeholder="Hello,"${lang(body)}` })}<div class="fl">${btn('Send answer', { a: 'send', kind: green === 'send' ? 'go' : '' })}${web(j.booking) ? btn('Offer a call', { a: 'book' }) : ''}${j.notes?.length && j.ending !== 'three_pointers' ? btn('Put in the three notes', { a: 'notes' }) : ''}</div></form>`;
     if (j.notes?.length && j.ending === 'offer_notes') h += '<p class="s">Your email offered them three notes. Check them against the website before you send.</p>';
   }
   h += `<h3>What did they mean?</h3><div class="fl" role="group" aria-label="What did they mean">${LABELS.map(([v, t]) => btn(t, { a: 'label', v, more: v === 'done' ? '' : `aria-pressed="${j.label === v}"` })).join('')}</div>`;
