@@ -30,7 +30,9 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   const stopped = new Map(); // what a person stopped, and on which day. ponytail: in memory, so a restart of the app forgets it
 
   const rows = (sql, ...a) => b.db.prepare(sql).all(...a), run = (sql, ...a) => Number(b.db.prepare(sql).run(...a).changes), hide = (s) => (s ? b.hidePeople(s) : null);
-  const rowOf = (tool) => b.db.prepare('SELECT * FROM agents WHERE tool=?').get(tool) ?? { tool, on_at: null, paused_at: null, paused_why: null, runs_a_day: 12, model: 'sonnet', rules: '' };
+  // A tool may say how many runs a day its agent starts with. Once there is a row, the number in it counts
+  const firstRuns = (t) => t.agent.runs ?? 12, addRow = (t) => run('INSERT INTO agents (tool,runs_a_day) VALUES (?,?) ON CONFLICT DO NOTHING', t.id, firstRuns(t));
+  const rowOf = (t) => b.db.prepare('SELECT * FROM agents WHERE tool=?').get(t.id) ?? { tool: t.id, on_at: null, paused_at: null, paused_why: null, runs_a_day: firstRuns(t), model: 'sonnet', rules: '' };
   const find = (tool) => toolsWithAgent().find(t => t.id === tool), isOwner = (user) => mayOpen(b.db, user, { id: 'agents', access: 'owner' });
   const fault = (key, name, doing, e) => { if (told.has(key)) return; told.add(key); log(`${name}, ${doing}: ${reason(e)}`); };
   const limited = () => (limitedUntil = Math.min(limitedUntil, b.now() + LIMIT_REST)); // the clock may have been put back
@@ -84,7 +86,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
 
   // null when it started, or why not. wanted(): the refs that wait now. It is asked last, when nothing else is in the way
   function begin(t, kind, wanted, { hours = kind.hours, user = null } = {}) {
-    const row = rowOf(t.id), why = mayStart({ state: { ...row, hours }, now: b.now(), counts: counts(b, t.id), limitedUntil: limited() }); if (why) return why;
+    const row = rowOf(t), why = mayStart({ state: { ...row, hours }, now: b.now(), counts: counts(b, t.id), limitedUntil: limited() }); if (why) return why;
     if (restartAt !== null && Math.abs(b.now() - restartAt) < MINUTE) return 'restart'; // looking reads every file
     restartAt = version() !== b.getSetting('appVersion', null) ? b.now() : null; if (restartAt !== null) return 'restart'; // its connector would load the new files
     const refs = wanted(); if (!refs.length) return 'none';
@@ -106,7 +108,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
       if (b.db.isTransaction) return;
       const wait = busy(), now = b.now(), next = new Map(), ready = [];
       for (const t of toolsWithAgent()) {
-        const row = rowOf(t.id); let mine = null; // its first kind with work that may start
+        const row = rowOf(t); let mine = null; // its first kind with work that may start
         for (const kind of t.agent.kinds) {
           if (mayStart({ state: { ...row, hours: kind.hours }, now, limitedUntil: limited() })) continue;
           const key = `${t.id} ${kind.id}`, before = seen.get(key), due = !before || before.resumed !== row.resumed_at || askAgain(before.at, now), heard = due ? ask(t, kind, row.resumed_at, before) : before; next.set(key, heard);
@@ -133,7 +135,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     const r = b.together(() => { const done = work(); if (!done.error && done.log !== false) b.log({ userId: user.id, action, detail }); return done; });
     reap(); const { log: _, ...answer } = r; return answer;
   }
-  const ofAgent = (user, action, tool, work) => change(user, action, { tool }, () => { if (!find(tool)) return NONE; run('INSERT INTO agents (tool) VALUES (?) ON CONFLICT DO NOTHING', tool); return work(rowOf(tool)); });
+  const ofAgent = (user, action, tool, work) => change(user, action, { tool }, () => { const t = find(tool); if (!t) return NONE; addRow(t); return work(rowOf(t)); });
   const holdBack = `UPDATE agents SET paused_at=?, paused_why='${BY_HAND}' WHERE on_at IS NOT NULL AND (paused_at IS NULL OR ${NEEDED})`; // over "needs you" too, so Look again leaves it alone
 
   const stopAs = (user, detail, tool) => change(user, 'agent stopped', detail, () => (endGoing(tool) ? { ok: true, said: 'Stopped' } : { ok: true, said: 'Nothing was running', log: false }));
@@ -159,11 +161,11 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   function settings(tool, d, user) {
     const { runs, model, rules } = d ?? {};
     return change(user, 'agent settings changed', { tool, runs, model, ...(rules !== undefined && { rules: 'changed' }) }, () => {
-      if (!find(tool)) return NONE;
+      const t = find(tool); if (!t) return NONE;
       if (runs !== undefined && !(Number.isInteger(runs) && runs >= 1 && runs <= 30)) return { error: 'Runs a day must be a whole number from 1 to 30.' };
       if (model !== undefined && !['sonnet', 'opus'].includes(model)) return { error: 'The model must be Sonnet or Opus.' };
       if (rules !== undefined && (typeof rules !== 'string' || rules.length > 2000)) return { error: 'Rules can have up to 2,000 letters.' };
-      run('INSERT INTO agents (tool) VALUES (?) ON CONFLICT DO NOTHING', tool);
+      addRow(t);
       run('UPDATE agents SET runs_a_day=COALESCE(?,runs_a_day), model=COALESCE(?,model), rules=COALESCE(?,rules) WHERE tool=?', runs ?? null, model ?? null, rules === undefined ? null : b.hidePeople(rules.trim()), tool); return { ok: true, said: 'Saved' };
     });
   }
@@ -174,7 +176,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   function runNow(tool, user) {
     if (!isOwner(user)) return OWNER; if (b.db.isTransaction) return LATER;
     const t = find(tool); if (!t) return NONE;
-    const row = rowOf(tool), no = (why) => ({ error: WHY_NOT[why] ?? `This agent has used its ${row.runs_a_day} ${row.runs_a_day === 1 ? 'run' : 'runs'} of today. It goes on tomorrow.` }); if (busy()) return no('busy');
+    const row = rowOf(t), no = (why) => ({ error: WHY_NOT[why] ?? `This agent has used its ${row.runs_a_day} ${row.runs_a_day === 1 ? 'run' : 'runs'} of today. It goes on tomorrow.` }); if (busy()) return no('busy');
     const why = mayStart({ state: { ...row, hours: 'always' }, now: b.now(), counts: counts(b, tool), limitedUntil: limited() }); if (why) return no(why);
     let failed = false;
     for (const kind of t.agent.kinds) {
@@ -202,7 +204,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   // Each agent and the last runs. waiting: the things it named when it was last asked
   function list(user) {
     if (!isOwner(user)) return OWNER; const tools = toolsWithAgent();
-    return { agents: tools.map(t => { const row = rowOf(t.id), n = counts(b, t.id); return { tool: t.id, name: t.name, job: t.agent.job, ...stateOf(tools, t, row, n), waiting: t.agent.kinds.reduce((sum, k) => sum + (seen.get(`${t.id} ${k.id}`)?.times.size ?? 0), 0), runs: n.agent, most: row.runs_a_day, model: row.model, rules: row.rules }; }),
+    return { agents: tools.map(t => { const row = rowOf(t), n = counts(b, t.id); return { tool: t.id, name: t.name, job: t.agent.job, ...stateOf(tools, t, row, n), waiting: t.agent.kinds.reduce((sum, k) => sum + (seen.get(`${t.id} ${k.id}`)?.times.size ?? 0), 0), runs: n.agent, most: row.runs_a_day, model: row.model, rules: row.rules }; }),
       runs: rows(`${RUNS} ORDER BY r.id DESC LIMIT 20`).map(r => lineOf(tools, r)) };
   }
   function one(id, user) {
@@ -216,7 +218,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   }
   // One line for all that are on, or null when there are none. Paused by hand isn't broken, and isn't "works" either
   function health() {
-    const on = toolsWithAgent().map(t => ({ name: t.name, ...rowOf(t.id) })).filter(t => t.on_at && t.paused_why !== BY_HAND), say = (why, those, error = null) => ({ ok: !why, why, tools: those.map(t => t.name), error }); if (!on.length) return null;
+    const on = toolsWithAgent().map(t => ({ name: t.name, ...rowOf(t) })).filter(t => t.on_at && t.paused_why !== BY_HAND), say = (why, those, error = null) => ({ ok: !why, why, tools: those.map(t => t.name), error }); if (!on.length) return null;
     const bad = on.filter(t => t.paused_at), needs = bad.filter(t => NEEDS.includes(t.paused_why)); if (needs.length) return say(needs[0].paused_why, needs);
     return bad.length ? say('failed', bad, bad[0].paused_why) : restartAt !== null ? say('restart', on) : say(null, on);
   }

@@ -18,7 +18,7 @@ export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)),
 const ORDER = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder']; // in the menu
 const GROUPS = ['find', 'talk', 'sell', 'keep'], ACCESS = ['team', 'owner', 'named'], NEEDS = ['mailbox', 'docker', 'chrome', 'papertrail', 'x'], METHODS = ['GET', 'POST', 'DELETE'];
 const TAKEN = ['base', 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset']; // ids in use, and addresses that server.mjs answers
-const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'running', 'history', 'health', 'routes', 'jobs', 'claude', 'agent'], AGENT = ['job', 'kinds'], KIND = ['id', 'says', 'most', 'list', 'uses', 'saves', 'hours', 'gather', 'work'];
+const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'running', 'history', 'health', 'routes', 'jobs', 'claude', 'agent'], AGENT = ['job', 'kinds', 'runs'], KIND = ['id', 'says', 'most', 'list', 'uses', 'saves', 'hours', 'gather', 'work'];
 const text = (s) => typeof s === 'string' && s.trim() !== '', fn = (f) => typeof f === 'function', words = (a) => Array.isArray(a) && a.every(text), object = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const BASE = OLD.find(t => t.id === 'base');
 const reason = (e) => { try { return String(e?.message || e || '').slice(0, 300) || 'unknown problem'; } catch { return 'unknown problem'; } }; // a tool can throw anything
@@ -64,6 +64,7 @@ function checkParts(p) {
 function checkAgent(a, names) {
   if (!object(a) || !text(a.job)) return 'its agent needs a job';
   const extra = Object.keys(a).find(k => !AGENT.includes(k)); if (extra) return `"${extra}" is not part of an agent`;
+  if (a.runs !== undefined && !(Number.isInteger(a.runs) && a.runs >= 1 && a.runs <= 30)) return 'runs of its agent must be a whole number from 1 to 30';
   if (!Array.isArray(a.kinds) || !a.kinds.length) return 'the kinds of work of its agent must be a list with one or more'; const actions = (o) => object(o) && Object.values(o).every(fn);
   for (const k of a.kinds) {
     if (!object(k) || !text(k.id) || !/^[a-z][a-z0-9-]*$/.test(k.id)) return 'each kind of work of its agent needs an id';

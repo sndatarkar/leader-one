@@ -231,6 +231,15 @@ test('when asking fails just before the start, nothing starts, and a minute late
   broken = false; await w.look(50 * SECOND); assert.equal(n.asked, 3); assert.equal(w.runs().length, 0); await w.look(10 * SECOND); assert.equal(n.asked, 4); assert.deepEqual(w.refs(1), calls(1), 'what was seen stays');
 });
 
+test('runs: the number an agent starts with, until the owner sets another', async () => {
+  const w = office({ turnOn: [] }), most = (t = 'caller') => w.state(t).most, past = (n, tool) => { for (let i = 0; i < n; i++) w.db.prepare(`INSERT INTO agent_runs (lane,tool,kind,state,started_at,ended_at) VALUES ('work',?,'call','done',?,?)`).run(tool, NOON - 1, NOON - 1); }; w.tools[0].agent.runs = 25;
+  assert.deepEqual([most(), most('mailer')], [25, 12], 'before there is a row'); for (const t of ['caller', 'mailer']) w.a.turn(t, { on: true, paidOff: true }, w.owner); assert.deepEqual([most(), most('mailer')], [25, 12]);
+  past(24, 'caller'); past(12, 'mailer'); w.waiting.caller = calls(1); w.waiting.mailer = ['m:1']; await w.look(); await w.look(2 * MINUTE); assert.equal(w.program.started.length, 1, 'its 25th'); assert.equal(w.runs().at(-1).tool, 'caller'); w.program.started[0].finish(GOOD); await settle();
+  w.waiting.caller = calls(2); await w.works(30); assert.equal(w.program.started.length, 1); assert.deepEqual([w.state().why, w.state().used, w.state().of], ['agent-limit', 25, 25]); assert.deepEqual([w.state('mailer').why, w.state('mailer').of], ['agent-limit', 12]); assert.match(w.a.runNow('caller', w.owner).error, /its 25 runs of today/);
+  w.a.settings('caller', { runs: 7 }, w.owner); w.a.turn('caller', { on: false }, w.owner); w.a.turn('caller', { on: true, paidOff: true }, w.owner); assert.equal(most(), 7, 'off and on keeps it');
+  for (const d of [{ model: 'opus' }, { rules: 'Be short' }, { runs: 9 }]) { const x = office({ turnOn: [] }); x.tools[0].agent.runs = 25; assert.equal(x.a.settings('caller', d, x.owner).ok, true); x.a.turn('caller', { on: true, paidOff: true }, x.owner); assert.equal(x.state().most, d.runs ?? 25, 'settings first'); }
+});
+
 // ---------- through makeTools ----------
 const run = () => ({}), action = (name) => ({ name, description: 'x', inputSchema: { type: 'object' }, run });
 const KIND = { id: 'call', says: ['call to prepare', 'calls to prepare'], most: 5, list: 'a_list', uses: {}, saves: { a_save: (x) => x.id }, work: () => [{ ref: 'call:1' }] };
@@ -250,6 +259,7 @@ test('a tool for named people has an agent only when an active owner may open it
 });
 test('an agent that is described wrongly stops its tool, with the reason', () => {
   assert.equal(tooled({ kind: { hours: { days: [1], from: 0, to: 60 }, gather: false, uses: { a_list: () => null } } }).tools.list()[0].why, null);
+  for (const runs of [1, 25, 30]) assert.equal(tooled({ agent: { runs } }).tools.list()[0].why, null); for (const runs of [0, 31, 2.5, '25', null]) assert.match(tooled({ agent: { runs } }).tools.list()[0].why ?? '', /runs of its agent/, String(runs));
   for (const [d, re] of [[{ kind: { list: 'other' } }, /other/], [{ kind: { saves: { other: run } } }, /other/], [{ kind: { uses: { other: run } } }, /other/], [{ kind: { saves: {} } }, /saves/], [{ kind: { saves: { a_save: 1 } } }, /saves/], [{ kind: { lane: 'talk' } }, /lane/], [{ kind: { most: 0 } }, /most/], [{ kind: { says: ['one'] } }, /says/], [{ kind: { work: 1 } }, /work/], [{ kind: { id: '' } }, /id/], [{ kind: { id: undefined } }, /id/], [{ kind: { id: 5 } }, /id/], [{ kind: { list: undefined } }, /action/], [{ kind: { list: 5 } }, /action/], [{ kind: { hours: { days: [1], from: '0', to: '60' } } }, /hours/],
     [{ kind: { hours: { days: [7], from: 0, to: 60 } } }, /hours/], [{ kind: { hours: { days: [1], from: 60, to: 60 } } }, /hours/], [{ kind: { gather: 1 } }, /gather/], [{ agent: { job: '' } }, /job/], [{ agent: { kinds: [] } }, /kinds/], [{ agent: { kinds: [KIND, KIND] } }, /id/], [{ agent: { drafts: {} } }, /drafts/]]) assert.match(tooled(d).tools.list()[0].why ?? '', re, JSON.stringify(d));
 });

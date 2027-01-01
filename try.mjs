@@ -12,6 +12,7 @@ import { scoreSome } from './tools/leader/scores.mjs';
 import { makeBase } from './base/base.mjs';
 import { initOutreach } from './outreach/db.mjs';
 import { NAME } from './base/name.mjs';
+import { callerAgent } from './tools/caller/claude.mjs';
 import { dayStart } from './tools/listener/rules.mjs';
 import { monthKey, weekStart } from './tools/reporter/rules.mjs';
 
@@ -382,7 +383,7 @@ function leaderScores(db) {
 const AGENTS = process.env.TRY_AGENTS === '1';
 const app = await startApp({ seed: fill, port: PORT, env: { PRACTICE: '1', ...(AGENTS && { AGENTS_OFF: '', NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT ?? '' }) } }).catch(e => { console.error(/already running/.test(e.message) ? `Port ${PORT} is taken. Is the practice app open already?` : e.message); process.exit(1); });
 await app.owner(); app.open(fillRest);
-if (AGENTS) app.open(db => db.prepare(`INSERT INTO agents (tool,on_at,paid_off_at,resumed_at) VALUES ('caller',?,?,?)`).run(now, now, now)); // last, so it starts when the calls are there
+if (AGENTS) app.open(db => db.prepare(`INSERT INTO agents (tool,on_at,paid_off_at,resumed_at,runs_a_day) VALUES ('caller',?,?,?,?)`).run(now, now, now, callerAgent(makeBase(initOutreach(db))).runs)); // last, so it starts when the calls are there
 fs.mkdirSync(path.join(app.dir, 'lists', 'demo'), { recursive: true });
 fs.writeFileSync(path.join(app.dir, 'lists', 'demo', '2026-12.csv'), 'name,website,email\nDemo Blog,https://demo-blog.example,asha@demo-blog.example\n"Sample & Sons <Shop>",https://sons.example/?a=1&b=2,hello@sons.example\n');
 // 127.0.0.1, not localhost: a sign-in there would replace the one of the real app in the same browser

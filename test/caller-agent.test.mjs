@@ -67,7 +67,7 @@ test('they wrote since: the call is work again', async (t) => {
   const w = office(t), a = w.call(); await w.save(a.step); assert.deepEqual(w.work(), []); w.clock.t += MINUTE; w.wrote(a.id, 'Not a website. An app'); assert.deepEqual(w.work(), refs(a));
 });
 test('what the app reads from it: its words, and looking for work can only read', (t) => {
-  const w = office(t); w.call(); const { job, kinds: [{ work, saves, ...kind }], ...more } = callerAgent(w.b); assert.deepEqual([job, kind, more], ['Prepares your calls. You make them', { id: 'call', says: ['call to prepare', 'calls to prepare'], most: 5, list: 'calls_to_prepare', uses: {} }, {}]);
+  const w = office(t); w.call(); const { job, kinds: [{ work, saves, ...kind }], ...more } = callerAgent(w.b); assert.deepEqual([job, kind, more], ['Prepares your calls. You make them', { id: 'call', says: ['call to prepare', 'calls to prepare'], most: 5, list: 'calls_to_prepare', uses: {} }, { runs: 25 }]);
   assert.deepEqual(Object.keys(saves), ['save_call_notes']); assert.equal(saves.save_call_notes({ id: 12 }), 'call:12'); assert.equal(w.tools.list()[0].why, null);
   w.db.exec('PRAGMA query_only=ON'); try { assert.equal(work().length, 1); } finally { w.db.exec('PRAGMA query_only=OFF'); }
 });

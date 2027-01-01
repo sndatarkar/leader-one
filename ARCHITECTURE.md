@@ -77,6 +77,7 @@ export default {
       claude: [{ name: 'calls_to_prepare', description: '...', inputSchema: { type: 'object', properties: {} }, run(args, task) {} }],   // task: see "The agent of a tool"
       agent: {                          // optional: Claude does this work by itself
         job: 'Prepares your calls. You make them',
+        runs: 25,                       // optional, 1 to 30: how many runs a day it starts with. Without it 12
         kinds: [{ id: 'call', says: ['call to prepare', 'calls to prepare'], most: 5,   // says: for one and for more. most: how many things one run takes
           list: 'calls_to_prepare',     // list, uses and saves name Claude actions of this tool. In a run Claude gets these and no others
           uses: {},                     // actions that read: { name: (args) => ref }, or null when it isn't about one thing
@@ -313,7 +314,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - **No screen or route reaches the agents yet.** Turning on, Run now, Stop, Pause, Resume and the limits exist only as functions in `base/agents/agents.mjs`.
 - **The agents are all off** until the owner turns one on, and says that extra paid use is off in the Claude account.
 - An agent works Monday to Saturday, 8:30 to 18:30, unless its kind of work says otherwise. It starts when nothing new came for 2 minutes, or 4 minutes after the first thing. So ten calls added in a row are one or two runs.
-- **Limits:** 12 runs a day for each agent, which the owner can set from 1 to 30, and 60 a day in all. Run now obeys these too, but not the hours or the gathering.
+- **Limits:** an agent starts with 12 runs a day, or with the number in its `runs`, such as 25 for Caller. The owner can set it from 1 to 30, and that number stays. All agents together have 60 a day. Run now obeys these too, but not the hours or the gathering.
 - **Pauses:** three failed runs in a row pause that agent, with the reason. Their work is given back, so after Resume it is taken again. Signed out, Claude Code not found, or a key in use pauses all that are on. After the limit of the Claude plan, all rest for an hour. When the code on the disk is newer than the app, nothing starts until the app is restarted.
 - **The agents look every 10 seconds, but ask each tool for work at most once a minute,** because with many customers `work()` takes long and holds up the app. In between, the look goes by what it last heard. Right before a run starts it asks anew, so nothing that was done or blocked meanwhile is taken. Run now asks at once, and so does the next look after an agent is turned on or resumed, or its hours begin.
 - `MAIL_OFF=1` and `CHECKS_OFF=1` keep a test copy from sending or visiting websites. New jobs that reach the internet obey the same kind of switch.

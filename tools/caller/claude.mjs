@@ -94,5 +94,5 @@ export function callerTools(b) {
 // The agent that prepares calls by itself. What the parts are: ARCHITECTURE.md, "A tool describes itself"
 export function callerAgent(b) {
   const { waiting } = reader(b);
-  return { job: 'Prepares your calls. You make them', kinds: [{ id: 'call', says: ['call to prepare', 'calls to prepare'], most: 5, list: 'calls_to_prepare', uses: {}, saves: { save_call_notes: refOf }, work: () => waiting().map(s => ({ ref: refOf(s) })) }] };
+  return { job: 'Prepares your calls. You make them', runs: 25, kinds: [{ id: 'call', says: ['call to prepare', 'calls to prepare'], most: 5, list: 'calls_to_prepare', uses: {}, saves: { save_call_notes: refOf }, work: () => waiting().map(s => ({ ref: refOf(s) })) }] };
 }
