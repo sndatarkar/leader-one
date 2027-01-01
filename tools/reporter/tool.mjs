@@ -1,4 +1,5 @@
 // Reporter: shows a client what changed this month, on one page. What the parts of a tool are: ARCHITECTURE.md, "A tool describes itself".
+import { reporterAgent } from './agent.mjs';
 import { reporterTools } from './claude.mjs';
 import { changes, restored, saveSettings, settings } from './db.mjs';
 import { approve, clients, closeSent, job, jobs, look, month, pdf, save, sentByHand, settle, skip, startReports, stopReports, tidyUp } from './reports.mjs';
@@ -29,6 +30,7 @@ export default {
       ],
       jobs: [{ name: 'monthly reports', every: 3_600_000, run: () => month(b) }, { name: 'close steps whose report has left', every: 60_000, run: () => closeSent(b) }, { name: 'delete old PDFs', every: 86_400_000, run: () => tidyUp(b) }],
       claude: reporterTools(b),
+      agent: reporterAgent(b),
     };
   },
 };

@@ -8,6 +8,7 @@ import { tidy } from '../../base/text.mjs';
 import { settings } from './db.mjs';
 import { page, withFonts } from './page.mjs';
 import { BODY, EMAIL, EXTRAS, fillIn, firstOf, LANGUAGES, latestDue, LIMITS, longDay, monthKey, newestOf, nextDue, NUMBERS, SUBJECT } from './rules.mjs';
+import { before, byClaude, decide, decisionOf, draftOf, earlier, fieldsOf, same, taken, TOOL, waiting } from './written.mjs';
 
 const GONE = { error: "Can't find that report." }, LEFT = { error: 'Too late. This report has already left.' }, NEVER = { error: 'This customer is on the Never contact list.' }, CHANGED = { error: 'Something was changed since you read it. Read the page again first.' };
 const TWICE = { error: 'They have a report for this month already.' }, LATE = { error: 'Too late to undo. This was changed again since.' };
@@ -40,7 +41,7 @@ export function open(b, stepId, user) {
   const no = notOurs(b, step); if (no) return { error: `${no}.` }; const c = b.customers.get(step.customerId, TEAM); if (!c) return { error: "Can't find that customer." }; if (c.never) return NEVER;
   const s = has ?? begin(b, step, user, monthKey(b.now())); return s.error ? s : { step, s };
 }
-export function job(b, stepId, user) { const r = open(b, stepId, user); return r.error ? r : show(b, r.s, user); }
+export function job(b, stepId, user) { const r = open(b, stepId, user); if (r.error) return r; if (whereIs(b, r.s).state === 'draft' && waiting(r.s)) b.agents.opened(decisionOf(b, r.s), user); return show(b, r.s, user); } // a person has it in front of them
 
 // ---------- the numbers ----------
 async function lookUp(b, customerId) {
@@ -83,7 +84,7 @@ export async function month(b) {
       b.together(() => {
         const r = b.next.add({ type: 'report', customerId: x.id, brandId: x.brandId, dueAt: due, when: 'day', line: 'Monthly report', user: null }); if (r.error) return;
         const had = ofStep(b, r.id); if (!had) begin(b, b.next.get(r.id, TEAM), null, key);
-        else if (whereIs(b, had).state === 'draft') b.db.prepare(`UPDATE reports SET ${CLEAR}, month=?, created_at=?, numbers_json=NULL WHERE id=?`).run(key, b.now(), had.id); // nobody finished last month's: the words stay, the numbers are looked at again
+        else if (whereIs(b, had).state === 'draft') b.db.prepare(`UPDATE reports SET ${CLEAR}, month=?, created_at=?, numbers_json=NULL, touched_at=NULL, written_json=json_remove(written_json,'$.taken') WHERE id=?`).run(key, b.now(), had.id); // nobody finished last month's: the words stay, the numbers are looked at again
       });
     } catch (e) { failed(`client ${x.id}`, e); }
   }
@@ -103,8 +104,13 @@ export function show(b, s, user) {
   const c = b.customers.get(s.customer_id, user), lang = langOf(b.customers.get(s.customer_id, TEAM)), step = b.next.get(s.action_id, user), brand = b.brands.own(s.brand_id), at = whereIs(b, s), contacts = openEmails(b, c).filter(x => !x.wrong_at).map(({ id, value, person }) => ({ id, value, person })), last = lastSent(b, s.customer_id, s.brand_id), html = s.numbers_json && pageOf(b, s);
   const why = !brand.mailbox ? `${brand.name} has no mailbox here, so you get a file to send yourself.` : !contacts.length ? 'No email address, so you get a file to send yourself.' : null, said = s.claude_json && JSON.parse(s.claude_json);
   return { id: s.id, state: at.state, how: s.how, sentAt: s.sent_at, error: at.error, did: s.did, next: s.next, extras: JSON.parse(s.extra_json), numbers: s.numbers_json && JSON.parse(s.numbers_json), html: html && withFonts(html), made: html && hash(html), ...letter(s, lang, c.name), lang, step: { id: s.action_id, line: step?.line ?? null, note: step?.note ?? null },
-    customer: { id: c.id, name: c.name }, brand: { id: brand.id, name: brand.name }, contacts, byHand: !!why, why, test: !b.email.live(s.brand_id), claude: said && (said.did !== s.did || said.next !== s.next) ? { did: said.did, next: said.next } : null, promised: last && last.id !== s.id && last.next ? last.next : null,
+    customer: { id: c.id, name: c.name }, brand: { id: brand.id, name: brand.name }, contacts, byHand: !!why, why, test: !b.email.live(s.brand_id), claude: said && (said.did !== s.did || said.next !== s.next) ? { did: said.did, next: said.next, ...(at.state === 'draft' && agentsPart(b, s, said)) } : null, promised: last && last.id !== s.id && last.next ? last.next : null,
     may: { approve: user.role === 'owner', write: user.role === 'owner' || settings(b).teamWrites } };
+}
+// What the page shows of the agents: who wrote the words that are offered, what the checker said about exactly these, and what a person asked to be different
+function agentsPart(b, s, said) {
+  const comments = b.agents.comments(TOOL, draftOf(s)), v = s.agent ? b.agents.verdict({ tool: TOOL, draft: draftOf(s), words: fieldsOf(said) }) : undefined; // undefined: nobody checks it
+  return { version: s.version, agent: s.agent, check: v && { holds: v.holds, why: v.wrong.map(w => `"${w.quote}". ${w.why}`).join(' ') }, asked: { comments, why: comments[0]?.state === 'waits' ? b.agents.waits(TOOL, draftOf(s)) : null, no: null } };
 }
 // What waits for a person
 export function jobs(b, user) {
@@ -165,10 +171,21 @@ export function save(b, id, x, user) {
   if (b.next.get(s.action_id, user)?.doneAt) return { error: 'This job was closed meanwhile. Say whether you sent the PDF, or skip it.' };
   const out = changed(b, s, x, user); if (out.error) return out; const keys = Object.keys(out).filter(k => out[k] !== s[k]); if (!keys.length) return show(b, s, user);
   if (at.out && b.email.takeBack(at.out.id).error) return LEFT;
-  b.db.prepare(`UPDATE reports SET ${CLEAR}, ${keys.map(k => `${k}=?`)} WHERE id=?`).run(...keys.map(k => out[k]), s.id); return show(b, rowOf(b, s.id), user);
+  b.db.prepare(`UPDATE reports SET ${CLEAR}, ${keys.map(k => `${k}=?`)} WHERE id=?`).run(...keys.map(k => out[k]), s.id); const now = rowOf(b, s.id), had = s.claude_json && JSON.parse(s.claude_json);
+  if (had && !same(had, s) && same(had, now)) { b.agents.close({ tool: TOOL, ref: draftOf(s) }); set(b, s.id, { touched_at: s.touched_at ?? b.now(), back_why: null, written_json: taken(s) }); } // a person uses them, so the agent is done with this report
+  return show(b, rowOf(b, s.id), user);
 }
-// What Claude wrote is only offered next to the person's words
-export function offer(b, id, words) { const s = rowOf(b, id); if (!s || whereIs(b, s).state !== 'draft') return { error: 'This report is not on the list any more. Leave it out.' }; b.db.prepare('UPDATE reports SET claude_json=? WHERE id=?').run(JSON.stringify(words), s.id); return { ok: true }; }
+const set = (b, id, d) => b.db.prepare(`UPDATE reports SET ${Object.keys(d).map(k => `${k}=?`)} WHERE id=?`).run(...Object.values(d), id);
+// What Claude wrote is only offered next to the person's words, which it never changes. comment: a person asked for something different
+export function offer(b, id, words, task, comment = false) {
+  const s = rowOf(b, id); if (!s || whereIs(b, s).state !== 'draft') return { error: 'This report is not on the list any more. Leave it out.' };
+  set(b, s.id, { ...byClaude(s, words, task, comment), ...(comment && { touched_at: s.touched_at ?? b.now() }) }); return { ok: true };
+}
+export function earlierOffer(b, s, f) { const old = before(s); if (!old?.offer || !same(old.offer, f)) return { error: 'The earlier words are not there any more.' }; set(b, s.id, { ...earlier(s), touched_at: s.touched_at ?? b.now(), back_why: null }); return { ok: true }; }
+// A report with words of Claude that wait beside the person's, by its id: { s, c, step }, or null
+export function openOffer(b, id) {
+  const s = mine(b, id, TEAM), step = s && b.next.get(s.action_id, TEAM), c = s && b.customers.get(s.customer_id, TEAM); return c && !c.never && step && !step.doneAt && whereIs(b, s).state === 'draft' && waiting(s) ? { s, c, step } : null;
+}
 
 // ---------- the yes, and leaving ----------
 // Undo puts Reporter's own rows of this customer back as they were, unless someone changed them since. The base does the same for the customer
@@ -200,19 +217,20 @@ export async function approve(b, id, { made, contactId, byHand, subject, body },
   let r = ready(); if (r.error) return r; if (Object.values(b.busy.running()).flat().includes('search')) return { error: 'A search is running, and the PDF needs the PC to itself. Try again when it is done.' };
   let file; try { file = await b.browser.pdf(withFonts(r.html, true)); } catch (e) { console.error('Reporter, PDF:', e); return { error: e.message }; }
   r = ready(); if (r.error) return r; const { s, mail } = r, name = `reports/${crypto.randomUUID()}.pdf`, dir = dataDir(b), kept = { name, as: `Report, ${longDay(JSON.parse(s.numbers_json).to)}.pdf`, sha: hash(file) }; let sent;
-  fs.mkdirSync(path.join(dir, 'reports'), { recursive: true }); fs.writeFileSync(path.join(dir, name), file);
+  fs.mkdirSync(path.join(dir, 'reports'), { recursive: true }); fs.writeFileSync(path.join(dir, name), file); if (s.agent) set(b, s.id, { touched_at: s.touched_at ?? b.now(), back_why: null }); // also after Undo: a person has read it
   const done = undoable(b, user, s.customer_id, () => {
     if (!byHand) { sent = b.email.queue({ tool: 'reporter', ref: `report-${s.id}`, customerId: s.customer_id, contactId, brandId: s.brand_id, ...mail, files: [kept], approvedBy: user }); if (sent.error) return sent; }
     b.db.prepare(`UPDATE reports SET ${CLEAR} WHERE id=?`).run(s.id);
     b.db.prepare(`UPDATE reports SET state='approved', approved_by=?, approved_at=?, approved_for=?, made_from=?, file=?, subject=?, body=?, email_id=?, how=? WHERE id=?`).run(user.id, b.now(), made, made, JSON.stringify(kept), mail.subject, mail.body, sent?.id ?? null, byHand ? 'by hand' : 'email', s.id);
     if (byHand) b.log({ userId: user.id, action: 'approved', detail: { list: 'reports', report: s.id } }); // the email writes its own line
+    const d = decide(b, decisionOf(b, s), { result: 'approved' }, user); if (d.error) return d;
     return { said: byHand ? 'Approved. Now send the PDF' : 'Approved. It leaves soon' };
   }, () => (sent ? b.email.takeBack(sent.id) : null));
   if (done.error) fs.rmSync(path.join(dir, name), { force: true }); return done;
 }
 export function skip(b, id, reason, user) {
   const s = mine(b, id, user); if (!s) return GONE; const why = tidy(reason) || 'other'; if (!['draft', 'approved'].includes(whereIs(b, s).state)) return LEFT;
-  return undoable(b, user, s.customer_id, () => { b.db.prepare(`UPDATE reports SET state='skipped' WHERE id=?`).run(s.id); const step = b.next.get(s.action_id, user); if (step && !step.doneAt) b.next.done(step.id, `skipped: ${why}`, user); return { said: 'Skipped' }; });
+  return undoable(b, user, s.customer_id, () => { const d = decide(b, decisionOf(b, s), { result: 'skipped', reason: 'customer' }, user); if (d.error) return d; b.db.prepare(`UPDATE reports SET state='skipped' WHERE id=?`).run(s.id); const step = b.next.get(s.action_id, user); if (step && !step.doneAt) b.next.done(step.id, `skipped: ${why}`, user); return { said: 'Skipped' }; });
 }
 export function sentByHand(b, id, user) {
   const s = mine(b, id, user); if (!s) return GONE; if (s.state !== 'approved' || s.email_id) return { error: s.state === 'sent' ? 'This was saved as sent already.' : 'Approve the report first.' };
@@ -249,7 +267,7 @@ export function stopReports(b, id, brandId, user) {
     if (rc) b.db.prepare('UPDATE report_clients SET stopped_at=? WHERE customer_id=? AND brand_id=?').run(b.now(), rc.customer_id, brandId); else b.db.prepare('INSERT INTO report_clients (customer_id,brand_id,since,started_at,stopped_at) VALUES (?1,?2,?3,?3,?4)').run(x.id, brandId, x.since, b.now());
     for (const step of b.next.open({ tool: 'reporter', user }).filter(s => s.type === 'report' && s.brandId === brandId && ids.includes(s.customerId))) {
       const s = ofStep(b, step.id); if (s && !['draft', 'skipped'].includes(whereIs(b, s).state)) continue; // approved already: a person said yes to that one
-      if (s) b.db.prepare(`UPDATE reports SET ${CLEAR.replace("state='draft'", "state='skipped'")} WHERE id=?`).run(s.id); b.next.done(step.id, 'reports stopped', user);
+      if (s) decide(b, decisionOf(b, s), { result: 'skipped', reason: 'customer' }, user); if (s) b.db.prepare(`UPDATE reports SET ${CLEAR.replace("state='draft'", "state='skipped'")} WHERE id=?`).run(s.id); b.next.done(step.id, 'reports stopped', user);
     }
     b.log({ userId: user.id, action: 'reports stopped', detail: { customer: x.id, brand: brandId } }); return { said: 'Reports stopped' };
   });

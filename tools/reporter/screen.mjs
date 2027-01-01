@@ -16,6 +16,59 @@ export const files = {
   save(href, name) { const a = document.createElement('a'); a.href = href; a.download = name; a.click(); },
 };
 
+// ---------- Ask for changes. The same lines stand in Maker, Quoter, Reporter and Caller, because a screen may load only its own files and gets the parts from the frame ----------
+const COMMENTS = '/api/base/agents/comments';
+// asked: { comments: newest first, why, no }. What askHtml draws
+export function askOf({ comments = [], why } = {}) {
+  const c = comments[0], comment = c?.text ?? '';
+  if (c?.state === 'waits') return { state: 'waiting', comment, why };
+  if (c?.state === 'working') return { state: 'writing', comment };
+  if (c?.state === 'written' && !c.putBack) return { state: 'again', comment, earlier: c.before };
+  return {};
+}
+export const writing = asked => askOf(asked).state === 'writing'; // nobody types in it or approves it meanwhile
+const askPart = (P, asked) => (!asked ? '' : asked.no && !['waiting', 'writing'].includes(askOf(asked).state) ? `<p class="s">${P.esc(asked.no)}</p>` : P.askHtml(askOf(asked)));
+const chipsOf = (P, name, x) => [x.agent && P.writtenByChip(name), writing(x.asked) ? P.chip('Being written again', '', 'Time') : x.check !== undefined && P.checkedChip(x.check)].filter(Boolean).join(' ');
+// d(): { ref, asked } of what the agent can write again, or null. save(): what was typed goes first, so the agent starts from it. Resolves to the mistake, or ''.
+// renew(said): other words may stand there now. redraw(): only the comment is different
+function asking(el, ctx, tool, { d, save = async () => '', renew, redraw }) {
+  const P = ctx.parts, mine = el.asking = {}, act = what => ctx.act(`${COMMENTS}/${d().asked.comments[0]?.id}/${what}`);
+  const on = () => d()?.asked && P.askOn(el, {
+    send: async text => { const error = await save(); return error ? { error } : ctx.act(COMMENTS, { tool, ref: d().ref, text }); },
+    back: () => act('back'),
+    stop: () => act('back'), // what the run saves after this is refused
+    earlier: async () => { const error = await save(); return error ? P.toast(error) : act('earlier'); },
+  });
+  // A drawing takes the box away, so what somebody is asking for goes into the new one
+  const hold = () => {
+    const text = el.querySelector('#askc-t')?.value;
+    return () => {
+      on();
+      if (!text || writing(d()?.asked)) return;
+      el.querySelector('[data-ask="open"]')?.click();
+      const box = el.querySelector('#askc-t');
+      if (box) box.value = text;
+    };
+  };
+  // While a comment waits or is worked on, the page looks by itself what became of it. It asks for the comment and not for the whole job, because opening that is counted
+  const watch = () => {
+    if (!['waiting', 'writing'].includes(askOf(d()?.asked ?? undefined).state)) return;
+    setTimeout(async () => {
+      const here = () => el.isConnected && el.asking === mine && d()?.asked;
+      if (!here()) return;
+      const x = d(), r = await ctx.api(`${COMMENTS}?tool=${tool}&ref=${encodeURIComponent(x.ref)}`);
+      if (!here()) return;
+      const was = askOf(x.asked);
+      if (!r.error) { r.no = x.asked.no; if (r.why !== null && r.no) r.why = r.no; }
+      const now = r.error ? was : askOf(r);
+      if (now.state === 'again' || (was.state === 'writing' && now.state !== 'writing' && now.state !== 'waiting')) await renew(now.state === 'again');
+      else if (now.state !== was.state || now.comment !== was.comment || now.why !== was.why) { x.asked = r; redraw(); }
+      watch();
+    }, 3000);
+  };
+  return { hold, watch };
+}
+
 // ---------- what is shown and sent (pure) ----------
 const india = t => new Date(t + IST).toISOString().slice(0, 10);
 const lang = t => (/[\u0900-\u097f]/.test(t ?? '') ? ' lang="mr"' : '');
@@ -55,8 +108,8 @@ const read = (P, title, text, l) => `<h3>${title}</h3><p style="white-space:pre-
 
 export function claudeHtml(P, j) {
   if (!j.claude || !open(j)) return '';
-  const l = ` lang="${P.esc(j.lang)}"`;
-  return `<div class="say">${read(P, 'Claude wrote: what we did', j.claude.did, l)}${read(P, 'What comes next', j.claude.next, l)}</div>${j.may.write ? `<div class="fl" style="margin-top:12px">${P.btn('Use these words', { a: 'use' })}</div>` : ''}`;
+  const l = ` lang="${P.esc(j.lang)}"`, chips = chipsOf(P, 'Reporter', j.claude), lock = writing(j.claude.asked);
+  return `${chips ? `<p class="fl" style="margin:0 0 12px">${chips}</p>` : ''}<div class="say">${read(P, 'Claude wrote: what we did', j.claude.did, l)}${read(P, 'What comes next', j.claude.next, l)}</div>${j.may.write ? `<div class="fl" style="margin-top:12px">${P.btn('Use these words', { a: 'use', more: lock ? 'disabled' : '' })}</div>${askPart(P, j.claude.asked)}` : ''}`;
 }
 export function claimHtml(P, j, st) {
   const found = claims(word(j, st, 'did'), word(j, st, 'next'));
@@ -187,7 +240,7 @@ export async function work(el, job, ctx) {
   const url = () => `${API}reports/${encodeURIComponent(j.id)}`;
   const focus = sel => { const x = el.querySelector(sel); x?.focus(); return x; };
   const active = () => (typeof document === 'undefined' ? null : document.activeElement);
-  const keyOf = a => (!a ? '' : a.id ? '#' + a.id : a.dataset?.a ? `[data-a="${a.dataset.a}"]${a.dataset.v === undefined ? '' : `[data-v="${a.dataset.v}"]`}` : '');
+  const keyOf = a => (!a ? '' : a.id ? '#' + a.id : a.dataset?.a ? `[data-a="${a.dataset.a}"]${a.dataset.v === undefined ? '' : `[data-v="${a.dataset.v}"]`}` : a.dataset?.ask ? `[data-ask="${a.dataset.ask}"]` : '');
   // what each changing part shows now, so it is only touched when it differs
   let shown = {};
   const parts = now => ({ claude: claudeHtml(P, j), claim: claimHtml(P, j, st), old: oldHtml(j, st, now), page: sheetHtml(P, j, st), error: errorHtml(P, st), go: goHtml(P, j, st, now), ...boxes(P, j, st, now) });
@@ -197,10 +250,10 @@ export async function work(el, job, ctx) {
     return () => { const x = (key && focus(key)) || focus(other); if (x && typeof from === 'number' && x.value === a.value) x.setSelectionRange(from, to); };
   };
   const draw = () => {
-    const a = active(), back = a && el.contains?.(a) ? keep(a, 'h2') : null, now = Date.now();
+    const a = active(), back = a && el.contains?.(a) ? keep(a, 'h2') : null, now = Date.now(), again = ask.hold();
     el.innerHTML = workHtml(j, st, { parts: P, now });
     shown = parts(now);
-    back?.();
+    again(); back?.();
   };
   // only what is different is drawn again, so typing goes on in the other boxes
   const paint = () => {
@@ -209,9 +262,9 @@ export async function work(el, job, ctx) {
     for (const [id, html] of Object.entries(parts(Date.now()))) {
       const box = shown[id] === html ? null : el.querySelector('#rp-' + id);
       if (!box) continue;
-      const back = a && box.contains?.(a) ? keep(a, '.acts .btn') : null;
+      const back = a && box.contains?.(a) ? keep(a, id === 'claude' ? '.askc button, .askc summary' : '.acts .btn') : null, again = id === 'claude' ? ask.hold() : null;
       box.innerHTML = shown[id] = html;
-      back?.();
+      again?.(); back?.();
     }
   };
   // what a person typed is in its box already
@@ -238,6 +291,16 @@ export async function work(el, job, ctx) {
     });
     return st.chain;
   }
+  // Other words are offered now. What a person typed stands in their own boxes, which the agent never changes
+  async function renew(again) {
+    const now = await ctx.api(`${API}jobs/${encodeURIComponent(n)}`);
+    if (!el.isConnected) return;
+    if (now.error && !now.id) return ctx.refresh();
+    j = now;
+    if (again) P.toast('The words were written again');
+    paint();
+  }
+  const ask = asking(el, ctx, 'reporter', { d: () => (j.claude?.asked ? Object.assign(j.claude, { ref: `r${j.id}` }) : null), save: () => save(), renew, redraw: paint });
   // an action that ends or moves the job
   async function send(path, body) {
     if (st.looking) { st.error = 'It still looks at the numbers. Try again in a moment.'; paint(); focus('.err[tabindex]'); return { error: st.error }; }
@@ -353,7 +416,7 @@ export async function work(el, job, ctx) {
   // Enter in a one line box saves, as in any form
   el.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.id?.startsWith('rp-')) { e.preventDefault(); return save(); } };
   el.addEventListener?.('toggle', e => { const d = e.target.dataset?.d; if (d) st.open[d] = e.target.open; }, true);
-  draw();
+  draw(); ask.watch();
   if (st.looking) looked(st.looking);
 }
 
