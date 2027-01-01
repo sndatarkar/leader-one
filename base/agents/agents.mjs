@@ -6,9 +6,9 @@ import { NAME } from '../name.mjs';
 import { startOfIndiaDay } from '../policy.mjs';
 import { hidePeople } from '../text.mjs';
 import { codeVersion } from '../version.mjs';
-import { findProgram, start } from './program.mjs';
-import { ALL_A_DAY, askAgain, FAILURES, gathered, HOURS, LIMIT_REST, mayStart, opensAt } from './rules.mjs';
-import { claim, counts, end, isRunning, leftToday, stopLost } from './runs.mjs';
+import { findProgram, short, start } from './program.mjs';
+import { ALL_A_DAY, askAgain, FAILURES, gathered, HOURS, LIMIT_REST, mayStart, offlineRest, opensAt } from './rules.mjs';
+import { claim, counts, end, forget, isRunning, leftToday, OFFLINE, stopLost } from './runs.mjs';
 
 const OWNER = { error: 'Only the owner can do this.' }, LATER = { error: 'Try again in a moment.' }, NONE = { error: "Can't find that agent." }, BY_HAND = 'Paused by hand.', MINUTE = 60_000, DAY = 86400_000;
 const NEEDS = ['signed-out', 'missing', 'key'], NEEDED = `paused_why IN ('${NEEDS.join("','")}')`; // stand in paused_why as they are. Look again lets these go on, and no others
@@ -25,6 +25,8 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   connector ??= (run) => ({ command: process.execPath, args: [CONNECTOR], env: { DB_FILE: String(b.db.location()), AGENT_RUN: String(run), ...(process.env.TOOLS_DIR && { TOOLS_DIR: path.resolve(process.env.TOOLS_DIR) }) } }); // never without DB_FILE: then it would open the real one
   let going = null;     // the run this app started, until its program is gone and its end is written: { id, tool, stop, result }
   let seen = new Map(); // what each kind said when it was last asked: { at, resumed, times: when each thing that waits was first seen, good: false when asking or starting failed }
+  let offlineUntil = 0, offlineTimes = 0; // ponytail: in memory, so after a restart of the app it tries at once
+  let forgotOn = null; // the day on which old runs were deleted
   let limitedUntil = 0, restartAt = null; // when the files were last seen to be newer than the app
   const told = new Set();    // what has a fault now, so it is logged once and not every ten seconds
   const stopped = new Map(); // what a person stopped, and on which day. ponytail: in memory, so a restart of the app forgets it
@@ -36,6 +38,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   const find = (tool) => toolsWithAgent().find(t => t.id === tool), isOwner = (user) => mayOpen(b.db, user, { id: 'agents', access: 'owner' });
   const fault = (key, name, doing, e) => { if (told.has(key)) return; told.add(key); log(`${name}, ${doing}: ${reason(e)}`); };
   const limited = () => (limitedUntil = Math.min(limitedUntil, b.now() + LIMIT_REST)); // the clock may have been put back
+  const offline = () => (offlineUntil = Math.min(offlineUntil, b.now() + offlineRest(3)));
   const laneTaken = () => rows(`SELECT 1 FROM agent_runs WHERE state='running' AND lane='work'`).length > 0;
 
   // ---------- the going run ----------
@@ -46,16 +49,18 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
 
   // Writes how the run ended. When that can't be done now, the next look tries again
   function finish() {
-    const { id, tool, result: r } = going, needs = NEEDS.includes(r.why), limit = r.why === 'limit';
+    const { id, tool, result: r } = going, needs = NEEDS.includes(r.why), limit = r.why === 'limit', away = r.why === 'offline';
     try {
       if (b.db.isTransaction) return; // work another tool left open, which will be undone
+      // Claude's last words may name a customer, so they are kept only when it failed, to find out why
       if (r.why !== 'time') stopLost(b); // it ended while the PC slept: that says nothing about the agent
       const ours = b.together(() => {
-        const error = hide(r.error) ?? (r.why === 'time' ? 'It took longer than 15 minutes' : null);
-        if (!end(b, id, { state: limit ? 'stopped' : r.state, error, said: hide(r.said), turns: r.turns, tokens: r.tokens, back: r.state === 'failed' })) return false; // the fault is seldom the work's, and three in a row pause the agent
-        if (needs) pauseAs(r.why); else if (r.state === 'failed' && !limit && counts(b, tool).failedInARow >= FAILURES) pauseAs(`${FAILURES} runs failed in a row. The last one: ${error}`, 'tool=?', tool);
+        const error = away ? OFFLINE : hide(r.error) ?? (r.why === 'time' ? 'It took longer than 15 minutes' : null);
+        if (!end(b, id, { state: limit || away ? 'stopped' : r.state, error, said: r.state === 'failed' && !limit && !away && r.said ? short(r.said) : null, turns: r.turns, tokens: r.tokens, back: r.state === 'failed' })) return false; // the fault is seldom the work's, and three in a row pause the agent
+        if (needs) pauseAs(r.why); else if (r.state === 'failed' && !limit && !away && counts(b, tool).failedInARow >= FAILURES) pauseAs(`${FAILURES} runs failed in a row. The last one: ${error}`, 'tool=?', tool);
         return true;
       });
+      if (away) offlineUntil = b.now() + offlineRest(++offlineTimes); else if (r.state !== 'stopped') offlineUntil = offlineTimes = 0;
       if (ours && limit) limitedUntil = b.now() + LIMIT_REST;
       going = null;
     } catch (e) { log('Writing the end of a run:', reason(e)); }
@@ -106,6 +111,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   function look() {
     try {
       if (b.db.isTransaction) return;
+      const today = startOfIndiaDay(b.now()); if (forgotOn !== today) { forget(b); forgotOn = today; }
       const wait = busy(), now = b.now(), next = new Map(), ready = [];
       for (const t of toolsWithAgent()) {
         const row = rowOf(t); let mine = null; // its first kind with work that may start
@@ -116,7 +122,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
         }
         if (mine) ready.push(mine);
       }
-      seen = next; if (wait || !ready.length) return; // during a run it only notes what is new
+      seen = next; if (wait || !ready.length || offline() > now) return; // during a run, and without a connection, it only notes what is new
       const last = new Map(rows('SELECT tool, MAX(id) id FROM agent_runs GROUP BY tool').map(r => [r.tool, r.id])); ready.sort((x, y) => (last.get(x.t.id) ?? 0) - (last.get(y.t.id) ?? 0)); // they take turns
       for (const { t, kind, key, due } of ready) {
         const wanted = () => { if (!due) seen.set(key, ask(t, kind, seen.get(key).resumed, seen.get(key))); const heard = seen.get(key); return ripe(kind, heard) ? [...heard.times.keys()] : []; }; // it may be done or blocked since
@@ -189,17 +195,17 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
 
   // ---------- what is shown ----------
   const nameOf = (tools, id) => tools.find(t => t.id === id)?.name ?? id, saysOf = (tools, r) => { const says = tools.find(t => t.id === r.tool)?.agent.kinds.find(k => k.id === r.kind)?.says; return says ? says[r.things === 1 ? 0 : 1] : null; };
-  const RUNS = `SELECT r.*, (SELECT COUNT(*) FROM agent_work WHERE run_id=r.id) things, (SELECT COUNT(*) FROM agent_work WHERE run_id=r.id AND state='saved') saved FROM agent_runs r`;
-  const lineOf = (tools, r) => ({ id: r.id, tool: r.tool, name: nameOf(tools, r.tool), says: saysOf(tools, r), state: r.state, startedAt: r.started_at, endedAt: r.ended_at, saved: r.saved, left: r.state === 'running' ? 0 : r.things - r.saved, error: r.error, byHand: r.user_id !== null });
+  const RUNS = `SELECT r.*, (SELECT COUNT(*) FROM agent_work WHERE run_id=r.id) things, (SELECT COUNT(*) FROM agent_work WHERE run_id=r.id AND state='saved') saved, (SELECT note FROM agent_work WHERE run_id=r.id AND state='left' AND note IS NOT NULL ORDER BY rowid LIMIT 1) note FROM agent_runs r`;
+  const lineOf = (tools, r) => ({ id: r.id, tool: r.tool, name: nameOf(tools, r.tool), says: saysOf(tools, r), state: r.state, startedAt: r.started_at, endedAt: r.ended_at, saved: r.saved, left: r.state === 'running' ? 0 : r.things - r.saved, note: r.note, error: r.error, byHand: r.user_id !== null });
   function stateOf(tools, t, row, n) {
     const now = b.now(), r = rows(`${RUNS} WHERE r.state='running' AND r.tool=?`, t.id)[0], tomorrow = startOfIndiaDay(now) + DAY;
     if (r) return { state: 'working', why: null, run: r.id, things: r.things, says: saysOf(tools, r), since: r.started_at };
     if (!row.on_at) return { state: 'off', why: null };
     if (row.paused_at) return { state: NEEDS.includes(row.paused_why) ? 'needs you' : 'paused', why: row.paused_why };
     if (restartAt !== null) return { state: 'restart needed', why: null };
-    const whys = t.agent.kinds.map(k => mayStart({ state: { ...row, hours: k.hours }, now, counts: n, limitedUntil: limited() })); if (whys.includes(null)) return { state: 'nothing to do', why: null };
+    const whys = t.agent.kinds.map(k => mayStart({ state: { ...row, hours: k.hours }, now, counts: n, limitedUntil: limited(), offlineUntil: offline() })); if (whys.includes(null)) return { state: 'nothing to do', why: null };
     const why = whys.find(w => w !== 'hours') ?? 'hours';
-    return { state: 'resting', why, ...(why === 'hours' ? { until: Math.min(...t.agent.kinds.map(k => opensAt(now, k.hours ?? HOURS))) } : why === 'plan-limit' ? { until: limitedUntil } : { until: tomorrow, used: why === 'day-limit' ? n.all : n.agent, of: why === 'day-limit' ? ALL_A_DAY : row.runs_a_day }) };
+    return { state: 'resting', why, ...(why === 'hours' ? { until: Math.min(...t.agent.kinds.map(k => opensAt(now, k.hours ?? HOURS))) } : why === 'plan-limit' ? { until: limitedUntil } : why === 'offline' ? { until: offlineUntil } : { until: tomorrow, used: why === 'day-limit' ? n.all : n.agent, of: why === 'day-limit' ? ALL_A_DAY : row.runs_a_day }) };
   }
   // Each agent and the last runs. waiting: the things it named when it was last asked
   function list(user) {
@@ -209,7 +215,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   }
   function one(id, user) {
     if (!isOwner(user)) return OWNER; const r = rows(`${RUNS} WHERE r.id=?`, id)[0]; if (!r) return { error: "Can't find that run." };
-    return { ...lineOf(toolsWithAgent(), r), said: r.said, turns: r.turns, tokens: r.tokens, things: rows('SELECT ref, state, note FROM agent_work WHERE run_id=? ORDER BY rowid', r.id).map(x => ({ ...x })) };
+    return { ...lineOf(toolsWithAgent(), r), said: r.said, turns: r.turns, tokens: r.tokens, things: rows(`SELECT ref, state, CASE state WHEN 'left' THEN note END note FROM agent_work WHERE run_id=? ORDER BY rowid`, r.id).map(x => ({ ...x })) };
   }
   // For Running now: what this person may know of, and only the owner may stop
   function running(user) {
@@ -220,7 +226,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   function health() {
     const on = toolsWithAgent().map(t => ({ name: t.name, ...rowOf(t) })).filter(t => t.on_at && t.paused_why !== BY_HAND), say = (why, those, error = null) => ({ ok: !why, why, tools: those.map(t => t.name), error }); if (!on.length) return null;
     const bad = on.filter(t => t.paused_at), needs = bad.filter(t => NEEDS.includes(t.paused_why)); if (needs.length) return say(needs[0].paused_why, needs);
-    return bad.length ? say('failed', bad, bad[0].paused_why) : restartAt !== null ? say('restart', on) : say(null, on);
+    return bad.length ? say('failed', bad, bad[0].paused_why) : restartAt !== null ? say('restart', on) : offline() > b.now() ? say('offline', on) : say(null, on);
   }
 
   // When the app closes. That doesn't count against the work. Its program must go, also when the database can't be written

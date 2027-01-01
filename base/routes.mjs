@@ -12,13 +12,15 @@ import { stands } from './undo.mjs';
 
 const DAY = 86_400_000, bad = (error) => ({ error }), DETAILS = ['name', 'kind', 'area', 'address', 'city', 'state', 'website', 'language', 'gstin', 'billingAddress', 'phone', 'whatsapp', 'email', 'person'];
 
-// tools: { menu(user), able(id), today(user), notes(user), running(user), switchTool(user, id, on) }
+// tools: { menu(user), able(id), today(user), notes(user), running(user), switchTool(user, id, on), agents: see makeAgents }
 export function baseRoutes(b, tools) {
   const brandOk = (id) => id == null || (['number', 'string'].includes(typeof id) && !!ask(b, 'SELECT 1 FROM brands WHERE id=?').get(Number(id) || 0)), odd = (body) => DETAILS.some(k => body[k] != null && typeof body[k] !== 'string'), text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const undoable = (user, said, work) => { const r = b.undo.around(user, () => { const x = work(); return x?.error ? x : { ok: true, said, ...x }; }); return r.error ? r : { ...r, said }; };
   const time = (dueAt, when) => (!Number.isFinite(dueAt) || dueAt > b.now() + 3 * 366 * DAY || !WHEN.includes(when) ? bad('Choose a day and a time.') : dueAt < startOfIndiaDay(b.now()) ? bad('Choose today or a later day.') : null);
   const step = (id, user) => { const s = b.next.get(id, user); return s ? null : bad("Can't find that step."); };
   const team = (method, path, run) => ({ method, path, who: 'team', run }), owner = (method, path, run) => ({ method, path, who: 'owner', run });
+  // What a run held. The name is looked up now, by the step the work is about, and only what this person may see
+  const held = ({ ref, ...x }, user) => { const [, type, id] = ref.match(/^([a-z_]+):(\d+)$/) ?? [], s = id && Object.hasOwn(KINDS, type) ? b.next.get(id, user) : null, c = s?.customerId ? b.customers.get(s.customerId, user) : null; return { ...x, name: c?.name ?? null, customerId: c?.id ?? null }; }, { agents } = tools;
   return [
     team('GET', '/start', ({ user }) => {
       const all = list(b, user), count = (id) => all.filter(c => c.brands[id]).length;
@@ -83,6 +85,16 @@ export function baseRoutes(b, tools) {
       if (typeof body.on !== 'boolean') return bad('Say on or off.'); const r = tools.switchTool(user, params.id, body.on);
       return r.error ? r : { ok: true, said: `${tools.nameOf(params.id)} is ${body.on ? 'on' : 'off'}` };
     }),
+    owner('GET', '/agents', ({ user }) => agents.list(user)),
+    owner('GET', '/agents/runs/:id', ({ user, params }) => { const r = agents.run(params.id, user); return r.error ? r : { ...r, things: r.things.map(x => held(x, user)) }; }),
+    owner('POST', '/agents/stop', ({ user }) => agents.stop(user)),
+    owner('POST', '/agents/pause-all', ({ user }) => agents.pauseAll(user)),
+    owner('POST', '/agents/look-again', ({ user }) => agents.lookAgain(user)),
+    owner('POST', '/agents/:tool/on', ({ user, params, body }) => (typeof body.on === 'boolean' ? agents.turn(params.tool, body, user) : bad('Say on or off.'))),
+    owner('POST', '/agents/:tool/settings', ({ user, params, body }) => agents.settings(params.tool, body, user)),
+    owner('POST', '/agents/:tool/run', ({ user, params }) => agents.runNow(params.tool, user)),
+    owner('POST', '/agents/:tool/pause', ({ user, params }) => agents.pause(params.tool, user)),
+    owner('POST', '/agents/:tool/resume', ({ user, params }) => agents.resume(params.tool, user)),
     owner('GET', '/never', ({ user }) => {
       const hidden = closedTo(b.db, user).includes('prospector'), why = ask(b, `SELECT h.text, h.at FROM history h WHERE h.what='never' AND h.undone_at IS NULL AND (?2=0 OR h.tool<>'prospector') AND h.customer_id IN (SELECT id FROM customers WHERE id=?1 OR joined_to=?1) ORDER BY h.at DESC LIMIT 1`);
       const customers = list(b, user).filter(c => c.never).map(c => { const h = why.get(c.id, hidden ? 1 : 0); return { id: c.id, name: c.name, area: c.area, at: h?.at ?? ask(b, 'SELECT never_at t FROM customers WHERE id=?').get(c.id).t, why: h?.text ?? null }; });

@@ -1,8 +1,9 @@
 // Settings: the list on the left, one part on the right. A team member sees only Look.
 import { esc, band, mod, own, btn, chip, row, field, fieldError, waiting, wrong, ask, toast, day, time, money, paiseOf } from './parts.mjs';
+import { show as showAgents } from './agents.mjs';
 
 export const LANG = { en: 'English', hi: 'Hindi', mr: 'Marathi' };
-const PARTS = [['tools', 'Tools', 'Switch tools on and off'], ['brands', 'Brands', 'Names, cities, languages and prices'], ['people', 'People', 'Who can sign in'], ['never', 'Never contact', 'People no tool may reach'], ['connect', 'Connections', 'Mailbox and X'], ['backup', 'Backup', 'Copies on this PC'], ['look', 'Look', 'Light, dark and sign out']];
+const PARTS = [['tools', 'Tools', 'Switch tools on and off'], ['agents', 'Agents', 'Claude works by itself'], ['brands', 'Brands', 'Names, cities, languages and prices'], ['people', 'People', 'Who can sign in'], ['never', 'Never contact', 'People no tool may reach'], ['connect', 'Connections', 'Mailbox and X'], ['backup', 'Backup', 'Copies on this PC'], ['look', 'Look', 'Light, dark and sign out']];
 
 // ---------- what is shown (pure) ----------
 // more: the tools' own parts, as [id, name, line, show]
@@ -120,7 +121,7 @@ export async function show(el, sub, ctx) {
   const root = el.querySelector('.day'), box = root.querySelector('.bod');
   if (!part) { box.innerHTML = '<p>Only the owner can open this.</p>'; return; }
   // a tool's part handles its own clicks and forms, so none of the listeners below may hear them
-  const mine = more.find(p => p[0] === part);
+  const mine = part === 'agents' ? [, , , showAgents] : more.find(p => p[0] === part);
   if (mine) {
     try {
       await mine[3](box, ctx);

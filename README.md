@@ -153,6 +153,8 @@ If a business doesn't answer, Socket reminds you to follow up, at most three tim
 3. Click **Call**. Your phone dials through Windows' **Phone Link**. You talk, not Socket.
 4. Click how it went. Socket does the rest: a call back goes on the right day, and "No answer" comes back another day.
 
+Claude can write the opening words by itself. The owner switches this on in **Settings**, then **Agents**. It never calls or sends anything.
+
 ![Caller: who to call, their number, and one button for each result](docs/images/caller.png)
 
 ### Show a sample website

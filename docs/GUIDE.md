@@ -79,7 +79,7 @@ The app opens on the new page:
 - **Today** shows what needs you. **Open the first one** starts with the most urgent. Click a coloured tile to see one tool's work, or a line to open it beside the list. Press `Esc` to close it. When a customer replies while the app is open, it says **A reply came**. **Running now** shows the searches and the mailboxes that work by themselves, with a button to stop one or carry on. A search that was cut off when the PC went off carries on by itself. **Done today** counts what you got done.
 - **The menu** shows the pages of the tool you are in. The **+** beside its name starts something new, and the button at the top folds the menu to icons.
 - **Customers** lists everyone. Click a name to open them beside the list. The arrows go to the one before and after. Finds, websites, sent emails, questions and quotes open the same way. **Search** (`Ctrl` + `K`) finds one quickly.
-- **Settings** has **People**, **Never contact**, **Backup**, **Brands** and **Tools**.
+- **Settings** has **People**, **Never contact**, **Backup**, **Brands**, **Tools** and **Agents**.
 
 The screens from before are still at <http://localhost:5178/old> for two weeks. **Back to Socket**, at the top of their menu, returns you.
 
@@ -483,6 +483,20 @@ Caller tells you who to call next, what they last said, and what to say. **Call*
 **When the day's ordinary calls are done, or outside your calling hours,** the other calls fold away. Calls promised for a time stay in sight.
 
 **Let Claude prepare the calls.** In a new Claude chat, ask: *Prepare today's calls in Socket.* Claude writes an opening and a WhatsApp message for each call. It never sees phone numbers or email addresses, and it can't call or send anything. Without Claude, you get your own standard words.
+
+**Or let Caller's agent do it by itself.** Only the owner can. It uses your own Claude plan, needs Claude Code on this PC, and works Monday to Saturday from 8:30 am to 6:30 pm.
+
+1. Open **Settings**, then **Agents**, and switch Caller's agent on.
+2. Look in your Claude account that extra paid use is off, and tick the box. Otherwise an agent could cost money.
+3. Under **How it works** you can change the runs a day (1 to 30), the model, and add rules of your own.
+
+| Button | What it does |
+|---|---|
+| **Run now** | Starts at once, also outside the hours |
+| **Stop** | Ends this run. Its calls wait until tomorrow or until **Run now**. Other waiting calls may still start |
+| **Pause** | Ends the run and holds everything until **Resume** |
+
+Without internet it says **No connection** and tries again by itself. If Claude Code is signed out, it says what to do: open a terminal, type `claude`, then `/login`, and press **Look again**. **Last runs** shows what came of each run.
 
 **Done lately** shows your last calls, and how many were answered and interested.
 

@@ -53,6 +53,16 @@ test('a whole run through the real connector, and a refused save does not fail i
 for (const [scene, why] of [['signed-out', 'signed-out'], ['limit', 'limit'], ['key', 'key'], ['garbage', 'broken'], ['silent', 'broken']]) test(`${scene}: the run failed, and says why`, { timeout: 15_000 }, async () => {
   const began = Date.now(), r = await begin(scene).done; assert.deepEqual([r.ok, r.state, r.why], [false, 'failed', why]); assert.ok(r.error); assert.ok(Date.now() - began < 5000); assert.deepEqual(left(), []);
 });
+test('no connection: it is ended at the fifth try, and says offline', { timeout: 15_000 }, async () => {
+  let tries = 0; const r = await begin('offline', { onLine: (line, m) => { if (m?.subtype === 'api_retry') tries++; } }).done; assert.deepEqual([r.ok, r.state, r.why], [false, 'failed', 'offline']); assert.ok(tries >= 5); assert.deepEqual(left(), []);
+  const busy = await begin('overloaded').done; assert.deepEqual([busy.state, busy.why, busy.error], ['failed', 'offline', 'API Error: Repeated 529 Overloaded errors']);
+});
+test('which tries mean no connection: no answer, or a fault on their side, and nothing good since', async () => {
+  const retry = (error_status) => ({ type: 'system', subtype: 'api_retry', attempt: 1, error_status }), bad = (result) => ({ ...GOOD, is_error: true, result }), word = { type: 'assistant', message: { model: 'claude-fake', content: [{ type: 'text', text: 'Hello' }] } };
+  const why = async (...lines) => (await says(INIT, ...lines).done).why;
+  assert.equal(await why(retry(null), bad('Anything')), 'offline'); assert.equal(await why(retry(500), bad('Anything')), 'offline'); assert.equal(await why(retry(null), word, bad('Anything')), 'broken', 'it was reached again'); assert.equal(await why(...Array(4).fill(retry(null)), word, retry(null), GOOD), null);
+  assert.equal(await why(...Array(6).fill(retry(401)), bad('Failed to authenticate: OAuth token revoked')), 'signed-out'); assert.equal(await why(retry(null), retry(403), bad('Anything')), 'broken'); assert.equal(await why(...Array(6).fill(retry(429)), bad('Request rejected (429)')), 'limit'); assert.equal(await why(bad('API Error: overloaded')), 'broken', 'its words alone are never guessed at');
+});
 test('it dies after one save: failed, and the save stays', async () => {
   const d = database(), s = seen(), r = await begin('dies', { onLine: s.onLine }, d.file).done; assert.deepEqual([r.state, r.why], ['failed', 'broken']); assert.match(r.error, /exit code 1/); assert.equal(d.notes(), 1); await gone(s.pids);
 });
@@ -68,6 +78,14 @@ test("words about a customer are not the error's own", async () => {
   const words = 'I saved Sample No Limits Gym, not logged in', claude = { type: 'assistant', message: { model: 'claude-fake', content: [{ type: 'text', text: words }] } };
   const r = await says(INIT, claude, { ...GOOD, is_error: true, result: words }).done; assert.deepEqual([r.state, r.why, r.said], ['failed', 'broken', words]);
   const good = await says(INIT, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected' } }, { ...GOOD, result: words }).done; assert.deepEqual([good.ok, good.why, good.said], [true, null, words], 'a good run may mention a limit, or have waited for one');
+});
+test('half a number or address never stays where a long text is cut', async () => {
+  const long = (n, tail) => `${'word '.repeat(80)}`.slice(0, n) + tail; // the cut at 300 letters falls into the tail
+  for (const tail of ['90000 12345 is their number', 'asha.sample@example.com is theirs']) for (const n of [285, 290, 295]) {
+    const text = long(n, ' ' + tail), r = await says(INIT, { ...GOOD, is_error: true, result: text }).done; assert.ok(r.error.length <= 300); assert.doesNotMatch(r.error, /9000|asha/, r.error.slice(-40));
+    const err = await node(`console.error(${JSON.stringify(text)}); process.exitCode = 3`).done; assert.doesNotMatch(err.error, /9000|asha/);
+  }
+  const said = await says(INIT, { ...GOOD, result: 'word '.repeat(399) + '90000 12345' }).done; assert.doesNotMatch(said.said, /9000/); assert.ok(said.said.length <= 2000);
 });
 test('without a checked sign-in no run is good', async () => {
   const r = await says(GOOD).done; assert.deepEqual([r.ok, r.state, r.why], [false, 'failed', 'broken']);

@@ -7,7 +7,7 @@ import { stepHtml, firstCustomers } from '../base/ui/setup.mjs';
 const BAD = '<img src=x onerror=alert(1)>', AT = Date.parse('2026-12-29T16:30:00+05:30');
 
 test('the owner sees every part, a team member only Look', () => {
-  assert.deepEqual(partsFor(true).map(p => p[0]), ['tools', 'brands', 'people', 'never', 'connect', 'backup', 'look']);
+  assert.deepEqual(partsFor(true).map(p => p[0]), ['tools', 'agents', 'brands', 'people', 'never', 'connect', 'backup', 'look']);
   assert.deepEqual(partsFor(false).map(p => p[0]), ['look']);
   assert.equal(partFor('', true), 'tools');
   assert.equal(partFor('', false), 'look');

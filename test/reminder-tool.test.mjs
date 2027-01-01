@@ -20,6 +20,9 @@ test('the evening message says what waits, goes once, and only to the owner', as
   const w = office(); w.step(w.person({ name: 'Demo Gym' }), { type: 'email', dueAt: MONDAY - 30 * HOUR }); await w.to(18.4); assert.equal(w.mine().length, 0); await w.to(18.5); assert.equal(w.mine().length, 1);
   const m = w.mine()[0]; assert.match(m.subject, /^Socket needs you: \d+ things?$/); assert.match(m.text, /^Late: 1 email \(Demo Gym\)\./m); assert.match(m.text, /Working: Email of /); await w.to(18.6); await w.to(20); assert.equal(w.mine().length, 1); await w.to(24 + 18.5); assert.equal(w.mine().length, 2); assert.equal(w.box.out.length, 2);
 });
+test('agents that stopped are named once, with what to do', async () => {
+  const w = office(); assert.equal(w.tools.agents.turn('caller', { on: true, paidOff: true }, w.owner).ok, true); w.db.exec("UPDATE agents SET paused_at=1, paused_why='signed-out'"); await w.to(18.5); const { text } = w.mine()[0]; assert.equal(text.match(/Agents/g).length, 2, text); assert.match(text, /^Not working: Agents\. Open a terminal, type claude, then \/login\. Then press Look again in Settings, Agents\.$/m);
+});
 test('starting the app three times at 18:30 sends one message', async () => {
   const w = office(); w.clock.t = MONDAY + 8 * HOUR; await w.b.email.run(); for (let i = 0; i < 3; i++) await w.tick(w.start().tools); assert.equal(w.mine().length, 1); assert.throws(() => w.db.exec(`INSERT INTO reminder_messages (day,kind,state,made_at,until) VALUES ('2026-12-21','evening','nothing',1,1)`), /UNIQUE/);
 });
