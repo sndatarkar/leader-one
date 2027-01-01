@@ -13,7 +13,8 @@ const GONE = { error: "Can't find that quote." }, NEVER = { error: 'This custome
 export const TEAM = { id: -1, role: 'gtm_engineer', active: 1 }; // the whole team sees a quote, so it rests only on what all of them may see
 const DAY = 86_400_000, no = (error, box) => ({ error, ...(box && { box }) }), hash = (s) => crypto.createHash('sha256').update(s).digest('hex');
 export const rowOf = (b, id) => b.db.prepare('SELECT * FROM quotes WHERE id=?').get(Number(id) || 0) ?? null;
-const ofStep = (b, stepId) => b.db.prepare('SELECT * FROM quotes WHERE action_id=?').get(stepId) ?? null, linesOf = (b, id) => b.db.prepare('SELECT * FROM quote_lines WHERE quote_id=? ORDER BY place').all(id);
+export const ofStep = (b, stepId) => b.db.prepare('SELECT * FROM quotes WHERE action_id=?').get(stepId) ?? null;
+export const linesOf = (b, id) => b.db.prepare('SELECT * FROM quote_lines WHERE quote_id=? ORDER BY place').all(id);
 const mine = (b, id, user) => { const q = rowOf(b, id); return q && b.customers.get(q.customer_id, user) && !secret(b, q.customer_id) ? q : null; };
 const set = (b, table, id, d) => b.db.prepare(`UPDATE ${table} SET ${Object.keys(d).map(k => `${k}=?`)} WHERE id=?`).run(...Object.values(d), id);
 export const notOurs = (b, step) => (secret(b, step.customerId) ? 'Only Prospector may write to this customer' : step.type !== 'quote' && !rowOf(b, step.ref) ? 'It belongs to no quote here' : null);
@@ -33,8 +34,8 @@ const isDraft = (q) => ['draft', 'asking'].includes(q.state);
 
 // ---------- a draft follows what we know now: the price list, the customer's details, the terms and the day ----------
 const printOf = (q, lines) => hash(JSON.stringify([lines.map(l => [l.name, l.qty, l.price_paise, l.tax_rate, l.sac]), q.discount, q.state_name, q.gstin, q.address, q.valid_until, q.terms, q.subject, q.body]));
-const pricesOf = (b, brandId) => b.brands.own(brandId).prices ?? [];
-function sync(b, q) {
+export const pricesOf = (b, brandId) => b.brands.own(brandId).prices ?? [];
+export function sync(b, q) {
   if (!isDraft(q)) return q; const c = b.customers.get(q.customer_id, TEAM), s = settings(b), prices = pricesOf(b, q.brand_id), lang = langOf(c), valid_until = dayStart(b.now()) + s.days * DAY;
   return b.together(() => {
     for (const l of linesOf(b, q.id)) { const p = l.price_id && prices.find(x => x.id === l.price_id && x.on); if (p && (p.name !== l.name || p.pricePaise !== l.price_paise || p.taxRate !== l.tax_rate || p.sac !== l.sac)) b.db.prepare('UPDATE quote_lines SET name=?, price_paise=?, tax_rate=?, sac=? WHERE quote_id=? AND place=?').run(p.name, p.pricePaise, p.taxRate, p.sac, q.id, l.place); }
@@ -53,7 +54,7 @@ function unready(b, q) {
 
 // ---------- reading ----------
 const loose = (q) => !!q && ['approved', 'issued'].includes(q.state); // its step was closed elsewhere, but the quote isn't finished
-function draftFor(b, step, user, more = {}) {
+export function draftFor(b, step, user, more = {}) {
   const now = b.now(), brandId = step.brandId ?? RAJMUDRA;
   b.db.prepare('INSERT INTO quotes (ref,action_id,customer_id,brand_id,valid_until,user_id,created_at,discount,replaces_id) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING').run(crypto.randomUUID(), step.id, step.customerId, brandId, dayStart(now) + settings(b).days * DAY, user?.id > 0 ? user.id : null, now, more.discount ?? 0, more.replaces ?? null);
   return ofStep(b, step.id);
@@ -69,7 +70,7 @@ export function show(b, id, user, step = null) {
   const contacts = openEmails(b, c).filter(x => !x.wrong_at).map(({ id: contact, value, person }) => ({ id: contact, value, person })), why = !brand.mailbox ? `${brand.name} has no mailbox here, so you send the quote yourself.` : !contacts.length ? 'There is no email address, so you send the quote yourself.' : null, own = step ?? b.next.get(q.action_id, user);
   return { id: q.id, state: at.state, error: at.error, customer: { id: c.id, name: c.name }, brand: { id: brand.id, name: brand.name }, step: { id: own?.id ?? null, line: own?.line ?? null, note: own?.note ?? null, dueAt: own?.dueAt ?? null },
     lines: a.lines.map((l, i) => ({ ...l, own: !l.priceId, gone: !!l.priceId && isDraft(q) && !prices.some(p => p.id === l.priceId && p.on) })), fullPaise: a.fullPaise, discountPaise: a.discountPaise, netPaise: a.netPaise, discount: q.discount, prices: changing ? prices.filter(p => p.on).map(({ id: price, name, pricePaise }) => ({ id: price, name, pricePaise })) : [], noPrices: !prices.length, taxes: owner ? TAXES : [],
-    stateName: q.state_name, gstin: q.gstin, address: q.address, validUntil: q.valid_until, terms: q.terms, subject: q.subject, body: q.body, seen: q.print, problem: isDraft(q) ? unready(b, q) : null,
+    stateName: q.state_name, gstin: q.gstin, address: q.address, validUntil: q.valid_until, terms: q.terms, subject: q.subject, body: q.body, seen: q.print, problem: isDraft(q) ? unready(b, q) : null, gstProblem: q.state === 'draft' && !lines.length ? gstWrong(q.gstin, q.state_name) : null, addressProblem: q.state === 'draft' && !lines.length ? addressWrong(q.address) : null, chosen: isDraft(q) && q.chosen_json ? JSON.parse(q.chosen_json) : null,
     contacts, byHand: !!why, why: at.state === 'ran out' ? 'It ran out, so no email about it goes out any more. Make a new version if they still want it.' : why, test: !b.email.live(q.brand_id), number: q.number, totalPaise: q.total_paise, file: !!q.file, lookFirst: !!q.look_first, sentAt: q.sent_at, answer: q.answer, answeredAt: q.answered_at, whyNot: q.why, replaces: q.replaces_id && (rowOf(b, q.replaces_id)?.number ?? null),
     text: ['approved', 'issued'].includes(q.state) && owner ? asText({ customer: c.name, state: q.state_name, gstin: q.gstin, address: q.address, lines: a.lines, discount: q.discount, validUntil: q.valid_until, terms: q.terms }) : null,
     mail: m && m.state !== 'sent' && (mat.state || at.state !== 'ran out') ? { id: m.id, subject: m.subject, body: m.body, by: m.by, state: mat.state ?? 'draft', error: mat.error } : null, mailsSent: b.db.prepare(`SELECT sent_at at FROM quote_mails WHERE quote_id=? AND state='sent' ORDER BY id`).all(q.id).map(x => x.at),
@@ -108,9 +109,12 @@ export function pdf(b, id, user) {
 // ---------- changing ----------
 const CLEAR = { state: 'draft', approved_by: null, approved_at: null, approved_for: null, asked_by: null };
 const lineOf = (v, max) => tidy(v, max + 1);
-export function save(b, id, { items, discount, state, gstin, address, subject, body }, user) {
+export const addressWrong = (address) => (lineOf(address, LIMITS.address).length > LIMITS.address ? `Use at most ${LIMITS.address} letters for the address.` : null);
+// chosen: what the agent chose and why. Without it a person saves: from then on the quote is theirs, and the agent's words go
+export function save(b, id, { items, discount, state, gstin, address, subject, body }, user, chosen = null) {
   let q = mine(b, id, user); if (!q) return GONE; if (!isDraft(q) && q.state !== 'approved') return q.state === 'skipped' ? { error: 'This quote was skipped.' } : NUMBERED; const step = b.next.get(q.action_id, user); if (step?.doneAt) return { error: 'This job was closed meanwhile.' };
   const owner = user.role === 'owner', prices = pricesOf(b, q.brand_id), old = linesOf(b, q.id), had = old.find(l => !l.price_id), rows = [];
+  if (chosen && (q.state !== 'draft' || q.begun_at || q.chosen_json || old.length)) return { error: 'Somebody began this quote already.' };
   if (!Array.isArray(items) || items.length > LIMITS.items) return no(`Use at most ${LIMITS.items} items.`, 'items'); if (!Number.isInteger(discount) || discount < 0 || discount > 100) return no('A discount is a whole number from 0 to 100.', 'discount');
   for (const x of items) {
     if (!Number.isInteger(x?.qty) || x.qty < 1 || x.qty > LIMITS.qty) return no(`How many? Use a number from 1 to ${LIMITS.qty}.`, x?.own ? 'own-qty' : `qty-${x?.priceId}`);
@@ -119,14 +123,14 @@ export function save(b, id, { items, discount, state, gstin, address, subject, b
     const name = lineOf(x.name, LIMITS.name), sac = lineOf(x.sac, 8); if (!name || name.length > LIMITS.name) return no(`Say what it is, in at most ${LIMITS.name} letters.`, 'own-name'); if (!Number.isSafeInteger(x.pricePaise) || x.pricePaise < 1 || x.pricePaise > LIMITS.price) return no('Type the price before GST, such as 5,000.', 'own-price');
     if (!TAXES.includes(x.taxRate)) return no('Choose the GST for this line.', 'own-tax'); if (sac && !/^\d{4,8}$/.test(sac)) return no('A SAC code has 4 to 8 digits.', 'own-sac'); rows.push({ price_id: null, name, qty: x.qty, price_paise: x.pricePaise, tax_rate: x.taxRate, sac });
   }
-  const where = String(state ?? ''), gst = tidy(gstin, 30).toUpperCase().replace(/\s/g, ''), to = lineOf(address, LIMITS.address); if (where && !Object.values(STATES).includes(where)) return no('Choose a state from the list.', 'state'); const wrong = gstWrong(gst, where); if (wrong) return no(wrong, 'gstin'); if (to.length > LIMITS.address) return no(`Use at most ${LIMITS.address} letters.`, 'address');
+  const where = String(state ?? ''), gst = tidy(gstin, 30).toUpperCase().replace(/\s/g, ''), to = lineOf(address, LIMITS.address); if (where && !Object.values(STATES).includes(where)) return no('Choose a state from the list.', 'state'); const wrong = gstWrong(gst, where); if (wrong) return no(wrong, 'gstin'); if (addressWrong(to)) return no(addressWrong(to), 'address');
   const head = subject === undefined ? q.subject : lineOf(subject, LIMITS.subject), text = body === undefined ? q.body : String(body).replace(/\r\n?/g, '\n').trim(); if (!head || head.length > LIMITS.subject) return no(`Write a subject of at most ${LIMITS.subject} letters.`, 'subject'); if (!text || text.length > LIMITS.body) return no(`Write an email of at most ${LIMITS.body} letters.`, 'body');
   const r = b.together(() => {
-    const c = b.customers.get(q.customer_id, user), details = {}; if (where !== (stateNamed(c.state) ?? '')) details.state = where; if (gst !== (c.gstin ?? '')) details.gstin = gst; if (to !== (c.billingAddress ?? c.address ?? '')) details.billingAddress = to; // kept with the customer, so nobody types them again
+    const c = b.customers.get(q.customer_id, user), details = {}; if (where !== (stateNamed(c.state) ?? '')) details.state = where; if (gst !== (c.gstin ?? '')) details.gstin = gst; if (to !== lineOf(c.billingAddress ?? c.address, LIMITS.address)) details.billingAddress = to; // kept with the customer, so nobody types them again
     if (Object.keys(details).length) { const x = b.customers.change(c.id, details, user, 'quoter'); if (x.error) return x; }
     const before = q.print, was = q.state; if (q.state === 'approved') set(b, 'quotes', q.id, CLEAR);
     b.db.prepare('DELETE FROM quote_lines WHERE quote_id=?').run(q.id); for (const [i, l] of rows.entries()) b.db.prepare('INSERT INTO quote_lines (quote_id,place,price_id,name,qty,price_paise,tax_rate,sac) VALUES (?,?,?,?,?,?,?,?)').run(q.id, i, l.price_id, l.name, l.qty, l.price_paise, l.tax_rate, l.sac);
-    set(b, 'quotes', q.id, { discount, ...((head !== q.subject || text !== q.body) && { subject: head, body: text, own_words: 1 }) }); q = sync(b, rowOf(b, q.id)); if (was === 'asking' && q.print !== before && !owner) set(b, 'quotes', q.id, CLEAR); return null; // other than what they asked approval for
+    set(b, 'quotes', q.id, { discount, ...(chosen ? { chosen_json: JSON.stringify(chosen) } : { begun_at: q.begun_at ?? b.now(), chosen_json: null }), ...((head !== q.subject || text !== q.body) && { subject: head, body: text, own_words: 1 }) }); q = sync(b, rowOf(b, q.id)); if (was === 'asking' && q.print !== before && !owner) set(b, 'quotes', q.id, CLEAR); return null; // other than what they asked approval for
   });
   return r?.error ? r : { ...show(b, id, user), ok: true, said: 'Saved' };
 }
@@ -215,11 +219,15 @@ export function settle(b, id, wasSent, user) {
 
 // ---------- asking about it ----------
 const lastMail = (b, q) => b.db.prepare('SELECT * FROM quote_mails WHERE quote_id=? ORDER BY id DESC LIMIT 1').get(q.id) ?? null;
-// The next email about this quote, with the standard words until someone writes others. Null when it can't go by email
-export function mailFor(b, q) {
+// The next email about this quote, with the standard words until someone writes others. Null when it can't go by email. Only reads: one that isn't there yet has no id
+export function nextMail(b, q) {
   const c = b.customers.get(q.customer_id, TEAM), had = lastMail(b, q), lang = langOf(c); if (whereIs(b, q).state !== 'sent') return null; if (had && had.state !== 'sent') return had;
   if (c.brands[q.brand_id].emailsStopped || !b.brands.own(q.brand_id).mailbox || !openEmails(b, c).some(x => !x.wrong_at)) return null; const fill = (t) => fillIn(t, { name: c.name, validUntil: q.valid_until, lang });
-  b.db.prepare('INSERT INTO quote_mails (quote_id,subject,body,created_at) VALUES (?,?,?,?)').run(q.id, tidy(q.email_id ? `Re: ${q.subject}` : fill(ASK[lang].subject), LIMITS.subject), fill(ASK[lang].body), b.now()); return lastMail(b, q);
+  return { id: null, quote_id: q.id, subject: tidy(q.email_id ? `Re: ${q.subject}` : fill(ASK[lang].subject), LIMITS.subject), body: fill(ASK[lang].body), by: 'standard', state: 'draft', email_id: null };
+}
+export function mailFor(b, q) {
+  const m = nextMail(b, q); if (!m || m.id) return m;
+  b.db.prepare('INSERT INTO quote_mails (quote_id,subject,body,created_at) VALUES (?,?,?,?)').run(q.id, m.subject, m.body, b.now()); return lastMail(b, q);
 }
 // What Claude may know about a quote: what is in it, and how often we asked. No price
 export const textsOf = (b, q) => ({ items: linesOf(b, q.id).map(l => l.name), asked: b.db.prepare(`SELECT COUNT(*) n FROM quote_mails WHERE quote_id=? AND state='sent'`).get(q.id).n });

@@ -93,9 +93,21 @@ export function sumsHtml(P, a, validUntil, dim) {
 }
 const readSums = (P, j) => sumsHtml(P, j, j.validUntil);
 
+// What the agent chose for this quote. The server forgets it at the next save of a person
+const chosenOf = (j, id) => j.chosen?.items.find(x => x.id === id);
+function chosenHtml(P, j) {
+  const c = j.chosen, missing = c?.missing.join(', ');
+  return (c?.items.length ? P.msg('info', 'Chosen by the agent', 'The reason stands under each item.') : '')
+    // not P.msg: what is missing may be Marathi, and the title is not
+    + (missing ? `<div class="msg warn">${P.icon('Warning')}<div class="g"><b>Missing from this quote</b><span${lang(missing)}>${P.esc(missing)}</span></div></div>` : '')
+    + (j.gstProblem ? P.msg('warn', 'Check their GST number', j.gstProblem) : '') + (j.addressProblem ? P.msg('warn', 'Check their address', j.addressProblem) : '');
+}
+// Pulled up to its own item, over the empty line for a mistake in "How many"
+const whyHtml = (P, x) => `<p class="s" style="overflow-wrap:anywhere;margin:-16px 0 ${x.check ? 0 : 8}px"${lang(x.because)}>Because: “${P.esc(x.because)}”</p>${x.check ? `<div class="fl" style="margin-bottom:8px">${P.chip('Check the number', 'warn', 'Warning')}</div>` : ''}`;
+
 function rowHtml(P, j, st, p) {
-  const on = tickOf(j, st, p.id), name = `${p.name}, ${P.money(p.pricePaise)}`;
-  return `<div class="fl"><label class="ck" style="flex:1 1 200px;min-width:0"><input type="checkbox" id="qt-on-${P.esc(p.id)}"${on ? ' checked' : ''}><span${lang(p.name)}>${P.esc(name)}</span></label>${on ? P.field({ id: 'qt-qty-' + p.id, label: 'How many', value: qtyOf(j, st, p.id), more: `inputmode="numeric" maxlength="2" style="width:90px" aria-label="How many of ${P.esc(p.name)}"` }) : ''}</div>`;
+  const on = tickOf(j, st, p.id), name = `${p.name}, ${P.money(p.pricePaise)}`, why = on ? chosenOf(j, p.id) : null;
+  return `<div class="fl"><label class="ck" style="flex:1 1 200px;min-width:0"><input type="checkbox" id="qt-on-${P.esc(p.id)}"${on ? ' checked' : ''}><span${lang(p.name)}>${P.esc(name)}</span></label>${on ? P.field({ id: 'qt-qty-' + p.id, label: 'How many', value: qtyOf(j, st, p.id), more: `inputmode="numeric" maxlength="2" style="width:90px" aria-label="How many of ${P.esc(p.name)}${why?.check ? '. Check the number' : ''}"` }) : ''}</div>${why ? whyHtml(P, why) : ''}`;
 }
 function ownHtml(P, j, st) {
   const o = ownOf(P, j, st), { esc, field, btn } = P;
@@ -117,6 +129,7 @@ function draftParts(P, j, st) {
   const last = st.sums ?? j; // the last sums that made sense
   const box = (k, label, o = {}) => field({ id: 'qt-' + k, label, value: word(j, st, k), ...o });
   return {
+    chosen: chosenHtml(P, j),
     ...Object.fromEntries(j.prices.map(p => ['row-' + p.id, rowHtml(P, j, st, p)])),
     own: ownHtml(P, j, st),
     discount: box('discount', 'Discount, in %', { more: 'inputmode="numeric" maxlength="3"' }),
@@ -151,7 +164,7 @@ function draftHtml(P, j, st, env) {
   if (j.replaces) h += `<p class="s">This replaces quote ${esc(j.replaces)}.</p>`;
   if (j.lookFirst) h += P.msg('warn', 'This came back with an old copy', 'It may have left already. Look in Papertrail and in the Sent folder of the mailbox before you approve it again.');
   if (j.error) h += P.msg('late', `It did not go: ${j.error}`, '');
-  h += `<form novalidate class="po" data-f="words" style="margin-top:18px"><h3>Items</h3>`;
+  h += `<form novalidate class="po" data-f="words" style="margin-top:18px"><h3>Items</h3>${put('chosen')}`;
   h += j.lines.filter(l => l.gone).map(l => `<div class="msg warn">${P.icon('Warning')}<div class="g">${esc(`${l.name} isn't in the price list any more`)}</div>${btn('Take it out', { a: 'takegone', more: `aria-label="Take out ${esc(l.name)}"` })}</div>`).join('');
   if (j.noPrices) h += `<p>There is no price list yet.</p>${j.may.approve ? `<div class="fl">${btn('Add prices', { href: '/settings/brands' })}</div>` : '<p class="s">Ask the owner to add prices.</p>'}`;
   h += j.prices.map(p => put('row-' + p.id)).join('') + put('own') + boxError('items');
@@ -257,7 +270,7 @@ export function quoteHtml(P, j) {
   const { esc, btn, day } = P;
   const answer = j.answer ? `<p>${j.answer === 'yes' ? 'They said yes' : 'They said no'} on ${esc(day(j.answeredAt))}.</p>${j.whyNot ? `<p class="s"${lang(j.whyNot)}>${esc(j.whyNot)}</p>` : ''}` : '';
   return `<h2 tabindex="-1"${lang(j.customer.name)}>${esc(`${j.number ? `Quote ${j.number}` : 'Quote'} for ${j.customer.name}`)}</h2><p>${esc(j.brand.name)}. ${esc(WHERE[j.state] ?? j.state)}. <a class="lnk" href="/customers/${encodeURIComponent(j.customer.id)}">Open customer</a></p>`
-    + `${j.totalPaise ? `<p><b>${P.money(j.totalPaise)} with GST</b></p>` : ''}${j.sentAt ? `<p class="s">Sent on ${esc(day(j.sentAt))}.</p>` : ''}${readSums(P, j)}${answer}`
+    + `${j.totalPaise ? `<p><b>${P.money(j.totalPaise)} with GST</b></p>` : ''}${j.sentAt ? `<p class="s">Sent on ${esc(day(j.sentAt))}.</p>` : ''}${j.chosen?.items.length ? '<p class="s">Chosen by the agent</p>' : ''}${readSums(P, j)}${answer}`
     + acts((j.file ? btn('Save the PDF', { a: 'pdf' }) : '') + (AGAIN.includes(j.state) ? btn('Make a new version', { a: 'newversion' }) : ''));
 }
 
