@@ -7,13 +7,15 @@ import { LANGUAGE, LANGUAGES } from './rules.mjs';
 // The whole team reads these lines, so they rest only on what the whole team may see. Nothing of Prospector's
 const TEAM = { id: -1, role: 'gtm_engineer', active: 1 };
 const SAY = 40, MESSAGE = 60, COUNT = 5;
-const FITS = { mr: '"बोलत आहे"', hi: '"हम … से बात कर रहे हैं"' }; // for a man and a woman
+const FITS = { mr: '"मी … बोलत आहे"', hi: '"हम … से बोल रहे हैं"' }; // for a man and a woman
 const TWO_FORMS = /[\u0900-\u0963\u0971-\u097f]+\s*[/／]\s*[\u0900-\u0963\u0971-\u097f]+/; // not digits: १/२
-// "मैं … रहे हैं" in one sentence. Not when a word between them starts another part, with its own subject or verb: "मैं … से हूँ, क्या आप … रहे हैं".
-// "आप से" is still about the caller. ponytail: a list of words, not grammar, so a rare sentence may slip through
-const I_AS_WE = /(?<![\p{L}\p{M}])मै[ंँ]?(?![\p{L}\p{M}])(?:(?!(?<![\p{L}\p{M}])(?:हू[ंँ]?|था|थी|और|कि|जो|क्या|हम|वे|लोग|आप(?!\s+(?:से|को|के|की|का)(?![\p{L}\p{M}])))(?![\p{L}\p{M}]))[^।.?!\n])*रहे\s+है[ंँ]?(?![\p{L}\p{M}])/u;
-// The same for "आम्ही … बोलत आहे". "आम्ही … बोलत आहोत" is right
-const WE_AS_I = /(?<![\p{L}\p{M}])आम्ही(?![\p{L}\p{M}])(?:(?!(?<![\p{L}\p{M}])(?:मी|आपण|तुम्ही|कोण|कोणी|आणि|की|जो|आहे|आहोत|आहेत)(?![\p{L}\p{M}]))[^।.?!\n])*(?<![\p{L}\p{M}])बोलत\s+आहे(?![\p{L}\p{M}])/u;
+// The caller saying who they are, in the wrong form. In check() our name is the one word ★ and theirs is ◦, but Claude also writes our name in Devanagari, so any two words count as a name.
+// ponytail: only this one sentence. A wrong refusal is worse than a rare mistake that slips through, because a person reads every line
+const W = String.raw`[^\s,;:।.?!()–—]+`, ALONE = String.raw`(?<![\p{L}\p{M}])`, END = String.raw`(?![\p{L}\p{M}])`, ARE = String.raw`रहे\s+है[ंँ]?${END}`;
+const I_AS_WE = new RegExp(String.raw`${ALONE}मै[ंँ]?(?:\s+(?!से\s)${W}){0,2}\s+से\s+(?:बात\s+कर|बोल)\s+${ARE}`, 'u'); // मैं राजमुद्रा मीडिया से बात कर रहे हैं
+const WE_AS_I = new RegExp(String.raw`${ALONE}आम्ही(?:\s+${W}){0,2}\s*(?:कडून|मधून|तर्फे)\s+बोलत\s+आहे${END}`, 'u'); // आम्ही राजमुद्रा मीडियाकडून बोलत आहे
+// "राजमुद्रा से बात कर रहे हैं" as the first thing after the greeting. Right, so not meant: with आप or "मालिकों" (people in general), with their name, and as a question
+const TALKING_TO = new RegExp(String.raw`^\s*(?:(?:नमस्ते|नमस्कार|हैलो|हेलो)${END}(?:\s+(?:जी|◦))*[\s,।.]*)?(?:हम\s+)?(?:(?!आप|◦|${W}ों\s)${W}\s+){1,2}से\s+बात\s+कर\s+${ARE}(?!\s*(?:ना|न|क्या)?\s*\?)`, 'u');
 
 export const RULES = `You prepare phone calls. A person reads your lines, calls from their own phone, and sends any message by hand. You only write.
 
@@ -22,7 +24,7 @@ export const RULES = `You prepare phone calls. A person reads your lines, calls 
 - For each call write two short lines to open with, in Marathi, Hindi and English, and one WhatsApp message for after the call.
 - Line 1 says who is calling. Line 2 says why, resting on their own last words, the reason or one fact, and ends with an easy question.
 - Say the same thing in all three languages, in the everyday words people in Maharashtra use on the phone. Marathi and Hindi in Devanagari. Address them politely: आपण or तुम्ही, आप.
-- The caller may be a man or a woman, so use forms that fit both. In Marathi "मी … कडून बोलत आहे". In Hindi the caller speaks as "हम": "हम … से बात कर रहे हैं", never "मैं" with "रहे हैं".
+- The caller may be a man or a woman, so use forms that fit both. In Marathi "मी … कडून बोलत आहे". In Hindi the caller speaks as "हम": "हम … से बोल रहे हैं", never "मैं" with "रहे हैं", and never "… से बात कर रहे हैं", which can be heard as talking to us.
 - Never two forms with a slash, such as "रहा/रही", in any language. The caller reads it aloud.
 - At most ${SAY} words for each opening. The WhatsApp message has under ${MESSAGE} words, in "language" if it is given, otherwise in Marathi. It thanks them for the call and says what they asked for.
 - Only what is given here. No made-up number, price, date, result, client, sample or visit. If a fact says "not checked yet", don't mention it.
@@ -46,12 +48,13 @@ export function callerTools(b) {
       const v = a[key], say = (what) => `${name}: ${what}`; if (typeof v !== 'string' || !v.trim()) return say('it is missing.');
       if (v.length > 1000) return say('it is too long.'); if (countWords(v) > max) return say(`it has ${countWords(v)} words. Use at most ${max}.`); if (key !== 'whatsapp' && v.trim().split(/\n+/).length > 2) return say('use two lines.');
       if (hide(v) !== v) return say('leave out phone numbers and email addresses.'); 
-      const own = names.reduce((t, n) => t.replaceAll(n, ' '), v); // a business may be called "Best Dental 24", or "Dental.in"
+      const own = names.reduce((t, n) => t.replaceAll(n, n === brand.name ? ' ★ ' : ' ◦ '), v); // a business may be called "Best Dental 24", or "Dental.in"
       if (LINK.test(own)) return say('leave out links.');
       if (!inScript(own, lang)) return say(lang === 'en' ? 'write it in English.' : `write it in ${LANGUAGE[lang]}, in Devanagari.`);
-      const two = lang !== 'en' && own.match(TWO_FORMS); if (two) return say(`"${two[0]}" is two forms, and nobody can read that aloud. Write one that fits a man and a woman, such as ${FITS[lang]}.`);
+      const two = lang !== 'en' && own.match(TWO_FORMS); if (two) return say(`"${two[0]}" can't be read aloud. Leave out the slash and write one word. For the caller's own verb: ${FITS[lang]}.`);
       if (lang === 'hi' && I_AS_WE.test(plain(own))) return say(`"मैं" doesn't go with "रहे हैं". Write "हम" in place of "मैं": ${FITS.hi}.`);
-      if (lang === 'mr' && WE_AS_I.test(plain(own))) return say('"आम्ही" doesn\'t go with "बोलत आहे". Write "मी" in place of "आम्ही": "मी … बोलत आहे".');
+      if (key === 'say_hi' && TALKING_TO.test(plain(own))) return say(`"से बात कर रहे हैं" can be heard as talking to us. Write ${FITS.hi}.`);
+      if (lang === 'mr' && WE_AS_I.test(plain(own))) return say(`"आम्ही" doesn't go with "बोलत आहे". Write "मी" in place of "आम्ही": ${FITS.mr}.`);
       const number = madeUpNumber(own, known); if (number) return say(`"${number}" is not in what we know about them. Leave it out.`);
       const push = pushy(own); if (push) return say(`take out "${push}". It sounds pushy.`);
     }

@@ -43,7 +43,7 @@ export const fillIn = (text, { name, brand }) => String(text ?? '').replace(/\{(
 export const STANDARD = {
   say: {
     mr: 'नमस्कार, {brand} कडून बोलत आहे.\n{name} बद्दल थोडं बोलायचं होतं. आत्ता बोलायला वेळ आहे का?',
-    hi: 'नमस्ते, {brand} से बात कर रहे हैं।\n{name} के बारे में थोड़ी बात करनी थी। क्या अभी बात कर सकते हैं?',
+    hi: 'नमस्ते, हम {brand} से बोल रहे हैं।\n{name} के बारे में थोड़ी बात करनी थी। क्या अभी बात कर सकते हैं?',
     en: 'Hello, this is {brand}.\nWe wanted to talk about {name}. Is this a good time?',
   },
   message: {

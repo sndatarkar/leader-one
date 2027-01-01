@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 
 const scene = process.argv[2], given = process.argv.slice(3), after = (name) => given[given.indexOf(name) + 1];
 const SIGNED_OUT = 'Failed to authenticate: OAuth session expired and could not be refreshed', LIMIT = "You've hit your session limit · resets 3:30pm";
-const LINES = { say_mr: 'नमस्कार, मी राजमुद्रा कडून बोलत आहे.\nतुम्ही वेबसाइटबद्दल विचारलं होतं, आत्ता बोलायला वेळ आहे का?', say_hi: 'नमस्ते, हम राजमुद्रा से बात कर रहे हैं।\nआपने वेबसाइट के बारे में पूछा था, क्या अभी बात कर सकते हैं?', say_en: 'Hello, this is Rajmudra.\nYou asked about a website. Is this a good time to talk?',
+const LINES = { say_mr: 'नमस्कार, मी राजमुद्रा कडून बोलत आहे.\nतुम्ही वेबसाइटबद्दल विचारलं होतं, आत्ता बोलायला वेळ आहे का?', say_hi: 'नमस्ते, हम राजमुद्रा से बोल रहे हैं।\nआपने वेबसाइट के बारे में पूछा था, क्या अभी बात कर सकते हैं?', say_en: 'Hello, this is Rajmudra.\nYou asked about a website. Is this a good time to talk?',
   whatsapp: 'नमस्कार, आमच्याशी बोलल्याबद्दल धन्यवाद. वेबसाइटची माहिती इथे पाठवत आहोत.', language: 'mr', facts_used: [] };
 
 const print = (o) => new Promise(r => process.stdout.write((typeof o === 'string' ? o : JSON.stringify(o)) + '\n', r));
