@@ -112,31 +112,39 @@ export function makeLink({ O, secret, callback, send = fetch, now, base = 'https
 
 // ---------- what a tool gets as base.x ----------
 // Only these two bring posts and nothing that costs more. ":me" becomes the number of the brand's own account
-const READS = /^\/2\/(?:tweets\/search\/recent|users\/:me\/mentions)\?(?!.*\bexpansions=)/;
+const READS = /^\/2\/(?:tweets\/search\/recent|users\/:me\/mentions)\?/;
+// The address is looked at as it will be sent. It must say how many posts it wants, and never more than is paid for
+function mayRead(path, atMost) {
+  if (!READS.test(path)) return false; const q = new URL(path, 'http://x').searchParams, n = q.getAll('max_results');
+  return !q.has('expansions') && n.length === 1 && /^\d+$/.test(n[0]) && Number(n[0]) <= atMost;
+}
 export function makeX(b) {
   const link = makeLink({ O: b, secret: () => b.outside.secrets(), callback: b.outside.callback, send: b.outside.xSend, now: b.now, base: b.outside.xApi }), needs = new Map();
   // Dollars the other tools need until the end date. A tool that is switched off needs nothing
   const kept = (tool) => { const off = b.getSetting('toolsOff', []); return [...needs].reduce((sum, [id, usd]) => (id === tool || off.includes(id) ? sum : sum + usd()), 0); };
   const signedIn = (brandId) => (brandId === MEETICULOUS ? link.account('brand') : null); // ponytail: one brand is on X today
 
-  // Why this tool can't read that many posts now, or null
+  const isOff = (tool) => b.getSetting('toolsOff', []).includes(tool), OFF = 'This tool is switched off.';
+  // Why this tool can't read that many posts now, or null. Asked so that a number nobody can read means no
   function whyNot(brandId, { tool, atMost }) {
-    if (b.getSetting('toolsOff', []).includes(tool)) return 'This tool is switched off.';
+    if (isOff(tool)) return OFF;
     if (!link.keys()) return NO_KEYS;
     if (!signedIn(brandId)) return `${brandId === MEETICULOUS ? link.names().brand : 'This brand'} is not connected to X. Connect it in the settings of Poster.`;
     const m = money(b), left = m.budget - m.used, cost = atMost * PRICE.read; if (over(b, b.now())) return 'The end date of the budget for X has passed. Choose a new one in the settings of Poster.';
-    if (left + 1e-9 < cost) return 'The budget for X is used up.';
-    return left - kept(tool) + 1e-9 < cost ? 'What is left of the budget for X is kept for your posts.' : null;
+    if (!(left + 1e-9 >= cost)) return 'The budget for X is used up.';
+    if (!isOff('poster') && !needs.has('poster')) return "Poster hasn't started, so nobody knows how much your posts need.";
+    return left - kept(tool) + 1e-9 >= cost ? null : 'What is left of the budget for X is kept for your posts.';
   }
   // Posts of other people: { posts, usd }, or { error, usd }. usd: what it cost. The most it can cost is saved before X is asked, and put right when the answer
   // is there. So an answer that gets lost, or an app that is closed meanwhile, counts as paid
   async function read(brandId, path, { tool, atMost }) {
-    if (!READS.test(path) || !tool || !Number.isInteger(atMost) || atMost < 1) throw new Error('This is not something to read from X');
+    if (!tool || !Number.isInteger(atMost) || atMost < 1 || !mayRead(path, atMost)) throw new Error('This is not something to read from X');
     const no = whyNot(brandId, { tool, atMost }); if (no) return { error: no, usd: 0 };
     const most = tidy(atMost * PRICE.read), id = spend(b, most, { voice: 'brand', at: b.now() }), end = (usd, r) => { if (usd !== most) correct(b, id, usd); return { ...r, usd }; };
     let token, why, r;
     try { ({ token, why } = await link.tokenFor('brand')); } catch { return end(0, { error: "X can't be reached." }); }
     const a = signedIn(brandId); if (!token || !a) return end(0, { error: why ?? 'X did not accept the sign-in. Connect the account again in the settings of Poster.' });
+    if (isOff(tool)) return end(0, { error: OFF }); // switched off while the sign-in was renewed
     try { r = await link.call('GET', path.replace(':me', a.id), { token }); }
     catch (e) { return NOT_SENT.has(e.cause?.code) ? end(0, { error: "X can't be reached." }) : end(most, { error: "X didn't answer." }); }
     if (!r.ok) return end(r.status >= 500 || r.status === 408 ? most : 0, { error: r.status === 402 ? NO_CREDIT : r.status === 429 ? (/usage-capped/.test(r.body.type) ? LIMIT : 'X asked the app to wait.') : `X answered ${r.status}${r.body.detail || r.body.title ? `: ${String(r.body.detail || r.body.title).slice(0, 200)}` : ''}.` });

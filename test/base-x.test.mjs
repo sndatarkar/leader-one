@@ -38,14 +38,14 @@ test('an answer that got lost counts as paid, and one that X refused or never he
   }
 });
 test('what posts need until the end date is never read away', async () => {
-  const w = await world(); // 4 January to 31 March are 87 days, with at most 3 posts a day for each account: 87 x 6 x $0.02 = $10.44
-  const left = (usd) => { w.db.exec('DELETE FROM poster_costs'); spend(w.O, 22 - usd, { at: 1 }); }; left(10.44 + 0.05); assert.equal((await w.read()).posts.length, 10);
-  left(10.44 + 0.049); const calls = w.x.calls.length, no = await w.read(); assert.match(no.error, /kept for your posts/); assert.equal(w.x.calls.length, calls, 'X was never asked'); assert.equal(w.used(), 11.511);
+  const w = await world(); // 4 January to 31 March are 87 days, with at most 3 posts a day for each account: 87 x 6 x $0.02 = $10.44, and $0.25 aside
+  const left = (usd) => { w.db.exec('DELETE FROM poster_costs'); spend(w.O, 22 - usd, { at: 1 }); }; left(10.69 + 0.05); assert.equal((await w.read()).posts.length, 10);
+  left(10.69 + 0.049); const calls = w.x.calls.length, no = await w.read(); assert.match(no.error, /kept for your posts/); assert.equal(w.x.calls.length, calls, 'X was never asked'); assert.equal(w.used(), 11.261);
   w.O.setSetting('poster', { limits: { founder: 2, brand: 3 } }); assert.ok((await w.read()).posts, 'fewer posts a day need less'); w.O.setSetting('poster', { limits: { founder: 3, brand: 3 } });
   left(1); w.tools.switchTool(OWNER, 'poster', false); assert.ok((await w.read()).posts, 'with Poster switched off nothing is kept'); left(0.049); assert.match((await w.read()).error, /used up/);
 });
 test('two reads at once can\'t spend the same money', async () => {
-  const w = await world(); w.db.exec('DELETE FROM poster_costs'); spend(w.O, 22 - 10.44 - 0.05, { at: 1 }); const both = await Promise.all([w.read(), w.read()]); assert.equal(both.filter(r => r.posts).length, 1); assert.equal(w.reads(), 1);
+  const w = await world(); w.db.exec('DELETE FROM poster_costs'); spend(w.O, 22 - 10.69 - 0.05, { at: 1 }); const both = await Promise.all([w.read(), w.read()]); assert.equal(both.filter(r => r.posts).length, 1); assert.equal(w.reads(), 1);
 });
 test('it says why it can\'t read', async () => {
   const none = await world({ connect: [], keys: {} }); assert.match((await none.read()).error, /X_CLIENT_ID/); const w = await world({ connect: ['founder'] }); assert.match((await w.read()).error, /@meeticulous is not connected/); assert.equal(w.reads(), 0);
@@ -53,8 +53,15 @@ test('it says why it can\'t read', async () => {
   v.O.setSetting('toolsOff', ['listener']); assert.match((await v.read()).error, /switched off/);
 });
 test('nothing but the two lists of posts can be asked for', async () => {
-  const w = await world(); for (const path of ['/2/tweets', '/2/users/me?a=b', '@evil.example/2/tweets/search/recent?query=a', '/2/tweets/search/recent?query=a&expansions=author_id', '/2/users/5/mentions?max_results=5']) await assert.rejects(w.read(path), /not something to read/, path);
+  const w = await world(); for (const path of ['/2/tweets', '/2/users/me?a=b', '@evil.example/2/tweets/search/recent?query=a', '/2/tweets/search/recent?query=a&expansions=author_id', '/2/users/5/mentions?max_results=5', SEARCH + '&%65xpansions=author_id', SEARCH + '&x=\n&expansions=author_id', SEARCH + '&expansion\ts=author_id', SEARCH + '&max_results=10', SEARCH.replace('=10', '=11'), SEARCH.replace('=10', '=1e2'), SEARCH.replace('&max_results=10', '')]) await assert.rejects(w.read(path), /not something to read/, path);
   for (const o of [{ tool: 'listener' }, { atMost: 5 }, { tool: 'listener', atMost: 0 }]) await assert.rejects(w.read(SEARCH, o), /not something to read/); assert.equal(w.reads(), 0); assert.equal(w.rows().length, 1, 'only the sign-in');
+});
+test('a tool that is switched off while the sign-in is renewed reads nothing', async () => {
+  const w = await world(), before = w.used(); w.clock.add(3 * HOUR); w.x.during = async (at) => { if (at.includes('token')) w.O.setSetting('toolsOff', ['listener']); };
+  const r = await w.read(); assert.match(r.error, /switched off/); assert.deepEqual([r.usd, w.reads(), w.used()], [0, 0, before]);
+});
+test('a saved number that nobody can read stops reading', async () => {
+  for (const [k, v] of [['poster_money', { budget: 'abc' }], ['poster_money', { until: 'rubbish' }], ['poster', { limits: { founder: 3 } }]]) { const w = await world(); w.O.setSetting(k, v); assert.ok((await w.read()).error, JSON.stringify(v)); assert.equal(w.reads(), 0); }
 });
 test('reading works while posting is off, and the switch of posting stays as it is', async () => {
   const w = await world(); assert.equal(w.b.x.link.state().on, false); assert.ok((await w.read()).posts); assert.equal(w.b.x.link.state().on, false);
@@ -70,5 +77,5 @@ test('a sign-in that X no longer accepts is the same for both', async () => {
 test('the sign-in, the budget and the costs stay where the version before finds them', async () => {
   const w = await world(); await w.read(); const a = w.O.getSetting('poster_x').accounts.brand; assert.deepEqual(Object.keys(a).sort(), ['expires', 'id', 'name', 'sealed']); assert.equal(w.db.prepare('SELECT COUNT(*) n FROM poster_costs').get().n, 2);
   saveMoney(w.O, { budget: 30 }, OWNER, w.clock.t); assert.equal(w.O.getSetting('poster_money').budget, 30); assert.doesNotMatch(JSON.stringify(w.db.prepare('SELECT * FROM settings').all()), /access-\d|refresh-\d|the-secret/);
-  const later = makeBase(w.O, w.clock.now, { secrets: () => ({ xId: 'the-id', xSecret: 'the-secret' }), xSend: w.x.send }); assert.ok((await later.x.read(MEET, SEARCH, WHO)).posts, 'and a restart needs no new sign-in');
+  const later = makeBase(w.O, w.clock.now, { secrets: () => ({ xId: 'the-id', xSecret: 'the-secret' }), xSend: w.x.send }); assert.match(later.x.whyNot(MEET, WHO), /Poster hasn't started/); later.x.keep('poster', () => 0); assert.ok((await later.x.read(MEET, SEARCH, WHO)).posts, 'and a restart needs no new sign-in');
 });
