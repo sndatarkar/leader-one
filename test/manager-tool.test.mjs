@@ -122,6 +122,6 @@ test('what Claude may not propose', async () => {
 });
 test('a fact may be repeated, and only then', async () => { const w = await behind({ rows: [{ group: 'Fitness / Sports', area: null, n: { wrote: 300, answered: 6 } }, { group: 'Dental / Ortho', area: null, n: { wrote: 300, answered: 21 } }] }), c = w.inRun(REF); w.good(await c.call('propose_plan', offer({ lines: [{ ...GYM, group: 'Dental / Ortho' }], why: 'Dental / Ortho answers more: 21 of 300 against 6 of 300.' }))); });
 test('without a goal, a plan or something off Claude has nothing to do, and it never wakes by itself while off', async () => {
-  const w = office(); assert.deepEqual(w.work(), []); assert.equal((await w.tools.claude.call('plan_to_look_at')).plan, null); assert.match((await w.tools.claude.call('propose_plan', offer())).error, /not waiting/); const a = w.tools.agents.list(w.owner).agents.find(x => x.tool === 'manager'); assert.equal(a.state, 'off'); assert.equal(a.most, 3); assert.equal(w.count_('agents'), 0);
+  const w = office(); assert.deepEqual(w.work(), []); for (const name of ['plan_to_look_at', 'propose_plan']) assert.equal(await w.tools.claude.call(name, offer()), null, 'there is no such action outside a run'); const a = w.tools.agents.list(w.owner).agents.find(x => x.tool === 'manager'); assert.equal(a.state, 'off'); assert.equal(a.most, 3); assert.equal(w.count_('agents'), 0);
   assert.doesNotMatch(w.tools.claude.list().map(t => t.name).join(), /goal|approve|answer|permission/);
 });
