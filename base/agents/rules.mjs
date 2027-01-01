@@ -5,7 +5,8 @@ const MINUTE = 60_000, DAY = 86400_000;
 export const HOURS = { days: [1, 2, 3, 4, 5, 6], from: 510, to: 1110 }; // Monday to Saturday, 8:30 to 18:30, in minutes of the India day
 export const LANES = ['talk', 'work']; // one run in each at most. talk: a person waits for it
 export const LIMITS = { write: null, check: 12, comment: 12, talk: 30 }; // runs a day of one agent, for each sort of work. write: the number in the agent's row
-export const ALL_A_DAY = 60, FAILURES = 3, LIMIT_REST = 60 * MINUTE;
+export const ALL_A_DAY = 60, // of all agents, in the lane "work". What a person waits for has only the numbers above
+   FAILURES = 3, LIMIT_REST = 60 * MINUTE;
 // Without a connection: how long until the next try, after this many in a row
 export const offlineRest = (times) => [5, 15, 60][Math.min(times, 3) - 1] * MINUTE;
 

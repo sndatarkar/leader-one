@@ -6,7 +6,7 @@ import { closedTo, NAMED } from './access.mjs';
 import { all as brandsOf, RAJMUDRA } from './brands.mjs';
 import { addDnc, alike, has, scrambled } from './dnc.mjs';
 import { line, REACHED } from './history.mjs';
-import { merge, openLike } from './next.mjs';
+import { ended, merge, openLike } from './next.mjs';
 import { first } from './numbers.mjs';
 import { leaderRow, mirror, notesOf, oldFacts, oldTalk, prospectBounced, skipWaiting, writeOld } from './old-work.mjs';
 import { sameEmail, samePhone, tidy } from './text.mjs';
@@ -219,7 +219,7 @@ export function moveStatus(b, id, brandId, status, { user = null, tool = 'base',
       if (status === 'client' && status !== from) first(b, home, mine ? [c.id] : idsOf(rows.filter(r => !isPrivate(r))));
     }
     // Whoever said no isn't called again. If they come back, a person changes the status and adds a new call. Also when the status stays: joining two entries can bring an open call along
-    if (status === 'lost') ask(b, `UPDATE next_actions SET done_at=?, done_how='lost', done_by=? WHERE done_at IS NULL AND type='call' AND brand_id=? AND customer_id IN ${IN}`).run(b.now(), user?.id ?? null, brandId, json(own));
+    if (status === 'lost') for (const s of ask(b, `SELECT id, tool, type FROM next_actions WHERE done_at IS NULL AND type='call' AND brand_id=? AND customer_id IN ${IN}`).all(brandId, json(own))) { ask(b, `UPDATE next_actions SET done_at=?, done_how='lost', done_by=? WHERE id=?`).run(b.now(), user?.id ?? null, s.id); ended(b, s); }
     if (brandId === RAJMUDRA && !mine) writeOld(b, all, status, at);
     return { ok: true, changed: status !== from, status };
   });
@@ -270,7 +270,7 @@ export function join(b, keep, other, user) {
     ask(b, 'UPDATE customers SET joined_to=? WHERE id=?').run(k.id, o.id);
     for (const s of ask(b, 'SELECT * FROM next_actions WHERE customer_id=? AND done_at IS NULL').all(o.id)) { // one open step of each kind
       const had = openLike(b, side(b, k.id).filter(x => x !== o.id), { tool: s.tool, type: s.type, ref: s.ref, brandId: s.brand_id }); if (!had) continue;
-      merge(b, had, { note: s.note, line: s.line, fill: JSON.parse(s.fill_json), dueAt: s.due_at, when: s.when }); ask(b, `UPDATE next_actions SET done_at=?, done_how='joined' WHERE id=?`).run(b.now(), s.id);
+      merge(b, had, { note: s.note, line: s.line, fill: JSON.parse(s.fill_json), dueAt: s.due_at, when: s.when }); ask(b, `UPDATE next_actions SET done_at=?, done_how='joined' WHERE id=?`).run(b.now(), s.id); ended(b, s);
     }
     for (const [brand, s] of status) if (linesOf(b, side(b, k.id), brand).length) moveStatus(b, k.id, brand, s, { user, fix: true, quiet: true });
     return { ok: true, said: 'Joined' };

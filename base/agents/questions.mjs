@@ -3,7 +3,7 @@ import { hidePeople, tidy } from '../text.mjs';
 import { ask as sql } from '../together.mjs';
 import { closedTo } from '../access.mjs';
 import { noteRow } from '../undo.mjs';
-import { about, BLOCKED, isBlocked, long, MAY_REACH, noPerson, words } from './about.mjs';
+import { about, BLOCKED, findFree, isBlocked, long, MAY_REACH, noPerson, words } from './about.mjs';
 import { isRunning } from './runs.mjs';
 
 const MOST = 1000, WAITS = 'q.closed_at IS NULL AND q.answered_at IS NULL';
@@ -24,7 +24,7 @@ export function answer(b, id, text, user) {
   return b.undo.around(user, () => { noteRow(b, 'agent_questions', q.id); sql(b, 'UPDATE agent_questions SET answer=?, answered_by=?, answered_at=? WHERE id=?').run(said, user.id, b.now(), q.id); return { ok: true, said: 'Answered' }; });
 }
 // For the briefing, oldest first, without the tools this person may not open: [{ id, tool, ref, question, forPerson, at, customerId, leadKey }]
-export const waiting = (b, user) => { const closed = closedTo(b.db, user); return sql(b, `SELECT q.* FROM agent_questions q WHERE ${WAITS} AND ${MAY_REACH('q')} ORDER BY q.id`).all().filter(q => !closed.includes(q.tool)).map(q => ({ id: q.id, tool: q.tool, ref: q.ref, question: q.question, forPerson: !!q.for_person, at: q.at, customerId: q.customer_id, leadKey: q.lead_key })); };
+export const waiting = (b, user) => { const closed = closedTo(b.db, user); return sql(b, `SELECT q.* FROM agent_questions q WHERE ${WAITS} AND ${MAY_REACH('q')} ORDER BY q.id`).all().filter(findFree(b)).filter(q => !closed.includes(q.tool)).map(q => ({ id: q.id, tool: q.tool, ref: q.ref, question: q.question, forPerson: !!q.for_person, at: q.at, customerId: q.customer_id, leadKey: q.lead_key })); };
 // The things of a tool that its agent leaves alone: a question is open, or a person does them
 export const refsWaiting = (b, tool) => new Set(sql(b, `SELECT q.ref FROM agent_questions q WHERE q.tool=? AND ${WAITS}`).all(tool).map(q => q.ref));
 // For the run that takes it up again: { question, a_person_says }, or null

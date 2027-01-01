@@ -1,7 +1,7 @@
 // What the Manager or an agent wants to change. The owner says yes or no once, and code carries a yes out.
 import { startOfIndiaDay } from '../policy.mjs';
 import { ask } from '../together.mjs';
-import { about, BLOCKED, isBlocked, MAY_REACH, notOwner } from './about.mjs';
+import { about, BLOCKED, findFree, isBlocked, MAY_REACH, notOwner } from './about.mjs';
 
 const DAY = 86400_000, A_DAY = 2, REST = 30 * DAY, LETTERS = 20_000;
 const KINDS = ['goal', 'plan', 'rule', 'test', 'freedom', 'specialist', 'step', 'note']; // note: a line for the notebook. The database has the same list
@@ -23,7 +23,7 @@ export function propose(b, { kind, tool, brandId = null, topic, content, proof =
 }
 export const get = (b, id) => { const r = ask(b, 'SELECT * FROM agent_proposals WHERE id=?').get(Number(id) || 0); return r ? show(r) : null; };
 // What waits for the owner, oldest first
-export const open = (b) => ask(b, `SELECT * FROM agent_proposals p WHERE p.state='open' AND ${MAY_REACH('p')} ORDER BY p.id`).all().map(show);
+export const open = (b) => ask(b, `SELECT * FROM agent_proposals p WHERE p.state='open' AND ${MAY_REACH('p')} ORDER BY p.id`).all().filter(findFree(b)).map(show);
 
 // carryOut(proposal) does what was proposed, in the same step. If it gives an { error } or breaks, the proposal stays open.
 // An answer is final, so there is no Undo: the page asks first

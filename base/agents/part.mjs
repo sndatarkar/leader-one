@@ -1,7 +1,7 @@
 // base.agents: what a tool may ask of the agents. Each call is described in ARCHITECTURE.md, "What the base gives a tool".
 // results, mayWork and waits need to know the tools, so base/tools.mjs puts the real ones in.
 import { ask } from '../together.mjs';
-import { close, closeAsked } from './actions.mjs';
+import { close, closeComments } from './actions.mjs';
 import * as checks from './checks.mjs';
 import * as comments from './comments.mjs';
 import * as decisions from './decisions.mjs';
@@ -32,9 +32,9 @@ export function agentsPart(b) {
   const carry = carryOf(b);
   return {
     // ---------- a draft ----------
-    comment: (d, user) => comments.add(b, d, user),
+    comment: (d, user) => comments.add(b, d, user, (x) => closeComments(b, x)), // the person's new words are the answer to what the agent asked
     comments: (tool, ref) => comments.of(b, tool, ref),
-    takeBack: (id, user) => comments.takeBack(b, id, user, (c) => closeAsked(b, c)),
+    takeBack: (id, user) => comments.takeBack(b, id, user, (c) => closeComments(b, c)),
     putBack: (id, user, how) => comments.putBack(b, id, user, how),
     opened: (d, user) => decisions.opened(b, d, user),
     // ref: the work the draft came from, when it has another name. Comments and questions about both are closed in the same step
@@ -47,7 +47,7 @@ export function agentsPart(b) {
     questions: (user) => questions.waiting(b, user),
     answerQuestion: (id, text, user) => questions.answer(b, id, text, user),
     propose: (p) => proposals.propose(b, p),
-    proposals: () => proposals.open(b),
+    proposals: () => proposals.open(b), proposal: (id) => proposals.get(b, id),
     answer: (id, yes, user) => proposals.answer(b, id, yes, user, (p) => (Object.hasOwn(carry, p.kind) ? carry[p.kind](p, user) : LATER)),
     carry,
     // ---------- the plan, the notebook and the results ----------

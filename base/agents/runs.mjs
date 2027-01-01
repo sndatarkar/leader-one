@@ -51,7 +51,7 @@ export const leftToday = (b, tool) => setOf(all(b, `SELECT ref FROM agent_work W
 // only, except: count just these kinds of the tool, or all but these. Checks, comments and talk have numbers of their own
 export function counts(b, tool, { only = null, except = [] } = {}) {
   const REAL = `NOT (state='stopped' AND COALESCE(error,'')='${OFFLINE}')`, now = b.now(), [day, next] = today(b), good = b.db.prepare(`SELECT ended_at at, id FROM agent_runs WHERE tool=? AND state='done' AND ended_at<=? ORDER BY ended_at DESC, id DESC LIMIT 1`).get(tool, now) ?? { at: 0, id: 0 };
-  return { ...b.db.prepare(`SELECT (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND started_at<:next AND tool=:tool AND (:only IS NULL OR kind IN (SELECT value FROM json_each(:only))) AND kind NOT IN (SELECT value FROM json_each(:except)) AND ${REAL}) agent, (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND started_at<:next AND ${REAL}) "all",
+  return { ...b.db.prepare(`SELECT (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND started_at<:next AND tool=:tool AND (:only IS NULL OR kind IN (SELECT value FROM json_each(:only))) AND kind NOT IN (SELECT value FROM json_each(:except)) AND ${REAL}) agent, (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND started_at<:next AND lane='work' AND ${REAL}) "all",
     (SELECT COUNT(*) FROM agent_runs WHERE tool=:tool AND state='failed' AND ended_at<=:now AND ended_at>COALESCE((SELECT resumed_at FROM agents WHERE tool=:tool AND resumed_at<=:now),0) AND (ended_at,id)>(:at,:id)) failedInARow`).get({ day, next, now, tool, only: only && list(only), except: list(except), ...good }) };
 }
 // The drafts of today: what these kinds of work saved, and what they hold now

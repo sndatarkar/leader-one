@@ -12,7 +12,7 @@ export default {
   start(b) {
     const { db } = b, all = (sql, ...a) => db.prepare(sql).all(...a), one = (id) => db.prepare('SELECT * FROM writer_letters WHERE id=?').get(Number(id) || 0), letters = (state) => all('SELECT * FROM writer_letters WHERE state=? ORDER BY id', state).filter(l => !b.customers.get(l.customer_id, TEAM)?.never);
     const refOf = (a) => `letter:${a.id}`, draftOf = (draft) => { const l = one(/^l(\d+)$/.exec(draft)?.[1]); return l?.state === 'draft' ? l : null; }, fields = (l) => ({ subject: l.subject, body: l.body });
-    const read = (draft) => { const l = draftOf(draft); return l && { fields: fields(l), facts: { name: b.customers.get(l.customer_id, TEAM)?.name, phone: '90000 12345' }, rules: 'Be kind.', customerId: l.customer_id }; };
+    const read = (draft) => { const l = draftOf(draft); return l && { fields: fields(l), facts: { name: b.customers.get(l.customer_id, TEAM)?.name, phone: '90000 12345' }, rules: 'Be kind.', customerId: l.customer_id, agent: l.agent, runId: l.run }; };
     const write = (l, { subject, body }, task) => { db.prepare(`UPDATE writer_letters SET subject=?, body=?, state='draft', agent=?, run=? WHERE id=?`).run(subject, body, task.agent, task.runId, l.id); return { ok: true }; };
     const mine = (task, ref) => (task.refs ? task.refs.has(ref) : !task.taken.has(ref)), team = (method, path, run) => ({ method, path, who: 'team', run });
     const finish = (how) => ({ user, params, body }) => b.undo.around(user, () => {
@@ -37,13 +37,13 @@ export default {
       agent: {
         job: 'Writes letters. You send them', runs: 20,
         kinds: [
-          { id: 'letter', says: ['letter to write', 'letters to write'], most: 5, list: 'letters_to_write', uses: { read_letter: refOf }, saves: { save_letter: refOf }, web: false, drafts: true, lane: 'work', hours: null, gather: true, limit: 'write', about: (ref) => ({ customerId: one(ref.slice(7))?.customer_id, brandId: 1 }), work: () => letters('empty').map(l => ({ ref: refOf(l) })) },
+          { id: 'letter', says: ['letter to write', 'letters to write'], most: 5, list: 'letters_to_write', uses: { read_letter: refOf }, saves: { save_letter: refOf }, web: false, drafts: true, lane: 'work', hours: null, gather: true, limit: 'write', asks: true, about: (ref) => ({ customerId: one(ref.slice(7))?.customer_id, brandId: 1 }), work: () => letters('empty').map(l => ({ ref: refOf(l) })) },
           { id: 'look', says: ['letter to look at', 'letters to look at'], most: 10, list: 'letters_to_look_at', uses: {}, saves: { save_look: (a) => `look:${a.id}` }, limit: 'check', work: () => [] },
           { id: 'talk', says: ['question', 'questions'], most: 1, list: 'talk_to_answer', uses: {}, saves: { save_talk: (a) => `talk:${a.id}` }, lane: 'talk', hours: 'always', gather: false, limit: 'talk', work: () => all('SELECT id FROM writer_talk WHERE answer IS NULL ORDER BY id').map(t => ({ ref: `talk:${t.id}` })) },
         ],
         drafts: { unchecked: () => letters('draft').filter(l => l.agent).map(l => ({ draft: `l${l.id}`, print: printOf(fields(l)) })), read, wrong(draft, why) { db.prepare('UPDATE writer_letters SET back=? WHERE id=?').run(why, draftOf(draft).id); } },
         results: () => [{ group: null, area: null, n: { wrote: all(`SELECT id FROM writer_letters WHERE state='done'`).length } }],
-        rewrite: { read, save: (draft, words, task) => (!task.earlier && /₹/.test(words.body) ? { error: 'Leave out the price.' } : write(draftOf(draft), words, task)) },
+        rewrite: { asks: true, read, save: (draft, words, task) => (!task.earlier && /₹/.test(words.body) ? { error: 'Leave out the price.' } : write(draftOf(draft), words, task)) },
         rehearse: () => null,
         earn: ['letter'],
       },

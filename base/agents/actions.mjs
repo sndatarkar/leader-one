@@ -1,10 +1,10 @@
-// What Claude may do in a run besides the actions of the tool: ask a person, check drafts, and write a draft again after a comment.
+// What Claude may do in a run besides the actions of the tool: ask a person (only in work with asks: true), check drafts, and write a draft again after a comment.
 // base/tools.mjs offers these only inside a run. They see only what that run holds, and every text goes through hidePeople.
 import { KINDS } from '../next.mjs';
 import { hidePeople } from '../text.mjs';
 import { ask } from '../together.mjs';
 import { obj } from '../writing.mjs';
-import { judged, readRef, RULES as CHECKING } from './check.mjs';
+import { CHECKER, judged, readRef, RULES as CHECKING } from './check.mjs';
 import { printOf, save as saveVerdict } from './checks.mjs';
 import * as comments from './comments.mjs';
 import { review } from './grants.mjs';
@@ -19,7 +19,7 @@ export const hideAll = (v) => (typeof v === 'string' ? hidePeople(v) : typeof v 
 const texts = (f) => !!f && typeof f === 'object' && !Array.isArray(f) && Object.keys(f).length > 0 && Object.values(f).every(v => typeof v === 'string');
 const clean = (f) => Object.values(f).every(v => hidePeople(v) === v);
 
-// The draft as the tool's rewrite.read(draft) gives it, { fields, facts, rules, customerId, leadKey }, or { error } for a person
+// The draft as the tool's rewrite.read(draft) gives it, { fields, facts, rules, customerId, leadKey, agent, runId }, or { error } for a person
 export function readDraft(rewrite, draft) {
   const d = rewrite.read(draft); if (!d) return { error: "Can't find that draft. Load this page again." }; if (!texts(d.fields)) throw new Error('rewrite.read() must give fields, each a text by its name');
   return clean(d.fields) ? d : { error: 'This text holds a phone number or an email address, which the agent never gets. Change it by hand.' };
@@ -28,16 +28,19 @@ export function readDraft(rewrite, draft) {
 // The work "a person commented on a draft", for every tool whose agent has rewrite. It has its own lane, so nobody waits for a batch of emails.
 // A comment that was added to is new work, so the length stands in the ref
 const commentOf = (b, ref) => { const id = /^comment:(\d+):\d+$/.exec(ref)?.[1]; return id ? ask(b, 'SELECT id, tool, ref FROM agent_comments WHERE id=?').get(Number(id)) ?? null : null; };
-export const commentKind = (b, tool, rewrite) => ({ id: COMMENT, says: ['comment to answer', 'comments to answer'], most: 5, list: 'comments_to_answer', uses: {}, saves: { save_rewrite: (a, run) => inOrder(b, run)[a.id - 1] }, lane: 'talk', limit: 'comment', hours: 'always', gather: false,
+// What a comment is called as work, or null when it is closed
+export const workOf = (b, id) => { const c = ask(b, 'SELECT id, length(text) n FROM agent_comments WHERE id=? AND done_at IS NULL').get(id); return c ? `comment:${c.id}:${c.n}` : null; };
+// The tool says with rewrite.asks whether its agent may ask about a comment. fault: see checker()
+export const commentKind = (b, tool, name, rewrite, fault = () => {}) => ({ id: COMMENT, asks: rewrite.asks === true, says: ['comment to answer', 'comments to answer'], most: 5, list: 'comments_to_answer', uses: {}, saves: { save_rewrite: (a, run) => inOrder(b, run)[a.id - 1] }, lane: 'talk', limit: 'comment', hours: 'always', gather: false,
   about(ref) { const c = commentOf(b, ref); return (c && rewrite.read(c.ref)) ?? {}; },
-  work: () => comments.waiting(b, tool).filter(c => !readDraft(rewrite, c.ref).error).map(c => ({ ref: `comment:${c.id}:${ask(b, 'SELECT length(text) n FROM agent_comments WHERE id=?').get(c.id).n}` })) });
-// A question of the agent about a comment goes with the comment
-export function closeAsked(b, { tool, ref }) {
-  const c = ask(b, 'SELECT id FROM agent_comments WHERE tool=? AND ref=? AND done_at IS NULL').get(tool, ref)?.id; questions.close(b, { tool, ref });
-  if (c) for (const q of ask(b, 'SELECT ref FROM agent_questions WHERE tool=? AND ref LIKE ? AND closed_at IS NULL').all(tool, `comment:${c}:%`)) questions.close(b, { tool, ref: q.ref });
-}
+  work: () => comments.waiting(b, tool).filter(c => { const key = `comment ${tool} ${c.ref}`; try { const ok = !readDraft(rewrite, c.ref).error; fault(key); return ok; } catch (e) { fault(key, name, e); return false; } }).map(c => ({ ref: workOf(b, c.id) })) });
+const closeLike = (b, tool, start) => { for (const q of ask(b, 'SELECT DISTINCT ref FROM agent_questions WHERE tool=?1 AND substr(ref,1,length(?2))=?2 AND closed_at IS NULL').all(tool, start)) questions.close(b, { tool, ref: q.ref }); };
+// The questions about any comment on this draft
+export function closeComments(b, { tool, ref }) { for (const c of ask(b, 'SELECT id FROM agent_comments WHERE tool=? AND ref=?').all(tool, ref)) closeLike(b, tool, `comment:${c.id}:`); }
+// Those, and the checker's questions about its words
+export function closeWords(b, d) { closeComments(b, d); closeLike(b, CHECKER, `${d.tool}:${d.ref}:`); }
 // The thing is finished, by anyone: no comment and no question about it waits any more. Inside a tool's undo.around, Undo brings them back
-export function close(b, d) { return b.together(() => { closeAsked(b, d); return comments.close(b, d); }); }
+export function close(b, d) { return b.together(() => { questions.close(b, d); closeWords(b, d); return comments.close(b, d); }); }
 
 const REWRITING = `A person read these drafts and wants something to be different. Write each one again.
 
@@ -51,9 +54,11 @@ export function baseActions(b, { agentOf }) {
   const shown = new Map(); // the words Claude was given for each comment. ponytail: in memory, because one connection serves one run
   const nothing = (key, list, rules) => (list.length ? { rules, [key]: list } : { [key]: [], say: 'Nothing is left to do here. Stop.' });
   const readCheck = (ref) => { const r = readRef(ref), d = r && agentOf(r.tool)?.drafts?.read(r.draft); return d && printOf(d.fields) === r.print ? { ...r, ...d } : null; };
+  // A draft that broke since it was taken is left out, and the others go on
+  const sound = (read) => { try { return read(); } catch (e) { console.error('Reading a draft:', hidePeople(String(e?.message ?? e))); return null; } };
   const actions = [
     { name: 'drafts_to_check', description: 'Lists the drafts to check, with what each rests on and the rules. Then call save_verdict for each one.', inputSchema: obj({}),
-      run: (_, { runId }) => nothing('drafts', inOrder(b, runId).flatMap((ref, i) => { const d = readCheck(ref); return d ? [{ id: i + 1, text: hideAll(d.fields), facts: hideAll(d.facts ?? null), rules: hideAll(d.rules ?? null) }] : []; }), CHECKING) },
+      run: (_, { runId }) => nothing('drafts', inOrder(b, runId).flatMap((ref, i) => { const d = sound(() => readCheck(ref)); return d ? [{ id: i + 1, text: hideAll(d.fields), facts: hideAll(d.facts ?? null), rules: hideAll(d.rules ?? null) }] : []; }), CHECKING) },
     { name: 'save_verdict', description: 'Saves whether one draft holds. It changes nothing in the draft.', inputSchema: obj({ id: { type: 'integer', description: 'The id from drafts_to_check.' }, holds: { type: 'boolean', description: 'true when nothing is wrong.' },
       wrong: { type: 'array', items: obj({ quote: { type: 'string', description: 'The words from the draft, copied exactly.' }, why: { type: 'string', description: 'One sentence.' } }, ['quote', 'why']), description: 'Empty when it holds.' } }, ['id', 'holds', 'wrong']),
       run({ id, holds, wrong }, task) {
@@ -64,7 +69,7 @@ export function baseActions(b, { agentOf }) {
     { name: 'comments_to_answer', description: 'Lists the drafts that a person wants to be different, what they ask for, and the rules. Then call save_rewrite for each one.', inputSchema: obj({}),
       run(_, { runId }) {
         const list = inOrder(b, runId).flatMap((ref, i) => {
-          const c = commentOf(b, ref), rewrite = c && agentOf(c.tool)?.rewrite, d = rewrite ? readDraft(rewrite, c.ref) : GONE; if (d.error) { refused(b, runId, ref, GONE.error); return []; }
+          const c = commentOf(b, ref), rewrite = c && agentOf(c.tool)?.rewrite, d = (rewrite && sound(() => readDraft(rewrite, c.ref))) || GONE; if (d.error) { refused(b, runId, ref, GONE.error); return []; }
           const [mine] = comments.take(b, runId, [c.ref]); if (!mine) return []; shown.set(ref, printOf(d.fields));
           return [{ id: i + 1, a_person_says: mine.text, fields: d.fields, facts: hideAll(d.facts ?? null), rules: hideAll(d.rules ?? null) }];
         }); return nothing('drafts', list, REWRITING);
@@ -76,10 +81,10 @@ export function baseActions(b, { agentOf }) {
         const names = Object.keys(d.fields); if (!texts(fields) || Object.keys(fields).sort().join() !== [...names].sort().join()) return { error: `Give fields with exactly these names, each a text: ${names.join(', ')}.` };
         if (!clean(fields)) return { error: 'Leave out phone numbers and email addresses.' }; if (printOf(fields) === printOf(d.fields)) return { error: 'Nothing is different. Change what the person asks for.' };
         const r = rewrite.save(c.ref, fields, task); if (r?.error || typeof r?.then === 'function') return r; // a promise is refused by the lock
-        return comments.done(b, task.runId, c.ref, d.fields) ? { ok: true } : GONE; // false undoes the save too
+        if (!comments.done(b, task.runId, c.ref, d.fields, fields)) return GONE; closeWords(b, c); return { ok: true }; // false undoes the save too
       } },
   ];
-  // Offered in every run. names: how its things may be called
+  // Offered only in work with asks: true. names: how its things may be called
   const asking = (names) => ({ name: 'ask_person', description: 'Asks a person one short question about one of your things, when only they can know it. That thing then waits for the answer, so go on with the next. Ask once.', inputSchema: obj({ ref: { type: 'string', description: `The id of the thing from your list${names.length ? `, or its name: ${hidePeople(names.join(', '))}` : ''}.` }, question: { type: 'string', description: 'One question, under 300 letters, without phone numbers and email addresses.' } }, ['ref', 'question']) });
   return { actions, asking };
 }

@@ -7,9 +7,9 @@ import { addColumns, refuseBlocked } from '../changes.mjs';
 const WHO = `customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE, lead_key TEXT REFERENCES gmaps_leads(key) ON DELETE CASCADE`;
 const ABOUT = ['agent_comments', 'agent_decisions', 'agent_checks', 'agent_proposals', 'agent_test_sides', 'agent_rehearsals', 'agent_questions'];
 const TABLES = `
--- ref: the draft, such as m12 or call:12. done_how: written, closed, taken back, restored. before_json: the text before the agent wrote it again
+-- ref: the draft, such as m12 or call:12. done_how: written, closed, taken back, restored. before_json: the text before the agent wrote it again. after_print: a fingerprint of what it wrote then
 CREATE TABLE agent_comments (id INTEGER PRIMARY KEY AUTOINCREMENT, tool TEXT NOT NULL, ref TEXT NOT NULL, ${WHO}, text TEXT NOT NULL, user_id INTEGER NOT NULL, at INTEGER NOT NULL, run_id INTEGER,
-  done_at INTEGER, done_how TEXT, before_json TEXT, put_back_at INTEGER, CHECK ((done_at IS NULL)=(done_how IS NULL)));
+  done_at INTEGER, done_how TEXT, before_json TEXT, after_print TEXT, put_back_at INTEGER, CHECK ((done_at IS NULL)=(done_how IS NULL)));
 CREATE UNIQUE INDEX agent_comments_one ON agent_comments(tool, ref) WHERE done_at IS NULL; CREATE INDEX agent_comments_ref ON agent_comments(tool, ref);
 
 -- agent: the tool's id, or the specialist who wrote it. share: of the words that a person changed, 0 to 1. seconds: open before the decision. Empty: nobody knows

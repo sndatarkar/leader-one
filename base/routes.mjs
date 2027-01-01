@@ -32,15 +32,17 @@ export function baseRoutes(b, tools) {
   function draftOf(tool, ref, user) {
     const w = rewriteOf(tool, user); if (w.error) return w; if (typeof ref !== 'string' || !ref) return bad('Choose a draft.'); const d = readDraft(w, ref); return d.error || (d.customerId && !b.customers.get(d.customerId, user)) ? bad(d.error ?? "Can't find that draft. Load this page again.") : { ...d, rewrite: w };
   }
-  const commentRow = (id) => ask(b, 'SELECT id, tool, ref, before_json FROM agent_comments WHERE id=?').get(Number(id) || 0), noComment = bad("Can't find that comment. Load this page again.");
+  // What only some may know stays hidden in comments and questions too. Without a customer the right to open the tool decides
+  const sees = (customerId, user) => customerId == null || !!b.customers.get(customerId, user);
+  const commentRow = (id, user) => { const c = ask(b, 'SELECT id, tool, ref, before_json, customer_id FROM agent_comments WHERE id=?').get(Number(id) || 0); return c && sees(c.customer_id, user) ? c : null; }, noComment = bad("Can't find that comment. Load this page again.");
   // why: why nobody answers it soon, or null
-  const saidOf = (tool, ref) => { const list = b.agents.comments(tool, ref); return { comments: list, why: list[0]?.state === 'waits' ? b.agents.waits(tool) : null }; };
+  const saidOf = (tool, ref) => { const list = b.agents.comments(tool, ref); return { comments: list, why: list[0]?.state === 'waits' ? b.agents.waits(tool, ref) : null }; };
   function earlier(c, user) {
-    const d = draftOf(c.tool, c.ref, user); if (d.error) return d; const old = JSON.parse(c.before_json ?? 'null'), put = (fields) => d.rewrite.save(c.ref, fields, { runId: null, refs: null, taken: new Set(), agent: null, earlier: true });
-    return b.agents.putBack(c.id, user, { write: () => put(old), undo: () => (printOf(d.rewrite.read(c.ref)?.fields) === printOf(old) ? put(d.fields) : bad("This can't be undone, because it was changed again since.")) });
+    const d = draftOf(c.tool, c.ref, user); if (d.error) return d; const old = JSON.parse(c.before_json ?? 'null'), put = (fields, who) => d.rewrite.save(c.ref, fields, { runId: null, agent: null, ...who, refs: null, taken: new Set(), earlier: true });
+    return b.agents.putBack(c.id, user, { now: d.fields, write: () => put(old), undo: () => (printOf(d.rewrite.read(c.ref)?.fields) === printOf(old) ? put(d.fields, { runId: d.runId ?? null, agent: d.agent ?? null }) : bad("This can't be undone, because it was changed again since.")) });
   }
   const named = ({ customerId, leadKey, ...x }, user) => { const c = customerId ? b.customers.get(customerId, user) : null; return { ...x, toolName: tools.nameOf(x.tool), name: c?.name ?? null, customerId: c?.id ?? null }; }; // Leader's key stays here
-  const questionsOf = (user) => b.agents.questions(user).filter(q => tools.opens(user, q.tool)).map(q => named(q, user)), proposalsOf = (user) => b.agents.proposals().map(p => named(p, user));
+  const questionsOf = (user) => b.agents.questions(user).filter(q => tools.opens(user, q.tool) && sees(q.customerId, user)).map(q => named(q, user)), proposalsOf = (user) => b.agents.proposals().filter(p => tools.opens(user, p.tool)).map(p => named(p, user));
   return [
     team('GET', '/start', ({ user }) => {
       const all = list(b, user), count = (id) => all.filter(c => c.brands[id]).length;
@@ -117,16 +119,16 @@ export function baseRoutes(b, tools) {
     owner('POST', '/agents/:tool/pause', ({ user, params }) => agents.pause(params.tool, user)),
     owner('POST', '/agents/:tool/resume', ({ user, params }) => agents.resume(params.tool, user)),
     // tool and ref: the draft, as the tool names it
-    team('GET', '/agents/comments', ({ user, query }) => { const w = rewriteOf(query.tool, user); return w.error ? w : saidOf(query.tool, String(query.ref ?? '')); }),
+    team('GET', '/agents/comments', ({ user, query }) => { const w = rewriteOf(query.tool, user); if (w.error) return w; const ref = String(query.ref ?? ''); return ask(b, 'SELECT DISTINCT customer_id c FROM agent_comments WHERE tool=? AND ref=?').all(query.tool, ref).every(x => sees(x.c, user)) ? saidOf(query.tool, ref) : closed; }),
     team('POST', '/agents/comments', ({ user, body: { tool, ref, text: words } }) => {
       const d = draftOf(tool, ref, user); if (d.error) return d; const r = b.agents.comment({ tool, ref, text: words, customerId: d.customerId, leadKey: d.leadKey }, user); if (r.error) return r; agents.wake(tool, 'comment'); return { ...r, ...saidOf(tool, ref) };
     }),
-    team('POST', '/agents/comments/:id/back', ({ user, params }) => { const c = commentRow(params.id); return !c ? noComment : !tools.opens(user, c.tool) ? closed : b.agents.takeBack(c.id, user); }),
-    team('POST', '/agents/comments/:id/earlier', ({ user, params }) => { const c = commentRow(params.id); return !c ? noComment : earlier(c, user); }),
+    team('POST', '/agents/comments/:id/back', ({ user, params }) => { const c = commentRow(params.id, user); return !c ? noComment : !tools.opens(user, c.tool) ? closed : b.agents.takeBack(c.id, user); }),
+    team('POST', '/agents/comments/:id/earlier', ({ user, params }) => { const c = commentRow(params.id, user); return !c ? noComment : earlier(c, user); }),
     team('GET', '/agents/questions', ({ user }) => ({ questions: questionsOf(user) })),
     team('POST', '/agents/questions/:id/answer', ({ user, params, body }) => (questionsOf(user).some(q => q.id === Number(params.id)) ? b.agents.answerQuestion(params.id, body.text, user) : bad("Can't find that question. It may be answered already."))),
     owner('GET', '/agents/proposals', ({ user }) => ({ proposals: proposalsOf(user) })),
-    owner('POST', '/agents/proposals/:id/answer', ({ user, params, body }) => b.agents.answer(params.id, body.yes, user)),
+    owner('POST', '/agents/proposals/:id/answer', ({ user, params, body }) => { const p = b.agents.proposal(params.id); return !p || !tools.opens(user, p.tool) ? bad("Can't find that proposal.") : b.agents.answer(p.id, body.yes, user); }),
     owner('GET', '/briefing', ({ user }) => ({ now: b.now(), ...briefing({ jobs: tools.today(user), questions: questionsOf(user), proposals: proposalsOf(user), now: b.now() }) })),
 
     owner('GET', '/never', ({ user }) => {

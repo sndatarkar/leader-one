@@ -7,7 +7,7 @@ import { startOfIndiaDay } from '../policy.mjs';
 import { hidePeople } from '../text.mjs';
 import { codeVersion } from '../version.mjs';
 import { findProgram, short, start } from './program.mjs';
-import { COMMENT, whoIs } from './actions.mjs';
+import { COMMENT, whoIs, workOf } from './actions.mjs';
 import { CHECKER } from './check.mjs';
 import { review } from './grants.mjs';
 import * as learn from './learn.mjs';
@@ -52,6 +52,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   // What this agent had today of this sort of work, and the drafts when the work writes some
   function countOf(t, kind) {
     const ids = (is) => t.agent.kinds.filter(k => (sort(k) === sort(kind)) === is).map(k => k.id), n = counts(b, t.id, sort(kind) === 'write' ? { except: ids(false) } : { only: ids(true) });
+    if (laneOf(kind) !== 'work') n.all = 0; // the number of all agents together is for the work
     return kind.drafts ? { ...n, drafts: draftsToday(b, t.id, drafting(t)) } : n;
   }
   const may = (t, kind, row, { hours = hoursOf(kind, row), ...more } = {}) => mayStart({ state: { ...row, runs_a_day: limitOf(kind, row), hours }, now: b.now(), limitedUntil: limited(), ...more });
@@ -93,7 +94,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
       try { found = kind.work(); } finally { try { if (b.db.isTransaction) b.db.exec('ROLLBACK'); } finally { b.db.exec('PRAGMA query_only=OFF'); } }
       if (typeof found?.then === 'function') { found.then(null, () => {}); throw new Error('work() must finish at once'); }
       if (!Array.isArray(found) || found.some(x => typeof x?.ref !== 'string' || !x.ref.trim())) throw new Error('work() must return a list, each with a text as ref');
-      const left = found.length ? leftToday(b, t.id).union(refsWaiting(b, t.id)) : null; told.delete(key);
+      const left = found.length ? kind.asks ? leftToday(b, t.id).union(refsWaiting(b, t.id)) : leftToday(b, t.id) : null; told.delete(key);
       const day = startOfIndiaDay(b.now()); return [...new Set(found.map(x => x.ref))].filter(ref => !left.has(ref) && (byHand || stopped.get(`${t.id} ${ref}`) !== day));
     } catch (e) { fault(key, t.name, `${kind.id}: looking for work failed`, e); return null; }
   }
@@ -122,8 +123,8 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     for (const ref of r.refs) stopped.delete(`${t.id} ${ref}`); // Run now took it again
     going.set(lane, g);
     try {
-      const brandIds = [...new Set(r.refs.map(ref => whoIs(b, kind, ref).brandId).filter(Boolean))], rules = [row.rules, ...learn.rulesFor(b, { tool: t.id, agent: t.id, kind: kind.id, brandIds })].filter(Boolean).join('\n');
-      const p = claude.start({ program: file, model: row.model, actions: [...new Set([kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves), 'ask_person'])], system: systemFor(t.name, t.agent.job, rules), prompt: `${promptFor(kind.list)} ${ASKING}${notebook(t, brandIds)}`, connector: connector(r.id),
+      const brandIds = [...new Set(r.refs.map(ref => { try { return whoIs(b, kind, ref).brandId; } catch (e) { fault(`${t.id} ${ref}`, t.name, 'asking who its work is about failed', e); return null; } }).filter(Boolean))], rules = [row.rules, ...learn.rulesFor(b, { tool: t.id, agent: t.id, kind: kind.id, brandIds })].filter(Boolean).join('\n');
+      const p = claude.start({ program: file, model: row.model, actions: [...new Set([kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves), ...(kind.asks ? ['ask_person'] : [])])], system: systemFor(t.name, t.agent.job, rules), prompt: `${promptFor(kind.list)}${kind.asks ? ` ${ASKING}` : ''}${notebook(t, brandIds)}`, connector: connector(r.id),
         ...(t.id === 'poster' && kind.web === true && { web: true }) }); // asked here again, whatever a tool says of itself
       g.stop = p.stop; p.done.then(over, broken);
     } catch (e) { broken(e); }
@@ -156,7 +157,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
         if (why === 'none') continue;
         if (why === null) { full.add(lane); continue; }
         seen.get(key).good = false; // not again before it was asked again
-        if (why === 'busy') full.add(lane); else if (!['agent-limit', 'draft-limit'].includes(why)) return;
+        if (['busy', 'day-limit'].includes(why)) full.add(lane); else if (!['agent-limit', 'draft-limit'].includes(why)) return;
       }
     } catch (e) { log('Agents, looking for work:', reason(e)); }
   }
@@ -263,10 +264,16 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
 
   // For an agent that is only code, before it does something by itself: on, not paused, and in its hours
   function mayWork(tool) { const t = find(tool); return !!t && !mayStart({ state: { ...rowOf(t), hours: hoursOf({}, rowOf(t)) }, now: b.now(), limitedUntil: 0 }); }
+  // The agent is done with this comment for today, although nobody took it back
+  function tried(tool, draft) {
+    const id = b.agents.comments(tool, draft).find(c => c.state === 'waits')?.id, ref = id && workOf(b, id); if (!ref) return null; const more = 'Change the text yourself, or add to your comment.';
+    return refsWaiting(b, tool).has(ref) ? 'The agent has a question about this first.' : stopped.get(`${tool} ${ref}`) === startOfIndiaDay(b.now()) ? `This was stopped for today. ${more}` : leftToday(b, tool).has(ref) ? `The agent tried and couldn't do it today. ${more}` : null;
+  }
   // Why a comment isn't answered soon, for everyone who may open the tool, or null. So it says nothing about what is wrong
-  function commentWaits(tool) {
+  // draft: as the tool names it
+  function commentWaits(tool, draft) {
     const t = find(tool), kind = t?.agent.kinds.find(k => k.id === COMMENT); if (!kind) return 'The agent is off.'; const why = may(t, kind, rowOf(t), { counts: countOf(t, kind), offlineUntil: offline() });
-    return why && ({ off: `${t.name}'s agent is off.`, paused: `${t.name}'s agent is paused.`, 'agent-limit': `${t.name}'s agent has answered enough comments for today. It goes on tomorrow.`, 'day-limit': 'The agents have done enough for today. They go on tomorrow.' }[why] ?? "Claude can't be used now. It tries again by itself.");
+    return why && ({ off: `${t.name}'s agent is off.`, paused: `${t.name}'s agent is paused.`, 'agent-limit': `${t.name}'s agent has answered enough comments for today. It goes on tomorrow.`, }[why] ?? "Claude can't be used now. It tries again by itself.") || tried(tool, draft);
   }
   // A comment came in, so the next look asks at once
   const wake = (tool, kind) => seen.delete(`${tool} ${kind}`);

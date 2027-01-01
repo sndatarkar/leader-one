@@ -27,7 +27,7 @@ const ORDER = ['manager', 'leader', 'prospector', 'poster', 'listener', 'mailer'
 const GROUPS = ['lead', 'find', 'talk', 'sell', 'keep'], ACCESS = ['team', 'owner', 'named'], NEEDS = ['mailbox', 'docker', 'chrome', 'papertrail', 'x'], METHODS = ['GET', 'POST', 'DELETE'];
 const TAKEN = ['base', 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset', CHECKER]; // ids in use, and addresses that server.mjs answers
 const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'running', 'history', 'health', 'evening', 'routes', 'jobs', 'claude', 'agent'];
-const AGENT = ['job', 'kinds', 'runs', 'drafts', 'results', 'rewrite', 'rehearse', 'earn'], KIND = ['id', 'says', 'most', 'list', 'uses', 'saves', 'web', 'drafts', 'lane', 'hours', 'gather', 'limit', 'about', 'work'];
+const AGENT = ['job', 'kinds', 'runs', 'drafts', 'results', 'rewrite', 'rehearse', 'earn'], KIND = ['id', 'says', 'most', 'list', 'uses', 'saves', 'web', 'drafts', 'lane', 'hours', 'gather', 'limit', 'asks', 'about', 'work'];
 const text = (s) => typeof s === 'string' && s.trim() !== '', fn = (f) => typeof f === 'function', words = (a) => Array.isArray(a) && a.every(text), object = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const BASE = OLD.find(t => t.id === 'base');
 const reason = (e) => { try { return String(e?.message || e || '').slice(0, 300) || 'unknown problem'; } catch { return 'unknown problem'; } }; // a tool can throw anything
@@ -75,7 +75,7 @@ function checkAgent(a, names, id) {
   const extra = Object.keys(a).find(k => !AGENT.includes(k)); if (extra) return `"${extra}" is not part of an agent`;
   if (a.runs !== undefined && !(Number.isInteger(a.runs) && a.runs >= 1 && a.runs <= 30)) return 'runs of its agent must be a whole number from 1 to 30';
   if (!Array.isArray(a.kinds)) return 'the kinds of work of its agent must be a list, empty for one that is only code';
-  for (const [k, parts] of [['drafts', ['unchecked', 'read', 'wrong']], ['rewrite', ['read', 'save']]]) if (a[k] !== undefined && !(object(a[k]) && Object.keys(a[k]).every(x => parts.includes(x)) && parts.every(x => fn(a[k][x])))) return `${k} of its agent needs the functions ${parts.join(', ')}, and nothing else`;
+  for (const [k, parts] of [['drafts', ['unchecked', 'read', 'wrong']], ['rewrite', ['read', 'save']]]) if (a[k] !== undefined && !(object(a[k]) && Object.keys(a[k]).every(x => parts.includes(x) || (k === 'rewrite' && x === 'asks' && typeof a[k].asks === 'boolean')) && parts.every(x => fn(a[k][x])))) return `${k} of its agent needs the functions ${parts.join(', ')}, and nothing else`;
   for (const k of ['results', 'rehearse']) if (a[k] !== undefined && !fn(a[k])) return `${k} of its agent must be a function`;
   if (a.earn !== undefined && !(words(a.earn) && a.earn.every(x => a.kinds.some(k => k?.id === x)))) return 'earn of its agent must be a list of ids of its kinds of work'; const actions = (o) => object(o) && Object.values(o).every(fn);
   for (const k of a.kinds) {
@@ -87,8 +87,9 @@ function checkAgent(a, names, id) {
     if (!actions(k.saves) || !Object.keys(k.saves).length) return `saves of ${k.id} must be one or more functions by the name of an action`;
     const other = [k.list, ...Object.keys(k.uses), ...Object.keys(k.saves)].filter(n => !text(n) || !names.includes(n)); if (other.length) return `its agent uses a Claude action it doesn't have: ${other[0]}`;
     if (h !== 'always' && wrongHours(h)) return `hours of ${k.id} ${wrongHours(h)}`;
-    for (const x of ['gather', 'web', 'drafts']) if (k[x] !== undefined && typeof k[x] !== 'boolean') return `${x} of ${k.id} must be true or false`;
+    for (const x of ['gather', 'web', 'drafts', 'asks']) if (k[x] !== undefined && typeof k[x] !== 'boolean') return `${x} of ${k.id} must be true or false`;
     if (k.web && id !== 'poster') return 'only Poster may search the web'; // Poster sees no customer, so a page that tells it to do something finds nothing to take
+    if (k.web && k.asks) return `${k.id} may search the web, so it can't ask a person: an answer would get into a run that opens pages`;
     if (k.lane !== undefined && !LANES.includes(k.lane)) return `lane of ${k.id} must be one of ${LANES.join(', ')}`; if (k.limit !== undefined && !Object.hasOwn(LIMITS, k.limit)) return `limit of ${k.id} must be one of ${Object.keys(LIMITS).join(', ')}`;
     if (k.about !== undefined && !fn(k.about)) return `about of ${k.id} must be a function`;
     if (!fn(k.work)) return `work() of ${k.id} is missing`;
@@ -128,7 +129,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   const isOn = (id) => !O.getSetting('toolsOff', []).includes(id); // asked each time: the app and Claude's connection are two programs
   const all = found.map(f => ({ ...f, parts: null })); for (const f of found) if (f.tool?.access === 'named') NAMED.add(f.id);
   base.today = today; base.evening = evening;
-  Object.assign(base.agents, { results: (when) => results(base, agentsNow(), when), mayWork: (tool) => agents.mayWork(tool), waits: (tool) => agents.commentWaits(tool) });
+  Object.assign(base.agents, { results: (when) => results(base, agentsNow(), when), mayWork: (tool) => agents.mayWork(tool), waits: (tool, draft) => agents.commentWaits(tool, draft) });
   base.health = () => health(base, all.map(t => ({ id: t.id, name: t.name, why: t.why, on: isOn(t.id), needs: t.tool?.needs ?? [], parts: parts(t) })), base.owner.person(), () => agents.health());
   const broken = (t, why) => { t.why = why; t.parts = null; log(`${t.name} couldn't start: ${why}`); return null; };
 
@@ -232,10 +233,12 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   // Claude works for the owner, so a tool with named people is open to it only when an active owner is one of them
   const owners = () => db.prepare(`SELECT id, role, active FROM users WHERE role='owner' AND active=1`).all();
   const forOwner = (t) => owners().some(u => mayOpen(db, u, t.tool)), forClaude = (t) => { const p = parts(t); return p && forOwner(t) ? p.claude.map(c => ({ t, c })) : []; };
+  // What is wrong with one draft is logged once, until it is right again. Without numbers and addresses
+  const faulty = new Set(), fault = (key, name, e) => { if (!name) return void faulty.delete(key); if (faulty.has(key)) return; faulty.add(key); log(`${name}, ${key}: ${base.hidePeople(reason(e))}`); };
   // Every agent there is now: those of the tools that are on, with the comments on their drafts, and the checker while there are drafts to check
   function agentsNow() {
-    const own = all.filter(t => parts(t)?.agent && forOwner(t)).flatMap(t => { const a = t.parts.agent; return specialists.of(base, { id: t.id, name: t.name, access: t.tool.access, agent: a.rewrite ? { ...a, kinds: [commentKind(base, t.id, a.rewrite), ...a.kinds] } : a }); });
-    const second = checker(base, own); return second ? [...own, second] : own;
+    const own = all.filter(t => parts(t)?.agent && forOwner(t)).flatMap(t => { const a = t.parts.agent; return specialists.of(base, { id: t.id, name: t.name, access: t.tool.access, agent: a.rewrite ? { ...a, kinds: [commentKind(base, t.id, t.name, a.rewrite, fault), ...a.kinds] } : a }); });
+    const second = checker(base, own, fault); return second ? [...own, second] : own;
   }
   const agentOf = (id) => agentsNow().find(t => t.id === id)?.agent ?? null, ours = baseActions(base, { agentOf });
   // Who a thing of a run is about, for its log
@@ -249,7 +252,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     if (over()) return [];
     const r = db.prepare('SELECT tool, kind FROM agent_runs WHERE id=?').get(runId), mine = agentsNow().find(x => x.id === r?.tool), kind = mine?.agent.kinds.find(k => k.id === r.kind); if (!kind) return [];
     const t = all.find(x => x.id === mine.id), names = [kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves)], own = (c) => ({ t: mine, c, kind });
-    return [...(t ? forClaude(t).filter(x => names.includes(x.c.name)).map(x => ({ ...x, kind })) : []), ...ours.actions.filter(c => names.includes(c.name)).map(own), own(ours.asking(OURS.includes(kind.list) ? [] : [...refsOf(base, runId)]))];
+    return [...(t ? forClaude(t).filter(x => names.includes(x.c.name)).map(x => ({ ...x, kind })) : []), ...ours.actions.filter(c => names.includes(c.name)).map(own), ...(!kind.asks ? [] : [own(ours.asking(OURS.includes(kind.list) ? [] : [...refsOf(base, runId)]))])];
   }
   // For a person in the Claude app. What an agent holds can't be saved here meanwhile, and no agent can take it between that question and the save
   function byHand({ t, c }, args) {
@@ -258,7 +261,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   }
   async function inRun({ t, c, kind }, args) {
     const task = { runId, refs: refsOf(base, runId), taken: new Set(), agent: specialists.writer(base, runId, t.id) }, saves = Object.hasOwn(kind.saves, c.name); if (c.name === 'ask_person') return askInRun(t, kind, args, task.refs);
-    if (!saves && !Object.hasOwn(kind.uses, c.name)) { const r = await c.run(args, task), said = object(r) && !r.error ? answersFor(base, t.id, task.refs) : []; return said.length ? { ...r, a_person_answered: said } : r; } // its list
+    if (!saves && !Object.hasOwn(kind.uses, c.name)) { const r = await c.run(args, task), said = kind.asks && object(r) && !r.error ? answersFor(base, t.id, task.refs) : []; return said.length ? { ...r, a_person_answered: said } : r; } // its list
     const ref = refBy(saves ? kind.saves : kind.uses, c.name, args, runId); if (!task.refs.has(ref) && (saves || ref !== null)) return FOREIGN; // null: not about one thing
     if (saves) return saveInRun(t, c, ref, args, task);
     const r = await c.run(args, task); return over() ? ENDED : r; // it may have taken its time, and the run was stopped meanwhile
@@ -296,7 +299,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     async call(name, args = {}) {
       if (over()) return ENDED;
       const hit = actions().find(x => x.c.name === name); if (!hit) return null;
-      try { return await (hit.kind ? inRun : byHand)(hit, object(args) ? args : {}) ?? { ok: true }; } finally { tidy(hit.t); }
+      try { const r = await (hit.kind ? inRun : byHand)(hit, object(args) ? args : {}) ?? { ok: true }; return typeof r.error === 'string' ? { ...r, error: base.hidePeople(r.error) } : r; } finally { tidy(hit.t); }
     },
   };
 
