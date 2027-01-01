@@ -65,3 +65,11 @@ test('two forms with a slash are refused in Marathi and Hindi, and a slash in th
   assert.equal(w.count('call_notes'), 0);
   const own = w.call({ name: 'नमुना दंत/नेत्र क्लिनिक' }); assert.ok((await w.save(own.step, { say_mr: 'नमस्कार, नमुना दंत/नेत्र क्लिनिक का?\nराजमुद्रा कडून बोलत आहे.', say_hi: 'नमस्ते, हम नमुना दंत/नेत्र क्लिनिक के बारे में बात कर रहे हैं।' })).ok);
 });
+test('in Marathi the caller is मी: आम्ही with बोलत आहे is refused, and a right sentence is not', async () => {
+  const w = office(), { step } = w.call();
+  for (const line of ['नमस्कार, आम्ही Rajmudra Media कडून बोलत आहे.', 'नमस्कार, आम्ही राजमुद्रा मीडियाकडून आपल्याशी बोलत आहे.', 'आम्ही बोलत आहे, वेळ आहे का?'])
+    for (const [d, re] of [[{ say_mr: line }, /^Marathi: .*"मी … बोलत आहे"/], [{ whatsapp: line }, /^WhatsApp message: .*"मी … बोलत आहे"/]]) assert.match((await w.save(step, d)).error ?? 'saved', re, line);
+  assert.equal(w.count('call_notes'), 0);
+  for (const line of ['नमस्कार, मी राजमुद्रा कडून बोलत आहे.', 'नमस्कार, आम्ही राजमुद्रा कडून बोलत आहोत.', 'आम्ही वेबसाइट बनवतो, आपली वेबसाइट जुनी आहे का?', 'आम्ही वेबसाइट बनवतो, मी राजमुद्रा कडून बोलत आहे.', 'आम्ही वेबसाइट बनवतो. राजमुद्रा कडून बोलत आहे.', 'आम्ही बोलत आहोत, आपली वेबसाइट जुनी आहे का?'])
+    assert.deepEqual(await w.save(step, { say_mr: line, whatsapp: line }), { ok: true, saved: 'Sample Clinic 1' }, line);
+});

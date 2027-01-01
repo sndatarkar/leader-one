@@ -12,6 +12,8 @@ const TWO_FORMS = /[\u0900-\u0963\u0971-\u097f]+\s*[/／]\s*[\u0900-\u0963\u0971
 // "मैं … रहे हैं" in one sentence. Not when a word between them starts another part, with its own subject or verb: "मैं … से हूँ, क्या आप … रहे हैं".
 // "आप से" is still about the caller. ponytail: a list of words, not grammar, so a rare sentence may slip through
 const I_AS_WE = /(?<![\p{L}\p{M}])मै[ंँ]?(?![\p{L}\p{M}])(?:(?!(?<![\p{L}\p{M}])(?:हू[ंँ]?|था|थी|और|कि|जो|क्या|हम|वे|लोग|आप(?!\s+(?:से|को|के|की|का)(?![\p{L}\p{M}])))(?![\p{L}\p{M}]))[^।.?!\n])*रहे\s+है[ंँ]?(?![\p{L}\p{M}])/u;
+// The same for "आम्ही … बोलत आहे". "आम्ही … बोलत आहोत" is right
+const WE_AS_I = /(?<![\p{L}\p{M}])आम्ही(?![\p{L}\p{M}])(?:(?!(?<![\p{L}\p{M}])(?:मी|आपण|तुम्ही|कोण|कोणी|आणि|की|जो|आहे|आहोत|आहेत)(?![\p{L}\p{M}]))[^।.?!\n])*(?<![\p{L}\p{M}])बोलत\s+आहे(?![\p{L}\p{M}])/u;
 
 export const RULES = `You prepare phone calls. A person reads your lines, calls from their own phone, and sends any message by hand. You only write.
 
@@ -49,6 +51,7 @@ export function callerTools(b) {
       if (!inScript(own, lang)) return say(lang === 'en' ? 'write it in English.' : `write it in ${LANGUAGE[lang]}, in Devanagari.`);
       const two = lang !== 'en' && own.match(TWO_FORMS); if (two) return say(`"${two[0]}" is two forms, and nobody can read that aloud. Write one that fits a man and a woman, such as ${FITS[lang]}.`);
       if (lang === 'hi' && I_AS_WE.test(plain(own))) return say(`"मैं" doesn't go with "रहे हैं". Write "हम" in place of "मैं": ${FITS.hi}.`);
+      if (lang === 'mr' && WE_AS_I.test(plain(own))) return say('"आम्ही" doesn\'t go with "बोलत आहे". Write "मी" in place of "आम्ही": "मी … बोलत आहे".');
       const number = madeUpNumber(own, known); if (number) return say(`"${number}" is not in what we know about them. Leave it out.`);
       const push = pushy(own); if (push) return say(`take out "${push}". It sounds pushy.`);
     }
