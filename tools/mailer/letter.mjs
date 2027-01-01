@@ -94,7 +94,7 @@ export function wrongLetter({ subject, body }, { lead, known = '', before = { su
   const gap = whole.match(/\[[^\][]*\]/)?.[0]; if (gap) return `Fill in or take out ${gap}.`;
 
   const names = [l.name, shortName(l.name), who.legalName].filter(n => n?.length > 2), nameless = without(whole, names), text = norm(nameless.replace(ITEM, ''));
-  const door = nameless.match(SHAPE)?.[0] ?? [...doors(who.address), ...doors(l.address, l.locality)].find(p => flat(plain(nameless)).includes(p)); if (door) return `Take out the address "${door.trim()}". Socket adds ours, and they know theirs.`;
+  const door = nameless.match(SHAPE)?.[0] ?? [...doors(who.address), ...doors(l.address, l.locality)].find(p => flat(plain(nameless)).includes(p)); if (door) return `Take out the address "${door.trim()}". The app adds ours, and they know theirs.`;
 
   // The numbers of a list are not facts. How many points it has is known, but only where it counts them ("the two changes I noted"): "two doctors" is another thing.
   // Without a list, a point can be a paragraph
@@ -117,7 +117,7 @@ export function wrongLetter({ subject, body }, { lead, known = '', before = { su
   const end = plain(b.split('\n').pop()), own = [who.senderName, who.legalName, ...String(who.signature ?? '').split('\n')].map(n => plain(n).trim()).filter(n => n.length > 1).sort((x, y) => y.length - x.length);
   const signed = /\p{L}/u.test(end) && !/[\p{L}\p{N}]/u.test(without(end, own).replace(/\b(?:from|of|at|and|team|founder|owner)\b/g, ''));
   const more = SIGNED.test(b) || /\n\s*(?:yours (?:truly|sincerely|faithfully)|with (?:best |kind |warm )?(?:regards|wishes))\b[^\n]{0,30}(?:\n[^\n]{0,60}){0,3}$/i.test(b);
-  return SIGN_OFF.test(b) || signed || more ? 'Take out the sign-off. Socket adds the signature.' : null;
+  return SIGN_OFF.test(b) || signed || more ? 'Take out the sign-off. The app adds the signature.' : null;
 }
 
 // The pointers that stand in a letter, at most three. quote: what it rests on, kept only when its words are still the same
