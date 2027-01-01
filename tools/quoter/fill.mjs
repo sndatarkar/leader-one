@@ -57,17 +57,19 @@ const begun = (b, q) => q.state !== 'draft' || q.begun_at || q.chosen_json || q.
 // What they want is in another quote that still goes on, such as after two customers were joined: their notes are in this step too then. "joined": that step opens again in a moment
 const filled = (b, ids, brandId) => b.db.prepare(`SELECT * FROM quotes q WHERE brand_id=? AND state IN ('draft','asking','approved','issued','sent') AND customer_id IN (SELECT value FROM json_each(?)) AND (chosen_json IS NOT NULL OR EXISTS (SELECT 1 FROM quote_lines WHERE quote_id=q.id))`).all(brandId, JSON.stringify(ids))
   .some(q => { if (q.state === 'sent') return !ranOut(q.valid_until, b.now()); const s = b.next.get(q.action_id, TEAM); return !!s && (!s.doneAt || s.how === 'joined'); });
-// What a text says in numbers, in digits or words
-const values = (s) => [...worths(s), ...numbers(s).filter(Number.isFinite)];
+// The words of a text, with its numbers as numbers: "10k", "ten" and "10" too. "pages" and "page" are one word
+const wordsOf = (s) => s.normalize('NFC').toLowerCase().replaceAll('#', ' ').replace(WORTH, m => ` #${worths(m)[0]} `).split(/[^\p{L}\p{M}\p{N}#.]+/u).map(w => w.replace(/\.+$/, '')).filter(Boolean).map(w => { if (w.startsWith('#')) return Number(w.slice(1)); const [n] = numbers(w); return Number.isFinite(n) ? n : w.replace(/(?<=\p{L}{2})s$/u, ''); });
+// Each number with the word it counts: 10 and 15 are pages in "10 to 15 pages"
+const BETWEEN = /^(to|or|and|ते|से|या|किंवा|और|आणि)$/u, counted = (words) => words.flatMap((n, i) => (typeof n === 'number' ? [{ n, of: words.slice(i + 1).find(w => typeof w === 'string' && !BETWEEN.test(w)) ?? '' }] : []));
 // The price list as Claude gets it. Two items whose names differ only in their numbers, or in a comma or an "s", are told apart by their numbers alone
 function shelf(b, brandId) {
   const list = pricesOf(b, brandId), all = list.map((p, i) => {
-    const name = line(b.hidePeople(p.name)), bare = priced(name) ? name.replace(MONEY, ' ') : name, shape = bare.toLowerCase().replace(WORTH, ' # ').split(/[^\p{L}\p{M}\p{N}#]+/u).filter(Boolean).map(w => (isNumber(w) ? '#' : w.replace(/(?<=\p{L}{2})s$/u, ''))).join(' ');
-    return { p, item: itemNumber(i + 1, p), name, open: p.on && !priced(name), shape, own: new Set(values(bare)) };
-  }), twins = Map.groupBy(all, x => x.shape), lacks = (x, y) => [...x.own].filter(n => !y.own.has(n));
+    const name = line(b.hidePeople(p.name)), words = wordsOf(priced(name) ? name.replace(MONEY, ' ') : name);
+    return { p, item: itemNumber(i + 1, p), name, open: p.on && !priced(name), words, shape: words.map(w => (typeof w === 'number' ? '#' : w)).sort().join(' '), own: new Map(counted(words).map(({ n, of }) => [n, of])) };
+  }), twins = Map.groupBy(all, x => x.shape), lacks = (x, y) => [...x.own].filter(([n]) => !y.own.has(n));
   // tells: the numbers that must have been said for this one. others: those of a twin, also of one that is switched off or for a person. None of its own: nobody could tell which one was meant
-  const items = all.filter(x => x.open).flatMap(x => { const like = twins.get(x.shape).filter(y => y !== x), now = like.filter(y => y.p.on); return now.some(y => !lacks(x, y).length) ? [] : [{ ...x, tells: [...new Set(now.flatMap(y => lacks(x, y)))], others: like.map(y => lacks(y, x)).filter(o => o.length) }]; });
-  return { items, some: all.some(x => x.p.on), named: new Set(all.flatMap(x => [...x.own])), prices: new Set(list.map(p => p.pricePaise / 100).filter(n => n >= 100)) }; // under 100 it may be a number of pages
+  const items = all.filter(x => x.open).flatMap(x => { const like = twins.get(x.shape).filter(y => y !== x), now = like.filter(y => y.p.on); return now.some(y => !lacks(x, y).length) ? [] : [{ ...x, tells: now.flatMap(y => lacks(x, y)), others: like.map(y => lacks(y, x)).filter(o => o.length) }]; });
+  return { items, some: all.some(x => x.p.on), named: new Set(all.flatMap(x => [...x.own.keys()])), prices: new Set(list.map(p => p.pricePaise / 100).filter(n => n >= 100)) }; // under 100 it may be a number of pages
 }
 // Null when there is nothing for Claude to do. why: only a person can go on
 function look(b, step, shelves = new Map()) {
@@ -105,9 +107,12 @@ function choose(b, x, { items, missing = [] }) {
     const at = x.items.find(y => y.item === i?.item), no = (what) => ({ error: `item ${at?.item ?? (['number', 'string'].includes(typeof i?.item) ? String(i.item).slice(0, 20) : '')}${what}`.replace('  ', ' ') }), because = typeof i?.because === 'string' ? line(i.because) : ''; if (!at) return no(' is not on the list. Use a number from "items", or leave it out.'); if (chosen.some(y => y.p === at.p)) return no(' is in here twice. Keep one.');
     if (!Number.isInteger(i.qty) || i.qty < 1 || i.qty > LIMITS.qty) return no(`: qty is a whole number from 1 to ${LIMITS.qty}.`);
     if (because.length < 3 || because.length > BECAUSE || !/\p{L}/u.test(because.replace(/\[(amount|phone|email)\]/g, '')) || !texts.some(t => places(because, t).length)) return no(`: because must be 3 to ${BECAUSE} letters, copied word for word from one text in "said". Or leave the item out.`);
-    if (!at.tells.every(n => values(because).includes(n))) return no(': because must hold the number that tells it from an item with nearly the same name. Nobody said it? Then put what they want in missing.');
-    const around = sentences(because, texts); if (around.some(t => at.others.some(o => o.every(n => values(t).includes(n))))) return no(': the same sentence holds the number of an item with nearly the same name, so nobody can tell which one they want. Put it in missing.');
-    const sure = [because, ...around].every(t => says(t, at.p.name, i.qty)); chosen.push({ ...at, qty: sure ? i.qty : 1, because, check: !sure });
+    // "5 sites" is not the 5 of "Site with 5 pages". Another word may be "pages" in another language
+    const here = counted(wordsOf(because)), around = sentences(because, texts), other = (of, unit) => of !== unit && at.words.includes(of);
+    if (!at.tells.every(([n, unit]) => here.some(h => h.n === n && !other(h.of, unit)))) return no(': because must hold the number that tells it from an item with nearly the same name. Nobody said it? Then put what they want in missing.');
+    if (around.some(t => { const there = counted(wordsOf(t)); return at.others.some(o => o.every(([n, unit]) => there.some(h => h.n === n && h.of === unit))); })) return no(': the same sentence holds the number of an item with nearly the same name, so nobody can tell which one they want. Put it in missing.');
+    // "10 pages" are not ten websites
+    const units = [...at.own.values()].filter(Boolean), sure = [because, ...around].every(t => says(t, at.p.name, i.qty)) && here.some(h => h.n === i.qty && !units.includes(h.of)); chosen.push({ ...at, qty: sure ? i.qty : 1, because, check: !sure });
   }
   for (const [n, m] of missing.entries()) {
     const t = typeof m === 'string' ? line(m) : '', no = (what) => ({ error: `missing ${n + 1}: ${what}` }); if (!/\p{L}/u.test(t) || t.length > MISSING.letters) return no(`say what it is, in 1 to ${MISSING.letters} letters.`); if (b.hidePeople(t) !== t) return no('leave out phone numbers and email addresses.');
