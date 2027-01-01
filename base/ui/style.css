@@ -182,6 +182,7 @@ legend{padding:0}
 label,.lab{display:block;font-weight:600;margin-bottom:6px}
 .f{margin-bottom:18px}.fr{display:flex;gap:12px;flex-wrap:wrap}.fr>*{flex:1 1 200px;min-width:0}
 .in{width:100%;height:40px;border:1.5px solid var(--edge);border-radius:10px;background:var(--sheet);color:var(--ink);font:inherit;padding:0 12px}
+.askc{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:12px 0}.askc form,.askc details{align-self:stretch}.askc .f{margin-bottom:12px}.askc .say{margin:0}.askc details>*+*{margin-top:8px}
 textarea.in{height:92px;padding:10px 12px;resize:vertical}textarea.in[rows]{height:auto}
 .in:focus,.in:focus-within{outline:2px solid var(--act);outline-offset:1px;border-color:var(--act)}
 .in::placeholder{color:var(--soft);opacity:1}.in[aria-invalid=true]{border-color:var(--late);border-width:2px}
@@ -201,7 +202,7 @@ table.dt{width:100%;border-collapse:collapse}
 .dt th[scope="row"]{min-width:150px}.dt th{font-weight:600;text-align:left;font-size:14px;color:var(--soft);padding:10px 14px;border-bottom:1px solid var(--line)}.dt th button{font-weight:600;color:var(--ink);display:inline-flex;gap:4px;align-items:center;min-height:24px}.dt th .ui{width:16px;height:16px}
 .dt td{padding:11px 14px;border-bottom:1px solid var(--line);min-width:110px}.dt tbody tr:hover{background:var(--pane)}.dt tr.on{background:var(--pick)}.dt .r{text-align:right}.dt b{font-weight:600}
 .dt td .lnk{text-decoration:none}.dt tr:hover .lnk{text-decoration:underline}
-.chip{display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:3px 9px 3px 7px;font-size:14px;background:var(--info-bg)}.chip .ui{width:16px;height:16px}.dt tr.on .chip{background:var(--sheet)}
+.chip{display:inline-flex;align-items:center;gap:6px;overflow-wrap:anywhere;border-radius:6px;padding:3px 9px 3px 7px;font-size:14px;background:var(--info-bg)}.chip .ui{flex:none;width:16px;height:16px}.dt tr.on .chip{background:var(--sheet)}
 .chip.ok{color:var(--ok);background:var(--ok-bg)}.chip.warn{color:var(--warn);background:var(--warn-bg)}.chip.late{color:var(--late);background:var(--late-bg)}
 .msg{display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:10px;background:var(--info-bg)}.msg .ui{color:var(--mc,var(--ink))}.msg .btn .ui{color:inherit}.msg b{font-weight:600;display:block}
 .msg.ok{background:var(--ok-bg);--mc:var(--ok)}.msg.warn{background:var(--warn-bg);--mc:var(--warn)}.msg.late{background:var(--late-bg);--mc:var(--late)}
