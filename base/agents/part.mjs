@@ -29,8 +29,7 @@ const carryOf = (b) => ({
 });
 
 export function agentsPart(b) {
-  const carry = carryOf(b);
-  return {
+  const carry = carryOf(b), part = {
     // ---------- a draft ----------
     comment: (d, user) => comments.add(b, d, user, (x) => closeComments(b, x)), // the person's new words are the answer to what the agent asked
     comments: (tool, ref) => comments.of(b, tool, ref),
@@ -39,12 +38,15 @@ export function agentsPart(b) {
     opened: (d, user) => decisions.opened(b, d, user),
     // ref: the work the draft came from, when it has another name. Comments and questions about both are closed in the same step
     decided: (d, user) => b.together(() => { const r = decisions.decided(b, d, user); if (r.error) return r; for (const ref of new Set([d.draft, d.ref ?? d.draft])) close(b, { tool: d.tool, ref }); grants.review(b); return r; }),
+    reopen: (d) => decisions.reopen(b, d),
     close: (d) => close(b, d),
     verdict: (d) => checks.verdict(b, d),
+    checked: (user) => checks.checked(b, user),
     side: (d) => tests.side(b, d),
     draftsADay: (tool) => ask(b, 'SELECT drafts_a_day n FROM agents WHERE tool=?').get(tool)?.n ?? 20,
     // ---------- a person's answers ----------
-    questions: (user) => questions.waiting(b, user),
+    questions: (user) => questions.waiting(b, user).flatMap(q => part.shown(q)),
+    shown: (q) => [q], // what a person needs to answer. base/agents/actions.mjs puts the real one in, because it knows the tools
     answerQuestion: (id, text, user) => questions.answer(b, id, text, user),
     propose: (p) => proposals.propose(b, p),
     proposals: () => proposals.open(b), proposal: (id) => proposals.get(b, id),
@@ -57,5 +59,5 @@ export function agentsPart(b) {
     endPlan: (brandId, why, user) => plans.end(b, brandId, why, user),
     notebook: { read: (brandId, agent) => notes.read(b, brandId, agent), save: (brandId, agent, text, user) => notes.save(b, brandId, agent, text, user) },
     results: () => ({ rows: [], failed: [] }), mayWork: () => false, waits: () => null,
-  };
+  }; return part;
 }

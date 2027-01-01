@@ -8,6 +8,7 @@ const say = (d) => evening({ jobs: [], health: [], told: [], now: NOW, name: 'So
 test('things are counted by kind, and at most three of a kind get their names', () => {
   assert.equal(summary([job('call', 'late', { name: 'Demo Gym' })]), '1 call (Demo Gym)'); assert.equal(summary([job('post', 'approve', { count: 3 }), job('quote', 'approve', { name: 'Sample Clinic' })]), '3 posts, 1 quote (Sample Clinic)');
   assert.equal(summary(Array.from({ length: 4 }, () => job('email', 'today', { name: 'Demo' }))), '4 emails'); assert.equal(summary([job('email', 'today', { name: 'Demo' }), job('email', 'today')]), '2 emails'); assert.equal(summary([job('constructor', 'today')]), '1 other step');
+  assert.equal(summary([job('proposal', 'approve'), job('proposal', 'approve'), job('plan', 'today')]), '2 proposals, 1 goal or plan to set');
   assert.match(summary(['call', 'email', 'reply', 'sample', 'quote', 'invoice', 'post'].map(t => job(t, 'today'))), /, 3 more$/);
 });
 test('the evening message says what is late, what waits for a yes, what is open, and tomorrow', () => {
