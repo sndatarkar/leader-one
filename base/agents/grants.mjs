@@ -17,6 +17,6 @@ export function end(b, id, why, user) {
 
 // For lane M. Carries out a yes to a proposal of the kind "freedom". An { error } leaves the proposal open
 export function give(b, proposal, user) { return { error: "An agent can't be given this yet. You approve everything." }; }
-// For lane M: looks whether a permission must end, and what may no longer leave by itself. Called at every look, and in the same step as
-// a decision, a verdict, a pause and turning off. It does nothing yet: no permission exists, and a person approves everything
+// For lane M: looks whether a permission must end, and what may no longer leave by itself. Called at every look, in the same step as
+// a decision and a verdict, and right after a pause or turning off. It does nothing yet: no permission exists, and a person approves everything
 export function review(b) {}
