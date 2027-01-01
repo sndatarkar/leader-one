@@ -135,9 +135,9 @@ export function greenOne(j, st) {
 // What Claude suggests. It only stands here: a person puts it into the box, and sends it
 function suggested(P, s) {
   if (!s) return '';
-  if (s.none) return `${P.msg('info', 'No answer needed', s.none)}<p class="s">Claude thinks so. You decide below.</p>`;
+  if (s.none) return `<div class="po">${P.msg('info', 'No answer needed', s.none)}<p class="s">Claude thinks so. You decide below.</p></div>`;
   const theirs = s.language === 'mr' || s.language === 'hi';
-  return `<h3>Suggested</h3><div class="say"><p${theirs ? ` lang="${s.language}"` : ''}>${P.esc(s.text)}</p></div>${theirs ? `<p class="s">In English: ${P.esc(s.english)}</p>` : ''}<p class="s">Claude wrote this. Nothing is sent before you press Send answer.</p>${s.next ? `<p class="s">It suggests next: ${P.esc(P.STEP[s.next] ?? s.next)}.</p>` : ''}<div class="fl">${P.btn('Use this', { a: 'use' })}</div>`;
+  return `<div class="po"><h3>Suggested</h3><div class="say"><p${theirs ? ` lang="${s.language}"` : ''}>${P.esc(s.text)}</p></div>${theirs ? `<p class="s">In English: ${P.esc(s.english)}</p>` : ''}<p class="s">Claude wrote this. Nothing is sent before you press Send answer.</p>${s.next ? `<p class="s">It suggests next: ${P.esc(P.STEP[s.next] ?? s.next)}.</p>` : ''}<div class="fl">${P.btn('Use this', { a: 'use' })}</div></div>`;
 }
 
 export function replyHtml(j, st, env) {
