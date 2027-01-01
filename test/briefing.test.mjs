@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { briefing } from '../base/briefing.mjs';
-import { foundHtml, questionHtml } from '../base/ui/agents.mjs';
+import { agentHtml, foundHtml, questionHtml } from '../base/ui/agents.mjs';
 import { comeBack, endHtml, shellHtml, stopOf, takes, walk, wayHtml } from '../base/ui/briefing.mjs';
 import { askJob, loadJobs, total } from '../base/ui/today.mjs';
 import { exe, openPage } from './helpers/page.mjs';
@@ -15,8 +15,9 @@ const stop = (id, part = 'rest', d = {}) => ({ id, part, tool: 'mailer', title: 
 
 test('the way: the next that was not left, what is gone was dealt with, and Undo takes that back', () => {
   let r = go(null, ['a', 'b', 'c']); assert.equal(r.cur.id, 'a'); r = go(r.st, ['b', 'c'], 'a'); assert.deepEqual([r.cur.id, r.st.done], ['b', { a: 'rest' }]); r = go(r.st, ['a', 'b', 'c'], 'b'); assert.deepEqual([r.cur.id, r.st.done], ['b', {}], 'Undo');
-  r = go({ ...r.st, left: ['b'] }, ['a', 'b', 'c']); assert.equal(r.cur.id, 'a'); r = go({ ...r.st, left: ['a', 'b', 'c'] }, ['a', 'b', 'c']); assert.equal(r.cur, null); assert.equal(go(r.st, ['a', 'b', 'c'], 'b').cur.id, 'b', 'its address still opens it'); assert.deepEqual(go(r.st, ['c']).st.left, ['c']);
+  r = go({ ...r.st, left: ['b'] }, ['a', 'b', 'c']); assert.equal(r.cur.id, 'c'); r = go({ ...r.st, left: ['a', 'b', 'c'] }, ['a', 'b', 'c']); assert.equal(r.cur, null); assert.equal(go(r.st, ['a', 'b', 'c'], 'b').cur.id, 'b', 'its address still opens it'); assert.deepEqual(go(r.st, ['c']).st.left, ['c']);
   assert.equal(go({ ...r.st, left: ['a', 'b'] }, ['new', 'a', 'b']).cur.id, 'new', 'what came in meanwhile is next'); assert.deepEqual(walk(r.st, { on: 'tue', stops: [stop('a')], now: NOW }).st.left, [], 'a new day begins anew'); assert.equal(go(null, []).cur, null);
+  const mid = go(null, ['a', 'b', 'c'], 'b').st; assert.equal(go(mid, ['a', 'c'], 'b').cur.id, 'c', 'the one below'); assert.equal(go({ ...mid, left: ['b'] }, ['a', 'b', 'c']).cur.id, 'c'); assert.equal(go(go(mid, ['a', 'c'], 'b').st, ['a'], 'c').cur.id, 'a', 'then from the top'); assert.equal(go(mid, ['new', 'a', 'b', 'c']).cur.id, 'new', 'coming back begins with what matters most');
 });
 test('time away is not counted, and nothing is said about time before seven mornings', () => {
   let r = go(null, ['a', 'b']); r = go(r.st, ['b'], 'a', NOW + 60_000); assert.equal(r.st.ms, 60_000); r = go(r.st, ['b'], 'b', NOW + 9 * HOUR); assert.equal(r.st.ms, 240_000); r = go(r.st, ['b'], 'b', NOW); assert.equal(r.st.ms, 240_000, 'the clock was put back');
@@ -37,6 +38,7 @@ test('everything from outside is escaped', () => {
   for (const html of [questionHtml(q, { href: '/x', name: BAD }), questionHtml({ ...q, forPerson: true }), shellHtml({ stops: [x, r.cur], st: r.st, cur: r.cur, more: 0, name: BAD, now: NOW }), endHtml({ stops: [r.cur], st: r.st, jobs: [{ when: 'at', dueAt: NOW + HOUR, title: BAD, type: BAD }], agents: { agents: [{ tool: 'caller', name: BAD, state: 'paused', why: BAD }] }, done: { done: {} }, tools: [], now: NOW }),
     foundHtml({ days: 30, read: 1, wrong: 1, lately: [{ tool: BAD, name: BAD, customerId: null, at: NOW, again: true, wrong: [{ quote: BAD, why: BAD }] }], after: { held: { same: 1, changed: 0, skipped: 0 }, wrong: { same: 1, changed: 0, skipped: 0 } } }, NOW)]) assert.doesNotMatch(html, /<img/);
 });
+test('what the checker found stands in Settings as soon as the list of agents brings it', () => { const a = { tool: 'checker', name: 'Checker', job: 'x', state: 'off', most: 12, model: 'sonnet', rules: '' }; assert.doesNotMatch(agentHtml(a, NOW), /What it found/); assert.match(agentHtml({ ...a, found: {} }, NOW), /What it found, and what people did<\/summary><div data-found="checker">/); });
 test('questions stand in Today, and when they do not load the page says so and keeps the jobs', async () => {
   const job = { id: 'a', tool: 'mailer', group: 'late' }, api = (asked) => ({ api: async (p) => (p === 'today' ? { jobs: [job, { ...job, id: 'b', group: 'today' }], now: NOW } : asked) }), q = { id: 1, tool: 'caller', toolName: 'Caller', question: 'x?', at: NOW };
   assert.deepEqual((await loadJobs(api({ questions: [q] }))).jobs.map(j => j.id), ['a', 'ask-1', 'b']); const r = await loadJobs(api({ error: 'x' })); assert.deepEqual([r.jobs.length, r.missing], [2, true]);
@@ -54,7 +56,7 @@ test('a morning by keyboard alone, with every agent off', { skip: !exe && 'no Ch
   // the green button, pressed twice: the second press does nothing to the next one. Then Undo
   await calm(); await green(); await on('Sample Cafe'); await green(); await new Promise(r => setTimeout(r, 300)); await has('1 done', '.br .hd'); const open = () => app.open(db => db.prepare('SELECT COUNT(*) n FROM next_actions WHERE done_at IS NULL').get().n); assert.equal(open(), 2); await p.click('#live [data-t="undo"]'); await p.until(`!document.querySelector('.br .hd').innerText.includes('done')`); assert.equal(open(), 3);
   // leave one, stop, and come back to the one that is next
-  await p.run(`document.querySelector('.br h2').focus()`); await p.key('ArrowRight'); await on('Demo Gym'); await p.key('ArrowRight'); await on('Sample Physio Care'); await p.key('Escape'); await p.until(`location.pathname==='/today' && document.querySelector('.band .btn')`); await has('Go on with the day', '.band'); await p.run(`document.querySelector('.band .btn').focus()`); await p.enter(); await on('Sample Physio Care');
+  await p.run(`document.querySelector('.br h2').focus()`); await p.key('ArrowRight'); await on('Sample Physio Care'); await p.key('Escape'); await p.until(`location.pathname==='/today' && document.querySelector('.band .btn')`); await has('Go on with the day', '.band'); await p.run(`document.querySelector('.band .btn').focus()`); await p.enter(); await on('Demo Gym'); await p.key('ArrowRight'); await on('Sample Physio Care');
   // a question: an arrow in the box only moves the cursor, and an empty answer is said beside it
   await calm(); await green(); await has('Write your answer', '.br'); await p.until(`document.activeElement.id==='ask-answer'`); await p.type('The older one'); await p.key('ArrowRight'); assert.equal(await p.run(`document.querySelector('#ask-answer').value`), 'The older one'); await green(); await on('Another plan'); assert.equal(app.open(db => db.prepare('SELECT answer a FROM agent_questions').get().a), 'The older one');
   await calm(); await green(); await p.until(`document.querySelector('#ask').open`); await p.enter(); await on('नमुना'); assert.equal(app.open(db => db.prepare('SELECT state s FROM agent_proposals').get().s), 'yes');

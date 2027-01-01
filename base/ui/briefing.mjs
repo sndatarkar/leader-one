@@ -13,15 +13,17 @@ const at = (id) => address('today', 'start', id);
 // One stop for each item of the server: a job of Today, a question, or a proposal, which the Manager's screen draws
 export const stopOf = (x) => ({ part: x.part, ...(x.job ?? (x.question ? askJob(x.question) : { id: `proposal-${x.proposal.id}`, tool: 'manager', type: 'proposal', brandId: x.proposal.brandId, customerId: x.proposal.customerId, title: 'A proposal', proposal: x.proposal })) });
 // was: the place from before, or nothing. want: the id in the address. { st, cur }: the place now, and the stop to show, or null at the end.
-// st: { on: the day, done: { id: part }, left: [id], open: { id, part }, at, ms }. What was open and is gone was dealt with, and what Undo brought back was not
+// st: { on: the day, done: { id: part }, left: [id], open: { id, part, i: its place }, at, ms }. What was open and is gone was dealt with, and what Undo brought back was not
 export function walk(was, { on, stops, want = '', now }) {
   const st = was?.on === on ? { ...was, done: { ...was.done } } : { on, done: {}, left: [], open: null, at: 0, ms: 0 }, here = new Set(stops.map(x => x.id));
   if (st.open && !here.has(st.open.id)) st.done[st.open.id] = st.open.part;
   for (const id of Object.keys(st.done)) if (here.has(id)) delete st.done[id];
   st.left = st.left.filter(id => here.has(id));
   if (st.at) st.ms += Math.min(Math.max(0, now - st.at), LONG); // longer than that they did something else
-  const cur = stops.find(x => x.id === want) ?? stops.find(x => !st.left.includes(x.id)) ?? null;
-  st.open = cur && { id: cur.id, part: cur.part }; st.at = cur ? now : 0;
+  // The next one below what was dealt with or left, so somebody who began with the drafts stays there. After the last it begins at the top again
+  const free = x => !st.left.includes(x.id), from = st.open && !(here.has(st.open.id) && !st.left.includes(st.open.id)) ? st.open.i ?? 0 : 0;
+  const cur = stops.find(x => x.id === want) ?? stops.slice(from).find(free) ?? stops.find(free) ?? null;
+  st.open = cur && { id: cur.id, part: cur.part, i: stops.indexOf(cur) }; st.at = cur ? now : 0;
   return { st, cur };
 }
 // How long as many things took before, in words. '' until there are seven mornings to go by: [{ on, n, ms }]
@@ -63,7 +65,7 @@ export function endHtml({ stops, st, jobs, agents, done, tools, now }) {
   const n = Object.keys(st.done).length, left = total(stops), on = (agents.agents ?? []).filter(a => a.state !== 'off');
   const team = agents.error ? '<p class="s">This did not load. Look in Settings, Agents.</p>' : on.length ? `<ul class="br-team">${on.map(a => { const [pic, text, kind = ''] = stateLine(a, now); return `<li>${mod(a.tool, 28, a.state !== 'working')}<div class="g"><b>${esc(a.name)}</b><p class="ag-now ${kind}">${icon(pic)}<span>${esc(text)}</span></p></div></li>`; }).join('')}</ul>` : `<p>No agent is on, so nothing is written by itself. Every tool works without them.</p><div class="acts">${btn('Look at the agents', { href: '/settings/agents' })}</div>`;
   return `<div class="page">${band({ tool: 'socket', name: 'Start the day', title: left ? `${many(left)} left for later` : n ? 'All done' : 'Nothing waits for you', line: n ? `You dealt with ${many(n)} today.` : left ? 'Go through them now, or come back at any time.' : 'Everything that waited is dealt with.', button: btn('Back to Today', { href: '/today' }), asleep: !left })}`
-    + (left ? `<section class="card list" aria-label="Left for later"><h2>Left for later <span class="n">${num(left)}</span></h2>${stops.map(x => row({ href: at(x.id), tool: x.face ?? x.tool, title: x.title, line: x.line || STEP[x.type] || '', time: x.dueAt ? when(x.dueAt, x.when, now) : x.time, late: x.group === 'late', current: false })).join('')}<div class="acts">${btn('Go through them now', { a: 'br-again', kind: 'go' })}</div></section>` : '')
+    + (left ? `<section class="card list" aria-label="Left for later"><h2>Left for later <span class="n">${num(left)}</span></h2><div class="acts">${btn('Go through them now', { a: 'br-again', kind: 'go' })}</div>${stops.map(x => row({ href: at(x.id), tool: x.face ?? x.tool, title: x.title, line: x.line || STEP[x.type] || '', time: x.dueAt ? when(x.dueAt, x.when, now) : x.time, late: x.group === 'late', current: false })).join('')}</section>` : '')
     + `<div class="beside"><div class="side2"><section class="card pad"><h2>When to come back</h2><p>${esc(jobs ? comeBack(jobs, now) : 'The list did not load, so look in Today.')}</p></section><section class="card pad"><h2>What your team does</h2>${team}</section></div><div class="side2">${doneHtml(done, tools)}</div></div></div>`;
 }
 
