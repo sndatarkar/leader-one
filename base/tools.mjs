@@ -54,7 +54,7 @@ function checkParts(p) {
   }
   const same = twice(p.routes.map(r => `${r.method} ${r.path.replace(/:[^/]+/g, ':')}`)); if (same) return `two routes are the same: ${same}`;
   if (p.jobs.some(j => !text(j?.name) || !(j.every >= 1000) || !fn(j.run)) || twice(p.jobs.map(j => j.name))) return 'each job needs its own name, every (at least 1000) and run()';
-  if (p.claude.some(c => !/^[a-z][a-z_]*$/.test(c?.name) || !text(c.description) || c.inputSchema?.type !== 'object' || !jsonable(c.inputSchema) || !fn(c.run)) || twice(p.claude.map(c => c.name))) return 'each Claude action needs its own name, a description, an inputSchema of type object and run()';
+  if (p.claude.some(c => !text(c?.name) || !/^[a-z][a-z_]*$/.test(c?.name) || !text(c.description) || c.inputSchema?.type !== 'object' || !jsonable(c.inputSchema) || !fn(c.run)) || twice(p.claude.map(c => c.name))) return 'each Claude action needs its own name, a description, an inputSchema of type object and run()';
   return p.agent === undefined ? null : checkAgent(p.agent, p.claude.map(c => c.name));
 }
 
@@ -64,14 +64,14 @@ function checkAgent(a, names) {
   const extra = Object.keys(a).find(k => !AGENT.includes(k)); if (extra) return `"${extra}" is not part of an agent`;
   if (!Array.isArray(a.kinds) || !a.kinds.length) return 'the kinds of work of its agent must be a list with one or more'; const actions = (o) => object(o) && Object.values(o).every(fn);
   for (const k of a.kinds) {
-    if (!object(k) || !/^[a-z][a-z0-9-]*$/.test(k.id)) return 'each kind of work of its agent needs an id';
+    if (!object(k) || !text(k.id) || !/^[a-z][a-z0-9-]*$/.test(k.id)) return 'each kind of work of its agent needs an id';
     const more = Object.keys(k).find(x => !KIND.includes(x)), h = k.hours ?? 'always'; if (more) return `"${more}" is not part of a kind of work`;
     if (!words(k.says) || k.says.length !== 2) return `says of ${k.id} must be two texts, for one and for more`;
     if (!Number.isInteger(k.most) || k.most < 1) return `most of ${k.id} must be a whole number from 1`;
     if (!actions(k.uses)) return `uses of ${k.id} must be functions by the name of an action`;
     if (!actions(k.saves) || !Object.keys(k.saves).length) return `saves of ${k.id} must be one or more functions by the name of an action`;
-    const other = [k.list, ...Object.keys(k.uses), ...Object.keys(k.saves)].find(n => !names.includes(n)); if (other !== undefined) return `its agent uses a Claude action it doesn't have: ${other}`;
-    if (h !== 'always' && !(Array.isArray(h.days) && h.days.length && h.days.every(d => Number.isInteger(d) && d >= 0 && d <= 6) && h.from >= 0 && h.from < h.to && h.to <= 1440)) return `hours of ${k.id} need days from 0 to 6, and from and to in minutes`;
+    const other = [k.list, ...Object.keys(k.uses), ...Object.keys(k.saves)].filter(n => !text(n) || !names.includes(n)); if (other.length) return `its agent uses a Claude action it doesn't have: ${other[0]}`;
+    if (h !== 'always' && !(Array.isArray(h.days) && h.days.length && h.days.every(d => Number.isInteger(d) && d >= 0 && d <= 6) && Number.isInteger(h.from) && Number.isInteger(h.to) && h.from >= 0 && h.from < h.to && h.to <= 1440)) return `hours of ${k.id} need days from 0 to 6, and from and to in minutes`;
     if (k.gather !== undefined && typeof k.gather !== 'boolean') return `gather of ${k.id} must be true or false`;
     if (!fn(k.work)) return `work() of ${k.id} is missing`;
   }
@@ -219,9 +219,10 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   function switchTool(user, id, on) {
     if (user?.role !== 'owner') return { error: 'Only the owner can do this.' };
     const t = all.find(x => x.id === id); if (!t) return { error: "Can't find that tool." };
+    if (db.isTransaction) return { error: 'Try again in a moment.' }; // another tool's open work, which will be undone
     O.setSetting('toolsOff', [...O.getSetting('toolsOff', []).filter(x => x !== id), ...(on ? [] : [id])]);
     O.log({ userId: user.id, action: on ? 'tool switched on' : 'tool switched off', detail: { tool: id } });
-    if (!on) agents.stop(user, id); // off means off: what its agent is doing ends too
+    if (!on) agents.toolOff(id, user); // off means off: what its agent is doing ends too
     parts(t); return { ok: true };
   }
   own.parts = { routes: baseRoutes(base, { menu, able, today, notes, running: runningNow, switchTool, nameOf: (id) => all.find(t => t.id === id)?.name ?? id }) };

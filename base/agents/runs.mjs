@@ -28,7 +28,7 @@ export const saved = (b, runId, ref) => run(b, `UPDATE agent_work SET state='sav
 export function refused(b, runId, ref, why) { run(b, `UPDATE agent_work SET note=? WHERE run_id=? AND ref=? AND state='taken' AND ${GOING}`, why, runId, ref, oldest(b)); }
 
 // false: it was over already, such as stopped by a person. What it became then stays.
-// back: Claude never got to the work, so that doesn't count as left
+// back: Claude never got to the work, or a person ended the run, so that doesn't count as left
 export function end(b, runId, { state, error = null, said = null, turns = null, tokens = null, back = false }) {
   return b.together(() => {
     const now = b.now();
@@ -41,12 +41,14 @@ export function stopLost(b, { all: every = false } = {}) {
   b.together(() => { for (const { id } of all(b, `SELECT id FROM agent_runs WHERE state='running' AND (? OR started_at<?)`, every ? 1 : 0, oldest(b))) end(b, id, { state: 'stopped' }); });
 }
 
+const today = (b) => { const day = startOfIndiaDay(b.now()); return [day, day + DAY]; }; // with an end, for when the clock was put back
 // However the run ended: a thing that was left twice today waits for a person
-export const leftToday = (b, tool) => setOf(all(b, `SELECT ref FROM agent_work WHERE tool=? AND state='left' AND at>=? GROUP BY ref HAVING COUNT(*)>=2`, tool, startOfIndiaDay(b.now())));
-// The number of the run decides between two that ended in the same moment. Stopped runs say nothing about the agent, so they don't count and don't reset
+export const leftToday = (b, tool) => setOf(all(b, `SELECT ref FROM agent_work WHERE tool=? AND state='left' AND at>=? AND at<? GROUP BY ref HAVING COUNT(*)>=2`, tool, ...today(b)));
+// The number of the run decides between two that ended in the same moment. Stopped runs say nothing about the agent, so they don't count and don't reset.
+// What is later than now is from before the clock was put back. It would hide failures until then, so it doesn't count
 export function counts(b, tool) {
-  const good = b.db.prepare(`SELECT ended_at at, id FROM agent_runs WHERE tool=? AND state='done' ORDER BY ended_at DESC, id DESC LIMIT 1`).get(tool) ?? { at: 0, id: 0 };
-  return { ...b.db.prepare(`SELECT (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND tool=:tool) agent, (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day) "all",
-    (SELECT COUNT(*) FROM agent_runs WHERE tool=:tool AND state='failed' AND ended_at>COALESCE((SELECT resumed_at FROM agents WHERE tool=:tool),0) AND (ended_at,id)>(:at,:id)) failedInARow`).get({ day: startOfIndiaDay(b.now()), tool, ...good }) };
+  const now = b.now(), [day, next] = today(b), good = b.db.prepare(`SELECT ended_at at, id FROM agent_runs WHERE tool=? AND state='done' AND ended_at<=? ORDER BY ended_at DESC, id DESC LIMIT 1`).get(tool, now) ?? { at: 0, id: 0 };
+  return { ...b.db.prepare(`SELECT (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND started_at<:next AND tool=:tool) agent, (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND started_at<:next) "all",
+    (SELECT COUNT(*) FROM agent_runs WHERE tool=:tool AND state='failed' AND ended_at<=:now AND ended_at>COALESCE((SELECT resumed_at FROM agents WHERE tool=:tool AND resumed_at<=:now),0) AND (ended_at,id)>(:at,:id)) failedInARow`).get({ day, next, now, tool, ...good }) };
 }
 export function forget(b) { run(b, `DELETE FROM agent_runs WHERE started_at<? AND state<>'running'`, b.now() - KEPT); } // its work goes with it

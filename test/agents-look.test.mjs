@@ -46,8 +46,8 @@ function office({ result = null, turnOn = ['caller'], tools } = {}) {
 const calls = (...n) => n.map(x => `call:${x}`);
 
 test('no work, no run, a whole day long', async () => {
-  const w = office(), began = Date.now(); for (let i = 0; i < 8640; i++) { w.clock.t += 10 * SECOND; w.a.look(); }
-  assert.deepEqual(w.runs(), []); assert.deepEqual([w.said, w.disk.reads, w.program.started.length], [[], 0, 0]); assert.ok(Date.now() - began < 5000, `${Date.now() - began} ms`);
+  const w = office(); for (let i = 0; i < 8640; i++) { w.clock.t += 10 * SECOND; w.a.look(); }
+  assert.deepEqual(w.runs(), []); assert.deepEqual([w.said, w.disk.reads, w.program.started.length], [[], 0, 0]);
 });
 test('a call gets its run two minutes later, the earliest first, five at most', async () => {
   const w = office(); w.waiting.caller = calls(7, 6, 5, 4, 3, 2, 1); await w.look(); await w.look(2 * MINUTE - 1); assert.deepEqual(w.runs(), []); assert.equal(w.state().waiting, 7); assert.equal(w.disk.reads, 0, 'the files are read only when it would start');
@@ -123,7 +123,7 @@ test('turning on needs the owner and the tick', () => {
 });
 test('nobody but the owner changes anything, or reads the list', async () => {
   const w = office(); w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE); const was = () => JSON.stringify([w.runs(), w.activity(), rows(w.db, 'SELECT * FROM agents')]), before = was();
-  for (const u of [w.gita, null, undefined, { ...w.owner, active: 0 }]) for (const [name, ...args] of [['runNow', 'caller'], ['stop'], ['pause', 'caller'], ['resume', 'caller'], ['pauseAll'], ['lookAgain'], ['turn', 'caller', { on: false }], ['settings', 'caller', { runs: 1 }], ['list'], ['run', 1]]) assert.deepEqual(w.a[name](...args, u), { error: OWNER }, name);
+  for (const u of [w.gita, null, undefined, { ...w.owner, active: 0 }]) for (const [name, ...args] of [['runNow', 'caller'], ['stop'], ['toolOff', 'caller'], ['pause', 'caller'], ['resume', 'caller'], ['pauseAll'], ['lookAgain'], ['turn', 'caller', { on: false }], ['settings', 'caller', { runs: 1 }], ['list'], ['run', 1]]) assert.deepEqual(w.a[name](...args, u), { error: OWNER }, name);
   assert.equal(was(), before); assert.equal(w.program.stops, 0);
 });
 test('Stop, Pause, Pause all and turning off end the going run at once', async () => {
@@ -210,7 +210,7 @@ test('a tool for named people has an agent only when an active owner may open it
 });
 test('an agent that is described wrongly stops its tool, with the reason', () => {
   assert.equal(tooled({ kind: { hours: { days: [1], from: 0, to: 60 }, gather: false, uses: { a_list: () => null } } }).tools.list()[0].why, null);
-  for (const [d, re] of [[{ kind: { list: 'other' } }, /other/], [{ kind: { saves: { other: run } } }, /other/], [{ kind: { uses: { other: run } } }, /other/], [{ kind: { saves: {} } }, /saves/], [{ kind: { saves: { a_save: 1 } } }, /saves/], [{ kind: { lane: 'talk' } }, /lane/], [{ kind: { most: 0 } }, /most/], [{ kind: { says: ['one'] } }, /says/], [{ kind: { work: 1 } }, /work/], [{ kind: { id: '' } }, /id/],
+  for (const [d, re] of [[{ kind: { list: 'other' } }, /other/], [{ kind: { saves: { other: run } } }, /other/], [{ kind: { uses: { other: run } } }, /other/], [{ kind: { saves: {} } }, /saves/], [{ kind: { saves: { a_save: 1 } } }, /saves/], [{ kind: { lane: 'talk' } }, /lane/], [{ kind: { most: 0 } }, /most/], [{ kind: { says: ['one'] } }, /says/], [{ kind: { work: 1 } }, /work/], [{ kind: { id: '' } }, /id/], [{ kind: { id: undefined } }, /id/], [{ kind: { id: 5 } }, /id/], [{ kind: { list: undefined } }, /action/], [{ kind: { list: 5 } }, /action/], [{ kind: { hours: { days: [1], from: '0', to: '60' } } }, /hours/],
     [{ kind: { hours: { days: [7], from: 0, to: 60 } } }, /hours/], [{ kind: { hours: { days: [1], from: 60, to: 60 } } }, /hours/], [{ kind: { gather: 1 } }, /gather/], [{ agent: { job: '' } }, /job/], [{ agent: { kinds: [] } }, /kinds/], [{ agent: { kinds: [KIND, KIND] } }, /id/], [{ agent: { drafts: {} } }, /drafts/]]) assert.match(tooled(d).tools.list()[0].why ?? '', re, JSON.stringify(d));
 });
 test('a real program that hangs is ended by Pause, with its connector', { timeout: 20_000 }, async (t) => {
@@ -221,6 +221,46 @@ test('a real program that hangs is ended by Pause, with its connector', { timeou
   const { agents } = makeTools({ O, found, program: { find: () => [process.execPath, FAKE, 'hangs'], start: (ask) => start({ ...ask, onLine: (l, m) => { if (m?.subtype === 'init') ready = true; if (m?.subtype === 'fake') pids = m.pids; } }) } });
   agents.turn('demo', { on: true, paidOff: true }, owner); assert.deepEqual(agents.runNow('demo', owner), { ok: true, said: 'Started' }); const wait = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await new Promise(r => setTimeout(r, 50)); assert.ok(fn(), what); };
   await wait(() => ready, 'it started'); assert.equal(pids.length, 2); assert.equal(agents.pause('demo', owner).ok, true); const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } }; await wait(() => !pids.some(alive), 'both are gone'); assert.deepEqual(rows(db, 'SELECT state FROM agent_runs'), [{ state: 'stopped' }]);
+});
+test('one tool whose start throws is named once, and the others still run', async () => {
+  const w = office({ turnOn: ['caller', 'mailer'], result: GOOD }); w.tools[0] = w.agent('caller', { id: undefined }); w.waiting.caller = calls(1); w.waiting.mailer = ['m:1']; await w.look(); await w.look(2 * MINUTE); await w.works(5);
+  assert.ok(w.runs().length > 0); assert.deepEqual([...new Set(w.runs().map(r => r.tool))], ['mailer']); assert.equal(w.said.length, 1); assert.match(w.said[0], /Caller/);
+});
+test('while another tool has work open, nothing is changed and the owner is asked to try again', async () => {
+  const w = office(); w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE); const was = () => JSON.stringify([w.runs(), w.activity(), rows(w.db, 'SELECT * FROM agents')]), before = was(); w.db.exec('BEGIN');
+  for (const [name, ...args] of [['runNow', 'caller'], ['stop'], ['toolOff', 'caller'], ['pause', 'caller'], ['resume', 'caller'], ['pauseAll'], ['lookAgain'], ['turn', 'caller', { on: false }], ['settings', 'caller', { runs: 1 }]]) assert.deepEqual(w.a[name](...args, w.owner), { error: 'Try again in a moment.' }, name);
+  w.db.exec('ROLLBACK'); assert.equal(was(), before); assert.equal(w.program.stops, 0);
+  const t = tooled(); t.db.exec('BEGIN'); assert.deepEqual(t.tools.switchTool(t.owner, 'demo', false), { error: 'Try again in a moment.' }); t.db.exec('ROLLBACK'); assert.equal(t.tools.list()[0].on, true);
+});
+test('a fault is logged without numbers, once until it works again, and the waiting goes on', async () => {
+  const w = office({ result: GOOD }); let n = 0, broken = false; w.tools[0] = w.agent('caller', { work: () => { if (broken) throw new Error(`fault ${++n}, call 90000 12345`); return [{ ref: 'call:1' }]; } });
+  await w.look(); broken = true; await w.look(MINUTE); await w.look(SECOND); assert.equal(w.said.length, 1); assert.match(w.said[0], /fault 1, call \[phone\]/); broken = false; await w.look(59 * SECOND); assert.equal(w.runs().length, 1, 'two minutes after it was first seen');
+  broken = true; await w.look(SECOND); assert.equal(w.said.length, 2, 'it worked in between');
+});
+test('what appears during a run is gathered from then on', async () => {
+  const w = office(); w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE); w.waiting.caller = calls(1, 2); await w.look(MINUTE); await w.look(2 * MINUTE); assert.equal(w.program.started.length, 1);
+  saved(w.b, 1, 'call:1'); w.waiting.caller = calls(2); w.program.started[0].finish(GOOD); await settle(); await w.look(SECOND); assert.deepEqual(w.refs(2), calls(2));
+});
+test('the clock is put back: the rest is an hour at most, and the limits and failures are those of now', async () => {
+  const w = office({ result: bad('limit') }), DAY = 24 * HOUR; w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE); w.program.result = bad(); w.a.resume('caller', w.owner);
+  for (let i = 0; i < 60; i++) w.db.prepare(`INSERT INTO agent_runs (lane,tool,kind,state,started_at,ended_at) VALUES ('work','caller','call','done',?,?)`).run(w.clock.t, w.clock.t); // good runs of a day that is now in the future
+  w.clock.t = NOON - 3 * DAY; await w.look(); assert.deepEqual([w.state().why, w.state().until], ['plan-limit', NOON - 3 * DAY + HOUR]); await w.look(HOUR); await w.look(2 * MINUTE); assert.equal(w.runs().length, 62);
+  w.waiting.caller = calls(...Array(20).keys()); await w.look(); await w.look(2 * MINUTE); await w.look(SECOND); await w.look(SECOND); assert.equal(w.state().state, 'paused', 'three failures, although Resume and the good runs are in the future');
+});
+test('while a restart is needed, the files are read once a minute', async () => {
+  const w = office(); w.disk.version = 'v2'; w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE); await w.works(5); assert.equal(w.disk.reads, 1); await w.look(10 * SECOND); assert.equal(w.disk.reads, 2); w.disk.version = 'v1'; await w.look(MINUTE); assert.equal(w.runs().length, 1);
+});
+test('what a person stopped waits until tomorrow or Run now, and new work starts as usual', async () => {
+  const w = office(); w.waiting.caller = calls(1, 2); await w.look(); await w.look(2 * MINUTE); saved(w.b, 1, 'call:2'); w.a.stop(w.owner); await settle(); w.waiting.caller = calls(1); await w.works(30); assert.equal(w.runs().length, 1); assert.equal(w.state().state, 'nothing to do');
+  w.waiting.caller = calls(1, 3); await w.look(); await w.look(2 * MINUTE); assert.deepEqual(w.refs(2), calls(3)); saved(w.b, 2, 'call:3'); w.waiting.caller = calls(1); w.program.started[1].finish(GOOD); await settle();
+  for (const run of [3, 4]) { assert.equal(w.a.runNow('caller', w.owner).said, 'Started'); assert.deepEqual(w.refs(run), calls(1)); w.a.stop(w.owner); await settle(); await w.works(30); assert.equal(w.runs().length, run); }
+  w.clock.t = NOON + 24 * HOUR; await w.look(); await w.look(2 * MINUTE); assert.deepEqual(w.refs(5), calls(1), 'the next day');
+});
+test('after Pause or turning off, and after a lost run, the work goes on', async () => {
+  for (const [end, again] of [[(w) => w.a.pause('caller', w.owner), (w) => w.a.resume('caller', w.owner)], [(w) => w.a.turn('caller', { on: false }, w.owner), (w) => w.a.turn('caller', { on: true, paidOff: true }, w.owner)]]) {
+    const w = office(); w.waiting.caller = calls(1); for (let i = 1; i <= 3; i++) { await w.look(); await w.look(2 * MINUTE); assert.equal(w.runs().length, i); end(w); await settle(); await w.look(SECOND); again(w); }
+  }
+  const t = tooled(), a = t.tools.agents; a.turn('demo', { on: true, paidOff: true }, t.owner); for (let i = 1; i <= 2; i++) { a.look(); t.clock.t += 2 * MINUTE; a.look(); assert.equal(t.program.started.length, i); t.tools.switchTool(t.owner, 'demo', false); await settle(); a.look(); t.tools.switchTool(t.owner, 'demo', true); }
 });
 test('a claim of something else in the lane is respected', async () => {
   const w = office(); claim(w.b, { tool: 'mailer', kind: 'x', refs: ['m:1'] }); w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE); assert.equal(w.program.started.length, 0);

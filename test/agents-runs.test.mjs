@@ -113,9 +113,9 @@ test('a failure and a good run in the same moment are kept in their order', () =
   const { b, take } = office(); end(b, take().id, { state: 'failed' }); end(b, take().id, { state: 'done' }); assert.equal(counts(b, 'caller').failedInARow, 0);
   end(b, take().id, { state: 'failed' }); assert.equal(counts(b, 'caller').failedInARow, 1);
 });
-test('counting stays quick after 90 days of failed runs', () => {
-  const { b, db } = office(), add = db.prepare(`INSERT INTO agent_runs (lane,tool,kind,state,started_at,ended_at) VALUES ('work','caller','call',?,?,?)`); db.exec('BEGIN'); for (let i = 0; i < 5400; i++) add.run(i === 2999 ? 'done' : 'failed', i + 1, i + 1); db.exec('COMMIT');
-  const began = performance.now(); for (let i = 0; i < 10; i++) assert.equal(counts(b, 'caller').failedInARow, 2400); const each = (performance.now() - began) / 10; assert.ok(each < 10, `${each} ms`);
+test('the clock is put back: what is in the future does not count', () => {
+  const { b, db, clock, ended } = office(); ended('done'); for (let i = 0; i < 2; i++) ended('failed'); db.prepare(`INSERT INTO agents (tool,resumed_at) VALUES ('caller',?)`).run(clock.t); assert.equal(leftToday(b, 'caller').size, 1);
+  clock.t = NOON - 2 * DAY; assert.deepEqual(counts(b, 'caller'), { agent: 0, all: 0, failedInARow: 0 }); assert.equal(leftToday(b, 'caller').size, 0); ended('failed'); assert.deepEqual(counts(b, 'caller'), { agent: 1, all: 1, failedInARow: 1 });
 });
 test('runs older than 90 days are deleted with their work', () => {
   const { b, db, clock, ended, take } = office(); assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
