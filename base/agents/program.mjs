@@ -40,13 +40,14 @@ function readLines(stream, each) {
 export function start({ program, model, actions, system, prompt, connector, minutes = 15, onLine }) {
   let child, over = false, halted = null, fault = null, checked = false, rejected = false, end = null, words = null, stderr = '';
   // Its connector ends by itself when its input closes, which a test proves with the real one
-  const halt = (reason) => { if (over) return; halted ??= reason; child?.kill('SIGKILL'); };
+  const kill = () => { if (!over) child?.kill('SIGKILL'); };
+  const stop = (why) => { if (over) return; halted ??= { state: 'stopped', why }; kill(); }; // too late once it has ended
 
   function read(line) {
     let m = null; try { m = JSON.parse(line); } catch { /* not a message */ } if (typeof m !== 'object') m = null;
     onLine?.(line, m); if (!m) return;
     if (m.type === 'system' && m.subtype === 'init') {
-      if (m.apiKeySource === 'none') checked = true; else halt({ state: 'failed', why: 'key', error: `It would not use the plan's sign-in (apiKeySource: ${m.apiKeySource})`.slice(0, ERROR) });
+      if (m.apiKeySource === 'none') checked = true; else { halted = { state: 'failed', why: 'key', error: `It would not use the plan's sign-in (apiKeySource: ${m.apiKeySource})`.slice(0, ERROR) }; kill(); } // whenever it is read: the last lines can come after its end
     }
     if (m.type === 'rate_limit_event' && m.rate_limit_info?.status === 'rejected') rejected = true;
     if (m.type === 'result') end = m;
@@ -62,29 +63,30 @@ export function start({ program, model, actions, system, prompt, connector, minu
     if (halted) return { ok: false, error: null, ...halted, ...told };
     if (fault) return failed(fault.code === 'ENOENT' && fault.syscall?.startsWith('spawn') ? 'missing' : 'broken', String(fault.message ?? fault));
     if (good) return !checked ? failed('broken', 'It never said which sign-in it uses') : code !== 0 ? failed('broken', stderr.trim() || `It ended with exit code ${code}`) : { ok: true, state: 'done', why: null, error: null, ...told };
-    // Claude's last words can be the result of a run that failed. They may be about a customer, so they say nothing about why
-    const own = end && end.result === words ? { ...end, result: null } : end, why = whyFailed({ end: own, text: stderr });
+    // Claude's last words can be the result of a run that failed. They may be about a customer, so they say nothing about why,
+    // except the one text that a real failed sign-in was seen to begin with
+    const own = end && end.result === words && !words?.startsWith('Failed to authenticate') ? { ...end, result: null } : end, why = whyFailed({ end: own, text: stderr });
     return failed(why === 'broken' && rejected ? 'limit' : why, errorOf(own) || stderr.trim() || (end ? `It failed without saying why${end.subtype && end.subtype !== 'success' ? ` (${end.subtype})` : ''}` : `It ended without a result (exit code ${code})`));
   }
 
   async function run() {
-    let cwd, timer, code = null;
+    let cwd, timer, gone, code = null;
     try {
       cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'socket-agent-'));
       const server = { command: connector.command, args: connector.args, env: connector.env };
       child = spawn(program[0], [...program.slice(1), '-p', '--restricted', '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { socket: server } }), '--tools', '', '--allowedTools', actions.map(a => PREFIX + a).join(),
         '--permission-mode', 'dontAsk', '--disable-slash-commands', '--no-session-persistence', '--model', model, '--system-prompt', system, '--output-format', 'stream-json', '--verbose'],
       { cwd, windowsHide: true, env: Object.fromEntries(ENV.filter(n => process.env[n] !== undefined).map(n => [n, process.env[n]])) });
-      const gone = new Promise((yes) => {
+      gone = new Promise((yes) => {
         child.on('error', (e) => { if (child.pid === undefined) { fault = e; over = true; yes(null); } });
         child.once('exit', (c) => { over = true; clearTimeout(timer); const late = setTimeout(yes, GRACE, c); child.once('close', () => { clearTimeout(late); yes(c); }); }); // something it started may hold its output open
       });
-      timer = setTimeout(() => halt({ state: 'stopped', why: 'time' }), minutes * 60_000);
+      timer = setTimeout(() => stop('time'), minutes * 60_000);
       child.stderr.setEncoding('utf8').on('data', (d) => { if (stderr.length < ERROR) stderr = (stderr + d).trimStart().slice(0, ERROR); });
       readLines(child.stdout, read);
       child.stdin.on('error', () => {}); child.stdin.end(prompt); // it may be gone already
       code = await gone;
-    } catch (e) { fault = e; } finally {
+    } catch (e) { fault = e; if (gone) { kill(); await gone; } } finally {
       over = true; clearTimeout(timer); child?.stdout?.destroy(); child?.stderr?.destroy();
       if (cwd) await fs.promises.rm(cwd, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 }).catch(() => {}); // its connector may need a moment to leave it. An empty folder left behind harms nobody
     }
@@ -92,5 +94,5 @@ export function start({ program, model, actions, system, prompt, connector, minu
   }
 
   if (!program?.[0]) return { done: Promise.resolve({ ok: false, state: 'failed', why: 'missing', error: "Can't find Claude Code on this PC", said: null, turns: null, tokens: null }), stop() {} };
-  return { done: run(), stop: () => halt({ state: 'stopped', why: null }) };
+  return { done: run(), stop: () => stop(null) };
 }

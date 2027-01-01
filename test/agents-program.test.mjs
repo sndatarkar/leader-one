@@ -73,14 +73,31 @@ test('without a checked sign-in no run is good', async () => {
   const r = await says(GOOD).done; assert.deepEqual([r.ok, r.state, r.why], [false, 'failed', 'broken']);
   const { apiKeySource, ...none } = INIT; assert.equal((await says(none, GOOD).done).why, 'key'); assert.equal((await says(INIT, { ...INIT, apiKeySource: 'x' }, GOOD).done).why, 'key');
 });
-test('time is up: it is ended, and so is its connector', async () => {
-  const s = seen(), r = await begin('hangs', { minutes: 0.02, onLine: s.onLine }, database(0).file).done; assert.deepEqual([r.ok, r.state, r.why], [false, 'stopped', 'time']); await gone(s.pids); assert.deepEqual(left(), []);
+test('time is up: it is ended, and so is its connector', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); // the 15 minutes pass when the connector is there, however slow the PC is
+  const s = seen(), onLine = (line, m) => { s.onLine(line, m); if (m?.subtype === 'init') { t.mock.timers.tick(15 * 60_000); t.mock.timers.reset(); } };
+  const r = await begin('hangs', { onLine }, database(0).file).done; assert.deepEqual([r.ok, r.state, r.why], [false, 'stopped', 'time']); assert.equal(s.pids.length, 2); await gone(s.pids); assert.deepEqual(left(), []);
 });
 test('stop() ends it at once, while its connector is starting and while it is connected', async () => {
   for (const moment of ['fake', 'init']) {
     const s = seen(), run = begin('hangs', { onLine: (line, m) => { s.onLine(line, m); if (m?.subtype === moment) run.stop(); } }, database(0).file), r = await run.done;
     assert.deepEqual([r.ok, r.state, r.why], [false, 'stopped', null]); assert.equal(s.pids.length, 2); await gone(s.pids); assert.deepEqual(left(), []); run.stop(); // too late, and harmless
   }
+});
+// Ends well, and something it started prints one more line once it is gone
+const lastLine = (line, d) => node(`const c = require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(`console.error('ready'); const t = setInterval(() => { try { process.kill(process.ppid, 0); } catch { clearInterval(t); setTimeout(() => console.log(${JSON.stringify(JSON.stringify(line))}), 50); } }, 5)`)}], { stdio: ['ignore', 'inherit', 'pipe'], detached: true, windowsHide: true });
+  c.stderr.once('data', () => process.stdout.write(${JSON.stringify([INIT, GOOD].map(l => JSON.stringify(l) + '\n').join(''))}, () => process.exit(0)))`, d);
+test('a key that is read after its end still decides, and a stop() after its end does not', async () => {
+  const key = await lastLine({ ...INIT, apiKeySource: 'x' }).done; assert.deepEqual([key.ok, key.state, key.why], [false, 'failed', 'key']);
+  let late = 0; const run = lastLine({ type: 'late' }, { onLine: (line, m) => { if (m?.type === 'late') { late++; run.stop(); } } }), r = await run.done; assert.equal(late, 1); assert.deepEqual([r.ok, r.state, r.why], [true, 'done', null]);
+  const pressed = node(`console.log(${JSON.stringify(JSON.stringify({ ...INIT, apiKeySource: 'x' }))})`, { onLine: () => pressed.stop() }); assert.equal((await pressed.done).why, 'key', 'also when someone stops it in that moment');
+});
+test('a fault after the start ends the program before the run is over', async () => {
+  const r = await node('setInterval(() => {}, 1000)', { prompt: 5 }).done; assert.deepEqual([r.ok, r.state, r.why], [false, 'failed', 'broken']); assert.match(r.error, /string/); assert.deepEqual(left(), [], 'a program that still runs would hold its folder');
+});
+test('a failed sign-in is known whichever model its words came from', async () => {
+  const text = 'Failed to authenticate: OAuth session expired and could not be refreshed', r = await says(INIT, { type: 'assistant', message: { model: 'claude-fake', content: [{ type: 'text', text }] } }, { ...GOOD, is_error: true, result: text }).done;
+  assert.deepEqual([r.state, r.why, r.error], ['failed', 'signed-out', text]);
 });
 test('stop() before it said anything', async () => {
   const run = begin('hangs'); run.stop(); const r = await run.done; assert.deepEqual([r.ok, r.state, r.why, r.said], [false, 'stopped', null, null]); assert.deepEqual(left(), []);
