@@ -17,14 +17,16 @@ const GONE = { error: 'This reply is not waiting for a suggestion any more. Leav
 
 // Customers write numbers and addresses in ways the base's hidePeople doesn't know: odd spaces and dashes, two lines, "asha at example dot com".
 // It hides too much rather than too little. A name is tried once, from its start, and every gap has a limit, so a long text stays quick
-const bare = (s) => String(s ?? '').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, ''); // letters nobody can see
-const NUMBER = /\p{Nd}(?:[\s\p{Pd}\u2212.,/()[\]{}+]*\p{Nd}){9,}/gu;
+const bare = (s) => String(s ?? '').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '').replace(/[^\S\r\n]/g, ' ').replace(/[\p{Pd}\u2212]/gu, '-'); // no letters that nobody can see, and plain spaces and dashes
+// 10 digits or more, with any spaces and usual signs between them, or up to 3 of any sign. It can be a price or a date too, so it isn't called a phone number
+const NUMBER = /\p{Nd}(?:(?:[\s.,/()[\]{}+-]*|(?=[\s.,/()[\]{}+-]*[^\s.,/()[\]{}+\p{L}\p{N}-])[^\p{L}\p{N}]{1,3})\p{Nd}){9,}/gu;
 const NAME = '(?<![\\p{L}\\p{M}\\p{N}._%+-])[\\p{L}\\p{M}\\p{N}._%+-]+', PART = '[\\p{L}\\p{M}\\p{N}_-]{1,63}', IN = '\\s{0,9}[[({<]\\s{0,3}', OUT = '\\s{0,3}[\\])}>]\\s{0,9}';
 const DOT = `(?:${IN}dot${OUT}|\\s{1,9}dot\\s{1,9})`, TIGHT = '\\.(?=[\\p{L}\\p{N}])';
 const SIGN = new RegExp(`${NAME}(?:\\s{0,9}@\\s{0,9}|${IN}(?:at|@)${OUT})${PART}(?:(?:${DOT}|${TIGHT}|\\s{1,9}\\.\\s{0,9}|\\.\\s{1,9}(?=(?:com|net|org|in|co)(?!\\p{L})))${PART})+`, 'giu');
 // "look at our shop. Come" is no address, so after the plain word "at" there must be a "dot" in words or a known ending
-const WORD = new RegExp(`${NAME}\\s{1,9}at(?:\\s{1,9}the\\s{1,9}rate)?\\s{1,9}${PART}(?:${TIGHT}${PART}){0,4}?(?:${DOT}${PART}|(?:\\s{0,9}\\.\\s{0,9}(?:com|net|org)|\\.(?:in|co|io|app|dev|info|biz))(?!\\p{L}))(?:(?:${DOT}|${TIGHT})${PART})*`, 'giu');
-const hide = (s) => (s == null ? null : hidePeople(bare(s).replace(SIGN, '[email]').replace(WORD, '[email]').replace(NUMBER, '[phone]')));
+const WORD = new RegExp(`${NAME}\\s{1,9}at(?:\\s{1,9}the\\s{1,9}rate)?\\s{1,9}${PART}(?:${TIGHT}${PART}){0,4}?(?:${DOT}${PART}|(?:\\s{0,9}\\.(?:com|net|org)|\\.(?:in|co|io|app|dev|info|biz))(?!\\p{L}))(?:(?:${DOT}|${TIGHT})${PART})*`, 'giu');
+const MAILBOX = new RegExp(`${NAME}(?:\\s{0,9}@\\s{0,9}|\\s{1,9}at\\s{1,9})(?:gmail|yahoo|hotmail|outlook|rediffmail)(?!\\p{L})(?:\\s{1,9}com(?!\\p{L}))?`, 'giu'); // these are enough by themselves
+const hide = (s) => (s == null ? null : hidePeople(bare(s).replace(SIGN, '[email]').replace(WORD, '[email]').replace(MAILBOX, '[email]').replace(NUMBER, '[number]')));
 
 const RULES = (city) => `You suggest answers to people who replied to an email from a small company${city ? ` in ${city}` : ''}. A person reads your answer, changes it and sends it, or writes their own. You only write.
 
@@ -35,6 +37,7 @@ const RULES = (city) => `You suggest answers to people who replied to an email f
 - 3 to 90 words. Short and plain, in everyday words, as the owner writes in writing_samples. No hurry, offers or boasting.
 - No number, price, date, day, time, discount or promise, in digits or in words, not even one they wrote.
 - If they ask about one of these, set must_check to true and don't mention it in the answer. The app adds a sentence that says we will check and write to them.
+- "[number]" is a number we hid: a phone number, a price or a date. If they ask about a price or a date there, set must_check.
 - Don't say what we will do.
 - Only facts that stand here. Never make up a service, a customer, a result or anything about them.
 - No link, phone number, email address, street address or sign-off.

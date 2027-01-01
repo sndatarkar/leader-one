@@ -62,8 +62,8 @@ test('no number and no address reaches Claude, wherever it stands', async () => 
   w.db.prepare('UPDATE messages SET body=? WHERE lead_key=?').run(`Ours ${P}`, r.key); w.O.setSetting('identity', { legalName: `We ${P}` }); for (const k of ['services', 'proof', 'voice']) w.O.setSetting(k, `${k} ${P}`);
   const got = await list(w), all = JSON.stringify(got); for (const word of ['Demo', 'Kind', 'Area', 'Subject', 'Said', 'Ours', 'We', 'services', 'proof', 'voice']) assert.ok(all.includes(`${word} [`), word); assert.doesNotMatch(all, /90000|10001|०|asha@|example\.com/);
 });
-const ODD = ['90000\u00a010001', '90000\u202f10001', '90000\u201110001', '90000\u201310001', '90000 \u2014 10001', '90000\u221210001', '९००००\u2011१०००१', '९००००\u00a0१०००१', '90000\n10001', '90000\r\n  10001', '90000/10001', '90000,10001', '+91-90000 10001', '(+91) 90000.10001', '9 0 0 0 0 1 0 0 0 1', '90000\u200b10001', '9\u200d0000 1000\u20601',
-  'asha @ example . com', 'asha at example dot com', 'asha[at]example[dot]com', 'asha (at) example (dot) com', 'asha at example.com', 'asha@example dot com', 'asha at the rate example dot com', 'ASHA AT EXAMPLE DOT COM', 'asha@\nexample.com', 'asha\u200b@example.com', 'asha@example.com'], LEAK = /\d{4}|[०-९]{4}|9 0 0|asha|example/i;
+const ODD = ['90000\u00a010001', '90000\u202f10001', '90000\u201110001', '90000\u201310001', '90000 \u2014 10001', '90000\u221210001', '९००००\u2011१०००१', '९००००\u00a0१०००१', '90000\n10001', '90000\r\n  10001', '90000/10001', '90000,10001', '+91-90000 10001', '(+91) 90000.10001', '9 0 0 0 0 1 0 0 0 1', '90000\u200b10001', '9\u200d0000 1000\u20601', '90000_10001', '90000*10001', '90000:10001', '90000 | 10001', '90000\n> 10001', 'Call 234\u00a05678', 'Call 234\u20115678',
+  'asha @ example . com', 'asha at example dot com', 'asha[at]example[dot]com', 'asha (at) example (dot) com', 'asha at example.com', 'asha@example dot com', 'asha at the rate example dot com', 'ASHA AT EXAMPLE DOT COM', 'asha@\nexample.com', 'asha\u200b@example.com', 'asha@example.com', 'asha at gmail com', 'asha at Yahoo', 'asha @ rediffmail com'], LEAK = /\d{4}|gmail|yahoo|rediff|[०-९]{4}|9 0 0|asha|example/i;
 test('nor one written in an odd way, in any text', async () => {
   for (const odd of ODD) {
     const w = mailOffice(), r = reply(w, { lead: { name: `Demo ${odd} x` }, subject: `On ${odd} x`, body: `Write to ${odd} soon` }); w.db.prepare('UPDATE messages SET body=? WHERE lead_key=?').run(`Ours ${odd} x`, r.key); w.O.setSetting('identity', { legalName: `We ${odd} x` }); for (const k of ['services', 'proof', 'voice']) w.O.setSetting(k, `${k} ${odd} x`);
@@ -72,12 +72,17 @@ test('nor one written in an odd way, in any text', async () => {
   }
 });
 test('ordinary words stay as they are, and a long text is quick', async () => {
-  for (const body of ['Come and look at our shop. We open at 10.30.', 'Here since 1998, 12,000 smiles, 440022', 'We are at home.Please write. I work at home. In the evening I read', 'दुकान १९९८ पासून आहे, ४४००२२', 'Meet me @ 5 or look at it']) { const w = mailOffice(); reply(w, { body }); assert.equal((await list(w)).replies[0].they_said, body); }
+  for (const body of ['Come and look at our shop. We open at 10.30.', 'Here since 1998, 12,000 smiles, 440022', 'We are at home.Please write. I work at home. In the evening I read', 'We looked at it. Net result is good', 'दुकान १९९८ पासून आहे, ४४००२२', 'Meet me @ 5 or look at it']) { const w = mailOffice(); reply(w, { body }); assert.equal((await list(w)).replies[0].they_said, body); }
   const w = mailOffice(), r = reply(w); assert.equal((await save(w, r.id, { answer_needed: false, reason: 'त्यांनी फक्त "दुसऱ्या, र\u094d\u200dया" असे लिहिले' })).saved, true, 'a joiner is no phone number');
   for (const part of ['1 ', '1', ' ', 'a', 'a at ', 'a@', 'a.', '- ', 'a dot ', 'a@a.', '[at]', '1' + ' '.repeat(999), 'at ' + ' '.repeat(99)]) { const w = mailOffice(); reply(w, { body: part.repeat(Math.ceil(20_000 / part.length)) }); const from = performance.now(); await list(w); assert.ok(performance.now() - from < 1000, JSON.stringify(part.slice(0, 9))); }
 });
+test('a budget or a date is not called a phone number, so that Claude marks it', async () => {
+  for (const [body, seen] of [['Our budget is 50,000-60,000', 'Our budget is [number]'], ['Is 1,00,000 - 1,50,000 fine?', 'Is [number] fine?'], ['Rs 25,000/30,000', 'Rs [number]'], ['From 12/01/2027 - 20/01/2027', 'From [number]'], ['बजेट ५०,०००–६०,००० आहे', 'बजेट [number] आहे'], ['My number is 90000 10001.', 'My number is [number].']]) {
+    const w = mailOffice(); reply(w, { body }); const r = await list(w); assert.equal(r.replies[0].they_said, seen); assert.match(r.rules, /"\[number\]" is a number we hid.*must_check/);
+  }
+});
 test('their words are cut at 5,000 letters, after hiding', async () => {
-  const w = mailOffice(); reply(w, { body: `${'x'.repeat(4990)} 90000 10001 ${'y'.repeat(500)}` }); const { they_said } = (await list(w)).replies[0]; assert.equal(they_said.length, 5000); assert.match(they_said, /x \[phone\] y$/);
+  const w = mailOffice(); reply(w, { body: `${'x'.repeat(4990)} 90000 10001 ${'y'.repeat(500)}` }); const { they_said } = (await list(w)).replies[0]; assert.equal(they_said.length, 5000); assert.match(they_said, /x \[number\] $/);
 });
 test('what only Prospector knows stays there', async () => {
   const w = mailOffice(), r = reply(w, { lead: { website: 'https://demo.example', email: 'me@demo.example' } }); w.prospect('demo.example', { first_name: 'Secretname' }); w.b.customers.fill(); const all = JSON.stringify(await list(w)); assert.match(all, /Demo Hair/); assert.doesNotMatch(all, /Secretname|coaching|screenshot/); assert.equal((await save(w, r.id)).saved, true);
