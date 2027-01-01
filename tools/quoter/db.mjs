@@ -31,8 +31,9 @@ export const changes = [{ n: 1, name: 'quotes', up(db) {
   refuseBlocked(db, 'quotes');
 } }, { n: 2, name: 'chosen by the agent', up(db) {
   // begun_at: the first save of a person. chosen_json: what the agent chose and why, until a person saves. Nobody can tell who typed in the older ones, so they all count as begun
-  addColumns(db, 'quotes', [['begun_at', 'INTEGER'], ['chosen_json', 'TEXT']]); db.exec(`UPDATE quotes SET begun_at=created_at;
-    ${refuse('chosen', 'quotes', `NEW.chosen_json IS NOT NULL AND NEW.chosen_json IS NOT OLD.chosen_json AND (NEW.state<>'draft' OR OLD.begun_at IS NOT NULL)`, 'the agent only fills a quote nobody began')}`);
+  addColumns(db, 'quotes', [['begun_at', 'INTEGER'], ['chosen_json', 'TEXT']]);
+  if (db.prepare('SELECT 1 FROM quotes LIMIT 1').get()) db.exec('UPDATE quotes SET begun_at=created_at'); // an older trigger reads customers, so without that table even an empty update fails
+  db.exec(`${refuse('chosen', 'quotes', `NEW.chosen_json IS NOT NULL AND NEW.chosen_json IS NOT OLD.chosen_json AND (NEW.state<>'draft' OR OLD.begun_at IS NOT NULL)`, 'the agent only fills a quote nobody began')}`);
 } }];
 
 // An old copy doesn't know what left since. A quote without a number is approved again, one with a number keeps it, and a person looks first whether it left.

@@ -112,6 +112,7 @@ const lineOf = (v, max) => tidy(v, max + 1);
 export function save(b, id, { items, discount, state, gstin, address, subject, body }, user, chosen = null) {
   let q = mine(b, id, user); if (!q) return GONE; if (!isDraft(q) && q.state !== 'approved') return q.state === 'skipped' ? { error: 'This quote was skipped.' } : NUMBERED; const step = b.next.get(q.action_id, user); if (step?.doneAt) return { error: 'This job was closed meanwhile.' };
   const owner = user.role === 'owner', prices = pricesOf(b, q.brand_id), old = linesOf(b, q.id), had = old.find(l => !l.price_id), rows = [];
+  if (chosen && (q.state !== 'draft' || q.begun_at || q.chosen_json || old.length)) return { error: 'Somebody began this quote already.' };
   if (!Array.isArray(items) || items.length > LIMITS.items) return no(`Use at most ${LIMITS.items} items.`, 'items'); if (!Number.isInteger(discount) || discount < 0 || discount > 100) return no('A discount is a whole number from 0 to 100.', 'discount');
   for (const x of items) {
     if (!Number.isInteger(x?.qty) || x.qty < 1 || x.qty > LIMITS.qty) return no(`How many? Use a number from 1 to ${LIMITS.qty}.`, x?.own ? 'own-qty' : `qty-${x?.priceId}`);
@@ -125,7 +126,7 @@ export function save(b, id, { items, discount, state, gstin, address, subject, b
   const r = b.together(() => {
     const c = b.customers.get(q.customer_id, user), details = {}; if (where !== (stateNamed(c.state) ?? '')) details.state = where; if (gst !== (c.gstin ?? '')) details.gstin = gst; if (to !== (c.billingAddress ?? c.address ?? '')) details.billingAddress = to; // kept with the customer, so nobody types them again
     if (Object.keys(details).length) { const x = b.customers.change(c.id, details, user, 'quoter'); if (x.error) return x; }
-    const before = q.print, was = q.state; if (q.state === 'approved' && !chosen) set(b, 'quotes', q.id, CLEAR); // the agent never takes a yes back: the database refuses it
+    const before = q.print, was = q.state; if (q.state === 'approved') set(b, 'quotes', q.id, CLEAR);
     b.db.prepare('DELETE FROM quote_lines WHERE quote_id=?').run(q.id); for (const [i, l] of rows.entries()) b.db.prepare('INSERT INTO quote_lines (quote_id,place,price_id,name,qty,price_paise,tax_rate,sac) VALUES (?,?,?,?,?,?,?,?)').run(q.id, i, l.price_id, l.name, l.qty, l.price_paise, l.tax_rate, l.sac);
     set(b, 'quotes', q.id, { discount, ...(chosen ? { chosen_json: JSON.stringify(chosen) } : { begun_at: q.begun_at ?? b.now(), chosen_json: null }), ...((head !== q.subject || text !== q.body) && { subject: head, body: text, own_words: 1 }) }); q = sync(b, rowOf(b, q.id)); if (was === 'asking' && q.print !== before && !owner) set(b, 'quotes', q.id, CLEAR); return null; // other than what they asked approval for
   });
