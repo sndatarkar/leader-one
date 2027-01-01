@@ -100,7 +100,7 @@ test('settings go round, and the owner\'s addresses do what they say', async () 
   assert.match((await w.post('/emails/m1/preview', { body: 'Hello <b>there</b>' })).html, /&lt;b&gt;there/); assert.equal((await w.post('/pause')).code, 200); assert.equal((await w.get('/status')).paused, true); assert.equal((await w.post('/resume', {}, w.owner)).code, 200); assert.equal((await w.get('/results')).rows.length, 4);
 });
 test('switched off: no address, no job, no action for Claude. What was promised stays as a reminder', async () => {
-  const w = mailOffice(), who = w.person(); w.talked(who); const step = w.step(who); w.draft(); assert.deepEqual(w.tools.claude.list().map(t => t.name).sort(), ['businesses_to_write', 'followups_to_write', 'read_business', 'save_draft', 'save_followup']); w.O.setSetting('toolsOff', ['mailer']);
+  const w = mailOffice(), who = w.person(); w.talked(who); const step = w.step(who); w.draft(); assert.deepEqual(w.tools.claude.list().map(t => t.name).sort(), ['businesses_to_write', 'followups_to_write', 'read_business', 'replies_to_answer', 'save_answer', 'save_draft', 'save_followup']); w.O.setSetting('toolsOff', ['mailer']);
   assert.equal((await w.get('/status')).code, 404); assert.deepEqual(w.tools.claude.list(), []); assert.deepEqual(w.tools.today(w.gita).map(j => [j.id, j.reminder]), [[`step-${step}`, true]]); w.O.setSetting('toolsOff', []); assert.equal(w.jobs().length, 2);
 });
 test('Claude gets no address and no way to approve', async () => {

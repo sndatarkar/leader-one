@@ -124,12 +124,20 @@ function notHere(P, next, tools) {
   return `<p class="s">${P.esc(all)} not here yet, so this is saved as a reminder in Today.</p>`;
 }
 
-// Which button is green: Send answer once something is written, else Call. Never both
+// Which button is green: Send answer once something is written, else the step Claude suggests, else Call. Never two
 export function greenOne(j, st) {
   if (st.call) return 'save';
-  const form = j.label !== 'stop' && !going(j), call = j.label !== 'stop' && j.next.includes('call');
-  if (form && (!call || String(st.body ?? j.draft ?? '').trim())) return 'send';
-  return call ? 'call' : '';
+  const open = j.label !== 'stop', step = (open && [j.suggestion?.next, 'call'].find(t => j.next.includes(t))) || '';
+  if (open && !going(j) && (!step || String(st.body ?? j.draft ?? '').trim())) return 'send';
+  return step;
+}
+
+// What Claude suggests. It only stands here: a person puts it into the box, and sends it
+function suggested(P, s) {
+  if (!s) return '';
+  if (s.none) return `<div class="po">${P.msg('info', 'No answer needed', s.none)}<p class="s">Claude thinks so. You decide below.</p></div>`;
+  const theirs = s.language === 'mr' || s.language === 'hi';
+  return `<div class="po"><h3>Suggested</h3><div class="say"><p${theirs ? ` lang="${s.language}"` : ''}>${P.esc(s.text)}</p></div>${theirs ? `<p class="s">In English: ${P.esc(s.english)}</p>` : ''}<p class="s">Claude wrote this. Nothing is sent before you press Send answer.</p>${s.next ? `<p class="s">It suggests next: ${P.esc(P.STEP[s.next] ?? s.next)}.</p>` : ''}<div class="fl">${P.btn('Use this', { a: 'use' })}</div></div>`;
 }
 
 export function replyHtml(j, st, env) {
@@ -150,12 +158,12 @@ export function replyHtml(j, st, env) {
   if (stopped) h += P.msg('late', 'They asked us to stop', 'Nobody can email them from here.');
   else if (onWay) h += `<p>Your answer is on its way.</p>${onWay.status === 'approved' ? `<div class="acts">${btn('Take back', { a: 'back' })}</div>` : ''}`;
   else {
-    h += `<form novalidate class="po" data-f="answer">${field({ id: 'ml-answer', label: 'Your answer', type: 'textarea', value: body, help: 'Your signature is added at the end.', more: `maxlength="10000" rows="8" placeholder="Hello,"${lang(body)}` })}<div class="fl">${btn('Send answer', { a: 'send', kind: green === 'send' ? 'go' : '' })}${web(j.booking) ? btn('Offer a call', { a: 'book' }) : ''}${j.notes?.length && j.ending !== 'three_pointers' ? btn('Put in the three notes', { a: 'notes' }) : ''}</div></form>`;
+    h += `<form novalidate class="po" data-f="answer">${suggested(P, j.suggestion)}${field({ id: 'ml-answer', label: 'Your answer', type: 'textarea', value: body, help: 'Your signature is added at the end.', more: `maxlength="10000" rows="8" placeholder="Hello,"${lang(body)}` })}<div class="fl">${btn('Send answer', { a: 'send', kind: green === 'send' ? 'go' : '' })}${web(j.booking) ? btn('Offer a call', { a: 'book' }) : ''}${j.notes?.length && j.ending !== 'three_pointers' ? btn('Put in the three notes', { a: 'notes' }) : ''}</div></form>`;
     if (j.notes?.length && j.ending === 'offer_notes') h += '<p class="s">Your email offered them three notes. Check them against the website before you send.</p>';
   }
   h += `<h3>What did they mean?</h3><div class="fl" role="group" aria-label="What did they mean">${LABELS.map(([v, t]) => btn(t, { a: 'label', v, more: v === 'done' ? '' : `aria-pressed="${j.label === v}"` })).join('')}</div>`;
   if (!stopped && j.next.length) {
-    h += `<h3>What happens next?</h3><div class="fl">${j.next.map(t => btn(P.STEP[t] ?? t, { a: 'next', v: t, kind: t === 'call' && green === 'call' ? 'go' : '' })).join('')}</div>${notHere(P, j.next, env.tools)}`;
+    h += `<h3>What happens next?</h3><div class="fl">${j.next.map(t => btn(P.STEP[t] ?? t, { a: 'next', v: t, kind: green === t ? 'go' : '' })).join('')}</div>${notHere(P, j.next, env.tools)}`;
     if (st.call) {
       const today = new Date(env.now + IST).toISOString().slice(0, 10), first = new Date(env.now + IST + DAY).toISOString().slice(0, 10);
       h += `<h3>When do they want a call?</h3><form novalidate class="f" data-f="call"><div class="fr">${field({ id: 'ml-day', label: 'Day', type: 'date', value: st.date ?? first, more: `min="${today}"` })}${field({ id: 'ml-time', label: 'Time (you can leave it empty)', type: 'time', value: st.time })}</div><div class="fl">${btn('Save', { kind: 'go' })}${btn('Go back', { a: 'nocall' })}</div></form>`;
@@ -400,7 +408,7 @@ function reply(el, j, ctx, o) {
     st.body = value;
     const green = greenOne(j, st); // the colour moves without drawing again, so the cursor stays
     el.querySelector('[data-a="send"]')?.classList.toggle('go', green === 'send');
-    el.querySelector('[data-a="next"][data-v="call"]')?.classList.toggle('go', green === 'call');
+    for (const t of j.next) el.querySelector(`[data-a="next"][data-v="${t}"]`)?.classList.toggle('go', green === t);
   };
   el.onsubmit = e => {
     e.preventDefault();
@@ -426,6 +434,15 @@ function reply(el, j, ctx, o) {
     if (a === 'notes') {
       if (!text().trim()) return put(notesText(j.notes));
       return P.ask({ title: 'Replace what you wrote with the three notes?', yes: 'Replace', onYes: () => put(notesText(j.notes)) });
+    }
+    if (a === 'use') {
+      const words = j.suggestion.text, use = () => { put(words); P.toast('The suggestion is in your answer'); };
+      if (!text().trim() || text() === words) return use();
+      return P.ask({
+        title: 'Replace what you wrote with the suggestion?', yes: 'Replace',
+        // the closing dialog gives the focus back to "Use this", so it goes to the box after that
+        onYes: form => { use(); form.closest('dialog').addEventListener('close', () => focus('#ml-answer'), { once: true }); },
+      });
     }
     if (a === 'label') {
       if (v !== 'stop') return label(v);

@@ -1,21 +1,20 @@
 // What waits for a person, and Mailer's lists. A job's id: reply-9, email-12, follow-3 (3: the first email it follows, so the
 // id stays when the follow-up is written), step-5, problem-m12, problem-o7.
 import { RAJMUDRA } from '../../base/brands.mjs';
-import { bySource, visible } from '../../base/customers.mjs';
-import { findCheck } from '../../base/dnc.mjs';
-import { findsOf, haltedLeads } from '../../base/old-work.mjs';
+import { visible } from '../../base/customers.mjs';
+import { findsOf } from '../../base/old-work.mjs';
 import { startOfIndiaDay } from '../../base/policy.mjs';
 import { listEmails } from './drafts.mjs';
 import { followupsDue, nth, numberOf, openFollowup } from './followups.mjs';
 import { draftOf, mailOf, message, notOurs, openStep, read, readReply, STATE } from './mails.mjs';
 import { canSend, isHeld, sendingState, sentToday, todaysCap } from './queue.mjs';
-import { listReplies } from './replies.mjs';
+import { listReplies, reachable } from './replies.mjs';
 
 const DAY = 86_400_000, OPEN = 5, LIMIT = 100; // so many emails to approve have a line of their own
 const ours = (kind) => kind === 'first' || kind.startsWith('followup');
 
 export function jobs(b, user) {
-  const now = b.now(), halted = haltedLeads(b), isBlocked = findCheck(b), { live } = sendingState(b), out = [];
+  const now = b.now(), may = reachable(b, user), { live } = sendingState(b), out = [];
   const steps = b.next.open({ tool: 'mailer', user }).filter(s => s.type === 'email'), taken = new Set();
   for (const s of steps) {
     const job = { id: `step-${s.id}`, type: 'email', customerId: s.customerId, brandId: s.brandId, title: s.name, line: s.line ?? 'Write an email', note: s.note, dueAt: s.dueAt, when: s.when };
@@ -30,8 +29,8 @@ export function jobs(b, user) {
   const due = followupsDue(b, now).filter(f => !live || f.due_at < startOfIndiaDay(now) + DAY), finds = findsOf(b, [...mails, ...replies, ...due].map(x => x.lead_key));
   // the customer or the find, or null: someone who said no waits for nothing
   const who = (key, email) => {
-    const id = bySource(b, 'leader', String(key)), rows = id ? visible(b, id, user) : [], l = finds.get(key);
-    return rows.some(c => c.never_at) || ['never', 'notfit'].includes(halted.get(key)) || isBlocked({ ...l, email }) ? null : { customerId: rows[0]?.id ?? null, brandId: RAJMUDRA, title: rows[0]?.name ?? l?.name ?? email };
+    const l = finds.get(key), rows = may(key, email, l);
+    return rows && { customerId: rows[0]?.id ?? null, brandId: RAJMUDRA, title: rows[0]?.name ?? l?.name ?? email };
   };
   for (const r of replies) { const c = who(r.lead_key, r.from_email); if (c) out.push({ id: `reply-${r.id}`, type: 'reply', ...c, brandId: b.email.answers(r)?.brand_id ?? RAJMUDRA, line: 'They replied', mark: 'Reply', said: String(r.body ?? '').slice(0, 2000), dueAt: r.received_at, when: 'day', ...(r.test && { folded: 'Answers to your tests', idle: true }) }); }
 
