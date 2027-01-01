@@ -1,6 +1,7 @@
-// What the Claude app may do in Quoter: write the email that asks about a quote. It never sees a price, a phone number or an address,
-// can't change a quote, approve or send. A person approves every email.
+// What the Claude app may do in Quoter: write the email that asks about a quote, and choose the items of one nobody began (fill.mjs). It never sees a price, a phone number or an address,
+// can't change a quote a person began, approve or send. A person approves every email.
 import { countWords, inScript, LINK, madeUpNumber, pushy } from '../../base/words.mjs';
+import { fillTools } from './fill.mjs';
 import { langOf, nextMail, notOurs, rowOf, saveMail, TEAM, textsOf } from './quotes.mjs';
 import { dayStart, LIMITS, longDay, PRICE } from './rules.mjs';
 
@@ -38,5 +39,6 @@ export function quoterTools(b) {
     { name: 'save_quote_followup', title: 'Save a quote follow-up', annotations: { readOnlyHint: false, destructiveHint: false }, description: 'Saves the email that asks about one quote as a draft in Quoter. A person approves it. The quote and its price are never changed, and nothing is sent. If it is refused, fix what it says and try again.',
       inputSchema: { type: 'object', required: ['id', 'body'], properties: { id: { type: 'integer', description: 'The id from quotes_to_follow.' }, body: { type: 'string', description: `The email, at most ${LIMITS.words} words.` } } },
       run(a) { const x = quotesToAsk(b).find(y => y.shown.id === a.id); if (!x) return { error: 'This quote is not on the list any more. Leave it out.' }; const wrong = check(x, a.body); if (wrong) return { error: wrong }; const r = saveMail(b, x.q.id, { subject: x.m.subject, body: a.body }, TEAM, 'claude'); return r.error ? { error: r.error } : { ok: true, saved: x.shown.name }; } },
+    ...fillTools(b),
   ];
 }

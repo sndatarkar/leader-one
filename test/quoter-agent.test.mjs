@@ -1,0 +1,103 @@
+// What the agent may do in Quoter: choose the items of a quote nobody began, with the words they rest on. Never a price, never over a person.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { allTools } from '../base/tools.mjs';
+import { itemNumber, noMoney, quotesToFill } from '../tools/quoter/fill.mjs';
+import { ofStep, rowOf, save, TEAM } from '../tools/quoter/quotes.mjs';
+import { MEET, RAJ } from './helpers/base.mjs';
+import { mailOffice } from './helpers/mail.mjs';
+
+const { found } = await allTools(), only = found.filter(f => ['mailer', 'quoter'].includes(f.id)), SAID = 'We want a website and two reels. Call 90000 12345 or asha@sample.example. Budget ₹20,000, 10% less is better.', GONE = /not on the list any more/, WRONG = '27ABCDE1234F1Z5';
+async function desk() {
+  const w = mailOffice({ only }), call = (method, p, body, as = w.owner) => w.tools.answer(as, method, new URL('http://localhost/api/' + p), async () => JSON.stringify(body ?? {})).then(r => r.data), claude = async (name, a = {}) => { const r = await w.tools.claude.call(name, a); return r?.content ? JSON.parse(r.content[0].text) : r; };
+  const price = async (d) => (await call('POST', 'base/brands/1/prices', { taxRate: 18, sac: '998314', on: true, ...d })).prices, list = () => w.b.brands.own(RAJ).prices, num = (i) => itemNumber(i + 1, list()[i]);
+  await price({ name: 'Website with 5 pages', pricePaise: 1_876_500 }); await price({ name: 'Reel', pricePaise: 432_100 });
+  const ask = (note = SAID, d = {}, who = w.person({ state: 'Goa', address: '1 Sample Road' })) => ({ customer: who, step: w.step(who, { type: 'quote', line: 'Wants a quote', note, ...d }) });
+  const fill = () => claude('quotes_to_fill'), put = (id, items, more = {}) => claude('save_quote_items', { id, items, ...more }), one = (i = 0, d = {}) => ({ item: num(i), qty: 1, because: 'We want a website', ...d });
+  const open = (step) => call('GET', `quoter/jobs/${step}`), person = async (step, d = {}) => call('POST', `quoter/quotes/${(await open(step)).id}`, { items: [], discount: 0, state: 'Goa', gstin: '', address: '1 Sample Road', ...d });
+  const dump = () => JSON.stringify(['quotes', 'quote_lines', 'customers', 'customer_contacts', 'next_actions'].map(t => w.db.prepare(`SELECT * FROM ${t}`).all())), refs = () => quotesToFill(w.b).map(x => x.ref);
+  const refused = async (id, items, re, more) => { const was = dump(), r = await put(id, items, more); assert.match(r.error ?? 'taken', re, JSON.stringify([items, more])); assert.doesNotMatch(r.error, /₹|18,?765|4,?321/); assert.equal(dump(), was, 'nothing stays'); };
+  return { ...w, call, claude, price, list, num, askFor: ask, fill, put, one, open, human: person, dump, refs, refused, lines: (q) => w.db.prepare('SELECT * FROM quote_lines WHERE quote_id=? ORDER BY place').all(q) };
+}
+
+test('Claude gets what was said and the names, and no price, total, discount or tax', async () => {
+  const w = await desk(), a = w.askFor(), say = (d) => w.b.history.add({ customerId: a.customer, brandId: RAJ, tool: 'caller', user: w.gita, ...d }); await w.price({ name: 'Photos for ₹4,321 or 5000 views, 90000 54321', pricePaise: 777_700 }); w.clock.add(1000);
+  say({ what: 'reply', text: 'Re: hello', said: 'आम्हाला ५०,००० रुपयांत वेबसाइट हवी. Or 45000 by 2027?' }); w.clock.add(1000); say({ what: 'call', text: 'Talked about a logo' }); say({ what: 'call', text: 'No answer. Rang twice' }); say({ what: 'quote_sent', text: 'Quote RM7', amountPaise: 1_876_500 }); say({ what: 'note', text: 'A test', test: true }); say({ what: 'note', text: 'For the other brand', brandId: MEET });
+  const r = await w.fill(), t = JSON.stringify(r), [q] = r.quotes; assert.equal(r.quotes.length, 1); assert.equal(r.more, 0); assert.ok(r.rules); assert.equal(r.left_to_a_person, undefined); assert.equal(q.id, a.step); assert.deepEqual(Object.keys(q), ['id', 'name', 'said', 'items']);
+  assert.doesNotMatch(JSON.stringify(r.quotes), /₹|%|18,?765|4,?321|1876500|432100|998314|20,?000|45000|५०|90000|54321|@|taxRate|discount/i); assert.doesNotMatch(t, /18,?765|998314|RM7|Rang twice|A test|other brand/);
+  assert.deepEqual(q.said.map(s => s.who), ['we', 'we', 'we', 'customer']); assert.equal(q.said[2].text, 'Talked about a logo'); assert.match(q.said[3].text, /^आम्हाला \[amount\] वेबसाइट हवी\. Or \[amount\] by 2027\?$/); assert.match(q.said[1].text, /\[phone\] or \[email\]\. Budget \[amount\], \[amount\] less/); assert.match(q.said[3].when, /^21 December 2026$/);
+  assert.deepEqual(q.items, [{ item: w.num(0), name: 'Website with 5 pages' }, { item: w.num(1), name: 'Reel' }, { item: w.num(2), name: 'Photos for [amount] or 5000 views, [phone]' }]);
+});
+test('money is hidden however it is written, and other numbers stay', () => {
+  for (const s of ['₹20,000', 'Rs. 500', 'rs 1,50,000/-', 'INR 900', '500 rupees', '५०० रुपये', '५०० रु.', '10%', '१० टक्के', '10 प्रतिशत', '20k', '20 K', '5-10k', '₹20,000-25,000', '5 to 10 thousand', '1.5 lakh', '2 crore', '२० हजार', '20 हज़ार रुपये', '३ लाख', '2 कोटी', '2 करोड़', '900/-', 'twenty thousand', 'twenty five thousand rupees', 'दहा हजार रुपये', 'दोन लाखांत']) for (const inName of [false, true]) assert.equal(noMoney(`for ${s} now`, inName), 'for [amount] now', s);
+  for (const s of ['20,000', '45000', '४५०००', '1,50,000', '18.765']) { assert.equal(noMoney(`for ${s} now`), 'for [amount] now', s); assert.equal(noMoney(`for ${s} now`, true), `for ${s} now`, 'a name keeps it'); }
+  for (const s of ['5 pages', '२ वेबसाइट', 'since 2019', 'at 10.30', 'on 25.12.2026', '20 kg', '24x7', '3-4 websites', 'two websites', 'किती रुपये', '5 logos']) assert.equal(noMoney(`for ${s} now`), `for ${s} now`, s);
+  assert.equal(noMoney('5 reels at ₹2000 each'), '5 reels at [amount] each'); assert.equal(noMoney('for 5 ₹2000 each'), 'for 5 [amount] each');
+});
+test('looking writes nothing', async () => {
+  const w = await desk(), a = w.askFor(), was = w.dump(); w.db.exec('PRAGMA query_only=ON'); const refs = w.refs(), r = await w.fill(); w.db.exec('PRAGMA query_only=OFF'); assert.deepEqual(refs, [`quote:${a.step}`]); assert.equal(r.quotes[0].id, a.step); assert.equal(w.count('quotes'), 0); assert.equal(w.dump(), was);
+  assert.equal((await w.claude('quotes_to_fill', { count: 1 })).more, 0); w.askFor(); w.askFor(); const two = await w.claude('quotes_to_fill', { count: 1 }); assert.deepEqual([two.quotes.length, two.more], [1, 2]);
+});
+test('who waits: an open step, somebody said something, and there is a price list', async () => {
+  const w = await desk(); w.askFor(null, { line: 'Write the quote' }); w.askFor(null, { line: 'New version of quote RM1' }); w.askFor(null, { line: null }); assert.deepEqual(w.refs(), []); assert.match((await w.fill()).say, /No quote/); const a = w.askFor(null), b = w.askFor(SAID, { brandId: null }); assert.deepEqual(w.refs(), [`quote:${a.step}`, `quote:${b.step}`]);
+  await w.open(a.step); assert.equal(w.refs().length, 2, 'opening is not beginning'); w.b.next.done(b.step, 'x', w.owner); assert.equal(w.refs().length, 1); for (const p of w.list()) await w.price({ ...p, on: false }); assert.deepEqual(w.refs(), []);
+});
+test('the code fills in name, price, tax and SAC', async () => {
+  const w = await desk(), a = w.askFor(), r = await w.put(a.step, [w.one(), { item: w.num(1), qty: 2, because: 'two reels' }], { missing: ['A logo'] }); assert.deepEqual(r, { ok: true, saved: w.b.customers.get(a.customer, TEAM).name, check_the_number: ['Website with 5 pages'] });
+  const q = ofStep(w.b, a.step); assert.deepEqual(w.lines(q.id).map(l => [l.price_id, l.name, l.qty, l.price_paise, l.tax_rate, l.sac]), w.list().map((p, i) => [p.id, p.name, i + 1, p.pricePaise, p.taxRate, p.sac]));
+  assert.deepEqual(JSON.parse(q.chosen_json), { at: w.clock.t, items: [{ id: w.list()[0].id, because: 'We want a website', check: true }, { id: w.list()[1].id, because: 'two reels', check: false }], missing: ['A logo'] }); assert.equal(q.begun_at, null);
+  const s = await w.open(a.step); assert.equal(s.problem, null); const y = await w.call('POST', `quoter/quotes/${q.id}/approve`, { seen: s.seen }); assert.ok(y.ok, y.error); assert.equal(rowOf(w.b, q.id).state, 'approved');
+});
+test('nothing of the customer is lost', async () => {
+  const w = await desk(), a = w.askFor(); w.b.customers.change(a.customer, { state: 'Maharashtra', gstin: WRONG, billingAddress: '2 Demo Lane, Nagpur' }, w.owner); w.db.prepare(`UPDATE customers SET billing_address='2  Demo Lane,  Nagpur' WHERE id=?`).run(a.customer); const row = () => JSON.stringify(w.db.prepare('SELECT * FROM customers ORDER BY id').all()), was = row();
+  assert.ok((await w.put(a.step, [w.one()])).ok); assert.equal(row(), was); const q = ofStep(w.b, a.step); assert.deepEqual([q.state_name, q.gstin, q.address], ['Maharashtra', WRONG, '2  Demo Lane,  Nagpur']);
+  const other = w.askFor(SAID, {}, w.person({ state: 'Goa', address: '3 Sample Road' })), o = await w.open(other.step), then = row(); w.db.prepare('UPDATE quotes SET discount=15 WHERE id=?').run(o.id); const r = save(w.b, o.id, { items: [{ priceId: w.list()[1].id, qty: 1 }], discount: 15, state: o.stateName, gstin: o.gstin, address: o.address }, TEAM, { at: 1, items: [], missing: [] }); assert.ok(r.ok, r.error); assert.equal(rowOf(w.b, o.id).discount, 15); assert.equal(row(), then);
+  const empty = w.askFor(SAID, {}, w.person()); const before = row(); assert.ok((await w.put(empty.step, [w.one()])).ok); assert.equal(row(), before);
+});
+test('a wrong GST number that is there already', async () => {
+  const w = await desk(), a = w.askFor(); w.b.customers.change(a.customer, { gstin: WRONG }, w.owner); assert.deepEqual(w.refs(), []); const r = await w.fill(), why = /from Maharashtra, not from Goa/; assert.deepEqual(r.quotes, []); assert.equal(r.left_to_a_person.length, 1); assert.match(r.left_to_a_person[0].why, why); assert.match(r.left_to_a_person[0].name, /^Sample Studio/);
+  await w.refused(a.step, [w.one()], why); assert.equal(w.count('quotes'), 0); assert.match((await w.open(a.step)).gstProblem, why);
+});
+test('an item that isn\'t on the list', async () => {
+  const w = await desk(), a = w.askFor(), first = w.num(0), at = (item) => [w.one(0, { item })]; for (const item of [99999, 0, -1, 1.5, String(first), null, undefined]) await w.refused(a.step, at(item), /not on the list/); await w.refused(a.step, [null], /not on the list/); await w.refused(a.step, [w.one(), w.one()], new RegExp(`${first}.*twice`));
+  const [site] = w.list(); await w.price({ ...site, on: false }); await w.refused(a.step, at(first), new RegExp(`${first}.*not on the list`)); await w.price({ ...site, name: 'Website with 6 pages' }); await w.refused(a.step, at(first), /not on the list/);
+  await w.price(site); await w.price({ ...site, on: false }); await w.price({ ...site, pricePaise: 2_222_200 }); assert.equal(w.num(0), first); assert.ok((await w.put(a.step, at(first))).ok); assert.equal(w.lines(1)[0].price_paise, 2_222_200);
+});
+test('the shape of what is saved', async () => {
+  const w = await desk(), a = w.askFor(); for (const qty of [0, 100, 1.5, '2', null]) await w.refused(a.step, [w.one(0, { qty })], /1 to 99/); for (const items of [undefined, 'x', Array(13).fill(w.one())]) await w.refused(a.step, items, /at most 12/); await w.refused(a.step, [], /Leave this quote out/); await w.refused(999, [w.one()], GONE);
+});
+test('because is copied word for word', async () => {
+  const w = await desk(), a = w.askFor('We want a website.\nTwo  reels too, 10.30 is fine'); for (const because of ['They need a shop', 'We want a web', 'e want a website', 'Wants a quote We want a website', '', '  ', 'We', null, 5, '30 is fine', 'x'.repeat(201)]) await w.refused(a.step, [w.one(0, { because })], new RegExp(`${w.num(0)}: because`));
+  assert.ok((await w.put(a.step, [w.one(0, { because: ' website. Two reels\n too ' })])).ok); const m = w.askFor('फक्त ₹500 मध्ये वेबसाइटची गरज'); await w.refused(m.step, [w.one(0, { because: 'वेबसाइट' })], /because/); await w.refused(m.step, [w.one(0, { because: '[amount]' })], /because/); assert.ok((await w.put(m.step, [w.one(0, { because: 'वेबसाइटची गरज' })])).ok);
+});
+test('a number nobody said is 1 and marked', async () => {
+  const w = await desk(); for (const [because, i, qty, out, check] of [['two websites', 1, 2, 2, false], ['दोन वेबसाइट', 1, 2, 2, false], ['२ वेबसाइट', 1, 2, 2, false], ['a website with 5 pages', 0, 5, 1, true], ['5 websites with 5 pages', 0, 5, 5, false], ['3-4 websites', 1, 3, 1, true], ['call after 10.30', 1, 10, 1, true], ['two websites', 1, 3, 1, true], ['a website', 1, 1, 1, true], ['one website', 1, 1, 1, false], ['एक वेबसाइट', 1, 1, 1, false], ['एकदा बोलू', 1, 1, 1, true], ['1 website', 1, 1, 1, false], ['12 reels', 1, 12, 12, false], ['12 reels', 1, 2, 1, true]]) {
+    const a = w.askFor(`Hello, ${because}, thanks`), r = await w.put(a.step, [w.one(i, { because, qty })]); assert.ok(r.ok, r.error); const q = ofStep(w.b, a.step); assert.deepEqual([w.lines(q.id)[0].qty, JSON.parse(q.chosen_json).items[0].check, r.check_the_number.length], [out, check, check ? 1 : 0], because);
+  }
+});
+test('never one a person began, never an approved one', async () => {
+  const w = await desk(), set = (sql) => async (s) => { const q = await w.open(s); w.db.prepare(`UPDATE quotes SET ${sql} WHERE id=?`).run(q.id); }, item = () => [{ priceId: w.list()[0].id, qty: 1 }], post = async (s, p, body) => { const r = await w.call('POST', `quoter/quotes/${(await w.open(s)).id}/${p}`, body ?? { seen: (await w.open(s)).seen }); assert.ok(r.ok, r.error); };
+  for (const [what, go] of Object.entries({ 'no item': (s) => w.human(s), 'a discount': (s) => w.human(s, { discount: 10 }), asking: async (s) => { await w.human(s, { items: item() }); await post(s, 'ask'); }, approved: async (s) => { await w.human(s, { items: item() }); await post(s, 'approve'); }, skipped: async (s) => post(s, 'skip', { reason: 'other' }), 'look first': set('look_first=1'), 'only a discount': set('discount=5'), 'own words': set('own_words=1') })) {
+    const a = w.askFor(); assert.equal(w.refs().length, 1, what); await go(a.step); assert.deepEqual(w.refs(), [], what); assert.deepEqual((await w.fill()).quotes, []); await w.refused(a.step, [w.one()], GONE);
+  }
+});
+test('saved is not work again', async () => {
+  const w = await desk(), a = w.askFor(), b = w.askFor(); assert.ok((await w.put(a.step, [w.one()])).ok); assert.deepEqual(w.refs(), [`quote:${b.step}`]); const r = await w.put(b.step, [], { missing: ['A logo'] }); assert.deepEqual(r.check_the_number, []); assert.ok(r.ok, r.error); assert.deepEqual(w.refs(), []); for (const x of [a, b]) await w.refused(x.step, [w.one()], GONE);
+});
+test('people we may not write to', async () => {
+  const w = await desk(), a = w.askFor(), b = w.askFor(), c = w.askFor(), d = w.askFor(); w.b.dnc.block(a.customer, 'asked', w.owner); w.db.prepare(`UPDATE customers SET tool='prospector' WHERE id=?`).run(b.customer); w.db.prepare('UPDATE next_actions SET brand_id=? WHERE id=?').run(MEET, c.step);
+  const secret = w.person(); w.db.prepare(`UPDATE customers SET tool='prospector' WHERE id=?`).run(secret); w.db.prepare('UPDATE customers SET joined_to=? WHERE id=?').run(secret, d.customer); assert.deepEqual(w.refs(), []); const r = await w.fill(); assert.deepEqual([r.quotes, r.left_to_a_person], [[], undefined]); for (const x of [a, b, c, d]) await w.refused(x.step, [w.one()], GONE);
+});
+test('after a restored backup only new steps', async () => {
+  const w = await desk(), a = w.askFor(); w.clock.add(1000); w.b.setSetting('quoterRestoredAt', w.clock.t); w.clock.add(1000); const b = w.askFor(); assert.deepEqual(w.refs(), [`quote:${b.step}`]); await w.refused(a.step, [w.one()], GONE);
+});
+test('missing is checked too', async () => {
+  const w = await desk(), a = w.askFor(); for (const [m, re] of [['A logo for ₹5,000', /price/], ['A logo for 5k', /price/], ['10% off', /price/], ['A discount', /price/], ['Call 90000 12345', /phone/], ['Write to a@sample.example', /phone/], ['Like www.sample.example', /link/], ['A [logo]', /bracket/], ['7 logos', /number/], ['', /letters/], ['5', /letters/], [5, /letters/], ['x'.repeat(121), /letters/]]) await w.refused(a.step, [w.one()], re, { missing: [m] });
+  for (const missing of ['A logo', Array(6).fill('A logo')]) await w.refused(a.step, [w.one()], /at most 5/, { missing }); assert.ok((await w.put(a.step, [], { missing: ['Two  logos'] })).ok); assert.deepEqual(JSON.parse(ofStep(w.b, a.step).chosen_json).missing, ['Two logos']);
+});
+test('if save refuses, not even an empty quote stays', async () => {
+  const w = await desk(), a = w.askFor(); w.db.prepare('UPDATE customers SET billing_address=? WHERE id=?').run('a'.repeat(500), a.customer); await w.refused(a.step, [w.one()], /at most 400/); assert.equal(w.count('quotes'), 0);
+});
+test('an approval of what was there before is refused', async () => {
+  const w = await desk(), a = w.askFor(), old = await w.open(a.step); assert.ok((await w.put(a.step, [w.one()])).ok); const r = await w.call('POST', `quoter/quotes/${old.id}/approve`, { seen: old.seen }); assert.match(r.error, /changed since/); assert.equal(rowOf(w.b, old.id).state, 'draft');
+});

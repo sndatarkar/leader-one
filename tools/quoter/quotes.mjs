@@ -13,7 +13,8 @@ const GONE = { error: "Can't find that quote." }, NEVER = { error: 'This custome
 export const TEAM = { id: -1, role: 'gtm_engineer', active: 1 }; // the whole team sees a quote, so it rests only on what all of them may see
 const DAY = 86_400_000, no = (error, box) => ({ error, ...(box && { box }) }), hash = (s) => crypto.createHash('sha256').update(s).digest('hex');
 export const rowOf = (b, id) => b.db.prepare('SELECT * FROM quotes WHERE id=?').get(Number(id) || 0) ?? null;
-const ofStep = (b, stepId) => b.db.prepare('SELECT * FROM quotes WHERE action_id=?').get(stepId) ?? null, linesOf = (b, id) => b.db.prepare('SELECT * FROM quote_lines WHERE quote_id=? ORDER BY place').all(id);
+export const ofStep = (b, stepId) => b.db.prepare('SELECT * FROM quotes WHERE action_id=?').get(stepId) ?? null;
+export const linesOf = (b, id) => b.db.prepare('SELECT * FROM quote_lines WHERE quote_id=? ORDER BY place').all(id);
 const mine = (b, id, user) => { const q = rowOf(b, id); return q && b.customers.get(q.customer_id, user) && !secret(b, q.customer_id) ? q : null; };
 const set = (b, table, id, d) => b.db.prepare(`UPDATE ${table} SET ${Object.keys(d).map(k => `${k}=?`)} WHERE id=?`).run(...Object.values(d), id);
 export const notOurs = (b, step) => (secret(b, step.customerId) ? 'Only Prospector may write to this customer' : step.type !== 'quote' && !rowOf(b, step.ref) ? 'It belongs to no quote here' : null);
@@ -33,8 +34,8 @@ const isDraft = (q) => ['draft', 'asking'].includes(q.state);
 
 // ---------- a draft follows what we know now: the price list, the customer's details, the terms and the day ----------
 const printOf = (q, lines) => hash(JSON.stringify([lines.map(l => [l.name, l.qty, l.price_paise, l.tax_rate, l.sac]), q.discount, q.state_name, q.gstin, q.address, q.valid_until, q.terms, q.subject, q.body]));
-const pricesOf = (b, brandId) => b.brands.own(brandId).prices ?? [];
-function sync(b, q) {
+export const pricesOf = (b, brandId) => b.brands.own(brandId).prices ?? [];
+export function sync(b, q) {
   if (!isDraft(q)) return q; const c = b.customers.get(q.customer_id, TEAM), s = settings(b), prices = pricesOf(b, q.brand_id), lang = langOf(c), valid_until = dayStart(b.now()) + s.days * DAY;
   return b.together(() => {
     for (const l of linesOf(b, q.id)) { const p = l.price_id && prices.find(x => x.id === l.price_id && x.on); if (p && (p.name !== l.name || p.pricePaise !== l.price_paise || p.taxRate !== l.tax_rate || p.sac !== l.sac)) b.db.prepare('UPDATE quote_lines SET name=?, price_paise=?, tax_rate=?, sac=? WHERE quote_id=? AND place=?').run(p.name, p.pricePaise, p.taxRate, p.sac, q.id, l.place); }
@@ -53,7 +54,7 @@ function unready(b, q) {
 
 // ---------- reading ----------
 const loose = (q) => !!q && ['approved', 'issued'].includes(q.state); // its step was closed elsewhere, but the quote isn't finished
-function draftFor(b, step, user, more = {}) {
+export function draftFor(b, step, user, more = {}) {
   const now = b.now(), brandId = step.brandId ?? RAJMUDRA;
   b.db.prepare('INSERT INTO quotes (ref,action_id,customer_id,brand_id,valid_until,user_id,created_at,discount,replaces_id) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING').run(crypto.randomUUID(), step.id, step.customerId, brandId, dayStart(now) + settings(b).days * DAY, user?.id > 0 ? user.id : null, now, more.discount ?? 0, more.replaces ?? null);
   return ofStep(b, step.id);
@@ -124,7 +125,7 @@ export function save(b, id, { items, discount, state, gstin, address, subject, b
   const where = String(state ?? ''), gst = tidy(gstin, 30).toUpperCase().replace(/\s/g, ''), to = lineOf(address, LIMITS.address); if (where && !Object.values(STATES).includes(where)) return no('Choose a state from the list.', 'state'); const wrong = gstWrong(gst, where); if (wrong) return no(wrong, 'gstin'); if (to.length > LIMITS.address) return no(`Use at most ${LIMITS.address} letters.`, 'address');
   const head = subject === undefined ? q.subject : lineOf(subject, LIMITS.subject), text = body === undefined ? q.body : String(body).replace(/\r\n?/g, '\n').trim(); if (!head || head.length > LIMITS.subject) return no(`Write a subject of at most ${LIMITS.subject} letters.`, 'subject'); if (!text || text.length > LIMITS.body) return no(`Write an email of at most ${LIMITS.body} letters.`, 'body');
   const r = b.together(() => {
-    const c = b.customers.get(q.customer_id, user), details = {}; if (where !== (stateNamed(c.state) ?? '')) details.state = where; if (gst !== (c.gstin ?? '')) details.gstin = gst; if (to !== (c.billingAddress ?? c.address ?? '')) details.billingAddress = to; // kept with the customer, so nobody types them again
+    const c = b.customers.get(q.customer_id, user), details = {}; if (where !== (stateNamed(c.state) ?? '')) details.state = where; if (gst !== (c.gstin ?? '')) details.gstin = gst; if (to !== lineOf(c.billingAddress ?? c.address, LIMITS.address)) details.billingAddress = to; // kept with the customer, so nobody types them again
     if (Object.keys(details).length) { const x = b.customers.change(c.id, details, user, 'quoter'); if (x.error) return x; }
     const before = q.print, was = q.state; if (q.state === 'approved') set(b, 'quotes', q.id, CLEAR);
     b.db.prepare('DELETE FROM quote_lines WHERE quote_id=?').run(q.id); for (const [i, l] of rows.entries()) b.db.prepare('INSERT INTO quote_lines (quote_id,place,price_id,name,qty,price_paise,tax_rate,sac) VALUES (?,?,?,?,?,?,?,?)').run(q.id, i, l.price_id, l.name, l.qty, l.price_paise, l.tax_rate, l.sac);
