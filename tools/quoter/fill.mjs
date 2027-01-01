@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { RAJMUDRA } from '../../base/brands.mjs';
 import { reached } from '../../base/history.mjs';
 import { LINK, madeUpNumber, plain } from '../../base/words.mjs';
-import { addressWrong, draftFor, linesOf, notOurs, ofStep, pricesOf, save, sync, TEAM } from './quotes.mjs';
+import { addressWrong, draftFor, linesOf, notOurs, ofStep, parted, pricesOf, save, sync, TEAM } from './quotes.mjs';
 import { gstWrong, LIMITS, longDay, PRICE, ranOut, stateNamed } from './rules.mjs';
 
 const COUNT = 5, LINES = 10, RAW = 3000, LETTERS = 1500, BECAUSE = 200, MISSING = { texts: 5, letters: 120 }, GONE = { error: 'This quote is not on the list any more. Leave it out.' };
@@ -53,10 +53,10 @@ const line = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim()
 const cut = (s, max) => (s.length <= max ? s : s.slice(0, max).replace(/\s\S*$|(?<!\s\S*)[\p{L}\p{M}\p{N}]+$/u, '').replace(/[\p{Nd}\s.,()+/₹-]+$/u, ''));
 // Its place in the price list, which never moves, and 4 digits of what it is. So the number of an item that was renamed since is refused
 export const itemNumber = (place, { id, name }) => Number(`${place}${String(parseInt(crypto.createHash('sha256').update(JSON.stringify([id, name])).digest('hex').slice(0, 8), 16) % 10_000).padStart(4, '0')}`);
-const begun = (b, q) => q.state !== 'draft' || q.begun_at || q.chosen_json || q.look_first || q.discount || q.own_words || linesOf(b, q.id).length > 0;
+const begun = (b, q, c) => q.begun_at || q.look_first || q.discount || q.own_words || (!parted(q, c) && (q.state !== 'draft' || q.chosen_json || linesOf(b, q.id).length > 0));
 // What they want is in another quote that still goes on, such as after two customers were joined: their notes are in this step too then. "joined": that step opens again in a moment
 const filled = (b, ids, brandId) => b.db.prepare(`SELECT * FROM quotes q WHERE brand_id=? AND state IN ('draft','asking','approved','issued','sent') AND customer_id IN (SELECT value FROM json_each(?)) AND (chosen_json IS NOT NULL OR EXISTS (SELECT 1 FROM quote_lines WHERE quote_id=q.id))`).all(brandId, JSON.stringify(ids))
-  .some(q => { if (q.state === 'sent') return !ranOut(q.valid_until, b.now()); const s = b.next.get(q.action_id, TEAM); return !!s && (!s.doneAt || s.how === 'joined'); });
+  .some(q => { if (parted(q, b.customers.get(q.customer_id, TEAM))) return false; if (q.state === 'sent') return !ranOut(q.valid_until, b.now()); const s = b.next.get(q.action_id, TEAM); return !!s && (!s.doneAt || s.how === 'joined'); });
 // The words of a text, with its numbers as numbers: "10k", "ten" and "10" too. "pages" and "page" are one word
 const wordsOf = (s) => s.normalize('NFC').toLowerCase().replaceAll('#', ' ').replace(WORTH, m => ` #${worths(m)[0]} `).split(/[^\p{L}\p{M}\p{N}#.]+/u).map(w => w.replace(/\.+$/, '')).filter(Boolean).map(w => { if (w.startsWith('#')) return Number(w.slice(1)); const [n] = numbers(w); return Number.isFinite(n) ? n : w.replace(/(?<=\p{L}{2})s$/u, ''); });
 // Each number with the word it counts: 10 and 15 are pages in "10 to 15 pages"
@@ -75,7 +75,7 @@ function shelf(b, brandId) {
 function look(b, step, shelves = new Map()) {
   if (step.type !== 'quote' || notOurs(b, step) || step.madeAt <= b.getSetting('quoterRestoredAt', 0)) return null; const c = b.customers.get(step.customerId, TEAM), brandId = step.brandId ?? RAJMUDRA; if (!c || c.never || !b.brands.own(brandId)?.quotes) return null;
   const q = ofStep(b, step.id); if (!shelves.has(brandId)) shelves.set(brandId, shelf(b, brandId)); const { items, some, named, prices } = shelves.get(brandId);
-  if (!some || (q && begun(b, q)) || filled(b, c.ids, brandId)) return null;
+  if (!some || (q && begun(b, q, c)) || filled(b, c.ids, brandId)) return null;
   const clean = (s) => cut(noMoney(line(b.hidePeople(cut(String(s ?? ''), RAW))), named, prices), LETTERS);
   const ours = /^(Write the quote|New version of quote .*)$/.test(step.line ?? '') ? [step.note] : [step.line, step.note];
   const past = b.history.of(c.id, TEAM).filter(h => !h.test && (h.brandId == null || h.brandId === brandId)).flatMap(h => [['customer', h.said], ['we', (['note', 'interested'].includes(h.what) || reached(h)) && h.text]].map(([who, text]) => ({ who, at: h.at, text: text || '' }))).filter(x => line(x.text)).slice(0, LINES);
@@ -125,7 +125,7 @@ function saveItems(b, a) {
   let refused = null; try {
     return b.together(() => {
       const step = b.next.open({ tool: 'quoter', user: TEAM }).find(s => s.id === a.id), x = step && look(b, step); if (!x) return GONE; if (x.why) return { error: `${x.why} Leave this quote to a person.` }; const r = choose(b, x, a); if (r.error) return r;
-      const q = sync(b, x.q ?? draftFor(b, x.step, TEAM)), kept = { at: b.now(), items: r.chosen.map(({ p, because, check }) => ({ id: p.id, because, check })), missing: r.words };
+      const q = sync(b, x.q ?? draftFor(b, x.step, TEAM)), kept = { at: b.now(), ids: b.customers.get(q.customer_id, TEAM).ids, items: r.chosen.map(({ p, because, check }) => ({ id: p.id, because, check })), missing: r.words };
       const s = save(b, q.id, { items: r.chosen.map(({ p, qty }) => ({ priceId: p.id, qty })), discount: q.discount, state: q.state_name, gstin: q.gstin, address: q.address }, TEAM, kept); if (s.error) throw new Error(refused = s.error); // takes the empty quote back too
       return { ok: true, saved: x.shown.name, check_the_number: r.chosen.filter(y => y.check).map(y => y.name) }; // never what save() gives: it has the prices
     });
