@@ -26,7 +26,7 @@ export async function checkRules(dir) {
   if (found.some(f => f.id === 'prospector')) for (const [name, sql] of schema(db)) if (/^prospects?(_\w+)?$/.test(name) || /\bON prospects?(_\w+)?\b/.test(sql ?? '')) owner.set(name, 'prospector');
   for (const f of found) {
     const before = schema(db); changeTools(db, [f], { log: quiet }); const after = schema(db);
-    for (const [name, sql] of before) if (after.get(name) !== sql) bad.push(`${f.id}: its change touches ${name}, which belongs to ${owner.get(name)}`);
+    for (const [name, sql] of before) if (after.get(name) !== sql && owner.get(name) !== f.id) bad.push(`${f.id}: its change touches ${name}, which belongs to ${owner.get(name)}`);
     for (const name of after.keys()) if (!owner.has(name)) owner.set(name, f.id);
   }
   for (const f of found) if (f.tool && !f.tool.restored) for (const [name, who] of owner) if (who === f.id && db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name IN ('approved_by','approved_at')`).get(name)) bad.push(`${f.id}: ${name} holds approvals, so it needs restored(db)`);
