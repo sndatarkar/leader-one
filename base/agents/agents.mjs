@@ -56,7 +56,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
       if (r.why !== 'time') stopLost(b); // it ended while the PC slept: that says nothing about the agent
       const ours = b.together(() => {
         const error = away ? OFFLINE : hide(r.error) ?? (r.why === 'time' ? 'It took longer than 15 minutes' : null);
-        if (!end(b, id, { state: limit || away ? 'stopped' : r.state, error, said: r.state === 'failed' && r.said ? short(r.said) : null, turns: r.turns, tokens: r.tokens, back: r.state === 'failed' })) return false; // the fault is seldom the work's, and three in a row pause the agent
+        if (!end(b, id, { state: limit || away ? 'stopped' : r.state, error, said: r.state === 'failed' && !limit && !away && r.said ? short(r.said) : null, turns: r.turns, tokens: r.tokens, back: r.state === 'failed' })) return false; // the fault is seldom the work's, and three in a row pause the agent
         if (needs) pauseAs(r.why); else if (r.state === 'failed' && !limit && !away && counts(b, tool).failedInARow >= FAILURES) pauseAs(`${FAILURES} runs failed in a row. The last one: ${error}`, 'tool=?', tool);
         return true;
       });

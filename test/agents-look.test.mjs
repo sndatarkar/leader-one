@@ -215,6 +215,7 @@ test("Claude's own last words are kept only when the run failed, hidden and shor
   const w = office({ result: { ...bad(), said: 'I met Sample Clinic, 90000 12345. ' + 'word '.repeat(200) } }); w.waiting.caller = calls(1); w.a.runNow('caller', w.owner); await settle(); const { said } = w.a.run(1, w.owner); assert.match(said, /\[phone\]/); assert.ok(said.length <= 300);
   w.program.result = null; w.waiting.caller = calls(2, 3); w.a.runNow('caller', w.owner); refused(w.b, 2, 'call:2', 'Too long'); refused(w.b, 2, 'call:3', 'It is done already'); saved(w.b, 2, 'call:2'); w.program.started.at(-1).finish({ ...GOOD, said: 'Sample Clinic is ready' }); await settle();
   const r = w.a.run(2, w.owner); assert.equal(r.said, null); assert.deepEqual(r.things.map(x => x.note), [null, 'It is done already']); assert.equal(w.a.list(w.owner).runs[0].note, 'It is done already'); assert.equal(w.db.prepare('SELECT said FROM agent_runs WHERE id=2').get().said, null);
+  for (const why of ['limit', 'offline']) { const o = office({ result: { ...bad(why), said: 'Sample Clinic' } }); o.waiting.caller = calls(1); o.a.runNow('caller', o.owner); await settle(); assert.deepEqual([o.a.run(1, o.owner).state, o.a.run(1, o.owner).said], ['stopped', null], why); }
 });
 test('when the app closes, the run is marked and its program ended', async () => {
   const w = office(); w.a.shutdown(); w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE); w.a.shutdown(); assert.equal(w.runs()[0].state, 'stopped'); assert.equal(w.program.stops, 1);
