@@ -1,10 +1,10 @@
 // What Claude may do in Listener, in the Claude app or as Listener's agent: read the questions and the posts from X that wait for a reply, and write one. It never gets
 // the link or who asked, and can't copy, approve or post. A person reads every reply, and posts it by hand.
-import { MEETICULOUS } from '../../base/brands.mjs';
 import { countWords } from '../../base/words.mjs';
 import { ourNames, settings } from './db.mjs';
+import { wrongFacts } from './facts.mjs';
 import { offer, checkedMayCopy, lastOnX, nothing, pitchLeft, waiting, wrongOnX } from './questions.mjs';
-import { LIMITS, namesIn, X } from './rules.mjs';
+import { LIMITS, X } from './rules.mjs';
 import { RULES_X } from './voice.mjs';
 import { room } from './x.mjs';
 
@@ -22,7 +22,7 @@ export const RULES = `You write replies to questions people asked online. A pers
 
 export const refOf = (q) => `question:${q.id}:${q.times_again}`; // how the app names one question in the work of the agent. One that came back on the list is new work
 const FOUND = { mentions: 'mentions us', accounts: 'an account we follow', competitors: 'talks about a competitor', topics: 'one of our topics' };
-const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u, SHARE = /\d[\d.,]*(?=\s*(?:%|percent\b|per cent\b))/gi;
+const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
 
 export function listenerTools(b) {
   const hide = (s) => b.hidePeople(String(s ?? ''));
@@ -34,11 +34,9 @@ export function listenerTools(b) {
   }
   // What is wrong with a reply to a post on X, or null. The reason is kept with the run, so it never repeats Claude's words
   function wrongForX(q, t, task) {
-    if (q.found_in !== 'mentions') { const first = waiting(b).find(x => x.look_id === q.look_id && x.found_in === 'mentions' && (!task?.refs || task.refs.has(refOf(x)))); if (first) return 'Answer the posts that mention us first, or say not_useful for them.'; }
+    if (q.found_in !== 'mentions') { const first = waiting(b).find(x => x.look_id === q.look_id && x.found_in === 'mentions' && (task?.refs ? task.refs.has(refOf(x)) : !task?.taken?.has(refOf(x)))); if (first) return 'Answer the posts that mention us first, or say not_useful for them.'; }
     if (/!/.test(t)) return 'Take out the exclamation mark.'; if (EMOJI.test(t)) return 'Take out the emoji.'; if (/(^|\s)#[\p{L}\p{N}_]/u.test(t)) return 'Take out the hashtag.';
-    // A percentage beside our name is our price, so it has to stand in the facts
-    const facts = String(b.brands.get(MEETICULOUS).facts ?? '').match(SHARE) ?? []; if (namesIn(t, ourNames(b)).length && (t.match(SHARE) ?? []).some(n => !facts.includes(n))) return 'It has a percentage that is not in our facts.';
-    return wrongOnX(b, q, t);
+    return wrongFacts(t, b.brands.get(q.brand_id).facts, ourNames(b)) ?? wrongOnX(b, q, t);
   }
   return [
     { name: 'questions_to_answer', title: 'Questions to answer', annotations: { readOnlyHint: true }, description: 'Lists questions people asked online, and posts found on X, that still need a reply, with the rules. Then call save_reply for each one. Start here when the person says "answer my questions".',

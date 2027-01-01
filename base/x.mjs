@@ -47,7 +47,8 @@ export function makeLink({ O, secret, callback, send = fetch, now, base = 'https
   const pending = new Map(), renewing = new Map();
   const state = () => ({ on: false, since: 0, problem: null, resultsAt: 0, accounts: {}, ...O.getSetting('poster_x', {}) }); // all but the accounts is Poster's
   const set = (change) => O.setSetting('poster_x', { ...state(), ...change });
-  const setAccount = (voice, a) => { const accounts = { ...state().accounts, [voice]: a }; if (!a) delete accounts[voice]; set({ accounts }); };
+  // ours: the numbers of our own accounts by name. They stay after Disconnect, so a tool that reads never takes our own posts for somebody else's
+  const setAccount = (voice, a) => { const had = state().accounts, accounts = { ...had, [voice]: a }, ours = { ...state().ours }; for (const x of [...Object.values(had), a]) if (x?.id) ours[x.name.toLowerCase()] = x.id; if (!a) delete accounts[voice]; set({ accounts, ours }); };
   const keys = () => { const { xId, xSecret } = secret(); return xId && xSecret ? { id: xId, secret: xSecret } : null; };
   const names = () => own(O, MEETICULOUS).posts.accounts;
   const account = (voice) => { const a = state().accounts[voice]; return a && !a.lost && same(`@${a.name}`, names()[voice]) ? a : null; };
@@ -124,6 +125,7 @@ export function makeX(b) {
   const kept = (tool) => { const off = b.getSetting('toolsOff', []); return [...needs].reduce((sum, [id, usd]) => (id === tool || off.includes(id) ? sum : sum + usd()), 0); };
   const signedIn = (brandId) => (brandId === MEETICULOUS ? link.account('brand') : null); // ponytail: one brand is on X today
 
+  const ours = () => { const { accounts, ours: kept } = link.state(); return { ...kept, ...Object.fromEntries(Object.values(accounts).map(a => [String(a.name).toLowerCase(), a.id])) }; };
   const isOff = (tool) => b.getSetting('toolsOff', []).includes(tool), OFF = 'This tool is switched off.';
   // Why this tool can't read that many posts now, or null. Asked so that a number nobody can read means no
   function whyNot(brandId, { tool, atMost }) {
@@ -151,5 +153,5 @@ export function makeX(b) {
     const posts = Array.isArray(r.body.data) ? r.body.data : r.body.meta?.result_count === 0 ? [] : null; if (!posts) return end(most, { error: "X's answer can't be read." });
     return end(tidy(posts.length * PRICE.read), { posts });
   }
-  return { link, read, whyNot, money: () => money(b), name: (brandId) => (brandId === MEETICULOUS ? link.names().brand : null), isOurs: (id) => Object.values(link.state().accounts).some(a => a.id === id), connected: (brandId) => !!link.keys() && !!signedIn(brandId), keep: (tool, usd) => { needs.set(tool, usd); } };
+  return { link, read, whyNot, money: () => money(b), name: (brandId) => (brandId === MEETICULOUS ? link.names().brand : null), isOurs: (id) => Object.values(ours()).includes(id), unknownOurs: () => Object.values(link.names()).filter(n => !ours()[n.replace(/^@/, '').toLowerCase()]), connected: (brandId) => !!link.keys() && !!signedIn(brandId), keep: (tool, usd) => { needs.set(tool, usd); } };
 }

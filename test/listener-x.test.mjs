@@ -6,6 +6,7 @@ import { allTools, makeTools } from '../base/tools.mjs';
 import { money, spend } from '../base/x.mjs';
 import { checkOnX, lengthOnX, linesOf, mayCopy, replyLink, searchFor, X } from '../tools/listener/rules.mjs';
 import { claim } from '../base/agents/runs.mjs';
+import { switchedOff } from '../tools/listener/db.mjs';
 import { makeOffice, MEET } from './helpers/base.mjs';
 import { fakeX } from './helpers/fake-x.mjs';
 
@@ -14,7 +15,7 @@ const LISTS = { accounts: '@sample_one\nsample_two', topics: 'late clients\n"fir
 async function desk({ on = true, connect = true, ids = ['listener', 'poster'], when = `${MON}T09:00` } = {}) {
   const w = makeOffice(), x = fakeX(); w.clock.t = at(when); x.now = w.clock.now; x.who = 'meeticulous';
   const start = (run) => makeTools({ O: w.O, found: found.filter(f => ids.includes(f.id)), now: w.clock.now, run, outside: { secrets: () => ({ xId: 'the-id', xSecret: 'the-secret' }), xSend: x.send, callback: 'http://127.0.0.1:5178/x-callback' }, log: (...a) => { throw new Error(a.join(' ')); } }); let tools = start(), b = tools.base, n = 0; if (!ids.includes('poster')) w.O.setSetting('toolsOff', ['poster']);
-  if (connect) assert.ok((await b.x.link.finishConnect({ state: new URL(b.x.link.startConnect('brand', w.owner).url).searchParams.get('state'), code: 'good-code' })).ok);
+  for (const [voice, who] of connect === true ? [['founder', 'sndatarkar'], ['brand', 'meeticulous']] : connect ? [connect] : []) { x.who = who; assert.ok((await b.x.link.finishConnect({ state: new URL(b.x.link.startConnect(voice, w.owner).url).searchParams.get('state'), code: 'good-code' })).ok); }
   const call = async (method, p, body = {}, as = w.owner) => { const r = await tools.answer(as, method, new URL(`http://localhost/api/listener${p}`), async () => JSON.stringify(body)); return { code: r.code, ...r.data }; }, get = (p, as) => call('GET', p, {}, as), post = (p, body, as) => call('POST', p, body, as);
   assert.ok((await post('/x', LISTS)).ok); if (on) assert.ok((await post('/x/on', { on: true })).ok);
   // posts of a pretend search, each by somebody else unless by is given
@@ -111,7 +112,7 @@ test('a post added by hand keeps the rules of Listener', async () => {
 // ---------- who is left alone ----------
 test('a second post of the same person isn\'t offered for 7 days after a reply, and never after "Never this person again"', async () => {
   const w = await desk(); w.feed.accounts = [...w.some(2, { by: '900' }), ...w.some(1, { by: '901' })]; await w.tick('10:00'); assert.equal(w.rows().length, 2, 'one for each person'); const [a, b] = w.rows().map(q => q.id); assert.ok((await w.answer(a, 'Kind reminder about the tea.')).ok); const n = await w.post(`/questions/${b}/quiet`); assert.equal(n.said, 'Never offered again');
-  const next = async (day) => { w.feed.accounts = [...w.some(1, { by: '900' }), ...w.some(1, { by: '901' })]; await w.tick(`${day}T10:00`); return w.rows('q.closed_at IS NULL').length; }; assert.equal(await next('2027-01-05'), 0); assert.equal(await next('2027-01-09'), 0); w.clock.add(MIN); assert.equal(await next('2027-01-12'), 1); assert.equal(w.count('listener_quiet', 'until IS NULL'), 1);
+  const next = async (day) => { w.clock.t = at(`${day}T10:00`); w.feed.accounts = [...w.some(1, { by: '900' }), ...w.some(1, { by: '901' })]; await w.tick(`${day}T10:00`); return w.rows('q.closed_at IS NULL').length; }; assert.equal(await next('2027-01-05'), 0); assert.equal(await next('2027-01-09'), 0); w.clock.add(MIN); assert.equal(await next('2027-01-12'), 1); assert.equal(w.count('listener_quiet', 'until IS NULL'), 1);
   assert.doesNotMatch(JSON.stringify(w.db.prepare('SELECT * FROM listener_questions').all()) + JSON.stringify(w.db.prepare('SELECT * FROM listener_quiet').all()), /"(900|901)"/, 'their number is never kept as it is');
 });
 test('Undo brings back the post and forgets that they are left alone', async () => {
@@ -133,7 +134,7 @@ test('the words of a post go once it is done, and always a day after it was foun
   await w.tick('2027-01-11T10:01'); assert.equal(w.rows().find(q => q.id === a).author_key, null); w.clock.add(MIN); await w.tick(); assert.equal(w.count('listener_quiet'), 0);
 });
 test('a post from X can\'t be moved to later or come back, and All questions leaves out what was never offered', async () => {
-  const w = await desk(); w.feed.accounts = w.some(6); await w.tick('10:00'); const [a] = w.rows().map(q => q.id); assert.match((await w.post(`/questions/${a}/later`, { dueAt: w.clock.t + 2 * DAY })).error, /16 hours/); await w.save(a, 'One dry line for you.'); await w.post(`/questions/${a}/skip`, { reason: 'other' }); assert.match((await w.post(`/questions/${a}/again`)).error, /only once/);
+  const w = await desk(); w.feed.accounts = w.some(6); await w.tick('10:00'); const [a] = w.rows().map(q => q.id); assert.match((await w.post(`/questions/${a}/later`, { dueAt: w.clock.t + 2 * DAY })).error, /16 hours/); await w.save(a, 'One dry line for you.'); await w.post(`/questions/${a}/skip`, { reason: 'other' }); assert.match((await w.post(`/questions/${a}/again`)).error, /your own words/);
   for (const q of w.rows('q.closed_at IS NULL')) await w.none(q.id); assert.deepEqual((await w.get('/questions')).rows.map(r => r.id), [a]);
 });
 test('with reading off, Claude off or Poster off, Listener works by hand', async () => {
@@ -160,3 +161,49 @@ test('the agent reaches only the questions of its run, says who wrote it, and ha
   const agent = found.find(f => f.id === 'listener').tool.start(w.b).agent, k = agent.kinds[0]; assert.deepEqual(k.about(`question:${a}:0`), { customerId: null, leadKey: null, brandId: MEET }); assert.deepEqual([k.web, k.asks, agent.drafts, agent.earn], [undefined, undefined, undefined, undefined]); assert.equal(w.count('agents'), 0, 'and it is off until the owner turns it on');
 });
 test('looking for work writes nothing', async () => { const w = await desk(); w.feed.accounts = w.some(4); await w.tick('10:00'); const kind = found.find(f => f.id === 'listener').tool.start(w.b).agent.kinds[0]; w.db.exec('PRAGMA query_only=ON'); try { assert.equal(kind.work().length, 4); } finally { w.db.exec('PRAGMA query_only=OFF'); } });
+
+// ---------- found by the review ----------
+const THREE = ['Kind reminder about tea.', 'The fees need a calendar.', 'Click seven is acceptance.', 'Half an hour, they said.'];
+test('a clock that was wrong never makes X look into the future', async () => {
+  const w = await desk(); w.feed.accounts = w.some(1); await w.tick('2027-02-10T10:00'); await w.tick('2027-01-05T10:00'); await w.tick('2027-01-06T10:00'); assert.deepEqual(w.x.calls.filter(c => c.at.includes('search')).map(c => new URL(c.url).searchParams.get('start_time')).slice(1), ['2027-01-02T04:30:00Z', '2027-01-05T04:30:00Z']);
+});
+test('our own accounts are refused in the list, and their posts are never offered, also after Disconnect or before the first Connect', async () => {
+  const w = await desk(); for (const a of ['@MEETICULOUS', 'https://x.com/sndatarkar']) { const r = await w.post('/x', { ...LISTS, accounts: `@sample_one\n${a}` }); assert.deepEqual([r.box, /your own account/.test(r.error)], ['accounts', true]); }
+  await w.b.x.link.disconnect('founder', w.owner); w.x.mentions = [...w.some(1, { by: '11' }), ...w.some(1, { by: '22' }), ...w.some(1)]; await w.tick('10:00'); assert.equal(w.rows().length, 1);
+  const v = await desk({ connect: ['brand', 'meeticulous'] }); v.x.mentions = v.some(1, { by: '11' }); v.feed.accounts = v.some(1); await v.tick('10:00'); assert.deepEqual(v.asked(), ['accounts'], 'nobody knows the number of the other account yet'); assert.deepEqual((await v.get('/settings')).x.now.unknown, ['@sndatarkar']); assert.equal((await v.get('/settings')).x.now.last.error, null);
+});
+test('a post older than asked for is dropped, and an edited post is the same post', async () => {
+  const w = await desk(), post = (id, more = {}) => ({ id, author_id: '77', text: 'A typo', created_at: new Date(w.clock.t).toISOString(), edit_history_tweet_ids: [id], ...more }); w.x.mentions = [post('5', { created_at: '2019-01-01T00:00:00Z' })]; w.feed.accounts = [post('100', { author_id: '78' })]; await w.tick('10:00'); assert.deepEqual(w.rows().map(q => q.link_key), ['x:100']);
+  await w.post(`/questions/${w.rows()[0].id}/skip`, { reason: 'other' }); w.clock.t = at('2027-01-05T10:00'); w.feed.accounts = [post('101', { author_id: '78', text: 'A fixed typo', edit_history_tweet_ids: ['100', '101'] })]; await w.tick(); assert.equal(w.rows().length, 1);
+});
+test('a look that cost something isn\'t paid for again the next day', async () => {
+  const w = await desk(); w.feed.accounts = w.some(3); w.x.during = (a) => { if (a.endsWith('/mentions')) w.x.no = { status: 503 }; }; await w.tick('10:00'); w.x.during = null; await w.tick('2027-01-05T10:00'); assert.deepEqual(w.x.calls.filter(c => c.at.includes('search')).map(c => new URL(c.url).searchParams.get('start_time')), ['2027-01-01T04:30:00Z', '2027-01-04T04:30:00Z']);
+});
+test('"Never this person again" first asks about a reply that was copied for their other post, and marking it as posted never breaks', async () => {
+  const w = await desk(); w.feed.accounts = w.some(1, { by: '9' }); await w.tick('10:00'); await w.post('/questions/1/skip', { reason: 'other' }); w.clock.t = at('2027-01-05T10:00'); w.feed.accounts = w.some(1, { by: '9' }); await w.tick(); assert.ok((await w.post('/questions/2/copied', { text: THREE[0] })).ok);
+  const n = await w.post('/questions/1/quiet'); assert.deepEqual([n.code, n.id], [400, 2]); assert.match(n.error, /other post/); assert.ok((await w.post('/questions/2/posted', { yes: true })).ok); assert.ok((await w.post('/questions/1/quiet')).ok);
+  const v = await desk(); v.feed.accounts = v.some(1); await v.tick('10:00'); const [q] = v.rows(); await v.post(`/questions/${q.id}/copied`, { text: THREE[0] }); v.db.prepare('INSERT INTO listener_quiet (author_key) VALUES (?)').run(q.author_key); const r = await v.post(`/questions/${q.id}/posted`, { yes: true }); assert.equal(r.code, 400); assert.match(r.error, /never to answer/); assert.ok((await v.post(`/questions/${q.id}/posted`, { yes: false })).ok); assert.ok((await v.post(`/questions/${q.id}/skip`, { reason: 'other' })).ok);
+});
+test('a post that Listener closed by itself can be added by hand, in a person\'s own words and with the rules for those', async () => {
+  const w = await desk(); w.feed.accounts = w.some(10); await w.tick('10:00'); for (const [i, q] of w.rows().slice(0, 3).entries()) await w.save(q.id, THREE[i]); const q = w.rows().at(-1), link = `https://x.com/a/status/${q.link_key.slice(2)}`, add = { link, asked: 'How do I stop small changes?', brandId: MEET, wantsReply: true }, r = await w.post('/questions', add); assert.deepEqual([r.id, r.again], [q.id, true]);
+  assert.equal((await w.post(`/questions/${q.id}/again`, {})).box, 'asked'); const back = await w.post(`/questions/${q.id}/again`, { asked: add.asked, brandId: MEET }); assert.ok(back.ok); const s = await w.get(`/questions/${q.id}`), row = w.rows().at(-1); assert.deepEqual([s.x, s.asked, row.found_by, row.author_key, row.look_id], [null, add.asked, 'person', null, null]); assert.match((await w.post(`/questions/${q.id}/copied`, { text: THREE[3] })).error, /what this place allows/);
+  assert.ok(w.undo(back).ok); assert.equal(w.rows().at(-1).found_by, 'x'); w.clock.add(DAY); await w.tick(); assert.equal(w.rows().at(-1).asked, ''); w.feed.accounts = w.some(1); await w.tick('2027-01-05T10:10'); const n = w.rows().at(-1); await w.post(`/questions/${n.id}/quiet`); assert.equal((await w.post('/questions', { ...add, link: n.link })).again, false); assert.match((await w.post(`/questions/${n.id}/again`, { asked: 'Mine' })).error, /never to answer/);
+});
+test('the limits are about what is offered. A person may answer more, with a note at the third about a competitor', async () => {
+  const w = await desk(); w.feed.competitors = w.some(4); await w.evening(); const ids = w.rows().map(q => q.id), notes = async (id) => { const j = await w.get(`/questions/${id}`); return checkOnX({ text: 'x y', names: j.names, rival: true, rivalsToday: j.x.rivalsToday }).filter(c => c.kind === 'note').length; };
+  assert.equal(await notes(ids[0]), 0); assert.ok((await w.answer(ids[0], THREE[0])).ok); assert.equal(await notes(ids[1]), 0); assert.ok((await w.answer(ids[1], THREE[1])).ok); assert.equal(await notes(ids[2]), 1); assert.ok((await w.answer(ids[2], THREE[2])).ok);
+});
+test('words that a person is typing survive when Listener closes the post meanwhile', async () => {
+  const w = await desk(); w.feed.accounts = w.some(10); await w.tick('10:00'); const last = w.rows().at(-1).id; for (const [i, q] of w.rows().slice(0, 3).entries()) await w.save(q.id, THREE[i]); assert.equal(w.rows().at(-1).skip_reason, 'not useful'); const r = await w.post(`/questions/${last}/reply`, { text: 'Half a joke' }); assert.ok(r.ok); assert.match(r.back, /enough others/); assert.equal((await w.get(`/questions/${last}`)).state, 'ready');
+  assert.match((await w.post(`/questions/${w.rows()[5].id}/reply`, { text: ' ' })).error, /closed: enough/); await w.post(`/questions/${last}/quiet`); assert.match((await w.post(`/questions/${last}/reply`, { text: 'More' })).error, /never to answer/);
+});
+test('a post that the agent holds doesn\'t stop the Claude app from answering another', async () => {
+  const w = await desk(); w.x.mentions = w.some(1); w.feed.accounts = w.some(1); await w.tick('10:00'); const m = w.rows().find(q => q.found_in === 'mentions'), a = w.rows().find(q => q.found_in === 'accounts'); claim(w.b, { tool: 'listener', kind: 'reply', refs: [`question:${m.id}:0`] }); assert.ok((await w.save(a.id, THREE[0])).ok);
+});
+test('every link counts as 23 letters, and half a letter never breaks the link to X', async () => {
+  assert.equal(lengthOnX('a.in'), 23); assert.equal(lengthOnX('See demo.example/some/long/path/that/goes/on now'), 31); assert.equal(lengthOnX('https://a.in'), 23); assert.equal(lengthOnX('It costs 2.5'), 12); const w = await desk(); w.feed.accounts = w.some(1); await w.tick('10:00'); const r = await w.post('/questions/1/copied', { text: 'hi there \ud83d' }); assert.ok(r.ok); assert.match(replyLink(r.link, r.text), /text=hi%20there%20%EF%BF%BD$/); assert.doesNotThrow(() => replyLink(r.link, '\ud83d'));
+});
+test('switched off, Listener forgets X\'s words and who wrote them at once, and a copied reply still asks', async () => {
+  const w = await desk(); w.feed.accounts = w.some(3); await w.tick('10:00'); await w.post('/questions/1/copied', { text: THREE[0] }); await w.post('/questions/2/quiet'); const key = w.rows()[0].author_key; switchedOff(w.db, { now: w.clock.t }); assert.deepEqual(w.rows().map(q => [q.asked, q.author_key, q.why_closed]), [['', null, null], ['', null, 'skipped'], ['', null, 'late']]);
+  assert.equal(w.db.prepare('SELECT until FROM listener_quiet WHERE author_key=?').get(key).until, w.clock.t + 7 * DAY); assert.equal(w.count('listener_quiet', 'until IS NULL'), 1); assert.ok((await w.post('/questions/1/posted', { yes: true })).ok); switchedOff(w.db, { now: w.clock.t + 8 * DAY }); assert.equal(w.count('listener_quiet'), 1);
+});

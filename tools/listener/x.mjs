@@ -36,28 +36,30 @@ function dueLook(b, x) {
 }
 // Only what is new since the same look before, and at most three days old, so nobody pays twice for old posts
 function since(b, part, id) {
-  const { at } = one(b, 'SELECT MAX(started_at) at FROM listener_looks WHERE part=? AND id<>? AND error IS NULL AND ended_at IS NOT NULL', part, id);
-  return new Date(Math.max(at ?? 0, b.now() - BACK)).toISOString().replace(/\.\d+Z$/, 'Z');
+  const now = b.now(), { at } = one(b, 'SELECT MAX(started_at) at FROM listener_looks WHERE part=? AND id<>? AND started_at<? AND (error IS NULL OR usd>0) AND ended_at IS NOT NULL', part, id, now); // before now: the clock of the PC may have been wrong
+  return Math.max(at ?? 0, now - BACK);
 }
 export async function lookOnX(b) {
   const { x } = settings(b); if (!x.on) return; const look = b.together(() => dueLook(b, x)); if (!look) return; // saved before X is asked
-  const from = since(b, look.part, look.id), more = `&tweet.fields=author_id,created_at&start_time=${encodeURIComponent(from)}`; let found = 0, error = null;
+  const from = since(b, look.part, look.id), more = `&tweet.fields=author_id,created_at&start_time=${encodeURIComponent(new Date(from).toISOString().replace(/\.\d+Z$/, 'Z'))}`; let found = 0, error = null;
   if (leftOn(b, dayStart(b.now())) > 0) for (const [list, atMost] of LOOKS[look.part]) {
     if (list === 'topics' && found >= FEW) continue; if (!settings(b).x.on) break; // the owner may switch it off meanwhile
+    if (list === 'mentions' && b.x.unknownOurs().length) continue; // X gives only a number for who wrote it, and one of our own accounts would be taken for somebody else
     const query = list === 'mentions' ? null : searchOf(b, list); if (list !== 'mentions' && !query) continue;
     const r = await b.x.read(ON_X, query ? `/2/tweets/search/recent?query=${encodeURIComponent(query)}&max_results=${atMost}${more}` : `/2/users/:me/mentions?max_results=${atMost}${more}`, { tool: 'listener', atMost });
-    b.together(() => { const n = r.posts ? take(b, look.id, list, r.posts) : 0; found += n; run(b, 'UPDATE listener_looks SET usd=usd+?, found=found+? WHERE id=?', r.usd, n, look.id); });
+    b.together(() => { const n = r.posts ? take(b, look.id, list, r.posts, from) : 0; found += n; run(b, 'UPDATE listener_looks SET usd=usd+?, found=found+? WHERE id=?', r.usd, n, look.id); });
     if (r.error) { error = r.error; break; }
   }
   run(b, 'UPDATE listener_looks SET ended_at=?, error=? WHERE id=?', b.now(), error, look.id);
 }
 const clean = (s) => String(s ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
-// Keeps the posts that may be offered, and says how many: none we had before, one for each person, and nobody we answered in the last 7 days or never write to again
-function take(b, lookId, list, posts) {
+// Keeps the posts that may be offered, and says how many: none we had before, also under its number before it was edited, none older than we asked for, one for each person, and nobody we answered in the last 7 days or never write to again
+function take(b, lookId, list, posts, from) {
   const now = b.now(); let n = 0;
   for (const p of posts) {
     const asked = clean(p?.text).slice(0, 4000); if (!/^\d{1,25}$/.test(p?.id ?? '') || !/^\d{1,25}$/.test(p.author_id ?? '') || !asked || /^RT @/.test(asked) || b.x.isOurs(p.author_id)) continue;
-    const key = `x:${p.id}`, author = hashOf(b, `x ${p.author_id}`, true), at = Date.parse(p.created_at);
+    const key = `x:${p.id}`, author = hashOf(b, `x ${p.author_id}`, true), at = Date.parse(p.created_at), before = Array.isArray(p.edit_history_tweet_ids) ? p.edit_history_tweet_ids.map(id => `x:${id}`) : [];
+    if (at < from || before.some(k => one(b, 'SELECT 1 FROM listener_questions WHERE link_key=?', k))) continue;
     if (one(b, 'SELECT 1 FROM listener_questions WHERE link_key=? OR (author_key=? AND closed_at IS NULL)', key, author) || isQuiet(b, author)) continue;
     const place = one(b, `SELECT id FROM listener_places WHERE name='X'`)?.id ?? Number(run(b, `INSERT INTO listener_places (name) VALUES ('X')`).lastInsertRowid);
     const id = Number(b.db.prepare(`INSERT INTO listener_questions (link,link_key,place_id,brand_id,asked,wants_reply,added_at,due_at,late_at,found_by,found_in,there_at,author_key,look_id) VALUES (?,?,?,?,?,1,?,?,?,'x',?,?,?,?)`).run(`https://x.com/i/status/${p.id}`, key, place, ON_X, asked, now, dayStart(now), now + X.life, list, Number.isFinite(at) ? at : null, author, lookId).lastInsertRowid);

@@ -10,7 +10,7 @@ const set = (b, table, id, d) => b.db.prepare(`UPDATE ${table} SET ${Object.keys
 const insert = (b, table, d) => Number(b.db.prepare(`INSERT INTO ${table} (${Object.keys(d)}) VALUES (${Object.keys(d).map(() => '?')})`).run(...Object.values(d)).lastInsertRowid);
 const countOf = (b, problemId) => b.db.prepare('SELECT COUNT(*) n FROM listener_questions WHERE problem_id=?').get(problemId).n;
 const postedSince = (b, t) => b.db.prepare('SELECT COUNT(*) n FROM listener_replies WHERE posted_at>=?').get(t).n;
-const line = (v, max) => tidy(v, max + 1), words = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim();
+const line = (v, max) => tidy(v, max + 1), words = (v) => String(v ?? '').toWellFormed().replace(/\r\n?/g, '\n').trim();
 // Who asked is not kept, and neither is a number or an address
 const personal = (s) => (hidePeople(s) !== s ? 'Leave out phone numbers and email addresses.' : NAMED.test(s) ? 'Leave out account names. We don\'t keep who asked.' : HAS_LINK.test(s) ? 'Leave links out here. The question has its own box for it.' : null);
 
@@ -55,16 +55,17 @@ const copiedOnX = (b, exceptId) => b.db.prepare(`SELECT r.copied_text t, r.poste
 // What the checks need to know of our other replies on X. One that was copied may be on X already, so it counts too
 function othersOnX(b, q) {
   const rows = copiedOnX(b, q.id), today = dayStart(b.now()), names = ourNames(b), line = (t) => { if (!LINES.has(t)) LINES.set(t, linesOf(t)); return LINES.get(t); };
-  return { used: [...new Set(rows.flatMap(r => line(r.t)))], pitched: rows.some(r => r.found_by === 'x' && r.found_in !== 'mentions' && !r.tool_ok && (r.posted_at ?? r.copied_at) >= today && namesIn(r.t, names).length > 0) };
+  return { used: [...new Set(rows.flatMap(r => line(r.t)))], rivalsToday: rows.filter(r => r.found_in === 'competitors' && (r.posted_at ?? r.copied_at) >= today).length, pitched: rows.some(r => r.found_by === 'x' && r.found_in !== 'mentions' && !r.tool_ok && (r.posted_at ?? r.copied_at) >= today && namesIn(r.t, names).length > 0) };
 }
 const onX = (b, q, r, owner) => ({ foundIn: q.found_in, at: q.there_at ?? q.added_at, account: b.x.name(q.brand_id), toolOk: !!r?.tool_ok, mayQuiet: owner && !!q.author_key && !r?.copied_at || owner && !!q.author_key && !!r?.posted_at, ...(owner && { ...othersOnX(b, q), rivals: settings(b).x.rivals }) });
-const checksOnX = (b, q, text, { linkOk, toolOk }) => checkOnX({ text, linkOk, toolOk, names: ourNames(b), rivals: settings(b).x.rivals, mention: q.found_in === 'mentions', ...othersOnX(b, q), today: postedSince(b, dayStart(b.now())), perDay: settings(b).perDay });
+const checksOnX = (b, q, text, { linkOk, toolOk }) => checkOnX({ text, linkOk, toolOk, names: ourNames(b), rivals: settings(b).x.rivals, mention: q.found_in === 'mentions', rival: q.found_in === 'competitors', ...othersOnX(b, q), today: postedSince(b, dayStart(b.now())), perDay: settings(b).perDay });
 // Everyone else this person wrote that is still open goes too
 const closeOthers = (b, q, why) => b.db.prepare(`UPDATE listener_questions SET closed_at=?, why_closed='skipped', skip_reason=? WHERE author_key=? AND closed_at IS NULL AND id NOT IN (SELECT question_id FROM listener_replies WHERE copied_at IS NOT NULL)`).run(b.now(), why, q.author_key);
 const byAuthor = (b, q) => (q.author_key ? b.db.prepare('SELECT id FROM listener_questions WHERE author_key=? AND closed_at IS NULL').all(q.author_key).map(x => ['listener_questions', x.id]) : []);
 const withQuiet = (b, q) => { const id = quietRow(b, q.author_key); return [...both(b, q), ...byAuthor(b, q).filter(x => x[1] !== q.id), ...(id ? [['listener_quiet', id]] : [])]; };
 export function never(b, id, user) {
-  const q = one(b, 'listener_questions', id), r = q && replyOf(b, q.id); if (q?.found_by !== 'x') return GONE; if (!q.author_key) return { error: 'We no longer know who wrote this.' }; if (r.copied_at && !r.posted_at) return ASK_FIRST;
+  const q = one(b, 'listener_questions', id), r = q && replyOf(b, q.id); if (q?.found_by !== 'x') return GONE; if (!q.author_key) return { error: 'We no longer know who wrote this.' };
+  const open = b.db.prepare(`SELECT q.id FROM listener_questions q JOIN listener_replies r ON r.question_id=q.id WHERE q.author_key=? AND q.closed_at IS NULL AND r.copied_at IS NOT NULL AND r.posted_at IS NULL ORDER BY q.id=? DESC LIMIT 1`).get(q.author_key, q.id); if (open) return open.id === q.id ? ASK_FIRST : { error: 'Say first whether you posted your reply to their other post.', id: open.id };
   return change(b, user, 'Never offered again', withQuiet(b, q), () => { leaveAlone(b, q.author_key, null); closeOthers(b, q, 'never'); });
 }
 
@@ -77,10 +78,11 @@ function problemFor(b, brandId, given) {
   const name = line(given, LIMITS.problem); if (!name) return { id: null }; if (name.length > LIMITS.problem) return { error: `Name the problem in at most ${LIMITS.problem} letters.`, box: 'problem' }; const wrong = personal(name); if (wrong) return { error: wrong, box: 'problem' };
   return { id: b.db.prepare('SELECT id FROM listener_problems WHERE brand_id=? AND name=?').get(brandId, name)?.id ?? insert(b, 'listener_problems', { brand_id: brandId, name }) };
 }
+const forGood = (b, q) => q.skip_reason === 'never' || (!!q.author_key && !!b.db.prepare('SELECT 1 FROM listener_quiet WHERE author_key=? AND until IS NULL').get(q.author_key));
 const BEFORE = { posted: 'You already replied to this', late: 'This was here before, and it was too late', skipped: 'This was here before, and it was skipped', counted: 'This was counted already' };
 export function add(b, d, user) {
   closeLate(b); const link = readLink(d.link); if (link.error) return { ...link, box: 'link' };
-  const had = b.db.prepare('SELECT * FROM listener_questions WHERE link_key=?').get(link.key); if (had) { const r = replyOf(b, had.id); return { error: `${had.closed_at ? BEFORE[had.why_closed] : 'This is on your list already'}.`, box: 'link', id: had.id, again: !!had.closed_at && !r?.posted_at && had.found_by !== 'x' }; }
+  const had = b.db.prepare('SELECT * FROM listener_questions WHERE link_key=?').get(link.key); if (had) { const r = replyOf(b, had.id); return { error: `${had.closed_at ? BEFORE[had.why_closed] : 'This is on your list already'}.`, box: 'link', id: had.id, again: !!had.closed_at && !r?.posted_at && !forGood(b, had) }; }
   const asked = words(d.asked), brand = b.brands.get(d.brandId), place = line(d.place, LIMITS.place) || link.place; let wrong;
   if (!asked) return { error: 'Write what they asked, in your own words.', box: 'asked' }; if (asked.length > LIMITS.asked) return { error: `Use at most ${LIMITS.asked} letters.`, box: 'asked' }; if ((wrong = personal(asked))) return { error: wrong, box: 'asked' };
   if (!brand) return { error: 'Choose which brand can help.', box: 'brand' }; if (place.length > LIMITS.place) return { error: `Use at most ${LIMITS.place} letters for the place.`, box: 'place' }; if (place !== link.place && (wrong = personal(place))) return { error: wrong, box: 'place' };
@@ -95,12 +97,13 @@ export function add(b, d, user) {
 }
 // One that was skipped, too late or only counted is wanted after all. Never one we replied to
 export function again(b, id, { asked, brandId, problem, idea: wanted }, user) {
-  closeLate(b); const q = one(b, 'listener_questions', id); if (!q) return GONE; const r = replyOf(b, q.id); if (r?.posted_at) return { error: 'You already replied to this question.' }; if (!q.closed_at) return { error: 'This is on your list already.' }; if (q.found_by === 'x') return { error: 'A post that Listener found is offered only once. You can still answer it on X itself.' };
-  const text = words(asked) || q.asked; if (!text) return { error: 'Write again what they asked. The old words were deleted.', box: 'asked' }; if (text.length > LIMITS.asked) return { error: `Use at most ${LIMITS.asked} letters.`, box: 'asked' }; const wrong = personal(text); if (wrong) return { error: wrong, box: 'asked' };
+  closeLate(b); const q = one(b, 'listener_questions', id); if (!q) return GONE; const r = replyOf(b, q.id); if (r?.posted_at) return { error: 'You already replied to this question.' }; if (!q.closed_at) return { error: 'This is on your list already.' }; if (forGood(b, q)) return { error: 'You chose never to answer this person.' };
+  // Listener offers a post from X once. A person who wants it after all adds it in their own words, and then it is theirs, with the rules for what people add
+  const found = q.found_by === 'x', text = words(asked) || (found ? '' : q.asked); if (found && !text) return { error: 'Write what they asked, in your own words.', box: 'asked' }; if (!text) return { error: 'Write again what they asked. The old words were deleted.', box: 'asked' }; if (text.length > LIMITS.asked) return { error: `Use at most ${LIMITS.asked} letters.`, box: 'asked' }; const wrong = personal(text); if (wrong) return { error: wrong, box: 'asked' };
   const now = b.now(), brand = b.brands.get(brandId)?.id ?? q.brand_id, name = line(problem, LIMITS.problem), known = b.db.prepare('SELECT id FROM listener_problems WHERE brand_id=? AND name=?').get(brand, name)?.id;
   return change(b, user, 'On your list again', [...both(b, q), ['listener_problems', known]], () => {
     const p = name ? problemFor(b, brand, problem) : { id: brand === q.brand_id ? q.problem_id : null }; if (p.error) return p;
-    set(b, 'listener_questions', q.id, { brand_id: brand, problem_id: p.id, asked: text, asked_deleted_at: null, wants_reply: 1, closed_at: null, why_closed: null, skip_reason: null, due_at: dayStart(now), late_at: now + settings(b).days * DAY, times_again: q.times_again + 1 }); if (!r) insert(b, 'listener_replies', { question_id: q.id }); else set(b, 'listener_replies', r.id, { claude_no: 0, ...(r.from_backup && { copied_text: r.copied_text ?? r.text, copied_at: now }) });
+    set(b, 'listener_questions', q.id, { brand_id: brand, problem_id: p.id, asked: text, asked_deleted_at: null, wants_reply: 1, closed_at: null, why_closed: null, skip_reason: null, due_at: dayStart(now), late_at: now + settings(b).days * DAY, times_again: q.times_again + 1, ...(found && { found_by: 'person', found_in: null, look_id: null, author_key: null, added_by: user.id, added_at: now }) }); if (!r) insert(b, 'listener_replies', { question_id: q.id }); else set(b, 'listener_replies', r.id, { claude_no: 0, ...(found && { text: '', claude_text: null, agent: null, agent_run: null, tool_ok: 0, link_ok: 0 }), ...(r.from_backup && { copied_text: r.copied_text ?? r.text, copied_at: now }) });
     if (name && wanted && !q.idea_at) { const x = ideaFor(b, one(b, 'listener_questions', q.id), user); if (x.error) return x; } return { job: `q-${q.id}` };
   });
 }
@@ -114,11 +117,15 @@ export function setProblem(b, id, { name }, user) {
 }
 
 // ---------- the reply ----------
+// Listener closes a post from X by itself when enough others are offered, or when it is too late. Somebody who was writing meanwhile loses nothing: the post comes back with their words
+const byItself = (q) => q.found_by === 'x' && (q.why_closed === 'late' || q.skip_reason === 'not useful'), closedFor = (q) => (q.why_closed === 'late' ? 'it was too late' : q.skip_reason === 'not useful' ? 'enough others were offered, or Claude had nothing useful to say' : q.skip_reason === 'never' ? 'you chose never to answer this person' : q.skip_reason === 'person' ? 'we answered this person already' : 'you skipped it');
+const closedNow = (q) => ({ error: q.found_by === 'x' && q.why_closed !== 'posted' ? `This post is closed: ${closedFor(q)}.` : 'This question is closed.' });
 const ASK_FIRST = { error: 'Say first whether you posted the reply.' };
 export function saveReply(b, id, { text, linkOk, toolOk }, user) {
-  const q = one(b, 'listener_questions', id), r = q && replyOf(b, q.id); if (!r) return GONE; const state = stateOf(q, r), t = words(text); if (state === 'posted' || state === 'closed') return { error: 'This question is closed.' }; if (state === 'copied') return ASK_FIRST;
+  const q = one(b, 'listener_questions', id), r = q && replyOf(b, q.id); if (!r) return GONE; const state = stateOf(q, r), t = words(text), back = state === 'closed' && !!t && byItself(q) && !isQuiet(b, q.author_key); if (state === 'posted' || (state === 'closed' && !back)) return closedNow(q); if (state === 'copied') return ASK_FIRST;
   if (t.length > LIMITS.reply) return { error: `Use at most ${LIMITS.reply} letters.`, box: 'text' };
-  set(b, 'listener_replies', r.id, { text: t, link_ok: linkOk ? 1 : 0, tool_ok: toolOk ? 1 : 0, user_id: user.id }); return { ...show(b, id, user), ok: true, said: 'Saved' };
+  set(b, 'listener_replies', r.id, { text: t, link_ok: linkOk ? 1 : 0, tool_ok: toolOk ? 1 : 0, user_id: user.id }); if (back) set(b, 'listener_questions', q.id, { closed_at: null, why_closed: null, skip_reason: null, late_at: Math.max(q.late_at, b.now() + HOUR) });
+  return { ...show(b, id, user), ok: true, said: 'Saved', ...(back && { back: `Saved. Listener had closed this post (${closedFor(q)}). It is back, because you are writing a reply.` }) };
 }
 // From Claude: the words of a person stay, and Claude's are shown beside them. task: which agent and run wrote it. Once enough posts of a look on X are offered, the rest of them are done
 const OFF = { error: 'This question is not on the list any more. Leave it out.' }, writer = (task) => ({ agent: task?.agent ?? null, agent_run: task?.runId ?? null });
@@ -128,13 +135,14 @@ export const nothing = (b, id, task) => b.together(() => { const r = replyOf(b, 
 export const checksOf = (b, q, text, { linkOk, toolOk }) => q.found_by === 'x' ? checksOnX(b, q, text, { linkOk, toolOk }) : checkReply({ text, linkOk, may: one(b, 'listener_places', q.place_id).may_name, names: ourNames(b), today: postedSince(b, dayStart(b.now())), perDay: settings(b).perDay });
 // The person takes exactly these words along. Only the owner, because it is posted from the owner's own account
 export function copied(b, id, { text, linkOk, toolOk }, user) {
-  const q = one(b, 'listener_questions', id), r = q && replyOf(b, q.id); if (!r) return GONE; const state = stateOf(q, r); if (state === 'posted') return { error: 'You already replied to this question.' }; if (state === 'closed') return { error: 'This question is closed.' }; if (r.from_backup) return ASK_FIRST; if (q.found_by === 'x' && isQuiet(b, q.author_key)) return { error: 'We answered this person in the last 7 days, or never answer them.' };
+  const q = one(b, 'listener_questions', id), r = q && replyOf(b, q.id); if (!r) return GONE; const state = stateOf(q, r); if (state === 'posted') return { error: 'You already replied to this question.' }; if (state === 'closed') return closedNow(q); if (r.from_backup) return ASK_FIRST; if (q.found_by === 'x' && isQuiet(b, q.author_key)) return { error: 'We answered this person in the last 7 days, or never answer them.' };
   const t = words(text), stop = checksOf(b, q, t, { linkOk: !!linkOk, toolOk: !!toolOk }).find(c => c.kind === 'stop'); if (stop) return { error: stop.text };
   set(b, 'listener_replies', r.id, { text: t, link_ok: linkOk ? 1 : 0, tool_ok: toolOk ? 1 : 0, copied_text: t, copied_at: r.copied_at ?? b.now(), user_id: user.id }); return { ...show(b, id, user), ok: true, said: 'Copied' };
 }
 export function posted(b, id, { yes }, user) {
   const q = one(b, 'listener_questions', id), r = q && replyOf(b, q.id); if (!r) return GONE; const state = stateOf(q, r); if (state === 'posted') return { error: 'You said so already.' }; if (state !== 'copied') return { error: 'Copy the reply first.' }; if (typeof yes !== 'boolean') return { error: 'Choose yes or not yet.' };
   if (!yes) return change(b, user, 'Not posted yet', both(b, q), () => { set(b, 'listener_replies', r.id, { copied_text: null, copied_at: null, from_backup: 0 }); set(b, 'listener_questions', q.id, { late_at: Math.max(q.late_at, b.now() + (q.found_by === 'x' ? HOUR : DAY)) }); }); // the person is at it now
+  if (forGood(b, q)) return { error: 'You chose never to answer this person. Press Not yet, then skip it.' };
   const now = b.now(), place = one(b, 'listener_places', q.place_id).name;
   return change(b, user, 'Posted', withQuiet(b, q), () => {
     set(b, 'listener_replies', r.id, { posted_at: now, user_id: user.id }); set(b, 'listener_questions', q.id, { closed_at: now, why_closed: 'posted' }); if (q.author_key) { leaveAlone(b, q.author_key, now + X.person); closeOthers(b, q, 'person'); }

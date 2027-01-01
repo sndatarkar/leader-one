@@ -42,6 +42,7 @@ export function restored(db, { now = 0, getSetting = () => ({}), setSetting = ()
   const s = getSetting(KEY, {}); setSetting(KEY, { ...s, x: { ...s.x, on: false } }); // nothing is read, and paid for, until the owner says so again
   db.prepare(`UPDATE listener_questions SET asked='', asked_deleted_at=? WHERE found_by='x' AND asked<>'' AND added_at<=?`).run(now, now - X.words); // X's words stay one day
 
+  db.prepare(`UPDATE listener_questions SET closed_at=?, why_closed='late' WHERE found_by='x' AND closed_at IS NULL AND id IN (SELECT question_id FROM listener_replies WHERE text='' AND copied_at IS NULL)`).run(now); // nobody had written a reply, so there is nothing to ask about
   db.prepare('UPDATE listener_replies SET from_backup=1 WHERE posted_at IS NULL').run();
   db.prepare('INSERT INTO listener_replies (question_id,from_backup) SELECT id, 1 FROM listener_questions WHERE closed_at IS NOT NULL AND id NOT IN (SELECT question_id FROM listener_replies)').run(); // one that was only counted may have been answered since
   return Number(db.prepare(`UPDATE listener_replies SET copied_text=COALESCE(copied_text,text), copied_at=COALESCE(copied_at, CAST(strftime('%s','now') AS INTEGER)*1000)
@@ -75,12 +76,12 @@ export function saveSettings(b, d, user) {
 
 // ---------- reading X ----------
 export const ON_X = MEETICULOUS; // ponytail: the one brand with an account of its own that replies
-const ours = (b) => Object.values(b.brands.own(ON_X).posts.accounts);
+const ours = (b) => Object.values(b.brands.own(ON_X).posts.accounts), isOwn = (b, name) => ours(b).some(n => n.replace(/^@/, '').toLowerCase() === name.toLowerCase());
 export const searchOf = (b, list, s = settings(b).x) => searchFor(list, s, ours(b));
 // What the owner sees about it: why it can't read now, the last look, and what this month cost
 export function reading(b, s = settings(b)) {
   const last = b.db.prepare('SELECT started_at at, found, error FROM listener_looks ORDER BY started_at DESC LIMIT 1').get() ?? null, { n } = b.db.prepare('SELECT COALESCE(SUM(usd),0) n FROM listener_looks WHERE started_at>=?').get(monthStart(b.now())), { rate } = b.x.money();
-  return { on: s.x.on, account: b.x.name(ON_X), why: b.x.whyNot(ON_X, { tool: KEY, atMost: 10 }), last: last && { ...last }, rupees: n * rate };
+  return { on: s.x.on, account: b.x.name(ON_X), unknown: b.x.unknownOurs(), why: b.x.whyNot(ON_X, { tool: KEY, atMost: 10 }), last: last && { ...last }, rupees: n * rate };
 }
 const NAME = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .&'-]{1,29}$/u, TOPIC = /^(?:"[\p{L}\p{M}\p{N} ']+"|[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}'%]*)(?: (?:"[\p{L}\p{M}\p{N} ']+"|[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}'%]*))*$/u;
 const account = (v) => /^(?:https?:\/\/(?:www\.)?(?:x|twitter)\.com\/|@)?(\w{1,15})\/?$/i.exec(v)?.[1], lines = (v, by = /\n/) => String(v ?? '').replace(/\r\n?/g, '\n').split(by).map(x => x.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim()).filter(Boolean), once = (list, key) => [...new Map(list.map(x => [key(x).toLowerCase(), x])).values()];
@@ -88,6 +89,7 @@ const account = (v) => /^(?:https?:\/\/(?:www\.)?(?:x|twitter)\.com\/|@)?(\w{1,1
 export function saveReading(b, d, user) {
   const no = (box, error) => ({ error, box }), typed = { accounts: lines(d.accounts, /[\n,]/), topics: lines(d.topics), rivals: lines(d.rivals) }, { most } = X, voice = String(d.voice ?? '').replace(/\r\n?/g, '\n').trim();
   const bad = typed.accounts.find(x => !account(x)); if (bad) return no('accounts', `"${bad.slice(0, 40)}" is not the name of an account, such as @sample.`);
+  const own = typed.accounts.map(account).find(a => isOwn(b, a)); if (own) return no('accounts', `@${own} is your own account.`);
   const odd = typed.topics.find(x => x.length < 3 || x.length > 60 || !TOPIC.test(x)); if (odd) return no('topics', `Write "${odd.slice(0, 40)}" as a few plain words, 3 to 60 letters.`);
   const rivals = typed.rivals.map(x => { const [, name, at] = /^(.*?)[,\s]*(?:@(\w{1,15}))?$/.exec(x); return { typed: x, name: name.trim(), account: at ?? null }; }), wrong = rivals.find(r => !NAME.test(r.name)); if (wrong) return no('rivals', `Write "${wrong.typed.slice(0, 40)}" as a name, and their account after it, such as: Sample Tool @sampletool`);
   const x = { accounts: once(typed.accounts.map(account), v => v), topics: once(typed.topics.map(t => t.toLowerCase()), v => v), rivals: once(rivals.map(({ name, account: at }) => ({ name, account: at })), r => r.name) };
@@ -101,4 +103,14 @@ export function switchReading(b, on, user) {
   if (typeof on !== 'boolean') return { error: 'Choose on or off.' }; const { x } = settings(b);
   if (on) { const why = b.x.whyNot(ON_X, { tool: KEY, atMost: 10 }); if (why) return { error: why }; if (!x.accounts.length && !x.topics.length && !x.rivals.length) return { error: 'Save an account, a topic or a competitor first.' }; }
   if (on !== x.on) { keep(b, { x: { ...kept(b).x, on } }); b.log({ userId: user.id, action: `listener: reading X switched ${on ? 'on' : 'off'}` }); } return { ok: true, said: on ? 'Reading X is on' : 'Reading X is off' };
+}
+
+// Listener is switched off, so none of its jobs runs and nothing would be forgotten on time. The base calls it then, and when the app starts with Listener off. So X's words and
+// who wrote them go at once. What nobody answered is over. One that was copied stays, and its writer is left alone for 7 days, as after a reply
+export function switchedOff(db, { now }) {
+  const run = (sql, ...a) => db.prepare(sql).run(...a);
+  run(`INSERT INTO listener_quiet (author_key,until) SELECT q.author_key, MAX(r.copied_at)+? FROM listener_questions q JOIN listener_replies r ON r.question_id=q.id WHERE q.closed_at IS NULL AND q.author_key IS NOT NULL AND r.copied_at IS NOT NULL GROUP BY q.author_key
+    ON CONFLICT(author_key) DO UPDATE SET until=MAX(until,excluded.until) WHERE until IS NOT NULL`, X.person);
+  run(`UPDATE listener_questions SET closed_at=?, why_closed='late' WHERE found_by='x' AND closed_at IS NULL AND id IN (SELECT question_id FROM listener_replies WHERE copied_at IS NULL)`, now);
+  run(`UPDATE listener_questions SET asked='', asked_deleted_at=? WHERE found_by='x' AND asked<>''`, now); run('UPDATE listener_questions SET author_key=NULL WHERE author_key IS NOT NULL'); run('DELETE FROM listener_quiet WHERE until<=?', now);
 }

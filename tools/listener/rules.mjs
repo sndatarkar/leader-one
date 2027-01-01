@@ -111,7 +111,7 @@ export const CLOSED = { 'not useful': 'Nothing useful to say', person: 'We answe
 // What each look asks for, and the most posts X may give. Topics only when few people talk about a competitor
 export const LOOKS = { morning: [['accounts', 10], ['mentions', 5]], evening: [['competitors', 10], ['topics', 10]] }, FEW = 3;
 // X's own page with the reply filled in. A person presses Reply there
-export const replyLink = (link, text) => { const id = /^https:\/\/x\.com\/i\/status\/(\d+)$/.exec(link ?? '')?.[1]; return id ? `https://x.com/intent/post?in_reply_to=${id}&text=${encodeURIComponent(text)}` : null; };
+export const replyLink = (link, text) => { const id = /^https:\/\/x\.com\/i\/status\/(\d+)$/.exec(link ?? '')?.[1]; return id ? `https://x.com/intent/post?in_reply_to=${id}&text=${encodeURIComponent(String(text ?? '').toWellFormed())}` : null; };
 
 // One search for each list, because every search costs at least ten posts. s: { accounts, topics, rivals: [{ name, account }] }. ours: our own accounts, which are never offered
 const ABOUT = ['alternative', 'fee', 'expensive', 'refund', 'payout', 'support', 'scam', 'worst', 'switching', '"set up"', '"setting up"', 'launching', '"should i"', '"thinking of"', 'bookings', '"first booking"', '"first sale"', '"sessions done"', 'milestone'];
@@ -122,13 +122,15 @@ export function searchFor(list, s, ours = []) {
   return s.rivals.length ? `${any(s.rivals.map(r => `"${r.name}"`))} ${any(ABOUT)}${without([...s.rivals.map(r => r.account).filter(Boolean), ...ours])}${PLAIN}` : null;
 }
 
+// Anything X may turn into a link, also without https
+const ANY_LINK = /https?:\/\/\S+|[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)*\.[\p{L}\p{M}]{2,}(?:\/\S*)?/giu;
 // How long X says a text is: most letters count 1, ₹, Chinese letters and emoji 2, a link 23. ponytail: an emoji made of several parts counts more than X says, so a reply is refused too early, never too late
-export const lengthOnX = (text) => { let n = 0; for (const c of String(text ?? '').normalize('NFC').replace(/https?:\/\/\S+/gi, 'x'.repeat(23))) { const k = c.codePointAt(0); n += k <= 4351 || (k >= 8192 && k <= 8205) || (k >= 8208 && k <= 8223) || (k >= 8242 && k <= 8247) ? 1 : 2; } return n; };
+export const lengthOnX = (text) => { let n = 0; for (const c of String(text ?? '').normalize('NFC').replace(ANY_LINK, 'x'.repeat(23))) { const k = c.codePointAt(0); n += k <= 4351 || (k >= 8192 && k <= 8205) || (k >= 8208 && k <= 8223) || (k >= 8242 && k <= 8247) ? 1 : 2; } return n; };
 // The sentences of a reply in the form two are compared in. One word alone is no line of ours
 export const linesOf = (text) => String(text ?? '').split(/[.!?।\n]+(?=\s|$)|\n+/).map(x => plain(x).replace(/[^\p{L}\p{M}\p{N}%₹]+/gu, ' ').trim()).filter(x => x.includes(' '));
 const PRICE = /[₹$€£%]|\b(?:percent|per cent|rupees?|dollars?|rs|inr|usd)\b|(?:टक्के|टक्का|प्रतिशत|रुपये|रुपए|रुपया)/i;
-// rivals: [{ name, account }]. mention: they mentioned us. pitched: a reply that names us went out today, or may have. used: linesOf() everything we replied on X
-export function checkOnX({ text, names, rivals = [], used = [], mention = false, pitched = false, linkOk = false, toolOk = false, today = 0, perDay = START.perDay }) {
+// rivals: [{ name, account }]. mention: they mentioned us. pitched: a reply that names us went out today, or may have. rival: this post is about a competitor. rivalsToday: how many others of those we answered today. used: linesOf() everything we replied on X
+export function checkOnX({ text, names, rivals = [], used = [], mention = false, pitched = false, linkOk = false, toolOk = false, rival = false, rivalsToday = 0, today = 0, perDay = START.perDay }) {
   const out = [], add = (kind, words) => out.push({ kind, text: words }), t = String(text ?? '').trim(), n = lengthOnX(t); if (!t) add('stop', 'Write the reply first.');
   else {
     const named = namesIn(t, names).length > 0, before = new Set(used), sentences = t.split(/(?<=[.!?।])\s+|\n+/);
@@ -141,5 +143,6 @@ export function checkOnX({ text, names, rivals = [], used = [], mention = false,
     if (named && feeWrong(t)) add('stop', FEE);
     if (!out.length) add('ok', named ? 'It names your business, from its own account.' : 'It doesn\'t name your business.');
   }
+  if (rival && rivalsToday >= X.rivals) add('note', `You replied to ${rivalsToday} posts about a competitor today. More than ${X.rivals} a day can look like a campaign.`);
   if (today >= perDay) add('note', manyToday(today)); return out;
 }

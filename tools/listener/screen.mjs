@@ -32,7 +32,7 @@ const datalist = (P, id, names) => `<datalist id="${id}">${names.map(n => `<opti
 
 const wordsOf = (j, typed) => ({ text: typed?.text ?? j.text, linkOk: typed?.linkOk ?? j.linkOk, ...(j.x && { toolOk: typed?.toolOk ?? j.x.toolOk }) });
 export function checksFor(j, typed) {
-  const d = { ...wordsOf(j, typed), may: j.place.may, names: j.names, today: j.today, perDay: j.perDay, ...(j.x && { rivals: j.x.rivals, used: j.x.used, pitched: j.x.pitched, mention: j.x.foundIn === 'mentions' }) }, check = j.x ? checkOnX : checkReply, stops = more => check({ ...d, ...more }).filter(c => c.kind === 'stop').length;
+  const d = { ...wordsOf(j, typed), may: j.place.may, names: j.names, today: j.today, perDay: j.perDay, ...(j.x && { rivals: j.x.rivals, used: j.x.used, pitched: j.x.pitched, rival: j.x.foundIn === 'competitors', rivalsToday: j.x.rivalsToday, mention: j.x.foundIn === 'mentions' }) }, check = j.x ? checkOnX : checkReply, stops = more => check({ ...d, ...more }).filter(c => c.kind === 'stop').length;
   return { list: check(d), hasLink: stops({ linkOk: false }) !== stops({ linkOk: true }), hasPitch: !!j.x && stops({ toolOk: false }) !== stops({ toolOk: true }) };
 }
 const by = who => (who === 'claude' ? 'Claude' : who.charAt(0).toUpperCase() + who.slice(1));
@@ -200,9 +200,9 @@ const HOURS = [['morning', 'First look, as an hour from 6 to 20'], ['evening', '
 export const readingOf = x => ({ on: x.on, now: x.now, accounts: x.accounts.map(a => '@' + a).join('\n'), topics: x.topics.join('\n'), rivals: x.rivals.map(r => r.name + (r.account ? ` @${r.account}` : '')).join('\n'), voice: x.voice, morning: x.morning, evening: x.evening });
 export const readingBody = d => ({ accounts: d.accounts, topics: d.topics, rivals: d.rivals, voice: d.voice, ...Object.fromEntries(HOURS.map(([k]) => [k, String(d[k]).trim() ? Number(d[k]) : null])) });
 export function readingHtml(P, d, now) {
-  const { esc } = P, { why, last, rupees, account } = d.now, box = (k, label, rows, help) => P.field({ id: 'lx-' + k, label, type: 'textarea', value: d[k], help, more: `rows="${rows}"` });
+  const { esc } = P, { why, last, rupees, account, unknown } = d.now, box = (k, label, rows, help) => P.field({ id: 'lx-' + k, label, type: 'textarea', value: d[k], help, more: `rows="${rows}"` });
   return `<section style="margin-top:32px"><h3>Posts on X</h3><div class="set"><div class="g"><b>Read X for me</b><span class="s">Twice a day, Monday to Saturday, as ${esc(account)}. You press Reply yourself.</span></div><label class="tog"><input type="checkbox" role="switch" data-a="reading" aria-label="Read X for me"${d.on ? ' checked' : ''}></label></div><p class="err" id="lx-on-e" role="alert" hidden></p>`
-    + (why ? P.msg(d.on ? 'late' : 'warn', d.on ? 'It can\'t read now' : 'It can\'t read yet', why) : '') + `<p class="s" style="margin:12px 0 18px">${last ? `Last look ${esc(P.day(last.at, now))}, ${esc(P.time(last.at))}: ${last.error ? esc(last.error) : `${Number(last.found)} new ${last.found === 1 ? 'post' : 'posts'}`}. ` : 'It has not looked yet. '}Reading cost ₹${Math.round(rupees)} this month.</p>`
+    + (why ? P.msg(d.on ? 'late' : 'warn', d.on ? 'It can\'t read now' : 'It can\'t read yet', why) : '') + `<p class="s" style="margin:12px 0 18px">${last ? `Last look ${esc(P.day(last.at, now))}, ${esc(P.time(last.at))}: ${last.error ? esc(last.error) : `${Number(last.found)} new ${last.found === 1 ? 'post' : 'posts'}`}. ` : 'It has not looked yet. '}Reading cost ₹${Math.round(rupees)} this month.${unknown?.length ? ` Posts that mention you are left out until ${esc(unknown.join(' and '))} was connected once in Poster, so your own posts are never offered.` : ''}</p>`
     + `<form novalidate data-f="reading">${box('accounts', 'Accounts', 6, `One on each line, at most ${X.most.accounts}, such as @sample.`)}${box('rivals', 'Competitors', 4, `One on each line, at most ${X.most.rivals}, with their account after the name. Their own posts are left out.`)}${box('topics', 'Topics', 6, `A few words on each line, at most ${X.most.topics}. Used when few people talk about a competitor.`)}`
     + HOURS.map(([k, label]) => P.field({ id: 'lx-' + k, label, type: 'number', value: d[k] })).join('') + `${box('voice', 'How the brand answers', 14, 'Claude follows this for posts on X.')}<p class="err" data-wrong role="alert" hidden></p>${P.btn('Save what to read')}</form></section>`;
 }
@@ -260,9 +260,10 @@ async function mount(el, ctx, url) {
         j = { ...j, ...r };
         if (JSON.stringify(S.typed[j.id]) === sent) delete S.typed[j.id];
       }
-      st().saveError = r.ok ? '' : `Not saved. ${r.error}`;
+      st().saveError = r.ok ? r.back ?? '' : `Not saved. ${r.error} Your words are still in the box.`;
+      if (r.ok) el.dataset.kept = ''; else delete el.dataset.kept; // then nothing is drawn over words that are only here
       const line = el.querySelector('#ls-saved');
-      if (line) line.textContent = r.ok ? 'Saved' : st().saveError;
+      if (line) line.textContent = st().saveError || 'Saved';
     })());
   }
 
