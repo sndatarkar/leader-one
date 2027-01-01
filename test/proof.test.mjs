@@ -46,7 +46,7 @@ test('with that many more at the same rates it is a fact', () => {
 });
 test('two that look the same give no number', () => {
   for (const [a, b] of [[side(5, 100), side(5, 100)], [side(0, 200), side(0, 200)], [side(0, 0), side(3, 100)], [side(501, 10_000), side(500, 10_000)]]) { const r = compare(a, b); assert.equal(r.fact, false); assert.equal(r.more, null); assert.match(r.says, /^Too early to know\./); }
-  assert.match(compare(side(0, 0), side(3, 100)).says, /100 on each side/);
+  assert.match(compare(side(0, 5), side(0, 5)).says, /100 on each side/); assert.match(compare(side(5, 100), side(5, 100)).says, /about the same/); assert.match(compare(side(0, 0), side(3, 100)).says, /100 on each side/);
 });
 
 // The real chance that a test of this size notices it: every result both sides can have, weighed by how likely it is

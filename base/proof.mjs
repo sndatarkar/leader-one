@@ -20,7 +20,7 @@ export function luck(a, b) {
 const isFact = (a, b) => a.of >= EACH && b.of >= EACH && luck(a, b) < CHANCE;
 
 // About how many more each side needs, if both go on as they did. The smaller side catches up first. Rounded against the
-// difference, so it doesn't promise too much. Null: too alike to say
+// difference. Luck goes on, so it is often a little more. Null: too alike to say
 function needed(a, b) {
   if (!a.of || !b.of || a.answered * b.of === b.answered * a.of) return null;
   const firstHigher = a.answered * b.of > b.answered * a.of, grow = (s, n, higher) => (n <= s.of ? s : { of: n, answered: (higher ? Math.floor : Math.ceil)(s.answered * n / s.of) });
@@ -34,7 +34,7 @@ export function compare(a, b) {
   const p = luck(a, b);
   if (isFact(a, b)) { const better = a.answered * b.of > b.answered * a.of ? 'first' : 'second'; return { fact: true, better, luck: p, more: null, says: `The ${better} side gets more answers. That is rarely luck.` }; }
   const more = needed(a, b);
-  return { fact: false, better: null, luck: p, more, says: `Too early to know. ${more ? moreWords(more) : a.of && b.of ? 'So far both sides are about the same.' : `At least ${EACH} on each side are needed.`}` };
+  return { fact: false, better: null, luck: p, more, says: `Too early to know. ${more ? moreWords(more) : a.of >= EACH && b.of >= EACH ? 'So far both sides are about the same.' : `At least ${EACH} on each side are needed.`}` };
 }
 
 // Businesses on each side of a fair test, so that it notices 80 of 100 times when one side gets twice as many answers.

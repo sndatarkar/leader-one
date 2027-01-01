@@ -14,6 +14,7 @@ test('a find fits when its kind, its score and the area it lies in are in the pl
   assert.equal(fitsPlan(find({ group: 'dentist' }), plan()), false); assert.equal(fitsPlan(find({ score: 59 }), plan()), false); assert.equal(fitsPlan(find({ city: 'Demo City' }), plan()), false, 'the same name in another city');
   assert.equal(fitsPlan(find({ locality: 'Other Area', searchedAreas: ['Sample Nagar'] }), plan()), false, 'found by the search, but it lies elsewhere');
 });
+test('the same letters written in two ways are the same area', () => { const [one, two] = ['Caf\u00e9 Nagar', 'Cafe\u0301 Nagar']; assert.equal(fitsPlan(find({ locality: two }), plan({ lines: [line({ areas: [one] })] })), true); assert.match(planWrong(plan({ lines: [line({ areas: [one, two] })] })) ?? 'nothing', /twice/); });
 test('without an area from Google, all areas of its search must be in the plan', () => {
   for (const locality of [null, undefined, '', '  ']) { assert.equal(fitsPlan(find({ locality, searchedAreas: ['Sample Nagar', 'demo road'] }), plan()), true); assert.equal(fitsPlan(find({ locality, searchedAreas: ['Sample Nagar', 'Other Area'] }), plan()), false); for (const searchedAreas of [[], null, undefined, [''], ['Sample Nagar', null]]) assert.equal(fitsPlan(find({ locality, searchedAreas }), plan()), false); }
 });
@@ -48,6 +49,13 @@ test('a plan never goes over a limit, all lines together', () => {
   assert.throws(() => planWrong(two, { limits: { email: 60 } }), /email/, 'a limit with a wrong name would protect nothing'); for (const x of [null, NaN, -1, '60']) assert.throws(() => planWrong(two, { limits: { emails: x } }), /limit/);
 });
 
+test('any value in any place gets a sentence, never a crash', () => {
+  const odd = [null, false, true, '', 'x', -1, 1.5, 1e300, [], {}, { toString: 1, valueOf: 1 }, [null], [{ toString: 1, valueOf: 1 }]];
+  for (const x of odd) { for (const k of Object.keys(plan())) { const r = planWrong(plan({ [k]: x })); assert.ok(r === null || typeof r === 'string'); fitsPlan(find(), plan({ [k]: x })); } for (const k of Object.keys(line())) { assert.equal(typeof planWrong(plan({ lines: [line({ [k]: x })] })), ['group', 'city'].includes(k) && x === 'x' ? 'object' : 'string', `${k} ${JSON.stringify(x)}`); } for (const k of Object.keys(find())) fitsPlan(find({ [k]: x }), plan()); }
+  for (const x of odd.filter(x => x !== null)) assert.match(planWrong(plan({ brandId: x })) ?? 'nothing', /brand/); assert.match(planWrong(plan({ from: from + 1 })) ?? 'nothing', /midnight/); assert.match(planWrong(plan({ lines: [line({ areas: ['\u200b'] })] })) ?? 'nothing', /empty area/);
+  for (const x of [5, {}, true]) assert.equal(fitsPlan(find({ locality: x, searchedAreas: ['Sample Nagar'] }), plan()), false, 'an area that can not be read is in doubt'); assert.equal(fitsPlan(find({ score: 101 }), plan()), false); assert.throws(() => planWrong(plan(), { limits: null }), /limits/);
+});
+
 // ---------- workBack ----------
 const guesses = { quotes: { guess: 0.5 }, samples: { guess: 0.5 }, calls: { guess: 0.5 }, answers: { guess: 0.5 }, emails: { guess: 0.1 }, finds: { guess: 0.5 } };
 const limits = { finds: 1000, emails: 120, calls: 30, samples: 10, quotes: 10 };
@@ -64,6 +72,7 @@ test('our own rate counts from 100 on. Before that it is the guess, and marked',
   assert.doesNotMatch(ask({ rates: Object.fromEntries(Object.keys(guesses).map(k => [k, ours(50)])) }).says, /guess/);
 });
 test('a rate nobody knows is asked for, never made up', () => {
+  assert.equal(ask({ goal: { clients: 1, have: 2 }, rates: {} }).can, true, 'reached already'); assert.equal(ask({ open: { quotes: 4 }, rates: { quotes: { guess: 0.5 } } }).can, true, 'open quotes are enough'); assert.equal(ask({ goal: { clients: 2, have: 2 } }).week.quotes.guess, false); assert.equal(ask({ open: { quotes: 4 } }).week.quotes.guess, true);
   const r = ask({ rates: { ...guesses, samples: { got: 3, of: 9 }, finds: undefined } }); assert.equal(r.can, null); assert.deepEqual(r.missing, ['samples', 'finds']); assert.equal(r.week, null); assert.match(r.says, /how many of 100 samples.*how many of 100 finds/);
 });
 test('what we have and what is under way count', () => {
@@ -101,6 +110,6 @@ test('a goal can also be answers or calls held', () => {
 });
 test('what can not be read is refused', () => {
   const bad = [{ goal: null }, { goal: { clients: 0, have: 0 } }, { goal: { clients: 1.5, have: 0 } }, { goal: { clients: 2, have: -1 } }, { goal: { clients: 2 } }, { goal: { clients: 2, calls: 3, have: 0 } }, { by: from }, { by: NaN }, { from: null }, { waits: -1 },
-    { rates: null }, { rates: { ...guesses, emails: { guess: 30 } } }, { rates: { ...guesses, emails: { guess: 0 } } }, { rates: { ...guesses, emails: { got: 101, of: 100 } } }, { rates: { ...guesses, emails: { got: 1 } } }, { limits: { email: 5 } }, { limits: { emails: -1 } }, { limits: { emails: null } }, { open: { quote: 1 } }, { open: { quotes: -1 } }];
+    { rates: null }, { rates: { ...guesses, emails: { guess: 30 } } }, { rates: { ...guesses, emails: { guess: 0 } } }, { rates: { ...guesses, emails: { got: 101, of: 100 } } }, { rates: { ...guesses, emails: { got: 1 } } }, { limits: null }, { limits: { calls: 0.5 } }, { open: null }, { by: 1e17 }, { from: 1e17, by: 1e17 + DAY }, { rates: { ...guesses, emails: 5 } }, { limits: { email: 5 } }, { limits: { emails: -1 } }, { limits: { emails: null } }, { open: { quote: 1 } }, { open: { quotes: -1 } }];
   for (const o of bad) { const r = ask(o); assert.equal(typeof r.error, 'string', JSON.stringify(o)); assert.equal(r.week, undefined); }
 });

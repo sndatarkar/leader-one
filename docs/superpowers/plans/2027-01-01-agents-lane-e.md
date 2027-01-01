@@ -22,7 +22,7 @@
 
 ## Before the pull request
 
-- [ ] A fresh reader checks the maths without being told what we think of it
+- [x] A fresh reader checks the maths without being told what we think of it. What it found is fixed, or stands in the pull request
 - [ ] The whole set of tests, once
 
 ## Chosen here (my calls)
