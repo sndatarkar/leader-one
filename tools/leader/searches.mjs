@@ -5,6 +5,7 @@ import { SHARE } from '../../base/busy.mjs';
 import { scoresOn } from '../../base/lead-scores.mjs';
 import { googleOf, webOf } from '../../base/look.mjs';
 import { tidy } from '../../base/text.mjs';
+import { ask } from '../../base/together.mjs';
 import { isOff, stateOf, tell } from './db.mjs';
 import { busyState, searchLine, stateWord } from './rules.mjs';
 import { coverageReport, createJob, runJob } from './runner.mjs';
@@ -19,6 +20,10 @@ const waiting = (b) => b.getSetting('resumeJobs', []);
 const wait = (b, id) => { if (!waiting(b).includes(id)) b.setSetting('resumeJobs', [...waiting(b), id]); };
 const unwait = (b, id) => { if (waiting(b).includes(id)) b.setSetting('resumeJobs', waiting(b).filter(x => x !== id)); };
 
+// A search of a plan runs only when nothing else does, and steps aside after its current step when a person's search finds no place
+const ofPlan = (b, id) => !!ask(b, 'SELECT 1 FROM leader_plan_searches WHERE job_id=?').get(id);
+const makeRoom = (b) => { const s = stateOf(b); for (const id of s.running.keys()) if (ofPlan(b, id)) s.aside.add(id); };
+
 // Asking takes a moment, and an open page asks every few seconds
 export async function dockerUp(b) {
   const s = stateOf(b); if (s.docker && Math.abs(b.now() - s.docker.at) < 10_000) return s.docker.up;
@@ -28,31 +33,35 @@ export async function dockerUp(b) {
 
 function run(b, id) {
   const s = stateOf(b), { q } = s, job = q.getJob.get(id); q.setJobStatus.run({ id, status: 'running', completed_at: null }); unwait(b, id); // in this order: if the app stops now, the search is carried on
-  s.running.set(id, { at: b.now(), from: job.done_cells }); s.stop.delete(id);
-  const end = b.busy('search', () => runJob(q, id, { runCell: googleOf(b).runCell, enrichDeps: webOf(b), broadcast: (x) => tell(b, x), shouldStop: () => s.stop.has(id) || isOff(b), scored: (keys) => scoreSome(b, keys),
+  s.running.set(id, { at: b.now(), from: job.done_cells }); s.stop.delete(id); s.aside.delete(id);
+  const end = b.busy('search', () => runJob(q, id, { runCell: googleOf(b).runCell, enrichDeps: webOf(b), broadcast: (x) => tell(b, x), shouldStop: () => s.stop.has(id) || s.aside.has(id) || isOff(b), scored: (keys) => scoreSome(b, keys),
     ready: async () => { const up = await googleOf(b).ready(); s.docker = { up, at: b.now() }; return up; }, wait: () => wait(b, id) })) // busy: waits if other heavy work is going on
+    .then(() => { if (!s.stop.has(id) && ofPlan(b, id) && q.getJob.get(id).status === 'stopped') b.together(() => { q.setJobStatus.run({ id, status: 'queued', completed_at: null }); wait(b, id); }); }) // no person stopped this one of a plan: it stepped aside, or Leader was switched off. It goes on later
     .catch((e) => { console.error('Search:', e.message); q.setJobStatus.run({ id, status: 'error', completed_at: b.now() }); tell(b, { type: 'gmaps_error', job_id: id, error: String(e).slice(0, 200) }); })
-    .finally(() => { s.running.delete(id); s.stop.delete(id); });
+    .finally(() => { s.running.delete(id); s.stop.delete(id); s.aside.delete(id); });
+  if (!ofPlan(b, id) && b.busy.running().waiting.includes('search')) makeRoom(b); // other heavy work is before it, and that waits for the plan's
   s.end = end; // for tests
 }
 
 // Starts it now, or lets it wait: { started, why }
 export async function launch(b, id) {
-  const s = stateOf(b); if (s.running.has(id)) { s.stop.delete(id); return { started: true }; } // also takes back a stop
+  const s = stateOf(b); if (s.running.has(id)) { s.stop.delete(id); s.aside.delete(id); return { started: true }; } // also takes back a stop
   s.q.setJobStatus.run({ id, status: 'queued', completed_at: null }); wait(b, id);
+  if (s.running.size >= AT_ONCE && !ofPlan(b, id)) makeRoom(b);
   if (s.running.size >= AT_ONCE) return { started: false, why: `${AT_ONCE} searches are running. This one starts by itself when one is done.` };
   if (!await dockerUp(b)) return { started: false, why: "Docker isn't open. The search starts by itself once it is." };
   carryOn(b, true); return s.running.has(id) ? { started: true } : { started: false, why: 'It starts by itself when another search is done.' };
 }
 
-// Every 15 seconds. The first time after a start it also picks up what the last stop cut short
+// Every 15 seconds, people's searches first. The first time after a start it also picks up what the last stop cut short
 export async function carryOn(b, up = null) {
   const s = stateOf(b), { q } = s;
   if (!s.looked) { s.looked = true; for (const j of q.listJobs.all()) if (j.status === 'running' && !s.running.has(j.id)) { q.setJobStatus.run({ id: j.id, status: 'queued', completed_at: null }); wait(b, j.id); } }
   const next = () => waiting(b).filter(id => !s.running.has(id)); if (!next().length) return;
   if (!(up ?? await dockerUp(b))) { if (!s.told) console.error('Waiting for Docker before carrying on with searches.'); s.told = true; return; }
   s.told = false;
-  for (const id of next()) { if (q.getJob.get(id)?.status !== 'queued') unwait(b, id); else if (s.running.size < AT_ONCE) run(b, id); }
+  const plans = new Set(next().filter(id => ofPlan(b, id)));
+  for (const id of [...next().filter(x => !plans.has(x)), ...plans]) { if (q.getJob.get(id)?.status !== 'queued') unwait(b, id); else if (s.running.size < (plans.has(id) ? 1 : AT_ONCE)) run(b, id); else if (!plans.has(id)) makeRoom(b); }
 }
 
 export function create(b, { city, areas, kinds, most }) {
@@ -62,8 +71,9 @@ export function create(b, { city, areas, kinds, most }) {
   if (A.length * K.length > STEPS) return { error: `That is more than ${STEPS} searches. Make it smaller, or split it.` };
   return { id: b.together(() => createJob(stateOf(b).q, { city: where, areas: A, queries: K, cap })) };
 }
-export async function find(b, body, user) {
-  const r = create(b, body); if (r.error) return r; b.log({ userId: user.id, action: 'search started', detail: { search: r.id } });
+// plan: { why, saved(id) }, when it is for a plan. What saved() writes is saved with the search, or neither is
+export async function find(b, body, user, plan = null) {
+  const r = b.together(() => { const r = create(b, body); if (r.error) return r; b.log({ userId: user.id, action: 'search started', detail: { search: r.id, ...(plan && { why: plan.why }) } }); plan?.saved(r.id); return r; }); if (r.error) return r;
   const { started, why } = await launch(b, r.id); return { ok: true, id: r.id, said: started ? 'Search started' : why };
 }
 export async function start(b, id) {
@@ -104,10 +114,10 @@ export function read(b, id) {
     cover: { areas: c.areas_searched, kinds: c.queries, businesses: c.unique_businesses, phone: c.with_phone, website: c.with_website, email: c.with_email, booking: c.with_booking, whatsapp: c.with_whatsapp, social: c.with_social } };
 }
 export function form(b) {
-  const { q } = stateOf(b), jobs = q.listJobs.all(), p = jobs.length ? params(jobs[0]) : {};
+  const { q } = stateOf(b), jobs = q.listJobs.all(), last = jobs.find(j => !ofPlan(b, j.id)), p = last ? params(last) : {}; // the last search of a person
   // how long a step took lately: the middle one of the pauses between steps that were done
   const at = (jobs.map(j => q.allSearches.all(j.id).filter(x => x.status === 'ok').map(x => x.ts).sort((x, y) => x - y)).find(x => x.length > 3) ?? []).slice(-30), gaps = at.slice(1).map((t, i) => t - at[i]).sort((x, y) => x - y);
-  return { ...(scoresOn(b) && { scores: true }), city: jobs[0]?.city || b.brands.get(RAJMUDRA)?.city || '', areas: p.areas ?? [], kinds: p.queries ?? [], most: p.cap ?? 30, seconds: gaps.length ? Math.max(1, Math.round(gaps[gaps.length >> 1] / 1000)) : null };
+  return { ...(scoresOn(b) && { scores: true }), city: last?.city || b.brands.get(RAJMUDRA)?.city || '', areas: p.areas ?? [], kinds: p.queries ?? [], most: p.cap ?? 30, seconds: gaps.length ? Math.max(1, Math.round(gaps[gaps.length >> 1] / 1000)) : null };
 }
 
 // ---------- repeats ----------
@@ -127,9 +137,9 @@ export function deleteRepeat(b, id, user) {
   const r = oneRepeat(b, id); if (!r) return NOREPEAT; const cols = Object.keys(r);
   return b.undo.around(user, () => { stateOf(b).q.deleteSchedule.run(r.id); return { ok: true, said: 'Repeat deleted' }; }, () => { b.db.prepare(`INSERT INTO schedules (${cols}) VALUES (${cols.map(() => '?')})`).run(...Object.values(r)); });
 }
-// Every minute. One that is due stays due until Docker is open and nothing else waits, so they never pile up
+// Every minute. One that is due stays due until Docker is open and nothing else waits, so they never pile up. A plan's search that waits doesn't hold it up
 export async function runDue(b) {
-  const { q, running } = stateOf(b); if (!q.dueSchedules.get({ now: b.now() }) || waiting(b).some(id => !running.has(id)) || !await dockerUp(b)) return;
+  const { q, running } = stateOf(b); if (!q.dueSchedules.get({ now: b.now() }) || waiting(b).some(id => !running.has(id) && !ofPlan(b, id)) || !await dockerUp(b)) return;
   for (const r of q.dueSchedules.all({ now: b.now() })) {
     const p = params(r), now = b.now(); q.updateScheduleRun.run({ id: r.id, now, next: now + r.interval_h * HOUR }); if (!p.areas?.length || !p.queries?.length) continue;
     await launch(b, createJob(q, { city: r.city, areas: p.areas, queries: p.queries, cap: p.cap || 30 }));
