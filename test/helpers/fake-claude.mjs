@@ -1,5 +1,6 @@
 // A stand-in for Claude Code: fake-claude.mjs <scene>, with the arguments the real one gets. It starts the connector and speaks with it
-// as the real one does, and prints the same kind of lines. Without a scene it ends at once, because node --test opens every file in test/.
+// as the real one does, and prints the same kind of lines. --pids <file> after the scene also writes its two process ids there. Without a scene it ends at once, because node --test opens every file in test/.
+import fs from 'node:fs';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 
@@ -18,6 +19,7 @@ const forever = () => new Promise(() => { setInterval(() => {}, 1000); });
 async function withConnector() {
   const { command, args, env } = JSON.parse(after('--mcp-config')).mcpServers.socket, c = spawn(command, args, { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   await print({ type: 'system', subtype: 'fake', pids: [process.pid, c.pid], cwd: process.cwd() }); // for the tests: what must be gone afterwards
+  if (given.includes('--pids')) fs.appendFileSync(after('--pids'), `${process.pid} ${c.pid}\n`);
   const waiting = new Map(), gone = new Promise(r => c.once('exit', r)); let n = 0, turns = 1;
   readline.createInterface({ input: c.stdout }).on('line', (line) => { const m = JSON.parse(line); waiting.get(m.id)?.(m.result); });
   const ask = (method, params) => new Promise(r => { waiting.set(++n, r); c.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: n, method, params }) + '\n'); });

@@ -1,5 +1,6 @@
 // npm run try: the app with invented customers, to look at new work without touching the real ones.
 // Empty database in a temporary folder, no keys, nothing is sent and no website is checked by itself. Ctrl + C stops it and deletes everything.
+// TRY_AGENTS=1 npm run try: also turns Caller's agent on. That starts the real Claude Code, on the owner's plan.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -378,12 +379,14 @@ function leaderScores(db) {
   const b = makeBase(initOutreach(db)); scoreSome(b, db.prepare('SELECT key FROM gmaps_leads').all().map(l => l.key));
 }
 
-const app = await startApp({ seed: fill, port: PORT, env: { PRACTICE: '1', ...(process.env.TRY_AGENTS === '1' && { AGENTS_OFF: '' }) } }).catch(e => { console.error(/already running/.test(e.message) ? `Port ${PORT} is taken. Is the practice app open already?` : e.message); process.exit(1); });
+const AGENTS = process.env.TRY_AGENTS === '1';
+const app = await startApp({ seed: fill, port: PORT, env: { PRACTICE: '1', ...(AGENTS && { AGENTS_OFF: '' }) } }).catch(e => { console.error(/already running/.test(e.message) ? `Port ${PORT} is taken. Is the practice app open already?` : e.message); process.exit(1); });
 await app.owner(); app.open(fillRest);
+if (AGENTS) app.open(db => db.prepare(`INSERT INTO agents (tool,on_at,paid_off_at,resumed_at) VALUES ('caller',?,?,?)`).run(now, now, now)); // last, so it starts when the calls are there
 fs.mkdirSync(path.join(app.dir, 'lists', 'demo'), { recursive: true });
 fs.writeFileSync(path.join(app.dir, 'lists', 'demo', '2026-12.csv'), 'name,website,email\nDemo Blog,https://demo-blog.example,asha@demo-blog.example\n"Sample & Sons <Shop>",https://sons.example/?a=1&b=2,hello@sons.example\n');
 // 127.0.0.1, not localhost: a sign-in there would replace the one of the real app in the same browser
-console.log(`\nPractice app: http://127.0.0.1:${PORT}\nName: owner    Password: owner password\nEverything in it is invented, and nothing is sent. Only a search or Find contact details, if you start one, uses the internet. Ctrl + C stops it and deletes it.`);
+console.log(`\nPractice app: http://127.0.0.1:${PORT}\nName: owner    Password: owner password\nEverything in it is invented, and nothing is sent. Only a search or Find contact details, if you start one, uses the internet.${AGENTS ? " Caller's agent is on: agents use the owner's Claude plan, and work Monday to Saturday 8:30 to 18:30." : ''} Ctrl + C stops it and deletes it.`);
 let closing = false; // Ctrl + C reaches the app as well, so it may be gone first
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(s, async () => { closing = true; await app.stop(); process.exit(0); });
 await app.exited(); await new Promise(r => setTimeout(r, 200)); if (!closing) { console.error('The practice app stopped by itself.\n' + app.output()); await app.stop(); process.exit(1); }

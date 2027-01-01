@@ -32,6 +32,14 @@ const MAIN        = process.argv[1] === fileURLToPath(import.meta.url); // false
 const DB_FILE     = !MAIN ? ':memory:' : process.env.DB_FILE || path.join(__dirname, 'leads.db');
 const ENV_FILE    = process.env.ENV_FILE || path.join(__dirname, '.env');
 
+// For tests of the practice app: another program in place of Claude Code. The real app never reads it, and a wrong one never falls back to the real Claude
+const AGENT_PROGRAM = MAIN && process.env.PRACTICE === '1' && process.env.AGENT_PROGRAM ? standIn(process.env.AGENT_PROGRAM) : null;
+function standIn(text) {
+  let list; try { list = JSON.parse(text); } catch { /* said below */ }
+  if (Array.isArray(list) && list.every(x => typeof x === 'string') && list.length && path.isAbsolute(list[0]) && fs.existsSync(list[0])) return list;
+  console.error('AGENT_PROGRAM must be a JSON list: the full path of a program, then its first arguments.'); process.exit(1);
+}
+
 // ---------- db ----------
 const BACKUP_DIR = path.join(path.dirname(path.resolve(DB_FILE)), 'backups');
 const { old, found } = MAIN ? await allTools(process.env.TOOLS_DIR || TOOLS_DIR) : { old: TOOLS, found: [] }; // another folder is for tests
@@ -58,7 +66,7 @@ const mailer = MAIN ? makeMailer(secrets) : null;
 const meetMailer = MAIN ? makeMailer(() => { const s = secrets(); return { smtpUser: s.meetUser, smtpPass: s.meetPass }; }, { everywhere: true }) : null;
 const reader = MAIN ? makeReader() : null; // one for the whole app, so its pauses hold for every visit to a website
 const outside = { secrets, mailer, meetMailer, reader, checksOff: process.env.CHECKS_OFF === '1', callback: `http://127.0.0.1:${PORT}/x-callback`, xApi: process.env.X_API }; // CHECKS_OFF and X_API are for tests
-const tools = MAIN ? makeTools({ O, found, outside }) : null;
+const tools = MAIN ? makeTools({ O, found, outside, program: AGENT_PROGRAM && { find: () => AGENT_PROGRAM } }) : null;
 const mailNow = () => { if (process.env.MAIL_OFF !== '1') tools.base.email.run().catch(e => console.error('Email:', e.message)); }; // MAIL_OFF is for tests
 // Leader's addresses from before. Loaded like this, so a fault in Leader's files can't stop the app. The saved lists stand beside the database, so the practice app never shows real ones
 const leaderOld = MAIN ? await import('./gmaps/routes.mjs').catch(e => { console.error("Leader's old addresses couldn't start:", e); return null; }) : null;

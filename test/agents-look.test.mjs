@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import readline from 'node:readline';
+import { spawn, spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { makeAgents } from '../base/agents/agents.mjs';
 import { claim, isRunning, saved } from '../base/agents/runs.mjs';
 import { start } from '../base/agents/program.mjs';
@@ -15,6 +18,7 @@ import { codeVersion } from '../base/version.mjs';
 import { initOutreach } from '../outreach/db.mjs';
 import { makeOffice } from './helpers/base.mjs';
 import { makeDb } from './helpers/outreach.mjs';
+import { startApp } from './helpers/server.mjs';
 
 const SECOND = 1000, MINUTE = 60_000, HOUR = 60 * MINUTE, NOON = Date.parse('2027-01-04T06:30:00Z'), ROOT = path.join(import.meta.dirname, '..'), FAKE = path.join(ROOT, 'test', 'helpers', 'fake-claude.mjs'); // a Monday, 12:00 in India
 const GOOD = { ok: true, state: 'done', why: null, error: null, said: 'Saved all.', turns: 3, tokens: 10 }, bad = (why = 'broken', error = 'Sample fault') => ({ ok: false, state: 'failed', why, error, said: null, turns: null, tokens: null });
@@ -299,4 +303,54 @@ test('closing the app twice does not block the work for the day', async () => {
 });
 test('a kind may be called start: a fault while starting is still logged once', async () => {
   const w = office(); w.tools[0].agent.kinds[0].id = 'start'; w.program.find = () => { throw new Error('no start'); }; w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE); await w.works(5); assert.deepEqual(w.said, ['Caller, starting its agent failed: no start']);
+});
+
+// ---------- the real app ----------
+// It looks every ten seconds, as always. Only the work itself is different: this folder holds the real Caller, whose calls are prepared at any hour and without gathering
+function realApp(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agents-app-')), folder = path.join(home, 'tools', 'caller'), pidFile = path.join(home, 'pids'), apps = [], mine = []; fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'tool.mjs'), `import caller from '${pathToFileURL(path.join(ROOT, 'tools', 'caller', 'tool.mjs'))}';
+    export default { ...caller, start(b) { const p = caller.start(b); return { ...p, agent: { ...p.agent, kinds: p.agent.kinds.map(k => ({ ...k, hours: 'always', gather: false })) } }; } };`);
+  const pids = () => (fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8').split(/\s+/).filter(Boolean).map(Number) : []), alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  // No app here can find the real Claude, also when AGENT_PROGRAM would stop working
+  const none = Object.fromEntries([...new Set([...Object.keys(process.env).filter(k => /^(path|userprofile|appdata)$/i.test(k)), 'PATH', 'USERPROFILE', 'APPDATA'])].map(k => [k, home]));
+  const program = (scene) => JSON.stringify([process.execPath, FAKE, scene, '--pids', pidFile]), env = (more) => ({ ...none, PRACTICE: '1', AGENTS_OFF: '', TOOLS_DIR: path.join(home, 'tools'), TEMP: home, TMP: home, AGENT_PROGRAM: program('works'), ...more });
+  t.after(async () => {
+    const own = [...pids(), ...mine.map(c => c.pid)]; for (const pid of own) if (alive(pid)) process.kill(pid, 'SIGKILL'); // first: they hold the database open
+    for (const a of apps.reverse()) await a.stop(); // the one that was started again before the one it came from, because they share a folder
+    for (let i = 0; i < 200 && own.some(alive); i++) await new Promise(r => setTimeout(r, 50)); assert.deepEqual(own.filter(alive), [], 'no process is left behind');
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  });
+  const start = async (more, again) => { const a = await startApp({ env: env(more), again }); apps.push(a); return a; };
+  // One call without lines, and Caller's agent turned on. Gives back the number of the call
+  const ready = async (a) => { await a.owner(); return a.open((db) => {
+    const b = makeBase(initOutreach(db)), user = { id: 1, role: 'owner', active: 1 }, { id } = b.customers.add({ name: 'Sample Clinic', phone: '90000 20001', email: 'hello@sample1.example.com', tool: 'caller', brandId: 1, user });
+    const call = b.next.add({ type: 'call', customerId: id, brandId: 1, fill: { why: 'They asked about a website' }, user }).id; db.exec(`INSERT INTO agents (tool,on_at,paid_off_at,resumed_at) VALUES ('caller',1,1,1)`); return call;
+  }); };
+  const get = (a, sql) => a.open(db => rows(db, sql)), runs = (a) => get(a, 'SELECT state FROM agent_runs ORDER BY id').map(r => r.state), notes = (a) => get(a, 'SELECT customer_id FROM call_notes').length;
+  // A connection of this run that outlives its app
+  function connect(a, run) {
+    const c = spawn(process.execPath, [path.join(ROOT, 'claude-connector.mjs')], { env: { ...process.env, DB_FILE: a.file, AGENT_RUN: String(run), TOOLS_DIR: path.join(home, 'tools') }, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }), waiting = new Map(); let n = 0; mine.push(c);
+    readline.createInterface({ input: c.stdout }).on('line', (l) => { const m = JSON.parse(l); waiting.get(m.id)?.(m.result); });
+    return (method, params) => new Promise((yes, no) => { const late = setTimeout(() => no(new Error(`no answer to ${method}`)), 15_000); waiting.set(++n, (r) => { clearTimeout(late); yes(r); }); c.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: n, method, params }) + '\n'); });
+  }
+  return { home, program, env, start, ready, get, runs, notes, connect, pids, alive };
+}
+test('the app is killed in the middle of a run: nothing stays stuck, and nothing is double. AGENTS_OFF starts nothing', { timeout: 90_000 }, async (t) => {
+  const w = realApp(t), off = await w.start({ AGENTS_OFF: '1' }); await w.ready(off);
+  const first = await w.start({ AGENT_PROGRAM: w.program('hangs') }), call = await w.ready(first); await first.until(() => w.pids().length === 2, 'the run to hang'); assert.deepEqual(w.runs(first), ['running']);
+  assert.deepEqual(w.runs(off), [], 'it was started earlier, so it would have looked by now');
+  const left = w.connect(first, 1); assert.deepEqual((await left('tools/list')).tools.map(x => x.name).sort(), ['calls_to_prepare', 'save_call_notes'], 'while the run goes on');
+  await first.crash(); assert.deepEqual(w.runs(first), ['running'], 'nobody could write down that it is over');
+  const second = await w.start({}, first); await second.until(() => w.runs(second)[0] === 'stopped', 'the lost run to be stopped');
+  const late = await left('tools/call', { name: 'save_call_notes', arguments: { id: call } }); assert.equal(JSON.parse(late.content[0].text).error, 'This run has ended. Stop now.'); assert.deepEqual((await left('tools/list')).tools, []); assert.equal(w.notes(second), 0);
+  await second.until(() => w.runs(second).length > 1 && !w.runs(second).includes('running'), 'the next run'); assert.deepEqual(w.runs(second), ['stopped', 'done']); assert.equal(w.notes(second), 1);
+  assert.deepEqual(w.get(second, 'SELECT run_id run, ref, state FROM agent_work ORDER BY run_id'), [{ run: 1, ref: `call:${call}`, state: 'left' }, { run: 2, ref: `call:${call}`, state: 'saved' }]); assert.deepEqual(w.runs(off), []);
+});
+test('AGENT_PROGRAM: a wrong one stops the practice app, and the real app never reads it', { timeout: 60_000 }, async (t) => {
+  const w = realApp(t), env = w.env({ PRACTICE: '' }); // without PRACTICE it looks for the real Claude. There is none to find, which is checked before anything starts
+  const seen = spawnSync(process.execPath, ['--input-type=module', '-e', `import { findProgram } from '${pathToFileURL(path.join(ROOT, 'base', 'agents', 'program.mjs'))}'; console.log(findProgram())`], { env: { ...process.env, ...env }, encoding: 'utf8' }); assert.equal(seen.stdout.trim(), 'null', seen.stderr);
+  const app = await w.start({ PRACTICE: '' }); await w.ready(app);
+  for (const wrong of ['claude.exe', '[]', '["node"]', JSON.stringify([path.join(w.home, 'nothing.exe')]), JSON.stringify([process.execPath, 5])]) await assert.rejects(w.start({ AGENT_PROGRAM: wrong }), /stopped at once\s+AGENT_PROGRAM must be a JSON list: the full path of a program, then its first arguments\.\s*$/, wrong);
+  await app.until(() => w.get(app, 'SELECT paused_why FROM agents')[0].paused_why, 'the look'); assert.deepEqual(w.get(app, 'SELECT paused_why FROM agents'), [{ paused_why: 'missing' }]); assert.deepEqual([w.runs(app), w.pids()], [[], []]);
 });
