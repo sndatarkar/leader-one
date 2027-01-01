@@ -16,8 +16,8 @@ import { sortJobs } from './today.mjs';
 import { workLine } from './ui/agents.mjs';
 
 export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools');
-const ORDER = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder']; // in the menu
-const GROUPS = ['find', 'talk', 'sell', 'keep'], ACCESS = ['team', 'owner', 'named'], NEEDS = ['mailbox', 'docker', 'chrome', 'papertrail', 'x'], METHODS = ['GET', 'POST', 'DELETE'];
+const ORDER = ['manager', 'leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder']; // in the menu
+const GROUPS = ['lead', 'find', 'talk', 'sell', 'keep'], ACCESS = ['team', 'owner', 'named'], NEEDS = ['mailbox', 'docker', 'chrome', 'papertrail', 'x'], METHODS = ['GET', 'POST', 'DELETE'];
 const TAKEN = ['base', 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset']; // ids in use, and addresses that server.mjs answers
 const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'running', 'history', 'health', 'routes', 'jobs', 'claude', 'agent'], AGENT = ['job', 'kinds', 'runs'], KIND = ['id', 'says', 'most', 'list', 'uses', 'saves', 'hours', 'gather', 'work'];
 const text = (s) => typeof s === 'string' && s.trim() !== '', fn = (f) => typeof f === 'function', words = (a) => Array.isArray(a) && a.every(text), object = (o) => !!o && typeof o === 'object' && !Array.isArray(o);

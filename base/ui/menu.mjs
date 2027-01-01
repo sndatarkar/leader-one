@@ -34,13 +34,14 @@ export function menuHtml(s) {
     const screen = s.screens[t.id], n = total(due.filter(j => j.tool === t.id)), pages = s.page === t.id ? pagesOf(t.id, screen, s.owner) : [];
     return item({ id: t.id, tool: t.id, name: t.name, art: mod(t.id, 18, !n), n, start: startOf(screen, s.owner) }) + links(pages, pageAt(pages, screen, s.sub), 'su');
   };
+  const lead = s.tools.filter(t => t.on && t.group === 'lead').map(tool).join(''); // under Today, without a heading
   const groups = GROUPS.map(g => {
     const list = s.tools.filter(t => t.on && String(t.group).toLowerCase() === g.toLowerCase());
     return list.length ? `<h3>${g}</h3>${list.map(tool).join('')}` : '';
   }).join('');
   const letters = String(s.user.name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase(), fold = s.folded ? 'Open the menu' : 'Fold the menu';
   return `<div class="hat">${socket(24, 'hello')}<span>${esc(s.name)}</span><button type="button" class="find" data-a="search" aria-label="Search, Control K" title="Search, Ctrl K">${icon('Search')}<span>Search</span><em>Ctrl K</em></button><button type="button" id="fold" aria-label="${fold}" title="${fold}">${icon('Fold')}</button></div>
-<div class="mid">${item({ id: 'today', name: 'Today', art: icon('Date'), n: total(due) })}${item({ id: 'customers', name: 'Customers', art: icon('Person') })}${groups}</div>
+<div class="mid">${item({ id: 'today', name: 'Today', art: icon('Date'), n: total(due) })}${lead}${item({ id: 'customers', name: 'Customers', art: icon('Person') })}${groups}</div>
 <div class="foot">${item({ id: 'settings', name: 'Settings', art: icon('Settings') })}
 <div class="who"><span class="av" aria-hidden="true">${esc(letters)}</span><span><b>${esc(s.user.name)}</b><select id="brand" aria-label="Show brand"${s.folded ? ' title="Show brand"' : ''}><option value="0">All brands</option>${s.brands.map(b => `<option value="${esc(b.id)}"${Number(b.id) === s.brand ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></span></div></div>`;
 }

@@ -219,14 +219,15 @@ async function drawView(box, view, ctx, id) {
 }
 
 // spec: base (the page's address), band({ n, folded, failed, view, data }) gives its HTML, tabs (HTML under it), filter, list (a tool's own rows, in the group "New to check": async, gives { jobs, total, error }),
-// aside(ctx): async, HTML that stands beside the list. views (a tool's own pages; with opens, show(el, ctx, id) draws one thing of the page, with one h2, and its rows are links to address(tool, page, id)), noJobs (it has only those), after(jobs) below the rows, pick (after a job the next one may also be a new or a folded one)
+// aside(ctx): async, HTML that stands beside the list. order(a, b): sorts the jobs within each group (late, approve, today and so on). views (a tool's own pages; with opens, show(el, ctx, id) draws one thing of the page, with one h2, and its rows are links to address(tool, page, id)), noJobs (it has only those), after(jobs) below the rows, pick (after a job the next one may also be a new or a folded one)
 export async function board(el, sub, ctx, spec) {
   const at = viewFor(spec.views || [], sub, ctx.owner, spec.noJobs), thing = at?.opens ? sub.slice(at.id.length + 1) : '';
   if (at?.opens && el.querySelector('.page')?.live === at.id) { el.dataset.view = at.id; return drawPage(el, at, thing, ctx, spec.base); }
   const [data, extra, aside = ''] = await Promise.all([ctx.api('today'), spec.list?.(ctx).catch(e => { console.error(e); return { error: 'The new ones did not load. Try again.' }; }), spec.aside?.(ctx)]);
   if (!el.isConnected) return;
   const { base } = spec, now = data.now ??= Date.now(), small = narrow(), view = at;
-  const mine = keep => [...brandJobs(data.jobs || [], ctx.brand, keep).filter(spec.filter || (() => true)), ...(extra?.jobs || [])];
+  // With an order of its own, the jobs stand as the list shows them, so that Previous, Next and the next job follow it too
+  const mine = keep => { const all = [...brandJobs(data.jobs || [], ctx.brand, keep).filter(spec.filter || (() => true)), ...(extra?.jobs || [])]; return spec.order ? groupJobs(all.sort(spec.order)).flatMap(g => g.jobs) : all; };
   const jobs = mine(sub), counted = mine();
   const bandHtml = () => spec.band({
     n: total(counted.filter(isDue)) + (extra?.total ?? total(counted.filter(isNew))), folded: total(counted.filter(isFolded)), failed: !!(data.error || extra?.error), view, data, jobs: counted }) + (spec.tabs || '');
