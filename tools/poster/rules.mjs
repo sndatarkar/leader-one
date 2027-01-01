@@ -69,3 +69,21 @@ export const DEFAULTS = {
   limits: { founder: 3, brand: 3 },
   dates: '',
 };
+
+// ---------- the shape of a post ----------
+// A shape is a few words, such as "a weather report for a desk drawer". Two are alike when most of their own words are the same
+const SMALL_WORDS = new Set('a an and as at by for from in into is it its like of on one or post that the then this to told turns with'.split(' ')), own = (s) => new Set((String(s).toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter(w => !SMALL_WORDS.has(w)).map(w => w.replace(/(?<=\w{3})s$/, '')));
+export function alike(x, y) { const a = own(x), b = own(y), both = [...a].filter(w => b.has(w)).length; return both > 0 && both / Math.min(a.size, b.size) >= 0.6; }
+const LAST = 10, EVERY = 4;
+// used: all shapes so far, newest first: [{ shape, isNew }]. One in four has to be new
+export const mustBeNew = (used) => used.length >= EVERY - 1 && !used.slice(0, EVERY - 1).some(u => u.isNew);
+// { shape, isNew } or { error }. sparks: known formats, which are never used as they are
+export function shapeOf(text, used, sparks = []) {
+  const shape = String(text ?? '').replace(/\s+/g, ' ').trim(), words = own(shape); if (!words.size || shape.length > 90) return { error: 'Say in shape what this post is like, in 3 to 8 words.' };
+  const plain = sparks.find(s => [...words].every(w => own(s).has(w))); if (plain) return { error: `"${shape}" is a known format as it is. Mix it with something that doesn't belong to it, or find another shape.` };
+  const again = used.slice(0, LAST).find(u => alike(u.shape, shape)); if (again) return { error: `One of the last ${LAST} posts had this shape already: "${again.shape}". Find another shape. Other words for the same one don't help.` };
+  const isNew = !used.some(u => alike(u.shape, shape)); return isNew || !mustBeNew(used) ? { shape, isNew } : { error: 'This one has to be an experiment: a shape that no earlier post had.' };
+}
+// The formats the owner keeps, one on a line or with · between them. Each round gets others
+export const sparksIn = (text) => [...new Set(String(text ?? '').split('\n').filter(l => !/^\s*#/.test(l)).flatMap(l => l.replace(/^\s*(?:[-*]\s+)?(?:\*\*[^*]+\*\*:?\s*)?/, '').split('·')).map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s && s.length <= 120))];
+export const someSparks = (all, round, n = 6) => (all.length <= n ? all : Array.from({ length: n }, (_, i) => all[(round * n + i) % all.length]));

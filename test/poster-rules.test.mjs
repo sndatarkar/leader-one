@@ -47,7 +47,7 @@ test('set-up can run twice and a changed setting survives', () => {
   assert.deepEqual(s.times.founder.map(t => `${t.time} ${t.lane}`), ['9:30 planned', '12:30 search', '15:30 planned', '18:30 search', '21:30 any']);
   assert.deepEqual(s.times.brand.map(t => `${t.time} ${t.lane}`), ['10:30 pr', '13:30 search', '16:30 planned', '19:30 search', '20:30 any']);
   assert.match(s.brandRules, /Never attack a competitor/); assert.match(s.facts, /₹1,199/);
-  assert.deepEqual(O.db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'poster_%' ORDER BY name`).all().map(r => r.name), ['poster_costs', 'poster_ideas', 'poster_posts', 'poster_rounds']);
+  assert.deepEqual(O.db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'poster_%' ORDER BY name`).all().map(r => r.name), ['poster_costs', 'poster_ideas', 'poster_photos', 'poster_posts', 'poster_rounds']);
 });
 test('a database from before business news keeps its ideas and can take news', () => {
   const { O } = makeWorld(), { db } = O, now = O.db.prepare(`SELECT sql FROM sqlite_master WHERE name='poster_ideas'`).get().sql;

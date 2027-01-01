@@ -1,6 +1,7 @@
-// db.mjs — Poster's four tables in leads.db, and its settings.
+// db.mjs — Poster's tables in leads.db, and its settings.
 import { own } from '../../base/brands.mjs';
 import { addColumns } from '../../base/changes.mjs';
+import { together } from '../../base/together.mjs';
 import { DEFAULTS, plainly } from './rules.mjs';
 
 const SCHEMA = `
@@ -41,6 +42,18 @@ export const changes = [{ n: 1, name: 'tables up to December 2026', up: tablesOf
   const had = db.prepare(`SELECT 1 FROM pragma_table_info('poster_posts') WHERE name='history_id'`).get(); // looks first, because a test brings the older tools up to date twice
   addColumns(db, 'poster_posts', [['history_id', 'INTEGER'], ['approved_at', 'INTEGER']]); // history_id: its line in the history. 0: it was out before the history began. approved_at: only when a person approved it
   if (!had) db.exec(`UPDATE poster_posts SET history_id=0 WHERE status='posted'`);
+} }, { n: 3, name: 'the agent, the shape of a post, and pictures', up(db) {
+  // agent, agent_run: who wrote the words that stand there, and in which run. Empty: a person, or Claude in its own app. before_json: the words from before the agent wrote it again, with who wrote those
+  // shape: what the post is like, in a few words. picture_json: what is drawn, picture_print: its fingerprint, picture_ok: the one a yes was given for, picture_file: where it lies
+  addColumns(db, 'poster_posts', [['agent', 'TEXT'], ['agent_run', 'INTEGER'], ['before_json', 'TEXT'], ['shape', 'TEXT'], ['shape_new', 'INTEGER NOT NULL DEFAULT 0'], ['picture_json', 'TEXT'], ['picture_print', 'TEXT'], ['picture_ok', 'TEXT'], ['picture_file', 'TEXT']]);
+  addColumns(db, 'poster_rounds', [['agent', 'TEXT'], ['agent_run', 'INTEGER'], ['failed', 'INTEGER NOT NULL DEFAULT 0']]); // failed: its run ended early, so it doesn't count for the next one
+  const refuse = (name, when, why) => `CREATE TRIGGER IF NOT EXISTS poster_${name} BEFORE UPDATE ON poster_posts WHEN ${when} BEGIN SELECT RAISE(ABORT, '${why}'); END;`;
+  db.exec(`CREATE TABLE IF NOT EXISTS poster_photos (id INTEGER PRIMARY KEY, line TEXT NOT NULL, file TEXT NOT NULL, sha TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, added_by INTEGER, created_at INTEGER NOT NULL, removed_at INTEGER);
+    ${refuse('owner_first', `NEW.status='approved' AND OLD.status='draft' AND NEW.owner_only IS NOT NULL AND NEW.approved_by IS NULL`, 'only the owner approves this post')}
+    ${refuse('picture_yes', `NEW.status='approved' AND NEW.picture_json IS NOT NULL AND (NEW.picture_print IS NULL OR NEW.picture_ok IS NOT NEW.picture_print)`, 'nobody approved this picture')}
+    ${refuse('picture_print', `NEW.picture_json IS NOT OLD.picture_json AND NEW.picture_json IS NOT NULL AND NEW.picture_print IS OLD.picture_print`, 'the fingerprint is of another picture')}
+    ${refuse('picture_stays', `NEW.status IN ('approved','posted') AND OLD.status=NEW.status AND (NEW.picture_json IS NOT OLD.picture_json OR NEW.picture_print IS NOT OLD.picture_print)`, 'this was approved with another picture')}
+    ${refuse('picture_waits', `NEW.picture_json IS NOT NULL AND ((NEW.posting_at IS NOT NULL AND OLD.posting_at IS NULL) OR (NEW.community_at IS NOT NULL AND OLD.community_at IS NULL))`, 'a post never leaves without its picture')}`);
 } }];
 
 // Has shipped: never edit it or the SQL above, add change 2. It also brings every older database up to date, so it looks before it adds.
@@ -66,4 +79,22 @@ export function switchAuto(O, on, user, now) {
   if (typeof on !== 'boolean') return { error: 'Choose on or off.' };
   if (on !== auto(O).on) { O.setSetting('poster_auto', { on, since: now }); O.log({ userId: user.id, action: `hands-off mode switched ${on ? 'on' : 'off'}` }); }
   return { ok: true };
+}
+// The agent: how the founder writes, known formats as sparks, and whether the owner has passed its trial. Off to start with
+export const agentSettings = (O) => ({ how: '', sparks: '', passed: false, ...O.getSetting('poster_agent', {}) });
+export const TRIAL = "Poster's agent wrote it, and its trial isn't over.";
+// Passed: its posts follow the same rules as all others. Taken back: what waits, and what only a check let through, is for the owner again
+export function setPassed(O, passed, user) {
+  if (typeof passed !== 'boolean') return { error: 'Say yes or no.' }; if (passed === agentSettings(O).passed) return { ok: true, said: 'Saved' };
+  return together(O, () => {
+    O.setSetting('poster_agent', { ...agentSettings(O), passed }); O.log({ userId: user.id, action: `trial of the agent of Poster ${passed ? 'passed' : 'begun again'}` });
+    if (!passed) O.db.prepare(`UPDATE poster_posts SET status='draft', picture_ok=NULL, owner_only=? WHERE agent IS NOT NULL AND owner_only IS NULL AND approved_by IS NULL AND status IN ('draft','approved') AND posting_at IS NULL AND held=0`).run(TRIAL);
+    return { ok: true, said: passed ? 'Its next posts follow the usual rules' : 'All its posts wait for you again' };
+  });
+}
+// The owner's own words. They reach Claude without phone numbers and addresses
+export function saveAgentWords(O, { how, sparks }, user) {
+  const lines = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim(), h = lines(how), s = lines(sparks); if (typeof how !== 'string' || typeof sparks !== 'string') return { error: 'Something is missing. Load this page again.' };
+  if (h.length > 12_000) return { error: `"How I write" has ${h.length} letters. Use at most 12,000.`, box: 'how' }; if (s.length > 8_000) return { error: `"Sparks" has ${s.length} letters. Use at most 8,000.`, box: 'sparks' };
+  O.setSetting('poster_agent', { ...agentSettings(O), how: h, sparks: s }); O.log({ userId: user.id, action: 'words for the agent of Poster saved' }); return { ok: true, said: 'Saved' };
 }

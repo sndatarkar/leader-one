@@ -6,13 +6,14 @@ const KIND = { story: 'Story', joke: 'Joke', question: 'Question', tip: 'Tip', n
 const MINE = ['story', 'joke', 'question', 'tip', 'numbers']; // a person may write these. The others need a source or a released change
 const NO = ['not true', 'not funny', 'not us', 'too late'];
 const STATE = { posted: ['Posted', 'ok', 'Done'], going: ['Going out', '', 'Time'], checking: ['Being checked', '', 'Info'], needs: ['Needs you', 'warn', 'Warning'], onx: ['Scheduled on X', '', 'Date'],
-  missing: ['Not found on X', 'late', 'Warning'], sent: ['Look on X', 'late', 'Warning'], problem: ['Not posted', 'late', 'Close'], dropped: ['Dropped', '', 'Close'] };
-const SHOW = { posted: ['posted'], coming: ['going', 'checking', 'onx'], needs: ['needs', 'problem', 'sent', 'missing'], dropped: ['dropped'] };
+  byhand: ['Put it on X yourself', 'warn', 'Info'], missing: ['Not found on X', 'late', 'Warning'], sent: ['Look on X', 'late', 'Warning'], problem: ['Not posted', 'late', 'Close'], dropped: ['Dropped', '', 'Close'] };
+const SHOW = { posted: ['posted'], coming: ['going', 'byhand', 'checking', 'onx'], needs: ['needs', 'problem', 'sent', 'missing'], dropped: ['dropped'] };
 const FAILED = ['problem', 'missing', 'sent']; // did not go out
 const RESULTS = ['views', 'likes', 'replies', 'saves'];
 const IST = 19_800_000, DAY = 86_400_000;
 
-export const S = { cur: null, open: {}, ticks: {}, err: {}, said: {}, gone: null, week: 0, acc: 'both', mode: 'week', show: 'all', idea: '', extra: '', count: null, data: {}, write: {}, typed: {}, emptied: '' };
+export const S = { cur: null, open: {}, ticks: {}, err: {}, said: {}, gone: null, week: 0, acc: 'both', mode: 'week', show: 'all', idea: '', extra: '', count: null, data: {}, write: {}, typed: {}, emptied: '', pics: {}, asks: {}, asking: null, seen: new Set() };
+// pics: the picture of each post, as it was shown. asks: what somebody is asking for. asking: whose box is open. seen: the posts a person has had in front of them
 try { S.acc = localStorage.getItem('poAcc') || 'both'; S.mode = localStorage.getItem('poMode') || 'week'; } catch { /* no storage */ }
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch { /* no storage */ } };
 
@@ -30,16 +31,28 @@ const rs = (P, usd, rate) => P.money(Math.round(usd * rate * 100));
 const proven = (p, i) => p.check?.facts?.[i]?.holds === true; // Claude found it true, so nobody has to tick it
 export const ready = attention => attention.filter(p => p.state === 'needs' && p.status === 'draft' && !p.alone && !p.check?.wrong && !p.check?.sensitive && p.confirm.every((_, i) => proven(p, i)));
 export const filterPosts = (posts, acc, show) => posts.filter(p => (acc === 'both' || p.voice === acc) && (!SHOW[show] || SHOW[show].includes(p.state)));
-export const jobPosts = (attention, job) => attention.filter(p => FAILED.includes(p.state) === /problems/.test(job));
+const jobOf = p => (FAILED.includes(p.state) ? 'problems' : p.state === 'byhand' ? 'byhand' : 'posts');
+export const jobPosts = (attention, job) => attention.filter(p => jobOf(p) === (/(problems|byhand)$/.exec(job)?.[1] ?? 'posts'));
+// What the agent was asked for, as askHtml draws it
+export function askOf({ comments = [], why } = {}) {
+  const c = comments[0], comment = c?.text ?? '';
+  if (c?.state === 'waits') return { state: 'waiting', comment, why };
+  if (c?.state === 'working') return { state: 'writing', comment };
+  return c?.state === 'written' && !c.putBack ? { state: 'again', comment, earlier: c.before } : {};
+}
+// What the second agent found in exactly these words. Null: nobody checked them yet
+export const checkOf = p => { const why = p.check && (p.check.wrong || p.check.facts.find(f => !f.holds)?.note); return p.check ? { holds: !why, why } : null; };
+const pictured = p => !p.drawn || S.pics[p.id]?.made === p.drawn.made; // the picture that stands there now was shown
 
 // The buttons of a post with nothing being typed: [action, words, kind, disabled]
-export function buttons(p, { owner, x, ticked = true }) {
+export function buttons(p, { owner, x, ticked = true, seen = true }) {
+  if (askOf(p.asked).state === 'writing') return []; // nobody changes or approves it meanwhile
   const draft = p.status === 'draft', sendingOff = p.status === 'approved';
   const live = (draft || sendingOff) && !p.postedAt && !p.postingAt;
   const retime = owner && live && p.state !== 'dropped' ? ['retime', p.held ? 'Time on X' : 'Change time'] : null;
   const hold = !owner || p.postingAt ? null : p.held ? ['release', 'Let the app post it'] : x?.accounts?.[p.voice]?.connected ? ['hold', 'Already scheduled on X'] : null;
-  const list = draft ? [owner && ['approve', ticked ? 'Approve' : 'Approve once checked', 'go', !ticked], ['edit', 'Edit', owner ? '' : 'go'], retime, owner && ['skip', 'Skip'], hold]
-    : sendingOff ? [['copy', 'Copy', 'go'], ['openx', 'Open in X'], ['posted', 'Mark as posted'], retime, owner && ['back', 'Back to draft'], owner && !p.postingAt && ['skip', 'Stop this post'], hold]
+  const list = draft ? [owner && ['approve', !ticked ? 'Approve once checked' : seen ? 'Approve' : 'Approve once the picture is there', 'go', !ticked || !seen], ['edit', 'Edit', owner ? '' : 'go'], retime, owner && ['skip', 'Skip'], hold, p.drawn && ['savepic', 'Save picture', '', !seen], p.drawn && ['nopic', 'Take the picture out']]
+    : sendingOff ? [p.drawn && ['savepic', 'Save picture', 'go', !seen], ['copy', 'Copy words', p.drawn ? '' : 'go'], ['openx', 'Open in X'], ['posted', 'Mark as posted'], retime, owner && ['back', 'Back to draft'], owner && !p.postingAt && ['skip', 'Stop this post'], hold].map(b => b && b[0] === 'copy' && !p.drawn ? ['copy', 'Copy', 'go'] : b)
       : p.postedAt ? [RESULTS.every(k => p[k] == null) ? ['numbers', 'Enter results', p.due ? 'go' : ''] : ['numbers', 'Change results']] : [];
   return list.filter(Boolean);
 }
@@ -51,27 +64,38 @@ const outside = (P, url, words) => (/^https?:\/\//i.test(url || '') ? `<a class=
 const copyable = (P, t) => `<button type="button" class="lnk po-copy" title="Copy" data-a="copy" data-c="${P.esc(t)}">${P.esc(t)}</button>`;
 const count = text => `<p class="s n" data-count>${xLength(text)} of 280</p>`;
 const warn = (P, text) => P.msg('warn', '', text);
+// The picture as it will be on X, or why it isn't there yet
+function pictureHtml(P, p) {
+  const { esc, btn } = P, x = S.pics[p.id], up = x?.made === p.drawn.made, name = 'The picture of this post';
+  return `<figure data-pic="${Number(p.id)}" style="margin:0;display:grid;gap:8px;justify-items:start">${up ? `<button type="button" data-a="big" data-v="${Number(p.id)}" aria-label="Open the picture large" style="padding:0;border:0;background:none;cursor:zoom-in;max-width:100%"><img src="${esc(x.src)}" alt="${esc(p.drawn.description)}" style="display:block;width:min(100%,360px);height:auto;border-radius:10px;border:1px solid var(--line)"></button><figcaption class="s">For people who can't see it: ${esc(p.drawn.description)}</figcaption>`
+    : x?.error ? `<p class="err" role="alert">${P.icon('Warning')}${esc(x.error)}</p>${btn('Try again', { a: 'pic', v: p.id, more: `aria-label="${name}: try again"` })}` : `<p class="s" role="status">${esc(x?.waits ? `${x.waits}. The picture comes after it.` : 'Making the picture. That takes a few seconds.')}</p>`}</figure>`;
+}
 
 // ---------- one post ----------
 export function card(p, env) {
   const P = env.parts, { esc, btn, field, msg } = P, { owner, name } = env;
   const id = p.id, o = S.open[id], draft = p.status === 'draft', live = p.status === 'approved', now = env.now ?? Date.now();
-  if (o?.mode === 'edit' && !o.saving && o.seen !== p.version) { o.seen = p.version; o.theirs = p.text + (p.firstReply ? `\n\nFirst reply: ${p.firstReply}` : ''); }
+  const newer = o?.mode === 'edit' && !o.saving && o.seen !== p.version; // another text stands there since they began to type: theirs goes over it only when they say so
+  if (newer) { o.theirs = p.text + (p.firstReply ? `\n\nFirst reply: ${p.firstReply}` : ''); }
   const ticks = ticksOf(p), ticked = p.confirm.every((_, i) => proven(p, i) || ticks.has(i)), when = p.when ?? p.at;
-  const phrase = p.postedAt ? `Posted ${at(P, p.postedAt)}` : p.state === 'dropped' ? '' : !when ? (draft || live ? 'No time yet' : '') : `${({ going: 'Goes out', onx: 'On X', missing: 'Was due on X', sent: 'Sent for' })[p.state] || 'Planned for'} ${at(P, when)}`;
+  const phrase = p.postedAt ? `Posted ${at(P, p.postedAt)}` : p.state === 'dropped' ? '' : !when ? (draft || live ? 'No time yet' : '') : `${({ going: 'Goes out', byhand: 'Put it on X', onx: 'On X', missing: 'Was due on X', sent: 'Sent for' })[p.state] || 'Planned for'} ${at(P, when)}`;
   const src = p.source ? `${p.source.name ? esc(p.source.name) + ', ' : ''}${/^\d{4}-\d\d-\d\d$/.test(p.source.date || '') ? esc(dayOf(P, p.source.date)) : esc(p.source.date || 'undated')}. ${outside(P, p.source.url, 'Open source')}` : '';
   const f = (key, label, more = '', extra = {}) => field({ id: `po-${id}-${key}`, label, value: o?.[key], more: `data-f="${key}" ${more}`, ...extra });
   const b = (a, words, kind = '', off) => btn(words, { a, v: id, kind, more: off ? 'disabled' : '' });
   let h = `<div class="fl"><b>${esc(cap(p.voice))}</b><span>${esc(KIND[p.kind] ?? p.kind)}</span>${p.postedAt ? '' : chipOf(P, p.state)}<span class="n">${esc(phrase)}</span>${p.postedAt && p.url ? outside(P, p.url, 'Open on X') : ''}</div>`;
+  const mine = p.agent && !p.edited, ask = askOf(p.asked), writing = ask.state === 'writing';
+  if (mine && draft) h += `<div class="fl">${P.writtenByChip(cap(p.agent))}${writing ? '' : P.checkedChip(checkOf(p))}</div>`;
   if (src || (draft && p.expiresAt)) h += `<p class="s">${src}${draft && p.expiresAt ? ` Post before ${esc(at(P, p.expiresAt))}.` : ''}</p>`;
   if (p.state === 'checking') h += `<p class="s">Claude is checking this post.${owner ? ' You can still approve it now.' : ''}</p>`;
   if (p.dropped) h += warn(P, `Dropped: ${p.dropped}`);
   if (draft && p.check?.sensitive) h += warn(P, `Waits for the owner: ${p.check.sensitive}`);
-  if (!p.postedAt && p.check?.wrong) h += msg('late', '', `Claude found a problem: ${p.check.wrong}`);
+  if (!p.postedAt && p.check?.wrong && !(mine && draft)) h += msg('late', '', `Claude found a problem: ${p.check.wrong}`);
   if (o?.mode === 'edit') {
-    if (o.theirs) h += `<div><p class="s">It now says:</p><p>${esc(o.theirs)}</p></div>`;
+    if (o.theirs) h += `<div><p class="s">It now says:</p><p class="po-words">${esc(o.theirs)}</p></div>`;
     h += f('text', 'The post', '', { type: 'textarea' }) + count(o.text) + f('firstReply', 'First reply, for a link');
   } else h += `<p class="po-words">${esc(p.text)}</p>`;
+  if (p.drawn) h += pictureHtml(P, p);
+  if (live && p.state === 'byhand') h += P.msg('info', 'Put this one on X yourself', `${name} can't send a picture to X yet, so this post waits for you. Save the picture, open X, and post both. Then mark it as posted.`);
   if (o?.mode !== 'edit' && !p.postedAt) {
     const reply = p.firstReply || p.source?.url;
     if (reply) h += `<p class="s">First reply: ${copyable(P, reply)}</p>`;
@@ -97,7 +121,7 @@ export function card(p, env) {
   if (p.cost != null) h += `<p class="s n">${esc(costLine(P, p, env.rate))}</p>`;
   if (S.said[id]) h += warn(P, S.said[id]);
   if (S.err[id]) h += `<p class="err" role="alert">${P.icon('Warning')}${esc(S.err[id])}</p>`;
-  if (o?.mode === 'edit') h += `<div class="fl">${b('save', 'Save', 'go')}${b('close', 'Cancel')}</div>`;
+  if (o?.mode === 'edit') h += newer ? `<div class="fl" role="group" aria-label="Which text goes on">${b('close', 'Use the new version', 'go')}${b('mine', 'Keep my words')}</div>` : `<div class="fl">${b('save', 'Save', 'go')}${b('close', 'Cancel')}</div>`;
   else if (o?.mode === 'time') h += timeForm(true);
   else if (o?.mode === 'skip') h += `<div class="fl" role="group" aria-label="Why skip it"><span>Why?</span>${NO.map(r => btn(cap(r), { a: 'no', v: id, more: `data-why="${r}"` })).join('')}${b('close', 'Cancel')}</div>`;
   else if (o?.mode === 'posted') h += f('url', 'Link of the post on X, if you have it', 'placeholder="https://x.com/"') + `<div class="fl">${b('done', 'Mark as posted', 'go')}${b('close', 'Cancel')}</div>`;
@@ -106,12 +130,13 @@ export function card(p, env) {
     if (p.postedAt) {
       h += RESULTS.every(k => p[k] == null) ? (p.due ? '<p class="s">Two days have passed. How did it do?</p>' : '') : `<p class="n">${RESULTS.filter(k => p[k] != null).map(k => `${num(p[k])} ${k}`).join(', ')}</p>`;
     }
-    const list = buttons(p, { owner, x: env.x, ticked }).map(([a, words, kind = '', off]) => {
+    const list = buttons(p, { owner, x: env.x, ticked, seen: pictured(p) }).map(([a, words, kind = '', off]) => {
       if (a === 'copy') return btn(words, { a, kind, more: `data-c="${esc(p.text)}"` });
       if (a === 'openx') return btn(words, { href: 'https://x.com/intent/post?text=' + encodeURIComponent(p.text), kind });
       return b(a, a === 'release' ? `Let ${name} post it` : words, askTime && kind === 'go' ? '' : kind, off);
     }).join('');
     if (list) h += `<div class="fl">${list}</div>`;
+    if (draft && p.asked && P.askHtml) h += P.askHtml(ask);
   }
   return `<article class="paper po-card" data-card="${Number(id)}" tabindex="-1" aria-label="${esc(`${cap(p.voice)} post`)}">${h}</article>`;
 }
@@ -178,7 +203,7 @@ export function resultsHtml(j, env) {
 export function workHtml(j, job, env) {
   const P = env.parts, list = jobPosts(j.attention, job.id);
   return `<h2 tabindex="-1">${P.esc(job.title)}</h2>${goneHtml(P)}${list.length ? `<div class="fl">${approveAll(P, list, env.owner)}</div>${list.map(p => card(p, env)).join('')}`
-    : P.empty('done', /problems/.test(job.id) ? 'No post is waiting to be put right' : 'No post needs you', 'You have dealt with them all.')}`;
+    : P.empty('done', /byhand/.test(job.id) ? 'No post waits to be put on X' : /problems/.test(job.id) ? 'No post is waiting to be put right' : 'No post needs you', 'You have dealt with them all.')}`;
 }
 
 // ---------- drawing and doing ----------
@@ -196,7 +221,58 @@ async function mount(el, ctx, key, path, html, all, job) {
   const root = el.firstElementChild;
   let data = S.data[key], byId = new Map();
   const env = () => ({ parts: P, owner: ctx.owner, name: ctx.name, x: data.x, community: data.community, rate: data.money?.rate, now: Date.now() });
-  const draw = () => { byId = new Map(all(data).map(p => [p.id, p])); root.innerHTML = html(data, env()); };
+  const draw = () => {
+    const at = document.activeElement, id = root.contains(at) ? at.id : '', spot = id && [at.selectionStart, at.selectionEnd]; // drawn again by itself while somebody types: the cursor stays
+    byId = new Map(all(data).map(p => [p.id, p])); root.innerHTML = html(data, env());
+    for (const el of root.querySelectorAll('[data-card]')) asking(el, Number(el.dataset.card));
+    const back = id && root.querySelector(`[id="${id}"]`); if (back) { back.focus({ preventScroll: true }); try { back.setSelectionRange(...spot); } catch { /* not a box with words */ } }
+    tell(); pictures();
+  };
+  // ---------- the picture ----------
+  let drawing = false;
+  async function pictures() {
+    if (drawing) return; drawing = true;
+    try {
+      for (;;) { // one after the other: the PC makes one at a time
+        const el = [...root.querySelectorAll('[data-pic]')].find(x => { const p = byId.get(Number(x.dataset.pic)), had = S.pics[p?.id]; return p && had?.made !== p.drawn.made && had?.tried !== p.drawn.made; }); if (!el) return;
+        const id = Number(el.dataset.pic), made = byId.get(id).drawn.made, r = await ctx.api(`/api/poster/posts/${id}/picture`); if (!root.isConnected) return;
+        S.pics[id] = { ...r, tried: made }; if (r.waits) setTimeout(() => { if (S.pics[id]?.waits) { delete S.pics[id]; if (root.isConnected) pictures(); } }, 10_000);
+        if (r.made && r.made !== made) { await load(); continue; } // an update of the app draws it differently
+        const p = byId.get(id), card = root.querySelector(`[data-pic="${id}"]`); if (!p || !card) continue; card.outerHTML = pictureHtml(P, p);
+        const box = root.querySelector(`[data-card="${id}"]`), go = box?.querySelector('[data-a="approve"]'), keep = box?.querySelector('[data-a="savepic"]'); if (keep) keep.disabled = !pictured(p); if (go) approvable(p, go);
+      }
+    } finally { drawing = false; }
+  }
+  function approvable(p, b) { const ticks = ticksOf(p), done = p.confirm.every((_, i) => proven(p, i) || ticks.has(i)), seen = pictured(p); b.disabled = !done || !seen; b.textContent = !done ? 'Approve once checked' : seen ? 'Approve' : 'Approve once the picture is there'; }
+  // ---------- the agent ----------
+  // The posts of the agent that stand open here now. So it is known how long somebody had one in front of them
+  function tell() {
+    const ids = [...root.querySelectorAll('[data-card]')].map(x => byId.get(Number(x.dataset.card))).filter(p => p?.status === 'draft' && p.agent && !S.seen.has(`${p.id} ${p.version}`)); if (!ids.length) return;
+    for (const p of ids) S.seen.add(`${p.id} ${p.version}`); ctx.api('/api/poster/opened', { ids: ids.map(p => p.id) });
+  }
+  const COMMENTS = '/api/base/agents/comments';
+  // The box "Ask for changes" of one post. What is typed in it is kept, whatever is drawn again around it. One is open at a time
+  function asking(el, id) {
+    const p = byId.get(id); if (!p?.asked || !el.querySelector('.askc')) return; const c = p.asked.comments[0]?.id, then = async r => { if (r.error) P.toast(r.error); await live(); return r; };
+    P.askOn(el, { async send(text) { const r = await ctx.act(COMMENTS, { tool: 'poster', ref: `p${id}`, text }); if (r.error) return r; delete S.asks[id]; S.asking = null; await live(); return r; },
+      back: async () => then(await ctx.act(`${COMMENTS}/${c}/back`)), stop: async () => then(await ctx.act(`${COMMENTS}/${c}/back`)), earlier: async () => then(await ctx.act(`${COMMENTS}/${c}/earlier`)) });
+    if (S.asking === id) { const at = document.activeElement; el.querySelector('[data-ask="open"]')?.click(); const box = el.querySelector('#askc-t'); if (box) box.value = S.asks[id] ?? ''; if (at?.isConnected && at !== document.body) at.focus({ preventScroll: true }); }
+  }
+  function askKey(t) {
+    const id = Number(t.closest('[data-card]')?.dataset.card), what = t.dataset.ask; if (what === 'close') { delete S.asks[id]; S.asking = null; } if (what !== 'open') return;
+    if (S.asking !== null && S.asking !== id) { const other = root.querySelector(`[data-card="${S.asking}"] .askc`); other?.querySelector('form')?.remove(); const open = other?.querySelector('[data-ask="open"]'); if (open) open.hidden = false; }
+    S.asking = id; const box = root.querySelector(`[data-card="${id}"] #askc-t`); if (box) box.value = S.asks[id] ?? '';
+  }
+  // While a comment waits or is worked on, the page looks by itself what became of it
+  const watch = () => setTimeout(async () => {
+    if (!root.isConnected) return;
+    for (const el of [...root.querySelectorAll('[data-card]')]) {
+      const p = byId.get(Number(el.dataset.card)), was = askOf(p?.asked); if (!['waiting', 'writing'].includes(was.state)) continue;
+      const r = await ctx.api(`${COMMENTS}?tool=poster&ref=p${p.id}`); if (!root.isConnected) return; if (r.error) continue; const now = askOf(r);
+      if (now.state !== was.state || now.why !== was.why) { await load(); if (now.state === 'again') P.toast('The post was written again'); break; }
+    }
+    watch();
+  }, 3000);
   const focus = sel => root.querySelector(sel)?.focus({ preventScroll: true });
   const load = async () => {
     const stop = data ? () => {} : P.waiting(root), r = await ctx.api(path());
@@ -227,13 +303,14 @@ async function mount(el, ctx, key, path, html, all, job) {
     const open = v => { S.open[id] = v; draw(); (root.querySelector(`[data-card="${id}"] [data-f]`) ?? root.querySelector(`[data-card="${id}"]`))?.focus({ preventScroll: true }); };
     delete S.err[id]; delete S.said[id];
     if (a === 'edit') return open({ mode: 'edit', text: p.text, firstReply: p.firstReply || '', seen: p.version });
+    if (a === 'mine') return open({ ...o, seen: p.version });
     if (a === 'skip') return open({ mode: 'skip' });
     if (a === 'posted') return open({ mode: 'posted', url: '' });
     if (a === 'retime') return open({ mode: 'time', when: p.at ? local(p.at) : '' });
     if (a === 'numbers') return open({ mode: 'results', ...Object.fromEntries(RESULTS.map(k => [k, p[k] ?? ''])) });
     if (a === 'close') { delete S.open[id]; draw(); return focus(`[data-card="${id}"]`); }
     if (a === 'time' && !when) { S.err[id] = 'Choose a date and time.'; return draw(); }
-    const [path, body] = BODY[a]?.(o) ?? { no: ['skip', { reason: t.dataset.why }], approve: ['approve', { confirmed: [...ticksOf(p)], seen: p.version }], back: ['back', {}], hold: ['hold', { on: true }], release: ['hold', { on: false }], time: ['time', { at: Date.parse(when + '+05:30') }] }[a] ?? [];
+    const [path, body] = BODY[a]?.(o) ?? { no: ['skip', { reason: t.dataset.why }], approve: ['approve', { confirmed: [...ticksOf(p)], seen: p.version, picture: S.pics[id]?.made }], nopic: ['no-picture', { seen: p.version }], back: ['back', {}], hold: ['hold', { on: true }], release: ['hold', { on: false }], time: ['time', { at: Date.parse(when + '+05:30') }] }[a] ?? [];
     if (!path) return;
     if (o) o.saving = true;
     const r = await ctx.act(`/api/poster/posts/${id}/${path}`, body);
@@ -254,6 +331,7 @@ async function mount(el, ctx, key, path, html, all, job) {
 
   function close() {
     const { id, at: where } = S.cur;
+    for (const k of S.seen) if (k.startsWith(`${id} `)) S.seen.delete(k);
     S.cur = null; draw();
     const row = root.querySelector(`[data-a="open"][data-v="${id}"][data-at="${where}"]`);
     row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: 'nearest' });
@@ -268,6 +346,13 @@ async function mount(el, ctx, key, path, html, all, job) {
       S.cur = same ? null : { id, at: t.dataset.at }; S.gone = null; draw();
       focus(same ? `[data-a="open"][data-v="${id}"][data-at="${t.dataset.at}"]` : `[data-card="${id}"]`);
       return root.querySelector(`[data-card="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+    }
+    if (a === 'pic') { delete S.pics[Number(v)]; draw(); return; }
+    if (a === 'savepic') { const x = S.pics[Number(v)], link = document.createElement('a'); link.href = x.src; link.download = x.name; link.click(); return P.toast('Picture saved'); }
+    if (a === 'big') {
+      const x = S.pics[Number(v)], d = document.createElement('dialog'); d.setAttribute('aria-label', 'The picture, large'); d.style.cssText = 'max-width:min(96vw,900px);max-height:96vh;padding:14px';
+      d.innerHTML = `<img src="${P.esc(x.src)}" alt="${P.esc(byId.get(Number(v))?.drawn?.description)}" style="display:block;max-width:100%;max-height:calc(96vh - 100px);margin:0 auto"><div class="fl" style="margin-top:12px">${P.btn('Close', { a: 'x' })}</div>`;
+      d.onclick = e => { if (e.target === d || e.target.closest('[data-a]')) d.close(); }; d.onclose = () => { d.remove(); root.querySelector(`[data-a="big"][data-v="${v}"]`)?.focus(); }; document.body.append(d); d.showModal(); return;
     }
     if (a === 'gone') { S.gone = null; return draw(); }
     if (a === 'acc' || a === 'mode') { S[a] = v; keep(a === 'acc' ? 'poAcc' : 'poMode', v); draw(); return focus(`[data-a="${a}"][data-v="${v}"]`); }
@@ -288,6 +373,7 @@ async function mount(el, ctx, key, path, html, all, job) {
   }
 
   root.addEventListener('click', async e => {
+    const said = e.target.closest('[data-ask]'); if (said) return askKey(said);
     const t = e.target.closest('[data-a]');
     if (!t || t.disabled) return;
     t.disabled = true; // a second click does nothing
@@ -298,11 +384,11 @@ async function mount(el, ctx, key, path, html, all, job) {
     if (f === 'idea') { S.idea = t.value; return; }
     if (!box) return;
     const id = Number(box.dataset.card);
+    if (t.id === 'askc-t') { S.asks[id] = t.value; return; }
     if (t.dataset.tick !== undefined) {
       const p = byId.get(id), ticks = ticksOf(p);
       ticks[t.checked ? 'add' : 'delete'](Number(t.dataset.tick));
-      const done = p.confirm.every((_, i) => proven(p, i) || ticks.has(i)), b = box.querySelector('[data-a="approve"]');
-      if (b) { b.disabled = !done; b.textContent = done ? 'Approve' : 'Approve once checked'; }
+      const b = box.querySelector('[data-a="approve"]'); if (b) approvable(p, b);
       return;
     }
     if (!f) return;
@@ -327,7 +413,7 @@ async function mount(el, ctx, key, path, html, all, job) {
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && S.cur && e.target.closest('[data-card], [data-a="open"]')) { e.preventDefault(); close(); } });
 
   if (data) draw();
-  await load();
+  await load(); watch();
   if (S.cur && !job && S.cur.focus) { delete S.cur.focus; focus(`[data-card="${S.cur.id}"]`); }
 }
 
@@ -444,11 +530,28 @@ async function settings(el, ctx) {
     if (r.error) P.toast(r.error);
     focus(root.querySelector('[data-a="more-people"]') && more ? '[data-a="more-people"]' : '[data-form="people"] [type="submit"]');
   };
+  paint.agent = () => {
+    const a = s.agent, box = part('trial'); box.innerHTML = `<div class="fl">${btn(a.passed ? 'Begin the trial again' : 'End the trial', { a: 'trial' })}<span role="status">${a.passed ? 'The trial is over. Its posts follow the same rules as all others.' : 'On trial. Every post of the agent waits for you, also in hands-off mode.'}</span></div>`;
+  };
+  paint.photos = () => {
+    part('photos').innerHTML = s.photos.map(p => `<div class="set"><div class="g"><b>${esc(p.line)}</b><span class="s">${p.usedAt ? `Used on ${esc(P.day(p.usedAt))}` : 'Not used yet'}</span></div>${btn('Look', { a: 'look', v: p.id, more: `aria-label="Look at the photo: ${esc(p.line)}"` })}${btn('Remove', { a: 'unphoto', v: p.id, more: `aria-label="Remove the photo: ${esc(p.line)}"` })}</div>`).join('') || '<p class="s">No photos yet.</p>';
+  };
+  // Drawn once in this browser: small enough, upright, and without what the camera wrote into the file, such as the place
+  async function shrink(file) { const pic = await createImageBitmap(file), k = Math.min(1, 2160 / Math.max(pic.width, pic.height)), c = document.createElement('canvas'); c.width = Math.round(pic.width * k); c.height = Math.round(pic.height * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(pic, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .88); }
+  async function addPhoto(form) {
+    const file = form.querySelector('#ps-photo').files[0], line = S.typed['ps-photo-line'] ?? ''; P.fieldError(form, 'ps-photo', file ? '' : 'Choose a photo first.'); if (!file) return;
+    let src; try { src = await shrink(file); } catch { return P.fieldError(form, 'ps-photo', "This file can't be read as a photo. Choose a JPG or PNG."); }
+    const r = await ctx.api('/api/poster/photos', { src, line }); P.fieldError(form, 'ps-photo-line', r.box === 'line' ? r.error : ''); if (r.error) return r.box === 'line' ? null : P.fieldError(form, 'ps-photo', r.error);
+    delete S.typed['ps-photo-line']; form.reset(); form.querySelector('#ps-photo-line').value = ''; P.toast(r.said); await reload('photos');
+  }
   const box = (id, label, extra = {}) => field({ id, label, value: val(id, BOXES[id](s)), ...extra });
   const area = (id, label, more = '', help) => box(id, label, { type: 'textarea', more, help });
   root.innerHTML = `<h3>Posting on X</h3><div data-part="x" class="po"></div><h3>Find people on X</h3><div data-part="people" class="po"></div><h3>Hands-off mode</h3><div data-part="auto" class="po"></div><h3>Community</h3><div data-part="com" class="po"></div>
+<h3>Poster's agent</h3><p>Plans, writes and checks posts by itself. You turn it on under <a class="lnk" href="/settings/agents">Agents</a>.</p>${P.msg('warn', 'Pause the three scheduled tasks when you turn it on', 'In the Claude app these are poster-round, poster-week and poster-check. Otherwise posts are written twice.')}<div data-part="trial" class="po"></div>
+<form data-form="agent" novalidate>${field({ id: 'ps-how', label: 'How I write', type: 'textarea', value: val('ps-how', s.agent.how), help: "For the founder's voice, in your own words: who you write to, how it sounds, what you never say. Without this the agent writes only for the brand.", more: 'maxlength="12000" rows="14"' })}${field({ id: 'ps-sparks', label: 'Sparks', type: 'textarea', value: val('ps-sparks', s.agent.sparks), help: 'Formats that everybody knows, one on a line, or with · between them. Each round gets a few. The agent mixes them into something new and may never use one as it is.', more: 'maxlength="8000" rows="6"' })}<p class="err" data-wrong="agent" role="alert" hidden></p><button type="submit" class="btn">Save words</button></form>
+<h3>Your photos</h3><p class="s">The agent may choose one of these for a post. It doesn't see the photo, only your line about it. Nobody but you should be recognisable. Each photo is used once.</p><div data-part="photos" class="po"></div><form data-form="photo" novalidate>${field({ id: 'ps-photo', label: 'Photo', type: 'file', more: 'accept="image/jpeg,image/png"' })}${field({ id: 'ps-photo-line', label: 'What it shows, in one line', value: val('ps-photo-line', ''), more: 'maxlength="200"' })}<button type="submit" class="btn">Add photo</button></form>
 <h3>Accounts, times and words</h3><form data-form="words" novalidate><div class="fr">${box('ps-fa', "Founder's account", { more: 'spellcheck="false" autocomplete="off"' })}${box('ps-ba', "Brand's account", { more: 'spellcheck="false" autocomplete="off"' })}</div><div class="fr">${box('ps-fl', "Founder's posts a day, at most", { type: 'number', more: 'min="1" max="20"' })}${box('ps-bl', "Brand's posts a day, at most", { type: 'number', more: 'min="1" max="20"' })}</div><div class="fr">${area('ps-ft', "Founder's times, one on each line")}${area('ps-bt', "Brand's times, one on each line")}</div><p class="s">After each time write what goes there: planned, search, pr (a merged change) or any (the best one left).</p>${area('ps-rules', 'Brand rules', 'maxlength="8000"')}${area('ps-facts', 'Product facts, such as prices. Both accounts must follow these', 'maxlength="8000"')}${area('ps-search', 'Search questions, 21 lines. Each round uses the next three', 'rows="21"')}${area('ps-dates', 'Dates coming up, one on each line', 'maxlength="8000" placeholder="1 January: New Year"')}<p class="err" data-wrong="words" role="alert" hidden></p><button type="submit" class="btn go">Save</button></form>`;
-  paint.x(); paint.people(); paint.auto(); paint.com();
+  paint.x(); paint.people(); paint.auto(); paint.com(); paint.agent(); paint.photos();
 
   const reload = async (...which) => {
     const r = await ctx.api('/api/poster/settings');
@@ -469,6 +572,12 @@ async function settings(el, ctx) {
       return reload('x');
     }
     if (a === 'disconnect') { const r = await ctx.api('/api/poster/x/disconnect', { voice: v }); xError = r.error || ''; await reload('x', 'people'); focus(`[data-v="${v}"]`); return; }
+    if (a === 'trial') {
+      const passed = !s.agent.passed, turn = async () => { const r = await ctx.api('/api/poster/agent/trial', { passed }); if (r.error) return r.error; P.toast(r.said); await reload('agent'); }; if (!passed) { await turn(); return focus('[data-a="trial"]'); }
+      return P.ask({ title: "End the trial of Poster's agent?", yes: 'End the trial', onYes: turn, body: `<p>First read ten of its founder posts beside ten of yours. End it only if they are as good.</p><p>After that its next posts follow the same rules as all others. With hands-off mode on, one that passes its check goes out without you. What waits now still waits for you.</p>` });
+    }
+    if (a === 'look') { const r = await ctx.api(`/api/poster/photos/${Number(v)}`); if (r.error) return P.toast(r.error); return P.ask({ title: s.photos.find(p => p.id === Number(v))?.line ?? 'Photo', yes: 'Close', no: 'Go back', body: `<img src="${esc(r.src)}" alt="" style="display:block;max-width:100%;max-height:60vh">` }); }
+    if (a === 'unphoto') { const r = await ctx.api(`/api/poster/photos/${Number(v)}/remove`, {}); P.toast(r.error || r.said); if (!r.error) { await reload('photos'); focus('#ps-photo'); } return; }
     if (a === 'more-people') return look(s.people.word, true);
     if (a === 'x') { const r = await ctx.api('/api/poster/x', { on: !s.x.on }); xError = r.error || ''; await reload('x'); focus('[data-a="x"]'); return; }
     if (a === 'community') { const r = await ctx.api('/api/poster/community', { on: !s.community.on }); comError = r.error || ''; await reload('com'); focus('[data-a="community"]'); return; }
@@ -480,7 +589,7 @@ async function settings(el, ctx) {
     t.disabled = true;
     try { await click(t.dataset.a, t.dataset.v, t); } finally { t.disabled = false; }
   });
-  root.addEventListener('input', e => { if (e.target.id) S.typed[e.target.id] = e.target.value; });
+  root.addEventListener('input', e => { if (e.target.id && e.target.type !== 'file') S.typed[e.target.id] = e.target.value; });
   root.addEventListener('submit', async e => {
     e.preventDefault();
     const form = e.target, send = form.querySelector('[type="submit"]'), v = Object.fromEntries([...form.querySelectorAll('.in')].map(x => [x.id, x.value]));
@@ -488,6 +597,11 @@ async function settings(el, ctx) {
     send.disabled = true;
     try {
       const kind = form.dataset.form;
+      if (kind === 'photo') return await addPhoto(form);
+      if (kind === 'agent') {
+        wrong(kind, ''); ['ps-how', 'ps-sparks'].forEach(id => P.fieldError(form, id, '')); const r = await ctx.api('/api/poster/agent', { how: v['ps-how'], sparks: v['ps-sparks'] }); if (r.error) return r.box ? P.fieldError(form, `ps-${r.box}`, r.error) : wrong(kind, r.error);
+        for (const id of ['ps-how', 'ps-sparks']) if (S.typed[id] === v[id]) delete S.typed[id]; P.toast(r.said); return reload('agent');
+      }
       if (kind === 'people') return await look(v['ps-people'], false);
       wrong(kind, ''); Object.keys(v).forEach(id => P.fieldError(form, id, ''));
       const r = await ctx.api(kind === 'money' ? '/api/poster/auto' : '/api/poster/settings', kind === 'money' ? { budget: Number(v['ps-budget']), until: v['ps-until'], rate: Number(v['ps-rate']) } : settingsBody(v));
@@ -511,5 +625,5 @@ export default {
     { id: 'write', name: 'Write post', hidden: true, owner: true, show: write },
   ],
   work: (el, job, ctx) => mount(el, ctx, 'work', () => `/api/poster/calendar?from=${monday(Date.now(), 0)}&days=7`, (j, env) => workHtml(j, job, env), j => j.attention, job),
-  settings: { line: 'X, hands-off mode, times and words', show: settings },
+  settings: { line: 'X, hands-off mode, the agent, photos, times and words', show: settings },
 };
