@@ -17,6 +17,7 @@ import { fill } from './old-work.mjs';
 import { hidePeople, sameEmail } from './text.mjs';
 import { together } from './together.mjs';
 import * as undo from './undo.mjs';
+import { makeX } from './x.mjs';
 
 // outside: what only the app itself can give: the keys in .env (asked each time), the mailbox, the address X sends the browser back to, and stand-ins for tests
 export function makeBase(O, now = Date.now, outside = {}) {
@@ -45,5 +46,5 @@ export function makeBase(O, now = Date.now, outside = {}) {
     hidePeople,
     today: () => [], evening: () => [], health: async () => [], // makeTools puts the real ones here, because only it knows the tools
   });
-  return Object.assign(b, { agents: agentsPart(b), email: makeEmail(b), browser: b.outside.browser ?? makeBrowser(b) });
+  return Object.assign(b, { agents: agentsPart(b), email: makeEmail(b), x: makeX(b), browser: b.outside.browser ?? makeBrowser(b) });
 }

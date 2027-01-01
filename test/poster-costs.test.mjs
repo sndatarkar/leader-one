@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import { makeWorld } from './helpers/outreach.mjs';
 import { fakeX } from './helpers/fake-x.mjs';
-import { costs, money, saveMoney, spend } from '../tools/poster/budget.mjs';
+import { costs, money, saveMoney, spend } from '../base/x.mjs';
 import { addDraft, approve, calendar, markPosted, posted } from '../tools/poster/posts.mjs';
 import { makeX } from '../tools/poster/x.mjs';
 
