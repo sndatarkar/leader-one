@@ -30,11 +30,13 @@
 | How we know a person began | `quotes.begun_at`, set by every save of a person. Opening a quote is not beginning | Someone may save a discount or a GST number and no item |
 | Quotes from before this change | All count as begun | Nobody can tell whether a person had typed in them |
 | The short number | Place in the price list, then 4 digits made from the item's id and name: `30417` is place 3 | It needs no memory and writes nothing. Places never move, because items are never deleted. A renamed item gets another number, so the old one is refused |
-| "The quantity stands there" | It is the one number in `because`, besides those of the item's own name, and not cut out of a longer one | "a website with 5 pages" is not five websites, and "five reels" of "twenty five reels" is not five |
+| "The quantity stands there" | It is the one number in the whole sentence the reason comes from, besides those of the item's own name | "a website with 5 pages" is not five websites, and "three reels" of "two, maybe three reels" is not three |
 | A quantity of 1 nobody said | Also marked "Check the number" | The design: otherwise it is 1 and marked |
-| Money in what people said | Shown as `[amount]`, and so is every price of our own list, also as a bare number from 100 | Notes hold prices too |
-| Two items that look the same without the price in their name | Kept from Claude. A person adds them | Nobody could tell which one was meant |
-| Two customers were joined | No second quote is filled while the other one has items | Their notes are in both steps |
+| Money in what people said | Shown as `[amount]`, and so is every price of our own list, also as a bare number from 100. **A number in the name of an item stays,** in names and in what was said, unless it carries a sign of money | Notes hold prices too, but the right item matters more |
+| An item with a price in its name | Kept from Claude. A person adds it | The name would show the price |
+| Items that differ only by a number, such as 5,000 and 10,000 views | The reason must hold the number of the chosen one. Otherwise refused, and it goes in `missing` | Nobody could tell which one was meant |
+| Another quote of the same customer | Holds up a new one while its step is open, or while it is sent, valid and not answered | After a joining, the notes of both are in one step |
+| An address of more than 400 letters | Like a wrong GST number: left to a person with the reason | It would be offered and refused for ever |
 | A wrong GST number | Not on the list, named under `left_to_a_person` with the reason. Saving is refused with the same reason, and the quote shows it | Otherwise an agent tries the same quote all day |
 | After a restored backup | Only steps made after it | The old copy doesn't know that a person has sent that quote since |
 | Nothing fits, but they want something | Saved with `missing` alone | A person sees it, and it isn't work again |

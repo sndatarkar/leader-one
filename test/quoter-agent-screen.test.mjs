@@ -41,7 +41,8 @@ test('a wrong GST number is said before any item is chosen', () => {
 
 test('a reason is escaped, and a Marathi one has its lang', () => {
   const bad = '<img src=x onerror=alert(1)>';
-  const out = html({ gstProblem: bad, chosen: chosen({ items: [{ id: 'a', because: bad, check: true }], missing: [bad] }) });
+  assert.match(html({ lines: [], chosen: null, addressProblem: 'Use at most 400 letters.' }), /Check their address<\/b>Use at most 400 letters\./);
+  const out = html({ gstProblem: bad, addressProblem: bad, chosen: chosen({ items: [{ id: 'a', because: bad, check: true }], missing: [bad] }) });
   assert.doesNotMatch(out, /<img/);
   assert.match(out, /Because: “&lt;img/);
   const mr = html({ chosen: chosen({ items: [{ id: 'a', because: 'त्यांना वेबसाइट हवी', check: false }], missing: ['नमुना चित्रफीत'] }) });

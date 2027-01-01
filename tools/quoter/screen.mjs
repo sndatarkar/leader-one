@@ -100,7 +100,7 @@ function chosenHtml(P, j) {
   return (c?.items.length ? P.msg('info', 'Chosen by the agent', 'The reason stands under each item.') : '')
     // not P.msg: what is missing may be Marathi, and the title is not
     + (missing ? `<div class="msg warn">${P.icon('Warning')}<div class="g"><b>Missing from this quote</b><span${lang(missing)}>${P.esc(missing)}</span></div></div>` : '')
-    + (j.gstProblem ? P.msg('warn', 'Check their GST number', j.gstProblem) : '');
+    + (j.gstProblem ? P.msg('warn', 'Check their GST number', j.gstProblem) : '') + (j.addressProblem ? P.msg('warn', 'Check their address', j.addressProblem) : '');
 }
 // Pulled up to its own item, over the empty line for a mistake in "How many"
 const whyHtml = (P, x) => `<p class="s" style="overflow-wrap:anywhere;margin:-16px 0 ${x.check ? 0 : 8}px"${lang(x.because)}>Because: “${P.esc(x.because)}”</p>${x.check ? `<div class="fl" style="margin-bottom:8px">${P.chip('Check the number', 'warn', 'Warning')}</div>` : ''}`;
