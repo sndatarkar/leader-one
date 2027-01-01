@@ -1,7 +1,7 @@
 // What waits for a person, and Mailer's lists. A job's id: reply-9, email-12, follow-3 (3: the first email it follows, so the
 // id stays when the follow-up is written), step-5, problem-m12, problem-o7.
 import { RAJMUDRA } from '../../base/brands.mjs';
-import { visible } from '../../base/customers.mjs';
+import { statusOf, STEPS, visible } from '../../base/customers.mjs';
 import { findsOf } from '../../base/old-work.mjs';
 import { startOfIndiaDay } from '../../base/policy.mjs';
 import { listEmails } from './drafts.mjs';
@@ -11,13 +11,15 @@ import { canSend, isHeld, sendingState, sentToday, todaysCap } from './queue.mjs
 import { listReplies, reachable } from './replies.mjs';
 
 const DAY = 86_400_000, OPEN = 5, LIMIT = 100; // so many emails to approve have a line of their own
+// For the briefing: how far this customer is, from 0 for somebody new. rows: their entries that this person may see
+const far = (b, rows, brandId) => (rows.length ? Math.max(0, STEPS.indexOf(statusOf(b, rows.map(c => c.id), brandId))) : 0);
 const ours = (kind) => kind === 'first' || kind.startsWith('followup');
 
 export function jobs(b, user) {
   const now = b.now(), may = reachable(b, user), { live } = sendingState(b), out = [];
   const steps = b.next.open({ tool: 'mailer', user }).filter(s => s.type === 'email'), taken = new Set();
   for (const s of steps) {
-    const job = { id: `step-${s.id}`, type: 'email', customerId: s.customerId, brandId: s.brandId, title: s.name, line: s.line ?? 'Write an email', note: s.note, dueAt: s.dueAt, when: s.when };
+    const job = { id: `step-${s.id}`, type: 'email', customerId: s.customerId, brandId: s.brandId, title: s.name, line: s.line ?? 'Write an email', note: s.note, dueAt: s.dueAt, when: s.when, weight: s.customerId ? far(b, visible(b, s.customerId, user), s.brandId ?? RAJMUDRA) : 0 };
     const no = notOurs(b, s); if (no) { out.push({ ...job, reminder: true, why: `${no}, so this is a plain reminder.` }); continue; }
     const m = mailOf(b, s); if (m) taken.add(m.ref);
     if (!m || m.state === 'draft') out.push({ ...job, mark: m?.error ? 'Failed' : m?.ref.startsWith('m') ? '1st' : 'Write', ...(m?.error && { line: `It did not go: ${m.error}` }) }); // on its way: there is nothing to do. One that failed is a problem below
@@ -28,11 +30,11 @@ export function jobs(b, user) {
   const replies = b.db.prepare(`SELECT id, lead_key, from_email, body, received_at, test, email_id FROM replies WHERE handled_at IS NULL AND label NOT IN ('auto','stop') ORDER BY received_at`).all();
   const due = followupsDue(b, now).filter(f => !live || f.due_at < startOfIndiaDay(now) + DAY), finds = findsOf(b, [...mails, ...replies, ...due].map(x => x.lead_key));
   // the customer or the find, or null: someone who said no waits for nothing
-  const who = (key, email) => {
+  const who = (key, email, brandId = RAJMUDRA) => {
     const l = finds.get(key), rows = may(key, email, l);
-    return rows && { customerId: rows[0]?.id ?? null, brandId: RAJMUDRA, title: rows[0]?.name ?? l?.name ?? email };
+    return rows && { customerId: rows[0]?.id ?? null, brandId, title: rows[0]?.name ?? l?.name ?? email, weight: far(b, rows, brandId) };
   };
-  for (const r of replies) { const c = who(r.lead_key, r.from_email); if (c) out.push({ id: `reply-${r.id}`, type: 'reply', ...c, brandId: b.email.answers(r)?.brand_id ?? RAJMUDRA, line: 'They replied', mark: 'Reply', said: String(r.body ?? '').slice(0, 2000), dueAt: r.received_at, when: 'day', ...(r.test && { folded: 'Answers to your tests', idle: true }) }); }
+  for (const r of replies) { const c = who(r.lead_key, r.from_email, b.email.answers(r)?.brand_id); if (c) out.push({ id: `reply-${r.id}`, type: 'reply', ...c, line: 'They replied', mark: 'Reply', said: String(r.body ?? '').slice(0, 2000), dueAt: r.received_at, when: 'day', ...(r.test && { folded: 'Answers to your tests', idle: true }) }); }
 
   const first = b.db.prepare(`SELECT MAX(id) id FROM messages WHERE lead_key=? AND kind='first' AND status='sent' AND test=?`); let shown = 0;
   for (const m of mails) {

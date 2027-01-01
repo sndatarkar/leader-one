@@ -1,5 +1,5 @@
 // Mailer's tables, its settings, and what happens to its approvals when an old backup is put back.
-import { refuseBlocked } from '../../base/changes.mjs';
+import { addColumns, refuseBlocked } from '../../base/changes.mjs';
 import { changes as first } from '../../base/mailer-tables.mjs';
 import { isUsableEmail } from '../../base/policy.mjs';
 import { sendingState, setSending } from '../../base/email/limits.mjs';
@@ -19,6 +19,11 @@ export const changes = [...first, { n: 2, name: 'emails to people we know', up(d
       CHECK ((text IS NULL) <> (none_why IS NULL)));
     CREATE INDEX IF NOT EXISTS idx_mailer_suggestions_customer ON mailer_suggestions(customer_id); CREATE INDEX IF NOT EXISTS idx_mailer_suggestions_lead ON mailer_suggestions(lead_key);`);
   refuseBlocked(db, 'mailer_suggestions');
+} }, { n: 4, name: 'who wrote an email', up(db) {
+  // agent, agent_run: which agent wrote the words, and in which run. Empty: a person, Claude in its own app, or nobody knows. touched_at: when a person first changed it, or had it
+  // written again. back_why: what the checker found wrong, while it waits for its writer. "rewrites" counts how often that happened
+  addColumns(db, 'messages', [['agent', 'TEXT'], ['agent_run', 'INTEGER'], ['touched_at', 'INTEGER'], ['back_why', 'TEXT']]);
+  addColumns(db, 'mailer_suggestions', [['action_id', 'INTEGER']]); // the next step that the agent added from this reply
 } }];
 
 // An old copy doesn't know what left since. Everything approved goes back to a person. The base does the same for emails_out

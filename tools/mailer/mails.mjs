@@ -10,6 +10,7 @@ import { neverContact, openDraft, readEmail, saveDraft, skipDraft } from './draf
 import { earlier, numberOf } from './followups.mjs';
 import { approve, canSend, settleUnsure, undoApprove } from './queue.mjs';
 import { brandOfReply, labelReply, readThread, sendReply, suggestionOf } from './replies.mjs';
+import { decisionOf, factsOf, isAgents, TOOL, wordsOf } from './written.mjs';
 
 const GONE = { error: "Can't find that email." }, NO_REPLY = { error: "Can't find that reply." };
 const START = 'Hello,\n\n[Write your message here.]'; // it can't be approved like this
@@ -34,6 +35,23 @@ export function undoable(b, user, said, rows, work, back = () => null) {
   return r.error ? r : { ok: true, said, undo: r.undo };
 }
 
+// ---------- the agent ----------
+const open = (m) => ['draft', 'manual'].includes(m?.status), ofAgent = (m) => m.kind === 'first' || m.kind.startsWith('followup'); // the emails an agent writes, and may write again
+// A person has this email in front of them. r: what read() gave
+export function wasOpened(b, r, user) { const m = r.kind === 'email' && r.ref[0] === 'm' && message(b, r.ref.slice(1)); if (open(m) && ofAgent(m)) b.agents.opened(decisionOf(b, m), user); return r; }
+// What a person decided about a draft, inside undoable(). It also closes what was asked about it. One that came back after its approval was decided then, and only the first time counts
+function decide(b, m, d, user) {
+  if (!ofAgent(m)) return { ok: true }; const x = decisionOf(b, m), r = b.agents.decided({ ...x, ...d }, user); if (r.error !== 'This draft was decided already.') return r;
+  for (const ref of [x.draft, x.ref]) b.agents.close({ tool: TOOL, ref }); return { ok: true };
+}
+// What the screen shows of the agents: who wrote it, what the checker said about exactly these words, and what a person asked to be different
+function agentsPart(b, m) {
+  const words = wordsOf(m), draft = `m${m.id}`, v = isAgents(m, factsOf(b, m)) ? b.agents.verdict({ tool: TOOL, draft, words }) : undefined, comments = b.agents.comments(TOOL, draft); // undefined: nobody checks it
+  return { agent: m.agent, check: v && { holds: v.holds, why: v.wrong.map(w => `"${w.quote}". ${w.why}`).join(' ') }, asked: { comments, why: comments[0]?.state === 'waits' ? b.agents.waits(TOOL, draft) : null } };
+}
+const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' };
+const busy = (b, m) => ofAgent(m) && b.agents.comments(TOOL, `m${m.id}`)[0]?.state === 'working';
+
 // ---------- the customer ----------
 // What our own check saw on a website, in words
 const SEEN = { no_website: 'no website', dead_site: 'website not working', no_ssl: 'website not secure', not_mobile: 'not mobile-friendly', weak_seo: 'weak search basics', thin: 'very little website text', no_schema: 'no details for search engines',
@@ -56,7 +74,7 @@ function fromList(b, id, user) {
   if (m.kind === 'whatsapp') return null;
   return { kind: 'email', ref: `m${m.id}`, type: typeOf(m.kind), number: numberOf(m.kind), state: STATE[m.status] ?? m.status, test: !!m.test, customer: person(c, r.lead), to: m.to_email ?? '', contacts: null, contactId: null, subject: m.subject ?? '', body: m.body ?? '', wrong: m.error || null,
     holds: m.status === 'approved' ? canSend(b, m).reason ?? null : null, sentAt: m.status === 'sent' ? m.sent_at : null, dueAt: m.due_at ?? null, line: null, note: null,
-    earlier: r.earlier.map(e => ({ number: numberOf(e.kind), subject: e.subject, body: e.body, at: e.sent_at })), claude: r.claude };
+    earlier: r.earlier.map(e => ({ number: numberOf(e.kind), subject: e.subject, body: e.body, at: e.sent_at })), claude: r.claude, ...(open(m) && ofAgent(m) && agentsPart(b, m)) };
 }
 export const draftOf = (b, id) => one(b, 'mailer_drafts', id);
 // Where a draft is: as long as it hasn't really left, a person can still change it. A test went to the owner
@@ -96,9 +114,10 @@ const answersTo = (b, r, ...states) => b.email.rows(states, 1000).filter(o => o.
 export function readReply(b, id, user) {
   const t = readThread(b, id); if (!t) return NO_REPLY; const r = t.reply, c = ofKey(b, r.lead_key, user), own = brandOfReply(b, r), brand = brandOf(b, own);
   // what we wrote to them from a step is part of the talk
+  const hint = suggestionOf(b, r), step = hint && added(b, r.id, user);
   const more = [...(c && !r.test ? b.email.rows(['sent', 'unsure'], 1000) : []).filter(o => c.ids.includes(o.customer_id) && o.brand_id === own && !o.test), ...answersTo(b, r, 'waiting', 'sending', 'failed')].map(o => ({ from: 'us', id: `o${o.id}`, at: o.sent_at ?? o.approved_at, subject: o.subject, body: o.body, status: o.state === 'waiting' ? 'approved' : o.state, error: o.error })); // the words the screen knows
   return { ...ofBrand(b, own), kind: 'reply', id: r.id, from: r.from_email, test: !!r.test, label: r.label, at: r.received_at, customer: { ...person(c, t.lead), status: c?.brands[own]?.status ?? null }, brandId: own, said: r.body ?? '', subject: r.subject ?? '', handled: !!r.handled_at,
-    items: [...t.items.filter(x => (x.from === 'us' ? RAJMUDRA : brandOfReply(b, one(b, 'replies', x.id))) === own), ...more].sort((x, y) => x.at - y.at).map(({ from, id, at, subject, body, status = null, error = null }) => ({ from, id, at, subject, body, status, error })), draft: t.draft || (answersTo(b, r, 'back', 'failed')[0]?.body ?? ''), booking: t.booking, notes: t.notes, ending: t.ending, invite: t.invite, suggestion: suggestionOf(b, r),
+    items: [...t.items.filter(x => (x.from === 'us' ? RAJMUDRA : brandOfReply(b, one(b, 'replies', x.id))) === own), ...more].sort((x, y) => x.at - y.at).map(({ from, id, at, subject, body, status = null, error = null }) => ({ from, id, at, subject, body, status, error })), draft: t.draft || (answersTo(b, r, 'back', 'failed')[0]?.body ?? ''), booking: t.booking, notes: t.notes, ending: t.ending, invite: t.invite, suggestion: step ? { ...hint, step: step.type } : hint,
     next: r.test || r.label === 'stop' || c?.never ? [] : [brand.calls && 'call', 'sample', brand.quotes && 'quote'].filter(Boolean) };
 }
 
@@ -146,7 +165,7 @@ const stepOf = (b, ref, user) => b.next.open({ tool: 'mailer', user }).find(s =>
 const line = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 export function save(b, ref, x, user) {
   if ([x.to, x.subject, x.body].some(v => v != null && typeof v !== 'string')) return { error: 'Write the email as text.' };
-  const [list, id] = parts(ref); if (list === 'm') { const m = message(b, id); return m ? saveDraft(b, id, { to: x.to ?? m.to_email, subject: x.subject ?? m.subject, body: x.body ?? m.body }, user) : GONE; }
+  const [list, id] = parts(ref); if (list === 'm') { const m = message(b, id); return m ? busy(b, m) ? BUSY : saveDraft(b, id, { to: x.to ?? m.to_email, subject: x.subject ?? m.subject, body: x.body ?? m.body }, user) : GONE; }
   const d = list === 'd' && draftOf(b, id), c = d && b.customers.get(d.customer_id, user); if (!c) return GONE; if (whereIs(b, d).state !== 'draft') return { error: 'This email is no longer a draft.' };
   const subject = line(x.subject ?? d.subject), body = String(x.body ?? d.body).replace(/\r\n?/g, '\n'), contact = usable(b, c, x.contactId ?? d.contact_id)?.id;
   if (subject.length > 300 || body.length > 10_000) return { error: 'This is too long.' }; if (!contact) return { error: 'Choose an email address first.' };
@@ -156,7 +175,7 @@ const LEAVES = 'Approved. It leaves soon';
 export function yes(b, ref, x, user) {
   const kept = save(b, ref, x, user); if (kept.error) return kept; const [list, id] = parts(ref);
   if (list === 'm') meetLead(b, message(b, id).lead_key); // before, so Undo knows how the customer was
-  if (list === 'm') return undoable(b, user, LEAVES, [['messages', id]], () => approve(b, id, user, { warningsAck: x.warningsAck === true, wait: UNDO }));
+  if (list === 'm') return undoable(b, user, LEAVES, [['messages', id]], () => { const r = approve(b, id, user, { warningsAck: x.warningsAck === true, wait: UNDO }); return r.error ? r : decide(b, message(b, id), { result: 'approved' }, user); });
   const d = draftOf(b, id); let sent;
   return undoable(b, user, LEAVES, [['mailer_drafts', d.id]], () => {
     sent = b.email.queue({ tool: 'mailer', ref: String(d.id), customerId: d.customer_id, contactId: d.contact_id, brandId: d.brand_id, subject: d.subject, body: d.body, approvedBy: user }); if (sent.error) return sent;
@@ -185,7 +204,7 @@ export function back(b, ref, user) {
 export function skip(b, ref, reason, user) {
   const why = line(reason).slice(0, 200) || 'other', [list, id] = parts(ref), m = list === 'm' && message(b, id), step = stepOf(b, ref, user), end = () => (step ? b.next.done(step.id, `skipped: ${why}`, user) : { ok: true });
   if (m) return undoable(b, user, 'Skipped', [['messages', m.id]], () => {
-    if (['failed', 'cancelled'].includes(m.status)) b.db.prepare(`UPDATE messages SET status='skipped', skip_reason=? WHERE id=?`).run(why, m.id); else { const r = skipDraft(b, m.id, why, user); if (r.error) return r; }
+    if (['failed', 'cancelled'].includes(m.status)) b.db.prepare(`UPDATE messages SET status='skipped', skip_reason=? WHERE id=?`).run(why, m.id); else { const r = skipDraft(b, m.id, why, user), d = r.error ? r : decide(b, m, { result: 'skipped', reason: why === 'bad draft' ? 'draft' : 'customer' }, user); if (d.error) return d; }
     return end();
   });
   const d = list === 'd' ? draftOf(b, id) : list === 'o' ? b.db.prepare('SELECT * FROM mailer_drafts WHERE email_id=?').get(Number(id)) : null; if (!d || !b.customers.get(d.customer_id, user)) return GONE;
@@ -197,7 +216,7 @@ export function never(b, ref, user) {
   const [list, id] = parts(ref), m = list === 'm' && message(b, id), d = list === 'd' && draftOf(b, id);
   if (d) return b.customers.get(d.customer_id, user) ? undoable(b, user, NEVER, [['mailer_drafts', d.id]], () => b.dnc.block(d.customer_id, 'Never contact', user)) : GONE;
   if (!m) return GONE; const c = bySource(b, 'leader', m.lead_key);
-  return undoable(b, user, NEVER, [['messages', m.id]], () => { if (c) note(b, alike(b, [c])); const r = neverContact(b, m.id, user, b.now()); return r.error || !c ? r : b.dnc.block(c, 'Never contact', user); });
+  return undoable(b, user, NEVER, [['messages', m.id]], () => { if (c) note(b, alike(b, [c])); const r = neverContact(b, m.id, user, b.now()), d = r.error ? r : decide(b, m, { result: 'skipped', reason: 'customer' }, user); return d.error || !c ? d : b.dnc.block(c, 'Never contact', user); });
 }
 export function settle(b, ref, wasSent, user) {
   if (typeof wasSent !== 'boolean') return { error: 'Say whether it was sent.' }; const [list, id] = parts(ref), o = list === 'o' ? b.email.read(id) : list === 'd' && draftOf(b, id) && whereIs(b, draftOf(b, id)).out;
@@ -227,6 +246,12 @@ export function label(b, id, word, user) {
   const r = one(b, 'replies', id); if (!r) return NO_REPLY; if (!Object.hasOwn(SAID, word)) return { error: 'No such label.' };
   const c = r.test ? null : ofLead(b, r.lead_key); // before, so Undo knows how the customer was
   return undoable(b, user, SAID[word], [['replies', r.id]], () => { if (c && word === 'stop') note(b, alike(b, [c])); return labelReply(b, r.id, word, user, b.now()); });
+}
+// The step that the agent added from this reply, as long as it is on the list. A person can take it off again
+function added(b, id, user) { const a = b.db.prepare('SELECT action_id a FROM mailer_suggestions WHERE reply_id=?').get(Number(id) || 0)?.a, s = a && b.next.get(a, user); return s && !s.doneAt ? s : null; }
+export function stepBack(b, id, user) {
+  const step = added(b, id, user); if (!step) return { error: 'This step is not on the list any more.' };
+  return undoable(b, user, 'Taken back', [], () => b.next.done(step.id, 'taken back', user));
 }
 const DONE = { call: 'On the call list', sample: 'Sample asked for', quote: 'Quote asked for' };
 export function next(b, id, { type, dueAt, when, note: words }, user) {
