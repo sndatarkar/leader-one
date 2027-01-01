@@ -9,7 +9,7 @@
 ## `base/proof.mjs`
 
 - [x] `luck(a, b)`: the two-sided exact test. A side is `{ answered, of }`. Checked against whole-number arithmetic, and with thousands on each side
-- [x] `compare(a, b)`: `{ fact, better, luck, more, says }`. A fact only under 5 in 100 and from 100 businesses on each side. `more`: about how many more each side needs if the rates stay as they are, or null if the two are too alike to say
+- [x] `compare(a, b, { once })`: `{ fact, better, luck, more, says }`. A fact only under 1 in 100, or 5 in 100 for a fair test (`once: true`), and from 100 businesses on each side. `more`: about how many more each side needs if the rates stay as they are, or null if the two are too alike to say
 - [x] `testSize(rate)`: businesses on each side, so that twice as many answers are noticed 80 of 100 times. Checked by working out the real chance with `luck`
 - [x] `testDays(size, perDay)`: days of writing, and the 21 days of waiting
 - [x] `rehearsal(picks)`: after each pick, whether it is decided
