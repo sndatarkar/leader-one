@@ -1,11 +1,11 @@
 // How many businesses answered, by kind of business and area. Everyone here is invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resultsByGroup } from '../tools/mailer/results.mjs';
+import { results } from '../tools/mailer/results.mjs';
 import { mailOffice } from './helpers/mail.mjs';
 
 const MIN = 60_000, DAY = 86_400_000, WAIT = 21 * DAY;
-const groupOf = (category) => ({ 'Dental clinic': 'Health', 'Eye hospital': 'Health', Salon: 'Beauty' })[category] ?? 'Other';
+const HEALTH = 'Dental / Ortho', BEAUTY = 'Beauty & Salon', OTHER = 'Other / Unclear';
 // A business that got its first email at T, in a world where its 21 days are just over
 const world = () => { const w = mailOffice(); w.T = w.clock.t - WAIT; return w; };
 const first = (w, d = {}) => {
@@ -13,8 +13,8 @@ const first = (w, d = {}) => {
   if (d.back) w.db.prepare('UPDATE messages SET bounced_at=sent_at+1 WHERE id=?').run(id); return key;
 };
 const reply = (w, key, d = {}) => w.db.prepare(`INSERT INTO replies (lead_key,message_id,from_email,body,received_at,label,test,email_id) VALUES (?,?,'x@demo.example','Hello',?,?,?,?)`).run(key, `<${Math.random()}@demo>`, w.T + (d.at ?? DAY), 'label' in d ? d.label : 'unsure', d.test ?? 0, d.email_id ?? null);
-const rows = (w, d = {}) => resultsByGroup(w.b, { from: 0, to: w.clock.t, ...d }, groupOf);
-const row = (n, group = 'Health', area = 'Sadar') => ({ group, area, n: { wrote: 0, answered: 0, stopped: 0, back: 0, ...n } });
+const rows = (w, d = {}) => results(w.b, { from: 0, to: w.clock.t, ...d });
+const row = (n, group = HEALTH, area = 'Sadar') => ({ group, area, n: { wrote: 0, answered: 0, stopped: 0, back: 0, ...n } });
 
 test('nobody was written to', () => assert.deepEqual(rows(world()), []));
 test('a business counts once its 21 days are over, and not a minute earlier', () => {
@@ -47,13 +47,16 @@ test('an address that does not exist got no email, unless a later one arrived', 
 });
 test('two finds joined to one customer are one business, with the answers to both', () => {
   const w = world(), a = first(w), b = first(w, { at: -DAY, lead: { category: 'Salon', locality: 'Dharampeth' } }); w.b.customers.fill(); assert.equal(rows(w).length, 2);
-  assert.ok(w.b.customers.join(w.of('leader', a), w.of('leader', b), w.owner).ok); reply(w, a, { at: 2 * DAY }); assert.deepEqual(rows(w), [row({ wrote: 1, answered: 1 }, 'Beauty', 'Dharampeth')]);
+  assert.ok(w.b.customers.join(w.of('leader', a), w.of('leader', b), w.owner).ok); reply(w, a, { at: 2 * DAY }); assert.deepEqual(rows(w), [row({ wrote: 1, answered: 1 }, BEAUTY, 'Dharampeth')]);
 });
 test('each kind and area has its own row, in order, with no name in it', () => {
-  const w = world(); for (const [category, locality] of [['Salon', 'Sadar'], ['Dental clinic', 'Sadar'], ['Eye hospital', 'Sadar'], ['Dental clinic', 'Dharampeth'], ['Dental clinic', '']]) reply(w, first(w, { lead: { category, locality } }));
-  assert.deepEqual(rows(w), [row({ wrote: 1, answered: 1 }, 'Beauty'), row({ wrote: 1, answered: 1 }, 'Health', null), row({ wrote: 1, answered: 1 }, 'Health', 'Dharampeth'), row({ wrote: 2, answered: 2 })]);
+  const w = world(); for (const [category, locality] of [['Salon', 'Sadar'], ['Dental clinic', 'Sadar'], ['Dentist', 'Sadar'], ['Dental clinic', 'Dharampeth'], ['Dental clinic', '']]) reply(w, first(w, { lead: { category, locality } }));
+  assert.deepEqual(rows(w), [row({ wrote: 1, answered: 1 }, BEAUTY), row({ wrote: 1, answered: 1 }, HEALTH, null), row({ wrote: 1, answered: 1 }, HEALTH, 'Dharampeth'), row({ wrote: 2, answered: 2 })]);
+});
+test('one area in two spellings is one row, shown as it was first written', () => {
+  const w = world(); for (const [category, locality] of [['Dentist', ' Ring  Road '], ['Dentist', 'ring road'], ['Salon', 'RING ROAD'], ['Dentist', '  ']]) first(w, { lead: { category, locality } });
+  assert.deepEqual(rows(w), [row({ wrote: 1 }, BEAUTY, 'Ring Road'), row({ wrote: 1 }, HEALTH, null), row({ wrote: 2 }, HEALTH, 'Ring Road')]);
 });
 test('a find that is gone still counts, without a kind or area', () => {
-  const w = world(), key = first(w); w.db.exec('PRAGMA foreign_keys=OFF'); w.db.prepare('DELETE FROM gmaps_leads WHERE key=?').run(key); const asked = [];
-  assert.deepEqual(resultsByGroup(w.b, { from: 0, to: w.clock.t }, (c) => { asked.push(c); return 'Other'; }), [row({ wrote: 1 }, 'Other', null)]); assert.deepEqual(asked, [undefined]);
+  const w = world(), key = first(w); w.db.exec('PRAGMA foreign_keys=OFF'); w.db.prepare('DELETE FROM gmaps_leads WHERE key=?').run(key); assert.deepEqual(rows(w), [row({ wrote: 1 }, OTHER, null)]);
 });
