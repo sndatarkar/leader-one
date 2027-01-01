@@ -1,5 +1,5 @@
 // Quoter's tables, what the database itself refuses, its settings, and what happens when an old backup is put back.
-import { refuseBlocked } from '../../base/changes.mjs';
+import { addColumns, refuseBlocked } from '../../base/changes.mjs';
 import { LIMITS, START } from './rules.mjs';
 
 const refuse = (name, table, when, why, event = 'UPDATE') => `CREATE TRIGGER ${table}_${name} BEFORE ${event} ON ${table} WHEN ${when} BEGIN SELECT RAISE(ABORT, '${why}'); END;`;
@@ -29,10 +29,16 @@ export const changes = [{ n: 1, name: 'quotes', up(db) {
     ${refuse('never', 'quotes', `NEW.state<>OLD.state AND NEW.state IN ('approved','issuing','issued') AND EXISTS (SELECT 1 FROM customers WHERE id=NEW.customer_id AND never_at IS NOT NULL)`, 'this customer is on the never contact list')}
     ${locked('new', 'INSERT', 'NEW')} ${locked('stays', 'UPDATE', 'OLD')} ${locked('gone', 'DELETE', 'OLD')}`);
   refuseBlocked(db, 'quotes');
+} }, { n: 2, name: 'chosen by the agent', up(db) {
+  // begun_at: the first save of a person. chosen_json: what the agent chose and why, until a person saves. Nobody can tell who typed in the older ones, so they all count as begun
+  addColumns(db, 'quotes', [['begun_at', 'INTEGER'], ['chosen_json', 'TEXT']]); db.exec(`UPDATE quotes SET begun_at=created_at;
+    ${refuse('chosen', 'quotes', `NEW.chosen_json IS NOT NULL AND NEW.chosen_json IS NOT OLD.chosen_json AND (NEW.state<>'draft' OR OLD.begun_at IS NOT NULL)`, 'the agent only fills a quote nobody began')}`);
 } }];
 
-// An old copy doesn't know what left since. A quote without a number is approved again, one with a number keeps it, and a person looks first whether it left
-export function restored(db) {
+// An old copy doesn't know what left since. A quote without a number is approved again, one with a number keeps it, and a person looks first whether it left.
+// Nor does it know which quotes a person has sent since, so the agent only takes steps made after this day
+export function restored(db, { now, setSetting } = {}) {
+  setSetting?.('quoterRestoredAt', now);
   const n = db.prepare(`UPDATE quotes SET state='draft', approved_by=NULL, approved_at=NULL, approved_for=NULL, email_id=NULL, look_first=1 WHERE state IN ('approved','issuing','not sure') AND number IS NULL`).run().changes
     + db.prepare(`UPDATE quotes SET look_first=1 WHERE state='issued'`).run().changes;
   db.exec(`UPDATE quotes SET look_first=1 WHERE id IN (SELECT quote_id FROM quote_mails WHERE state='approved')`);
