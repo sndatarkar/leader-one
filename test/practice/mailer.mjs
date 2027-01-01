@@ -1,4 +1,5 @@
 // npm run try: Mailer's invented data
+import { printOf } from '../../base/agents/checks.mjs';
 import { DAY, LEADS, customerOf, keyOf, now } from './shared.mjs';
 // What was sent and answered before. This comes before the other tools' data
 export function mailerMail(db) {
@@ -29,7 +30,22 @@ export function mailerWork(db) {
   // to approve: with try-3 there are seven, so some fold away
   email('Sample Eye Centre', 'draft', { analysis_id: based('Sample Eye Centre', 'three_pointers', { tier: 'personal', score: 9, insight: 'The timings are only in a photo', quotes: ['Open six days a week', 'Call us for the timings'], notes: NOTES.map((n, i) => ({ note: n, quote: ['Call us for the timings', 'Do you see children?', 'Walk in or call'][i] })),
     critique: 'It names one thing they can check themselves.', alternate_subject: 'Your timings', versions: [{ shape: 'question', subject: 'A question about your timings', body: 'Hello,\n\nHow many people call only to ask when you are open?' }] }) });
-  for (const n of ['Demo Music School', 'Example Pet Clinic', 'Sample Interiors', 'Demo Yoga Room']) email(n, 'draft');
+  email('Demo Yoga Room', 'draft');
+  // and what Mailer's agent wrote: checked, found wrong, with a comment that waits, and written again after one
+  const written = (name, d = {}) => {
+    const id = email(name, 'draft', { agent: 'mailer', agent_run: 1, ...d }), { subject, body } = db.prepare('SELECT subject, body FROM messages WHERE id=?').get(id), words = { subject, body };
+    const analysis = based(name, 'three_pointers', { original: words, by: { draft: id, agent: 'mailer', run: 1 } });
+    db.prepare('UPDATE messages SET analysis_id=? WHERE id=?').run(analysis, id); return { id, key: keyOf(name), words, analysis };
+  };
+  const checked = (m, wrong = []) => put('agent_checks', { tool: 'mailer', draft: `m${m.id}`, print: printOf(m.words), holds: wrong.length ? 0 : 1, wrong_json: JSON.stringify(wrong), run_id: 2, lead_key: m.key, at: now });
+  const comment = (m, text, d = {}) => put('agent_comments', { tool: 'mailer', ref: `m${m.id}`, lead_key: m.key, text, user_id: 1, at: now, ...d });
+  checked(written('Demo Music School'));
+  checked(written('Example Pet Clinic'), [{ quote: 'Let people choose a time without calling', why: 'Their listing says that they already take bookings online.' }]);
+  comment(written('Sample Interiors'), 'Leave out the third point, and make it kinder.');
+  const before = { subject: 'Your page', body: 'Hello,\n\nThis is the text from before. It was much longer and said the same thing twice.' }, again = written('Example Kids Dental', { touched_at: now });
+  const old = note({ key: again.key, why: 'Parents call to ask the same thing.', facts: { notes: [], original: before, by: { draft: again.id, agent: 'mailer', run: 1 } } });
+  db.prepare(`UPDATE analyses SET facts_json=json_set(facts_json,'$.rewrite',json(?)) WHERE id=?`).run(JSON.stringify({ draft: again.id, before: old, edited: 0 }), again.analysis);
+  comment(again, 'Make it shorter', { run_id: 3, done_at: now, done_how: 'written', before_json: JSON.stringify(before), after_print: printOf(again.words) });
   // on the way, and what went wrong
   email('Example Travel Desk', 'approved', { approved_at: now });
   email('Sample Catering', 'failed', { error: 'The mailbox of this business refused it.', attempts: 3 });
@@ -48,6 +64,12 @@ export function mailerWork(db) {
   email('Sample Skin Clinic', 'sent', { ...left(9), kind: 'reply', subject: 'Re: Sample Skin Clinic online', body: 'Hello,\n\nFriday at 11 is fine. I will call you.', message_id: '<skin-2@studio.example>', in_reply_to: '<skin-1@skin.example>' });
   email('Demo Book Shop', 'sent', { body: 'Hello,\n\nThis is an invented email to Demo Book Shop.\n\nI wrote down three things about your page. Shall I send them?', ...left(6), message_id: '<books@studio.example>', analysis_id: based('Demo Book Shop', 'offer_notes') });
   reply('Demo Book Shop', '<books-1@books.example>', '<books@studio.example>', 'Yes, send me the three notes.', 2, 'unsure', false);
+  // two that the agent suggested an answer to: one with the step they asked for, in Marathi, and one that needs none
+  const suggest = (reply, name, d) => put('mailer_suggestions', { reply_id: reply, customer_id: customerOf(db, keyOf(name)), lead_key: keyOf(name), run: 4, at: now, ...d });
+  email('Example Science Academy', 'sent', { ...left(6), message_id: '<academy@studio.example>' });
+  const call = put('next_actions', { tool: 'caller', type: 'call', customer_id: customerOf(db, keyOf('Demo Fitness Club')), brand_id: 1, line: 'Added by Mailer', note: 'They wrote: "मला फोन करा"', fill_json: '{"why":"They asked for it in an email"}', due_at: now, '"when"': 'day', made_at: now });
+  suggest(reply('Demo Fitness Club', '<fitness-1@fitness.example>', '<try-4@sample.example>', 'वेबसाइटबद्दल माहिती हवी आहे. मला फोन करा.', 1, 'unsure', false), 'Demo Fitness Club', { text: 'लिहिल्याबद्दल धन्यवाद. आपल्याला नक्की काय हवे आहे ते कळवाल का?', english: 'Thank you for writing. Could you tell us what exactly you need?', language: 'mr', next: 'call', action_id: call });
+  suggest(reply('Example Science Academy', '<academy-1@academy.example>', '<academy@studio.example>', 'Thanks, we have one already.', 1, 'unsure', false), 'Example Science Academy', { none_why: 'They say thanks and have a website already.' });
   email('Example Tailors', 'sent', { ...left(14), message_id: '<tailors@studio.example>', analysis_id: based('Example Tailors', 'question') });
   reply('Example Tailors', '<tailors-1@tailors.example>', '<tailors@studio.example>', 'Stop', 13, 'stop', true);
   put('messages', { lead_key: keyOf('Sample Flower Shop'), kind: 'first', to_email: 'hello@flowers.example', subject: 'A test', body: 'This one went to the owner.', status: 'sent', test: 1, approved_by: 1, ...left(28) }); // and it can still be written to
