@@ -265,3 +265,9 @@ test('after Pause or turning off, and after a lost run, the work goes on', async
 test('a claim of something else in the lane is respected', async () => {
   const w = office(); claim(w.b, { tool: 'mailer', kind: 'x', refs: ['m:1'] }); w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE); assert.equal(w.program.started.length, 0);
 });
+test('closing the app twice does not block the work for the day', async () => {
+  const w = office(); w.waiting.caller = calls(1); for (const n of [1, 2]) { await w.look(MINUTE); await w.look(2 * MINUTE); assert.equal(w.runs().length, n); w.a.shutdown(); await settle(); } assert.deepEqual(w.things(), ['call:1 back', 'call:1 back']); await w.look(MINUTE); await w.look(2 * MINUTE); assert.equal(w.runs().length, 3);
+});
+test('a kind may be called start: a fault while starting is still logged once', async () => {
+  const w = office(); w.tools[0].agent.kinds[0].id = 'start'; w.program.find = () => { throw new Error('no start'); }; w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE); await w.works(5); assert.deepEqual(w.said, ['Caller, starting its agent failed: no start']);
+});

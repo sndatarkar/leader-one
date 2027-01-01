@@ -18,14 +18,16 @@ try { O = initOutreach(openDb(file)); } catch (e) { console.error(`Can't open ${
 const outside = process.env.POSTER_OFFLINE === '1' ? { get: async () => { throw new Error('offline'); } } : {}; // for tests. Never the keys: this connection sends nothing
 
 process.on('unhandledRejection', (e) => console.error('Something went wrong in the background:', e)); // a slip in one tool doesn't end the connection for all
-const { claude } = makeTools({ O, found: await findTools(process.env.TOOLS_DIR || TOOLS_DIR), outside });
+// An agent's Claude gets its own connection, locked to one run. Anything but a proper number is a run that is over, never an open connection
+const asked = process.env.AGENT_RUN, run = !asked ? null : /^[1-9]\d{0,14}$/.test(asked) ? Number(asked) : 0;
+const { claude } = makeTools({ O, found: await findTools(process.env.TOOLS_DIR || TOOLS_DIR), outside, run });
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 const namesOf = (tools) => tools.map(t => t.name).join(); let told = null; // the actions Claude was told about
 async function answer(method, p = {}) {
   if (method === 'initialize') return { protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: { listChanged: true } }, serverInfo: { name: 'leader-one', title: NAME, version: '1.0.0' },
-    instructions: `${NAME} was called Leader-One before, and a request may still use that name. Writes personal outreach emails as drafts in ${NAME}. For new businesses start with businesses_to_write, for follow-ups with followups_to_write, and follow the rules they return. A person approves every email. For Calendly users in Prospects, who hear about Meeticulous, start with prospects_to_write. Also drafts X posts in Poster. For those, start with poster_round. To check drafts that another session wrote, start with posts_to_check. Each post is approved by a person or, in hands-off mode, goes out once it was checked. Also writes what to say on a phone call in Caller. For those, start with calls_to_prepare.` };
+    instructions: run !== null ? `You work on one task for ${NAME}. Use the actions you have, then stop.` : `${NAME} was called Leader-One before, and a request may still use that name. Writes personal outreach emails as drafts in ${NAME}. For new businesses start with businesses_to_write, for follow-ups with followups_to_write, and follow the rules they return. A person approves every email. For Calendly users in Prospects, who hear about Meeticulous, start with prospects_to_write. Also drafts X posts in Poster. For those, start with poster_round. To check drafts that another session wrote, start with posts_to_check. Each post is approved by a person or, in hands-off mode, goes out once it was checked. Also writes what to say on a phone call in Caller. For those, start with calls_to_prepare.` };
   if (method === 'ping') return {};
   if (method === 'tools/list') { const tools = claude.list(); told = namesOf(tools); return { tools }; }
   if (method === 'tools/call') {
@@ -37,8 +39,9 @@ async function answer(method, p = {}) {
   fail(-32601, 'Method not found');
 }
 
-// The list grows once the app has made its tables, and changes when the owner switches a tool. Claude is told once each time
-setInterval(() => {
+// The list grows once the app has made its tables, and changes when the owner switches a tool. Claude is told once each time.
+// Not in a run: when that ends, Claude has to hear so as the answer to what it does, and not lose its actions without a word
+if (run === null) setInterval(() => {
   if (told === null) return;
   try { const now = namesOf(claude.list()); if (now === told) return; told = now; } catch { return; } // the database is busy: next time
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\n');

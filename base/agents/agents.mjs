@@ -109,7 +109,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
       seen = next; if (wait || !ready.length) return; // during a run it only notes what is new
       const last = new Map(rows('SELECT tool, MAX(id) id FROM agent_runs GROUP BY tool').map(r => [r.tool, r.id])); ready.sort((x, y) => (last.get(x.t.id) ?? 0) - (last.get(y.t.id) ?? 0)); // they take turns
       for (const { t, kind, refs } of ready) {
-        const key = `${t.id} start`; let why; try { why = begin(t, kind, refs); told.delete(key); } catch (e) { fault(key, t.name, 'starting its agent failed', e); continue; } // one broken tool never holds up the others
+        const key = `${t.id} (start)`; let why; try { why = begin(t, kind, refs); told.delete(key); } catch (e) { fault(key, t.name, 'starting its agent failed', e); continue; } // one broken tool never holds up the others
         if (why !== 'agent-limit') return;
       }
     } catch (e) { log('Agents, looking for work:', reason(e)); }
@@ -210,8 +210,8 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     return bad.length ? say('failed', bad, bad[0].paused_why) : restartAt !== null ? say('restart', on) : say(null, on);
   }
 
-  // When the app closes. Its program must go, also when the database can't be written
-  function shutdown() { if (!going) return; try { end(b, going.id, { state: 'stopped' }); } catch (e) { log('Ending the run:', reason(e)); } finally { going.stop(); } }
+  // When the app closes. That doesn't count against the work. Its program must go, also when the database can't be written
+  function shutdown() { if (!going) return; try { end(b, going.id, { state: 'stopped', back: true }); } catch (e) { log('Ending the run:', reason(e)); } finally { going.stop(); } }
 
   return { look, runNow, stop, toolOff, pause, resume, pauseAll, lookAgain, turn, settings, list, run: one, running, health, shutdown };
 }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mayOpen, NAMED } from './access.mjs';
 import { makeAgents } from './agents/agents.mjs';
+import { isRunning, refsOf, refused, saved, takenRefs } from './agents/runs.mjs';
 import { makeBase } from './base.mjs';
 import { pending, runChanges } from './changes.mjs';
 import { health } from './health.mjs';
@@ -22,6 +23,7 @@ const text = (s) => typeof s === 'string' && s.trim() !== '', fn = (f) => typeof
 const BASE = OLD.find(t => t.id === 'base');
 const reason = (e) => { try { return String(e?.message || e || '').slice(0, 300) || 'unknown problem'; } catch { return 'unknown problem'; } }; // a tool can throw anything
 const jsonable = (o) => { try { return !!JSON.stringify(o); } catch { return false; } };
+const waits = (r) => typeof r?.then === 'function';
 const twice = (names) => names.find((n, i) => names.indexOf(n) !== i);
 
 // What is wrong with a description, or null
@@ -97,8 +99,13 @@ export function changeTools(db, found, { before = () => {}, now, log = console.e
   for (const f of found) if (!f.why) try { runChanges(db, [f.tool], { before, now }); } catch (e) { f.why = reason(e); log(`${f.name} couldn't start: ${f.why}`); }
 }
 
-// outside: see makeBase. program, connector and version: see makeAgents
-export function makeTools({ O, found, now = Date.now, outside, log = console.error, program, connector, version }) {
+// What an agent's Claude hears. See "the lock" in makeTools
+const ENDED = { error: 'This run has ended. Stop now.' }, FOREIGN = { error: 'This is not part of your work. Leave it out.' }, DONE = { error: 'This one is saved already. Leave it out.' }, HELD = { error: 'An agent is working on this one. Try again in a few minutes.' }, LATER = { error: 'Try again in a moment.' };
+// The thing an action is about, from the tool's own function in uses or saves. Claude wrote args, so it may throw or give back anything: then undefined
+function refBy(functions, name, args) { try { const ref = functions[name](args); if (waits(ref)) ref.then(null, () => {}); return ref === null || text(ref) ? ref : undefined; } catch { return undefined; } }
+
+// outside: see makeBase. program, connector and version: see makeAgents. run: the number of the run that Claude's connection is locked to, or null
+export function makeTools({ O, found, now = Date.now, outside, log = console.error, program, connector, version, run: runId = null }) {
   const { db } = O, base = makeBase(O, now, outside), names = new Set(), running = new Set();
   const own = { id: 'base', name: NAME, tool: { id: 'base', access: 'team' }, parts: null };
   const isOn = (id) => !O.getSetting('toolsOff', []).includes(id); // asked each time: the app and Claude's connection are two programs
@@ -199,10 +206,53 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   // Claude works for the owner, so a tool with named people is open to it only when an active owner is one of them
   const owners = () => db.prepare(`SELECT id, role, active FROM users WHERE role='owner' AND active=1`).all();
   const forOwner = (t) => owners().some(u => mayOpen(db, u, t.tool)), forClaude = (t) => { const p = parts(t); return p && forOwner(t) ? p.claude.map(c => ({ t, c })) : []; };
+  // The lock: whatever Claude is talked into, in a run only the actions of its kind exist, and they reach only the things of that run.
+  // It stands here and not in the tools, so that no tool can forget it
+  const over = () => runId !== null && !isRunning(base, runId);
+  function actions() { // { t, c, kind }
+    if (runId === null) return all.flatMap(forClaude);
+    if (over()) return [];
+    const r = db.prepare('SELECT tool, kind FROM agent_runs WHERE id=?').get(runId), t = all.find(x => x.id === r?.tool), kind = t && parts(t)?.agent?.kinds.find(k => k.id === r.kind); if (!kind) return [];
+    const names = [kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves)]; return forClaude(t).filter(x => names.includes(x.c.name)).map(x => ({ ...x, kind }));
+  }
+  // For a person in the Claude app. What an agent holds can't be saved here meanwhile, and no agent can take it between that question and the save
+  function byHand({ t, c }, args) {
+    const task = { runId: null, refs: null, taken: takenRefs(base, t.id) }, kinds = (parts(t)?.agent?.kinds ?? []).filter(k => Object.hasOwn(k.saves, c.name)); if (!kinds.length) return c.run(args, task);
+    let r; base.together(() => { task.taken = takenRefs(base, t.id); r = kinds.some(k => task.taken.has(refBy(k.saves, c.name, args))) ? HELD : c.run(args, task); }); return r; // a promise goes on after this, as before
+  }
+  function inRun({ t, c, kind }, args) {
+    const task = { runId, refs: refsOf(base, runId), taken: new Set() }, saves = Object.hasOwn(kind.saves, c.name); if (!saves && !Object.hasOwn(kind.uses, c.name)) return c.run(args, task); // its list
+    const ref = refBy(saves ? kind.saves : kind.uses, c.name, args); if (!task.refs.has(ref) && (saves || ref !== null)) return FOREIGN; // null: not about one thing
+    return saves ? saveInRun(t, c, ref, args, task) : c.run(args, task);
+  }
+  // The save and its mark, or neither. Whether the run goes on is asked in the same step, because the app may stop it at any moment
+  function saveInRun(t, c, ref, args, task) {
+    if (db.isTransaction) return LATER; // another tool's open work, which will be undone, and this with it
+    const undo = new Error('undo'); let r;
+    try {
+      base.together(() => {
+        r = over() ? ENDED : !takenRefs(base, t.id).has(ref) ? DONE : c.run(args, task) ?? { ok: true };
+        if (waits(r)) throw new Error(`${c.name} must finish at once. This connection saves nothing more`);
+        if (r.error) throw undo;
+        if (!db.isTransaction) throw new Error(`${c.name} may not save or undo by itself`);
+        if (!saved(base, runId, ref)) { r = ENDED; throw undo; } // its time was up during the save
+      });
+      return r;
+    } catch (e) {
+      if (waits(r)) { db.exec('PRAGMA query_only=ON'); r.then(null, () => {}); } // it goes on by itself, and what it writes later can't be taken back. So from now on nothing can be written here
+      if (e !== undo) throw e;
+    }
+    try { refused(base, runId, ref, base.hidePeople(String(r.error?.message ?? r.error)).slice(0, 300)); } catch (e) { log(`${t.name}, why a save was refused:`, e); } // Claude still hears the reason
+    return r;
+  }
   const claude = {
-    list: () => all.flatMap(forClaude).map(({ c: { run, ...c } }) => c),
+    list: () => actions().map(({ c: { run, ...c } }) => c),
     // null: no tool has it now
-    async call(name, args = {}) { const hit = all.flatMap(forClaude).find(x => x.c.name === name); if (!hit) return null; try { return await hit.c.run(object(args) ? args : {}) ?? { ok: true }; } finally { tidy(hit.t); } },
+    async call(name, args = {}) {
+      if (over()) return ENDED;
+      const hit = actions().find(x => x.c.name === name); if (!hit) return null;
+      try { return await (hit.kind ? inRun : byHand)(hit, object(args) ? args : {}) ?? { ok: true }; } finally { tidy(hit.t); }
+    },
   };
 
   // Claude's connection makes these too, but starts nothing: only the app calls look(), and only a person runNow()
