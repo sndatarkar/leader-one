@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as parts from '../base/ui/parts.mjs';
 import { groupJobs, listHtml, nextJob } from '../base/ui/today.mjs';
 import { backlinkRows, downloadUrl, duration, estimate, findCode, findJob, findsQuery, gapLine, quickFilter, quickOf, quickOfBrands, searchProblems, workLine } from '../tools/leader/rules.mjs';
-import screen, { S, backlinksHtml, compareHtml, countsHtml, filtersHtml, findHtml, list, repeatsHtml, rowsHtml, searchesHtml, work } from '../tools/leader/screen.mjs';
+import screen, { S, backlinksHtml, compareHtml, countsHtml, filtersHtml, findHtml, list, planHtml, repeatsHtml, rowsHtml, searchesHtml, work } from '../tools/leader/screen.mjs';
 
 const row = (more = {}) => ({ key: 'maps/Sample Dental', name: 'Sample Dental', kind: 'Dentist', area: 'Sadar', rating: 4.5, reviews: 1200, grade: 'A', priority: 'P1', gaps: ['no_website', 'no_social', 'no_sitemap'], email: true, status: 'new', never: false, notFit: false, customerId: null, ...more });
 const find = (more = {}) => row({ email: 'hello@example.com', phone: '90000 10001', whatsapp: 'https://wa.me/919000010001', website: '', webKind: 'none', webName: '', mapsUrl: 'https://maps.example/x', booking: '', hasBooking: 'UNKNOWN',
@@ -188,4 +188,17 @@ test('the comparison: both orders, how many each list gets, and the switch', () 
 test('a find without an email has a box for one, unless nobody may write to it', () => {
   const box = /<form novalidate data-f="email"[\s\S]*id="ld-email"[\s\S]*Add email address/; assert.match(findHtml(parts, find({ email: '' })), box); assert.match(findHtml(parts, find({ email: '' }), { email: '"><img' }), /value="&quot;&gt;&lt;img"/);
   for (const more of [{}, { email: '', never: true }, { email: '', customerId: 4 }, { email: '', notFit: true }]) assert.doesNotMatch(findHtml(parts, find(more)), box);
+});
+
+// ---------- the plan ----------
+test('what Leader does for the plan, or why nothing goes on, in words with the button that helps', () => {
+  const next = { kinds: ['Gym', 'Yoga'], area: 'Sadar', city: 'Sample City' }, x = (why, said, more = {}) => ({ why, said, next: null, started: 1, of: 3, ...more }), html = (...a) => planHtml(parts, ...a);
+  assert.match(html({ why: 'plan', said: 'No plan is in force.' }), /<b>No plan<\/b>[\s\S]*href="\/manager\/plan"/); assert.doesNotMatch(html({ why: 'plan', said: 'x' }, null, 0, false), /href=/, 'the Manager is off'); assert.doesNotMatch(html({ why: 'plan', said: 'x' }), /searches of this plan/);
+  const docker = html(x('docker', 'Docker is closed. Open it, and this starts by itself: Gym in Sadar.', { next })); assert.match(docker, /class="msg warn"[\s\S]*<b>Docker is closed<\/b>Open it, and this starts by itself/); assert.match(docker, /1 of 3 searches of this plan started/); assert.doesNotMatch(docker, /<button|btn/, 'opening it is the step of a person');
+  for (const [agent, title, button] of [[{ state: 'off' }, /Leader's agent is off|Leader&#39;s agent is off/, true], [{ state: 'paused', why: 'Paused by hand.' }, /agent is paused/, true], [{ state: 'resting', why: 'hours', until: Date.parse('2026-12-30T08:30+05:30') }, /agent rests until tomorrow, 8:30 am/, false], [undefined, /work now/, true]]) { const h = html(x('held', 'x', { next }), agent, Date.parse('2026-12-29T20:00+05:30')); assert.match(h, title); assert.match(h, /Next: Gym and Yoga in Sadar, Sample City\./); assert.equal(/href="\/settings\/agents"/.test(h), button); }
+  assert.match(html(x('left', 'No area is left for Gym.')), /<b>All areas of the plan were searched<\/b>No area is left/); for (const why of ['done', 'day', 'busy', 'working', 'soon', 'new']) assert.match(html(x(why, 'Said.')), /<b>[A-Z][^<]+<\/b>Said\./);
+  const bad = '<img src=x>'; assert.doesNotMatch(html(x('held', bad, { next: { kinds: [bad], area: bad, city: bad } })) + html(x('day', bad)), /<img/);
+});
+test('a search that came from the plan says so', () => {
+  const s = { id: 1, name: 'Gym', city: 'Sample City', state: 'held', done: 1, total: 2 }; assert.match(searchesHtml(parts, [{ ...s, plan: true }]), /From the plan[\s\S]*Waits for the plan and Leader/); assert.match(searchesHtml(parts, [{ ...s, plan: true }]), /data-a="stop"/); assert.doesNotMatch(searchesHtml(parts, [s]), /From the plan/);
 });
