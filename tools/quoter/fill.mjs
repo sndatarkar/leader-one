@@ -65,7 +65,7 @@ const BETWEEN = /^(to|or|and|ते|से|या|किंवा|और|आण�
 function shelf(b, brandId) {
   const list = pricesOf(b, brandId), all = list.map((p, i) => {
     const name = line(b.hidePeople(p.name)), words = wordsOf(priced(name) ? name.replace(MONEY, ' ') : name);
-    return { p, item: itemNumber(i + 1, p), name, open: p.on && !priced(name), words, shape: words.map(w => (typeof w === 'number' ? '#' : w)).sort().join(' '), own: new Map(counted(words).map(({ n, of }) => [n, of])) };
+    return { p, item: itemNumber(i + 1, p), name, open: p.on && !priced(name), words, shape: words.map(w => (typeof w === 'number' ? '#' : w)).sort().join(' '), own: new Map(counted(words).map(({ n, of }) => [n, /^(in|a|an|per|x|each|every)$/.test(of) ? '' : of])) };
   }), twins = Map.groupBy(all, x => x.shape), lacks = (x, y) => [...x.own].filter(([n]) => !y.own.has(n));
   // tells: the numbers that must have been said for this one. others: those of a twin, also of one that is switched off or for a person. None of its own: nobody could tell which one was meant
   const items = all.filter(x => x.open).flatMap(x => { const like = twins.get(x.shape).filter(y => y !== x), now = like.filter(y => y.p.on); return now.some(y => !lacks(x, y).length) ? [] : [{ ...x, tells: now.flatMap(y => lacks(x, y)), others: like.map(y => lacks(y, x)).filter(o => o.length) }]; });
@@ -107,12 +107,12 @@ function choose(b, x, { items, missing = [] }) {
     const at = x.items.find(y => y.item === i?.item), no = (what) => ({ error: `item ${at?.item ?? (['number', 'string'].includes(typeof i?.item) ? String(i.item).slice(0, 20) : '')}${what}`.replace('  ', ' ') }), because = typeof i?.because === 'string' ? line(i.because) : ''; if (!at) return no(' is not on the list. Use a number from "items", or leave it out.'); if (chosen.some(y => y.p === at.p)) return no(' is in here twice. Keep one.');
     if (!Number.isInteger(i.qty) || i.qty < 1 || i.qty > LIMITS.qty) return no(`: qty is a whole number from 1 to ${LIMITS.qty}.`);
     if (because.length < 3 || because.length > BECAUSE || !/\p{L}/u.test(because.replace(/\[(amount|phone|email)\]/g, '')) || !texts.some(t => places(because, t).length)) return no(`: because must be 3 to ${BECAUSE} letters, copied word for word from one text in "said". Or leave the item out.`);
-    // "5 sites" is not the 5 of "Site with 5 pages". Another word may be "pages" in another language
-    const here = counted(wordsOf(because)), around = sentences(because, texts), other = (of, unit) => of !== unit && at.words.includes(of);
+    // "5 sites" is not the 5 of "Site with 5 pages". A word we don't know may be "pages" in another language: then no number of a twin may stand there with such a word either
+    const here = counted(wordsOf(because)), around = sentences(because, texts), other = (of, unit) => unit && of !== unit && at.words.includes(of), exact = [...at.own].every(([n, unit]) => unit && here.some(h => h.n === n && h.of === unit));
     if (!at.tells.every(([n, unit]) => here.some(h => h.n === n && !other(h.of, unit)))) return no(': because must hold the number that tells it from an item with nearly the same name. Nobody said it? Then put what they want in missing.');
-    if (around.some(t => { const there = counted(wordsOf(t)); return at.others.some(o => o.every(([n, unit]) => there.some(h => h.n === n && h.of === unit))); })) return no(': the same sentence holds the number of an item with nearly the same name, so nobody can tell which one they want. Put it in missing.');
-    // "10 pages" are not ten websites
-    const units = [...at.own.values()].filter(Boolean), sure = [because, ...around].every(t => says(t, at.p.name, i.qty)) && here.some(h => h.n === i.qty && !units.includes(h.of)); chosen.push({ ...at, qty: sure ? i.qty : 1, because, check: !sure });
+    if (around.some(t => { const there = counted(wordsOf(t)); return at.others.some(o => o.every(([n, unit]) => there.some(h => h.n === n && (exact ? h.of === unit : !other(h.of, unit))))); })) return no(': the same sentence holds the number of an item with nearly the same name, so nobody can tell which one they want. Put it in missing.');
+    // "10 pages" are not ten websites, and an unknown word may be "pages" too
+    const units = [...at.own.values()].filter(Boolean), sure = [because, ...around].every(t => says(t, at.p.name, i.qty)) && here.some(h => h.n === i.qty && !units.includes(h.of) && (!at.own.size || at.words.includes(h.of))); chosen.push({ ...at, qty: sure ? i.qty : 1, because, check: !sure });
   }
   for (const [n, m] of missing.entries()) {
     const t = typeof m === 'string' ? line(m) : '', no = (what) => ({ error: `missing ${n + 1}: ${what}` }); if (!/\p{L}/u.test(t) || t.length > MISSING.letters) return no(`say what it is, in 1 to ${MISSING.letters} letters.`); if (b.hidePeople(t) !== t) return no('leave out phone numbers and email addresses.');
