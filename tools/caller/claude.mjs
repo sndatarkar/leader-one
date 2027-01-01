@@ -1,12 +1,17 @@
 // What the Claude app may do in Caller: read which calls have no words yet, and save two opening lines and a WhatsApp message.
 // It never sees a number or an address, and can't add people, save results or send anything. A person reads every line first.
 import { facts, lastSaid, lastTalk, prepared } from './calls.mjs';
-import { countWords, inScript, LINK, madeUpNumber, pushy } from '../../base/words.mjs';
+import { countWords, inScript, LINK, madeUpNumber, plain, pushy } from '../../base/words.mjs';
 import { LANGUAGE, LANGUAGES } from './rules.mjs';
 
 // The whole team reads these lines, so they rest only on what the whole team may see. Nothing of Prospector's
 const TEAM = { id: -1, role: 'gtm_engineer', active: 1 };
 const SAY = 40, MESSAGE = 60, COUNT = 5;
+const FITS = { mr: '"बोलत आहे"', hi: '"हम … से बात कर रहे हैं"' }; // for a man and a woman
+const TWO_FORMS = /[\u0900-\u0963\u0971-\u097f]+\s*[/／]\s*[\u0900-\u0963\u0971-\u097f]+/; // not digits: १/२
+// "मैं … रहे हैं" in one sentence. Not when a word between them starts another part, with its own subject or verb: "मैं … से हूँ, क्या आप … रहे हैं".
+// "आप से" is still about the caller. ponytail: a list of words, not grammar, so a rare sentence may slip through
+const I_AS_WE = /(?<![\p{L}\p{M}])मै[ंँ]?(?![\p{L}\p{M}])(?:(?!(?<![\p{L}\p{M}])(?:हू[ंँ]?|था|थी|और|कि|जो|क्या|हम|वे|लोग|आप(?!\s+(?:से|को|के|की|का)(?![\p{L}\p{M}])))(?![\p{L}\p{M}]))[^।.?!\n])*रहे\s+है[ंँ]?(?![\p{L}\p{M}])/u;
 
 export const RULES = `You prepare phone calls. A person reads your lines, calls from their own phone, and sends any message by hand. You only write.
 
@@ -15,7 +20,8 @@ export const RULES = `You prepare phone calls. A person reads your lines, calls 
 - For each call write two short lines to open with, in Marathi, Hindi and English, and one WhatsApp message for after the call.
 - Line 1 says who is calling. Line 2 says why, resting on their own last words, the reason or one fact, and ends with an easy question.
 - Say the same thing in all three languages, in the everyday words people in Maharashtra use on the phone. Marathi and Hindi in Devanagari. Address them politely: आपण or तुम्ही, आप.
-- The caller may be a man or a woman, so use forms that fit both, such as "बोलत आहे" and "बात कर रहे हैं".
+- The caller may be a man or a woman, so use forms that fit both. In Marathi "मी … कडून बोलत आहे". In Hindi the caller speaks as "हम": "हम … से बात कर रहे हैं", never "मैं" with "रहे हैं".
+- Never two forms with a slash, such as "रहा/रही", in any language. The caller reads it aloud.
 - At most ${SAY} words for each opening. The WhatsApp message has under ${MESSAGE} words, in "language" if it is given, otherwise in Marathi. It thanks them for the call and says what they asked for.
 - Only what is given here. No made-up number, price, date, result, client, sample or visit. If a fact says "not checked yet", don't mention it.
 - No prices, offers, discounts, promises, hurry or boasting. No exclamation marks, links, phone numbers or email addresses.
@@ -41,6 +47,8 @@ export function callerTools(b) {
       const own = names.reduce((t, n) => t.replaceAll(n, ' '), v); // a business may be called "Best Dental 24", or "Dental.in"
       if (LINK.test(own)) return say('leave out links.');
       if (!inScript(own, lang)) return say(lang === 'en' ? 'write it in English.' : `write it in ${LANGUAGE[lang]}, in Devanagari.`);
+      const two = lang !== 'en' && own.match(TWO_FORMS); if (two) return say(`"${two[0]}" is two forms, and nobody can read that aloud. Write one that fits a man and a woman, such as ${FITS[lang]}.`);
+      if (lang === 'hi' && I_AS_WE.test(plain(own))) return say(`"मैं" doesn't go with "रहे हैं". Write "हम" in place of "मैं": ${FITS.hi}.`);
       const number = madeUpNumber(own, known); if (number) return say(`"${number}" is not in what we know about them. Leave it out.`);
       const push = pushy(own); if (push) return say(`take out "${push}". It sounds pushy.`);
     }

@@ -49,3 +49,19 @@ test('Prospector stays out of what the whole team reads', async () => {
 test('a note left from before a block can not be written again, and the words for a call are never longer than asked', async () => {
   const w = office(), { id, step } = w.call(); await w.save(step); w.clock.add(DAY); w.b.dnc.block(id, 'no', w.owner); assert.match((await w.save(step)).error, /not on the list/);
 });
+
+test('in Hindi the caller is हम: मैं with रहे हैं is refused, and a right sentence is not', async () => {
+  const w = office(), { step } = w.call(), why = 'क्या अभी बात कर सकते हैं?';
+  for (const line of ['नमस्ते, मैं राजमुद्रा मीडिया से बात कर रहे हैं।', 'नमस्ते, मैं राजमुद्रा से बोल रहे है।', 'नमस्ते, मैं आपकी वेबसाइट के बारे में बात कर रहे हैं।', 'नमस्ते, मैं आप से बात कर रहे हैं।']) {
+    assert.match((await w.save(step, { say_hi: `${line}\n${why}` })).error ?? 'saved', /^Hindi: .*"हम … से बात कर रहे हैं"/, line); assert.match((await w.save(step, { whatsapp: line, language: 'hi' })).error ?? 'saved', /^WhatsApp message: .*हम/, line); }
+  assert.equal(w.count('call_notes'), 0);
+  for (const line of ['नमस्ते, हम राजमुद्रा से बात कर रहे हैं।', 'मैं राजमुद्रा से हूँ, क्या आप वेबसाइट ढूँढ रहे हैं?', 'मैं राजमुद्रा से हूं और लोग वेबसाइट ढूँढ रहे हैं।', 'मैं राजमुद्रा से।\nआप वेबसाइट ढूँढ रहे हैं?', 'इस बारे में हम बात कर रहे हैं।', 'पुणे में बात कर रहे हैं।'])
+    assert.deepEqual(await w.save(step, { say_hi: line, whatsapp: line, language: 'hi' }), { ok: true, saved: 'Sample Clinic 1' }, line);
+});
+test('two forms with a slash are refused in Marathi and Hindi, and a slash in their own name is not', async () => {
+  const w = office(), { step } = w.call();
+  for (const [d, re] of [[{ say_hi: 'नमस्ते, मैं राजमुद्रा से बात कर रहा/रही हूँ।' }, /^Hindi: .*"रहा\/रही".*"हम … से बात कर रहे हैं"/], [{ say_hi: 'नमस्ते, मैं बात कर रहा / रही हूँ।' }, /^Hindi: .*रहा \/ रही/], [{ say_mr: 'नमस्कार, मी फोन करतो/करते.' }, /^Marathi: .*"करतो\/करते".*"बोलत आहे"/],
+    [{ whatsapp: 'आम्ही माहिती पाठवतो / पाठवते.' }, /^WhatsApp message: .*"बोलत आहे"/], [{ whatsapp: 'हम जानकारी भेजता/भेजती हैं।', language: 'hi' }, /^WhatsApp message: .*"हम … से/]]) assert.match((await w.save(step, d)).error ?? 'saved', re, JSON.stringify(d));
+  assert.equal(w.count('call_notes'), 0);
+  const own = w.call({ name: 'नमुना दंत/नेत्र क्लिनिक' }); assert.ok((await w.save(own.step, { say_mr: 'नमस्कार, नमुना दंत/नेत्र क्लिनिक का?\nराजमुद्रा कडून बोलत आहे.', say_hi: 'नमस्ते, हम नमुना दंत/नेत्र क्लिनिक के बारे में बात कर रहे हैं।' })).ok);
+});
