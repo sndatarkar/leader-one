@@ -3,7 +3,7 @@ import { plain, madeUpNumber, pushy, LINK, inScript, countWords } from '../../ba
 import { GUILT, SIGN_OFF, noise } from '../../base/writing.mjs';
 import { hidePeople } from '../../base/text.mjs';
 
-// The owner still has to approve these three sentences
+// The owner approved these three sentences on 1 January 2027. Change one only with their yes
 export const CHECK = { en: 'I will check this and write to you.', hi: 'हम यह देखकर आपको लिखेंगे।', mr: 'आम्ही हे तपासून तुम्हाला लिहू.' }; // "we" in Hindi and Marathi, because "I" would say whether a man or a woman writes
 export const LANGUAGES = ['mr', 'hi', 'en'];
 export const withCheck = (text, language) => `${text}\n\n${CHECK[language]}`;
