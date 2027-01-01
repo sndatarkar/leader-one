@@ -3,10 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { printOf } from '../base/agents/checks.mjs';
-import { claim, end } from '../base/agents/runs.mjs';
+import { claim, end, leftToday } from '../base/agents/runs.mjs';
 import { openDb, runChanges } from '../base/changes.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
-import { withPointers } from '../tools/mailer/compose.mjs';
+import { asksForCall } from '../tools/mailer/asking.mjs';
 import { readRef } from '../tools/mailer/written.mjs';
 import { mailOffice } from './helpers/mail.mjs';
 import { upgrade } from './helpers/outreach.mjs';
@@ -55,9 +55,23 @@ test('each sort of work waits once, first things first, and looking writes nothi
 test('in test mode only comments wait, because every tried email would count as due', () => {
   const w = office({ live: false }); w.replied(); w.find(); const key = w.find(); w.message(key, { test: 1 }); assert.deepEqual(['answer', 'followup', 'first'].map(w.work), [[], [], []]);
 });
-test('no more are written while the number of the day waits for a yes. Those who said no since do not count', async () => {
-  const w = office(); for (let i = 0; i < 5; i++) w.find(); w.wrote(); w.db.prepare(`INSERT INTO agents (tool,runs_a_day,drafts_a_day) VALUES ('mailer',12,3)`).run(); assert.equal(w.work('first').length, 3); const a = await w.first(), b2 = await w.first(w.find()); assert.deepEqual([w.work('first').length, w.work('followup').length], [1, 1]);
-  await w.first(w.find()); assert.deepEqual([w.work('first'), w.work('followup')], [[], []]); w.db.prepare('UPDATE gmaps_leads SET not_fit_at=1 WHERE key=?').run(a.key); assert.equal(w.work('first').length, 1); good(await w.post(`/emails/m${b2.id}/skip`, { reason: 'bad draft' })); assert.equal(w.work('first').length, 2);
+test('none are written while the number of the day waits for a yes. Those who said no since do not count', async () => {
+  const w = office(); for (let i = 0; i < 5; i++) w.find(); w.wrote(); w.db.prepare(`INSERT INTO agents (tool,runs_a_day,drafts_a_day) VALUES ('mailer',12,3)`).run(); const a = await w.first(); await w.first(w.find()); assert.deepEqual([w.work('first').length, w.work('followup').length], [5, 1]);
+  await w.first(w.find()); assert.deepEqual([w.work('first'), w.work('followup')], [[], []]); w.db.prepare('UPDATE gmaps_leads SET not_fit_at=1 WHERE key=?').run(a.key); assert.equal(w.work('first').length, 5);
+});
+test('what the engine gave up today holds nobody else up', () => {
+  const w = office(); w.db.prepare(`INSERT INTO agents (tool,runs_a_day,drafts_a_day) VALUES ('mailer',12,3)`).run(); for (let i = 0; i < 8; i++) { w.wrote(20 - i); w.find(); }
+  for (const kind of ['followup', 'first']) { for (let i = 0; i < 2; i++) { const r = claim(w.b, { tool: 'mailer', kind, refs: w.work(kind).slice(0, 5) }); end(w.b, r.id, { state: 'done' }); } const left = leftToday(w.b, 'mailer'); assert.equal(w.work(kind).filter(ref => !left.has(ref)).length, 3, kind); }
+});
+test('a find with neither a kind of business nor a website of its own is no work, because no save would pass', () => {
+  const w = office(); w.find({ category: '', website: '' }); w.find({ category: ' ', website: 'https://instagram.com/demo' }); const own = w.find({ category: '' }), kind = w.find({ website: '' }); assert.deepEqual(w.work('first').sort(), [`first:${own}`, `first:${kind}`].sort());
+});
+test('with a plan: best first, one for each address, nobody who may not be written to, and what did not fit is asked again after half an hour', () => {
+  const w = office(), from = Date.parse('2026-12-21T00:00+05:30'), job = Number(w.db.prepare(`INSERT INTO jobs (city,params_json) VALUES ('Nagpur','{"areas":["Sadar"]}')`).run().lastInsertRowid), ref = (...keys) => keys.map(k => `first:${k}`);
+  const low = w.find(), twin = w.find({ email: 'same@demo.example' }), best = w.find({ email: 'Same@demo.example' }), searched = w.find({ address: '1 Sample Road, Nagpur' }), blocked = w.find(), salon = w.find({ category: 'Salon' }), far = w.find({ locality: 'Dharampeth', address: '1 Road, Dharampeth' }), poor = w.find();
+  for (const [k, n] of [[low, 77], [twin, 76], [best, 90], [searched, 80], [blocked, 95], [salon, 99], [far, 99], [poor, 70]]) w.score(k, n); w.db.prepare('UPDATE gmaps_leads SET job_id=?').run(job); w.O.setSetting('newScores', true); w.db.prepare('INSERT INTO dnc (email) SELECT email FROM gmaps_leads WHERE key=?').run(blocked);
+  good(w.b.agents.putPlan({ brandId: RAJ, from, to: from + 6 * DAY, lowestScore: 75, lines: [{ group: 'Dental / Ortho', city: 'Nagpur', areas: ['Sadar'], searches: 1, emails: 5 }], calls: 0, samples: 0, quotes: 0 }, w.owner));
+  const is = ref(best, searched, low); assert.deepEqual(w.work('first'), is); w.db.prepare('UPDATE lead_scores SET score=85 WHERE key=?').run(poor); assert.deepEqual(w.work('first'), is, 'remembered'); w.clock.add(31 * MIN); assert.deepEqual(w.work('first'), ref(best, poor, searched, low));
 });
 test('with a plan only finds that fit it, and without one as before. The list for a person in the Claude app never changes', async () => {
   const w = office(), from = Date.parse('2026-12-21T00:00+05:30'), here = w.find(), there = w.find({ locality: 'Dharampeth', address: '2 Sample Road, Dharampeth, Nagpur' }), low = w.find();
@@ -109,11 +123,23 @@ test('a suggested answer names its run, and the step they ask for is added once,
   const back = good(await w.post(`/replies/${r.id}/step-back`)); assert.deepEqual(w.b.next.open({ user: w.gita }), []); assert.equal((await w.post(`/jobs/reply-${r.id}/open`)).suggestion.step, undefined); fails(await w.post(`/replies/${r.id}/step-back`), /not on the list/); good(w.undo(back)); assert.equal(w.b.next.open({ user: w.gita }).length, 1);
 });
 test('no step without their own words for it, and none from the Claude app', async () => {
-  const tries = [['What does it cost?', 'call', 'What does it cost?', /did not ask to be called/], ['Please do not call me. Write', 'call', 'call me', /did not ask/], ['मुझे कॉल मत करना', 'call', 'कॉल', /did not ask/], ['Call me', 'call', 'Call us tomorrow', /Copy their_words/], ['Call me', 'call', undefined, /Copy/], ['Call me', undefined, 'Call me', /needs a next_step/]];
+  const tries = [['What does it cost?', 'call', 'What does it cost?', /did not plainly ask/], ['Please do not call me. Write', 'call', 'call me', /did not plainly/], ['मुझे कॉल मत करना', 'call', 'कॉल', /did not plainly/], ['Can you show a sample?', 'sample', 'show a sample', /Only a call/], ['Send me a quote', 'quote', 'Send me a quote', /Only a call/], ['Call me', 'call', 'Call us tomorrow', /Copy their_words/], ['Call me', 'call', undefined, /Copy/], ['Call me', undefined, 'Call me', /Only a call/]];
   for (const [said, next_step, their_words, re] of tries) { const w = office(), r = w.replied(said), x = w.run('answer', [`reply:${r.id}`]); const text = /\p{Script=Devanagari}/u.test(said) ? { language: 'hi', text: 'लिखने के लिए धन्यवाद। आपको क्या चाहिए?', english: 'Thank you for writing. What do you need?' } : {}; fails(await x.call('save_answer', { id: r.id, ...ANSWER, ...text, next_step, add_step: true, their_words }), re); assert.deepEqual([w.count('next_actions'), w.count('mailer_suggestions')], [0, 0]); }
-  const w = office(), r = w.replied('Can you show a sample?'), x = w.run('answer', [`reply:${r.id}`]); fails(await x.call('save_answer', { id: r.id, ...ANSWER, must_check: true, next_step: 'sample', add_step: true, their_words: 'Can you show a sample' }), /First the answer/); x.stop();
-  assert.match((await w.tools.claude.call('save_answer', { id: r.id, ...ANSWER, next_step: 'sample', add_step: true, their_words: 'show a sample' })).note, /No step was added/); assert.equal(w.count('next_actions'), 0);
+  const w = office(), r = w.replied('Call me'); assert.match((await w.tools.claude.call('save_answer', { id: r.id, ...ANSWER, next_step: 'call', add_step: true, their_words: 'Call me' })).note, /No step was added/); assert.equal(w.count('next_actions'), 0);
   const hi = office(), q = hi.replied('मुझे फ़ोन कीजिए'), y = hi.run('answer', [`reply:${q.id}`]); good(await y.call('save_answer', { id: q.id, answer_needed: true, language: 'hi', text: 'लिखने के लिए धन्यवाद। आपको क्या चाहिए?', english: 'Thank you for writing. What do you need?', next_step: 'call', add_step: true, their_words: 'मुझे फ़ोन कीजिए' })); assert.equal(hi.count('next_actions'), 1);
+});
+test('only a plain wish to be called counts, and one "no" anywhere in the reply is enough against it', () => {
+  const no = [['Stop calling me.', 'calling me'], ['Please avoid calling us.', 'calling us'], ['I hate phone calls. Write here.', 'phone calls'], ['Why did you call?', 'you call'], ['I will call you if we need it.', 'I will call you'], ['Calls are unwelcome.', 'Calls are unwelcome'], ['Nobody should call us', 'should call us'], ['I do not want Mr. Patil to call me', 'to call me'], ['Do NOT, e.g. on Sunday, call me', 'call me'],
+    ['We talked to another company already', 'We talked to another company'], ['We are on WhatsApp only, calling is useless', 'calling is useless'], ['Without my permission you may call? Dont call', 'Dont call'], ['Dont call me', 'call me'], ['call mat karo', 'call mat karo'], ['phone mat karna', 'phone mat karna'], ['phone nako', 'phone nako'], ['mala call karu naka', 'call karu naka'], ['call nahi chahiye', 'call nahi chahiye'],
+    ['कृपया फोन न करें', 'फोन न करें'], ['फोन ना करें', 'फोन ना करें'], ['फोन करना बंद करें', 'फोन करना बंद करें'], ['कृपया फोन करू नये', 'फोन करू नये'], ['फोन करणे टाळा', 'फोन करणे टाळा'], ['कॉल करणे बंद करा', 'कॉल करणे बंद करा'], ['फोन करू नका', 'फोन करू नका'], ['आम्ही बोलणार नाही', 'बोलणार'], ['कॉल मत करो', 'कॉल'], ['यह बात गलत है', 'बात गलत है'], ['You can reach me by phone', 'by phone'], ['Ring ceremony is on', 'Ring ceremony'],
+    ['Call me. Just never on my old number', 'Call me'], ['Write to me.\n\nPlease don’t send more, call me', 'call me'], ['Call me a taxi', 'Call me'], ['Please call your lawyer', 'Please call'], ['He told you to call me', 'call me'], ['Call me once more and I go to the police', 'Call me'], ['फोन करें?', 'फोन करें तो'], ['Who asked you to call me?', 'call me'], ['Call us stupid', 'Call us'], ['मुझे फ़ोन कीजिए, पर कल नहीं', 'मुझे फ़ोन कीजिए']];
+  for (const [said, theirs] of no) assert.equal(asksForCall(said, theirs), false, said);
+  for (const said of ['Call me', 'Please call me tomorrow at 5 pm', 'Could you please call us?', 'Thanks, looks good. Please call', 'Yes, call me back', 'Can we have a call?', 'I would like you to call me', 'Interested\nCall me on [phone]', 'We like it and please ring me', 'मुझे फ़ोन कीजिए', 'कृपया कल फोन करें', 'कल शाम को फ़ोन करना, वेबसाइट के बारे में बात करनी है।', 'क्या आप फोन कर सकते हैं?', 'वेबसाइटबद्दल माहिती हवी आहे. मला फोन करा.', 'उद्या सकाळी कॉल करा', 'तुम्ही फोन करू शकता का?', 'Mala phone kara', 'Mujhe phone kijiye', 'udya call kara please']) assert.equal(asksForCall(said, said), true, said);
+});
+test('Take back is there only while nobody has changed the call', async () => {
+  for (const change of [(w, s) => w.b.next.move(s.id, w.clock.t + DAY, 'at', w.gita), (w, s) => w.b.next.add({ type: 'call', customerId: s.customerId, brandId: RAJ, dueAt: w.clock.t, when: 'day', note: 'Ask for Asha', user: w.gita })]) {
+    const w = office(), r = w.replied('Please call me'), x = w.run('answer', [`reply:${r.id}`]); good(await x.call('save_answer', { id: r.id, ...ANSWER, next_step: 'call', add_step: true, their_words: 'Please call me' })); x.stop(); const [s] = w.b.next.open({ user: w.gita }); good(change(w, s)); assert.equal((await w.post(`/jobs/reply-${r.id}/open`)).suggestion.step, undefined); fails(await w.post(`/replies/${r.id}/step-back`), /not on the list/); assert.equal(w.b.next.open({ user: w.gita }).length, 1);
+  }
 });
 test('a step that stands on the list already is left as it is', async () => {
   const w = office(), r = w.replied('Please call me'); const had = good(w.b.next.add({ type: 'call', customerId: r.customer, brandId: RAJ, dueAt: w.clock.t + DAY, when: 'at', line: 'Promised', user: w.gita })), x = w.run('answer', [`reply:${r.id}`]); good(await x.call('save_answer', { id: r.id, ...ANSWER, next_step: 'call', add_step: true, their_words: 'call me' }));
@@ -140,6 +166,12 @@ test('a follow-up goes back in the same way', async () => {
   r = w.run('followup', [`f:${key}:2`]); const [x] = (await r.call('followups_to_write', {})).businesses; assert.deepEqual([x.id, x.a_checker_says, x.previous_emails.length], [key, 'Said twice.', 1]); good(await r.call('save_followup', { id: key, ...FOLLOW, why: 'Now right' })); assert.equal(w.msg(id).rewrites, 1); assert.equal(w.count('messages', `kind='followup1'`), 1);
 });
 
+test('nor after the customer wrote or said no, and not after a person approved it, also when they take that back', async () => {
+  const after = { replied: (w, key) => w.db.prepare(`INSERT INTO replies (lead_key,message_id,from_email,body,received_at,label) VALUES (?,'<z>',(SELECT email FROM gmaps_leads WHERE key=?),'Not now',?,'unsure')`).run(key, key, w.clock.t), 'never contact by address': (w, key) => w.db.prepare('INSERT INTO dnc (email) SELECT email FROM gmaps_leads WHERE key=?').run(key), lost: (w, key) => w.b.customers.setStatus(w.of('leader', key), RAJ, 'lost', w.gita) };
+  for (const [name, then] of Object.entries(after)) { const w = office(), key = w.wrote(); let r = w.run('followup', [`f:${key}:2`]); good(await r.call('save_followup', { id: key, ...FOLLOW })); r.stop(); const { id } = w.db.prepare(`SELECT id FROM messages WHERE kind='followup1'`).get(); w.agent.drafts.wrong(`m${id}`, 'x'); assert.equal(w.work('followup').length, 1, name); then(w, key); assert.deepEqual(w.work('followup'), [], name); r = w.run('followup', [`f:${key}:2`]); assert.deepEqual((await r.call('followups_to_write', {})).businesses, [], name); assert.ok((await r.call('save_followup', { id: key, ...FOLLOW })).error, name); }
+  for (const [back, gap] of [[(w, id, r) => w.undo(r), 0], [(w, id) => w.post(`/emails/m${id}/back`), MIN]]) { const w = office(), { id } = await w.first(); w.agent.drafts.wrong(`m${id}`, 'x'); const r = good(await w.post(`/emails/m${id}/approve`)); w.clock.add(gap); good(await back(w, id, r)); assert.equal(w.msg(id).status, 'draft'); assert.deepEqual([w.work('first'), w.msg(id).back_why], [[], null]); }
+});
+
 // ---------- Ask for changes ----------
 const SHORT = { subject: 'The chair first', body: 'Hello,\n\nYour website says you let children sit in the chair before any treatment.\n\n1. Move that line to the top of your first page.\n\n2. ' + NOTES[1].note };
 test('a comment gives a new text, its pointers are read again, and the earlier text comes back with all it rested on', async () => {
@@ -148,7 +180,7 @@ test('a comment gives a new text, its pointers are read again, and the earlier t
   fails(await r.call('save_rewrite', { id: 1, fields: { ...SHORT, body: SHORT.body + '\n\nIt costs 4999.' } }), /number/); fails(await r.call('save_rewrite', { id: 1, fields: { ...SHORT, body: SHORT.body + '\n\nSee www.other.example.' } }), /link/); good(await r.call('save_rewrite', { id: 1, fields: SHORT })); r.stop();
   const m = w.msg(id), now = w.facts(id); assert.deepEqual([m.body, m.agent, m.agent_run, m.edited, m.status], [SHORT.body, 'mailer', r.id, 0, 'draft']); assert.ok(m.touched_at); assert.deepEqual(now.notes, [{ note: 'Move that line to the top of your first page.', quote: '' }, NOTES[1]]); assert.equal(now.versions, undefined); assert.equal(now.site, facts.site); assert.equal(w.agent.drafts.unchecked().length, 1, 'the new words are checked too');
   fails(await w.tools.claude.call('save_draft', { id: m.lead_key, ...FIRST }), /read_business/); await w.tools.claude.call('read_business', { id: m.lead_key }); fails(await w.tools.claude.call('save_draft', { id: m.lead_key, ...FIRST }), /A person has already worked/);
-  const c = (await w.get(`/emails/m${id}`)).asked.comments[0], back = good(await w.base('POST', `/agents/comments/${c.id}/earlier`)); const b2 = w.msg(id); assert.deepEqual([b2.body, b2.subject, b2.analysis_id, b2.edited, b2.agent], [was.body, was.subject, was.analysis_id, 0, null]); assert.ok(run); good(w.undo(back)); assert.deepEqual(w.msg(id), m);
+  const c = (await w.get(`/emails/m${id}`)).asked.comments[0], back = good(await w.base('POST', `/agents/comments/${c.id}/earlier`)); const b2 = w.msg(id); assert.deepEqual([b2.body, b2.subject, b2.analysis_id, b2.edited, b2.agent, b2.agent_run], [was.body, was.subject, was.analysis_id, 0, 'mailer', run], 'it is the agent\'s own text again'); good(w.undo(back)); assert.deepEqual(w.msg(id), m);
 });
 test('a letter without points has no pointers any more, and one a person began is counted for nobody', async () => {
   const w = office(), { id } = w.draft(); good(await w.post(`/emails/m${id}/save`, { body: 'Hello, I called you on Monday about 3 pages.' })); const was = { ...w.msg(id) }; assert.equal(was.edited, 1); good(await w.comment(id, 'Kinder')); const r = w.rewriting(); await r.call('comments_to_answer', {}); good(await r.call('save_rewrite', { id: 1, fields: { subject: was.subject, body: 'Hello,\n\nI called you on Monday about 3 pages. Thank you for your time.' } })); r.stop();
@@ -157,6 +189,20 @@ test('a letter without points has no pointers any more, and one a person began i
 });
 test('Skip and Never contact end what the run is writing', async () => {
   for (const [verb, body] of [['skip', { reason: 'bad draft' }], ['never', {}]]) { const w = office(), { id } = await w.first(); w.b.customers.fill(); await w.comment(id, 'Shorter'); const r = w.rewriting(); await r.call('comments_to_answer', {}); good(await w.post(`/emails/m${id}/${verb}`, body)); assert.ok((await r.call('save_rewrite', { id: 1, fields: SHORT })).error, verb); assert.equal(w.msg(id).status, 'skipped'); assert.equal(w.count('agent_comments', 'done_at IS NULL'), 0); }
+});
+test('a draft that a person wants to be different is left alone, by the agent and by the Claude app', async () => {
+  const w = office(), { id, key } = await w.first(), c = w.tools.claude; good(await w.comment(id, 'Only shorter')); await c.call('read_business', { id: key }); fails(await c.call('save_draft', { id: key, ...FIRST, subject: 'App words here' }), /asked for changes/); const f = w.wrote(); good(await c.call('save_followup', { id: f, ...FOLLOW })); const m = w.db.prepare(`SELECT id FROM messages WHERE kind='followup1'`).get(); good(await w.comment(m.id, 'x')); fails(await c.call('save_followup', { id: f, ...FOLLOW, why: 'Again' }), /asked for changes/);
+});
+test('words typed into an old text never go over the new one, and an approval needs the words that were seen', async () => {
+  const w = office(), { id } = await w.first(), old = await w.get(`/emails/m${id}`); await w.comment(id, 'Two points'); const r = w.rewriting(); await r.call('comments_to_answer', {}); good(await r.call('save_rewrite', { id: 1, fields: SHORT })); r.stop();
+  for (const verb of ['save', 'approve']) { const x = await w.post(`/emails/m${id}/${verb}`, { subject: old.subject, body: old.body + ' Mine.', version: old.version }); fails(x, /written again meanwhile/); assert.equal(x.newer, true); } assert.equal(w.msg(id).body, SHORT.body);
+  for (const body of [{}, { subject: 'x' }, { body: 'x' }]) fails(await w.ask(w.gita, 'POST', `/emails/m${id}/approve`, body), /Load this page again/); const now = await w.get(`/emails/m${id}`); assert.notEqual(now.version, old.version); good(await w.post(`/emails/m${id}/save`, { body: 'Hello, mine.', version: now.version })); good(await w.post(`/emails/m${id}/approve`, { version: now.version }));
+});
+test('a number or an address in an odd spelling never reaches the agent, in no text', async () => {
+  const LEAK = /90000|\w+@[\w.]+|(asha|ravi) at example|98 90/, w = office(); for (const [k, v] of [['proof', 'A site for Sample Cafe, call 90000 12345 or cafe@sample.example'], ['services', 'Websites. Ask asha at example dot com'], ['voice', 'Write to ravi at example dot com']]) w.O.setSetting(k, v);
+  const key = w.wrote(7, { name: 'Salon 90000 55555' }); w.db.exec(`UPDATE messages SET body='Hello, asha at example dot com and 90000 77777'`); const c = w.tools.claude; assert.doesNotMatch(JSON.stringify([await c.call('followups_to_write', {}), w.agent.rehearse('followup', `f:${key}:2`)]), LEAK); w.find(); assert.doesNotMatch(JSON.stringify(await c.call('businesses_to_write', {})), LEAK);
+  const d = await w.first(w.find()); assert.doesNotMatch(JSON.stringify(w.agent.drafts.read(`m${d.id}`).facts), LEAK); good(await w.comment(d.id, 'Use ravi at example dot com')); const e = await w.get(`/emails/m${d.id}`); assert.match(e.asked.why, /Your comment names/); assert.equal(w.agent.rewrite.read(`m${d.id}`), null); const r = w.rewriting(); assert.deepEqual((await r.call('comments_to_answer', {})).drafts, []); r.stop(); good(await w.base('POST', `/agents/comments/${e.asked.comments[0].id}/back`));
+  good(await w.post(`/emails/m${d.id}/save`, { body: 'Hello, write to asha at example dot com.' })); assert.match((await w.get(`/emails/m${d.id}`)).asked.no, /This text holds/); assert.ok((await w.comment(d.id, 'Shorter')).error);
 });
 test('only first emails and follow-ups can be written again', async () => {
   const w = office(), who = w.person(); w.talked(who); const d = await w.post(`/jobs/step-${w.step(who)}/open`); assert.equal(d.asked, undefined); fails(await w.base('POST', '/agents/comments', { tool: 'mailer', ref: d.ref, text: 'x' }), /Can't find that draft/); const { id } = w.draft(); await w.post(`/emails/m${id}/approve`); fails(await w.comment(id, 'x'), /Can't find/);

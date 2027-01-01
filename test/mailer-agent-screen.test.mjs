@@ -188,5 +188,26 @@ test('in the browser: ask by keyboard, see it written again, and put the earlier
   await p.until(`/Written again/.test(${box}) && /the phone is free/.test(document.querySelector('#ml-body').value) && !document.querySelector('[data-a="approve"]').disabled`);
   await p.run(`document.querySelector('.askc details').open = true; document.querySelector('[data-ask="earlier"]').focus()`); await p.enter();
   await p.until(`document.querySelector('#ml-body')?.value === ${JSON.stringify(words.body)} && /Ask for changes/.test(${box})`);
+
+  // What somebody types before the page knows of the run, or of its end, is never lost
+  const again = async (text, saved) => {
+    await p.run(`document.querySelector('[data-ask="open"]').focus()`); await p.enter(); await p.type(text); await p.key('Tab'); await p.enter();
+    await p.until(`/Take back/.test(${box})`);
+    const c2 = db.prepare('SELECT id, length(text) n FROM agent_comments WHERE done_at IS NULL').get(), r = claim(base, { tool: 'mailer', kind: 'comment', lane: 'talk', refs: [`comment:${c2.id}:${c2.n}`] }), cl = make(r.id).claude, l = await cl.call('comments_to_answer', {});
+    await p.run(`(() => { const e = document.querySelector('#ml-body'); e.focus(); e.setSelectionRange(e.value.length, e.value.length); })()`); await p.type(' My own words.');
+    if (saved) assert.deepEqual(await cl.call('save_rewrite', { id: 1, fields: { ...l.drafts[0].fields, body: saved } }), { ok: true });
+    end(base, r.id, { state: 'done' });
+  };
+  const value = `document.querySelector('#ml-body')?.value ?? ''`, stored = () => db.prepare('SELECT body FROM messages').get().body;
+  await again('Shorter', 'Hello,\n\nPut your timings on the first page.');
+  await p.until(`document.querySelector('#ml-choose') && /My own words/.test(${value}) && document.querySelector('[data-a="approve"]').disabled && /Put your timings on the first page\\.$/.test(document.querySelector('#ml-choose .say').innerText.trim())`, 'the choice');
+  assert.equal(stored(), 'Hello,\n\nPut your timings on the first page.', 'nothing went over the new text');
+  await p.run(`document.querySelector('[data-a="newer"]').focus()`); await p.enter();
+  await p.until(`!document.querySelector('#ml-choose') && !/My own words/.test(${value}) && !document.querySelector('[data-a="approve"]').disabled`);
+  await again('Kinder', 'Hello,\n\nPut your timings on the first page, so that people find them.');
+  await p.until(`!!document.querySelector('#ml-choose')`); await p.run(`document.querySelector('[data-a="mine"]').focus()`); await p.enter();
+  await p.until(`!document.querySelector('#ml-choose') && /My own words/.test(${value}) && /^Saved/.test(document.querySelector('#ml-saved').innerText)`); assert.match(stored(), /My own words/);
+  await again('Once more', null); // the run gives up
+  await p.until(`/^Saved/.test(document.querySelector('#ml-saved').innerText) && (${value}).split('My own words').length === 3`); assert.equal(stored().split('My own words').length, 3);
   assert.deepEqual(p.errors, []);
 });

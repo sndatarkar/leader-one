@@ -10,7 +10,7 @@ import { neverContact, openDraft, readEmail, saveDraft, skipDraft } from './draf
 import { earlier, numberOf } from './followups.mjs';
 import { approve, canSend, settleUnsure, undoApprove } from './queue.mjs';
 import { brandOfReply, labelReply, readThread, sendReply, suggestionOf } from './replies.mjs';
-import { decisionOf, factsOf, isAgents, TOOL, wordsOf } from './written.mjs';
+import { decisionOf, factsOf, isAgents, secretIn, TOOL, wordsOf } from './written.mjs';
 
 const GONE = { error: "Can't find that email." }, NO_REPLY = { error: "Can't find that reply." };
 const START = 'Hello,\n\n[Write your message here.]'; // it can't be approved like this
@@ -47,9 +47,13 @@ function decide(b, m, d, user) {
 // What the screen shows of the agents: who wrote it, what the checker said about exactly these words, and what a person asked to be different
 function agentsPart(b, m) {
   const words = wordsOf(m), draft = `m${m.id}`, v = isAgents(m, factsOf(b, m)) ? b.agents.verdict({ tool: TOOL, draft, words }) : undefined, comments = b.agents.comments(TOOL, draft); // undefined: nobody checks it
-  return { agent: m.agent, check: v && { holds: v.holds, why: v.wrong.map(w => `"${w.quote}". ${w.why}`).join(' ') }, asked: { comments, why: comments[0]?.state === 'waits' ? b.agents.waits(TOOL, draft) : null } };
+  const waits = comments[0]?.state === 'waits', never = 'a phone number or an email address, which the agent never gets.';
+  const no = waits && secretIn(comments[0].text) ? `Your comment names ${never} Take it back and ask without it.` : secretIn(words.subject, words.body) ? `This text holds ${never} Change it by hand.` : null;
+  return { version: m.analysis_id ?? 0, agent: m.agent, check: v && { holds: v.holds, why: v.wrong.map(w => `"${w.quote}". ${w.why}`).join(' ') }, asked: { comments, why: waits ? no ?? b.agents.waits(TOOL, draft) : null, no } };
 }
-const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' };
+const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' }, NEWER = { error: 'This email was written again meanwhile. Choose which text you want.', newer: true };
+// version: of the text that the person had in front of them. So words typed into an old text never go over a new one
+const isOld = (m, version) => version != null && ofAgent(m) && version !== (m.analysis_id ?? 0);
 const busy = (b, m) => ofAgent(m) && b.agents.comments(TOOL, `m${m.id}`)[0]?.state === 'working';
 
 // ---------- the customer ----------
@@ -165,7 +169,7 @@ const stepOf = (b, ref, user) => b.next.open({ tool: 'mailer', user }).find(s =>
 const line = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 export function save(b, ref, x, user) {
   if ([x.to, x.subject, x.body].some(v => v != null && typeof v !== 'string')) return { error: 'Write the email as text.' };
-  const [list, id] = parts(ref); if (list === 'm') { const m = message(b, id); return m ? busy(b, m) ? BUSY : saveDraft(b, id, { to: x.to ?? m.to_email, subject: x.subject ?? m.subject, body: x.body ?? m.body }, user) : GONE; }
+  const [list, id] = parts(ref); if (list === 'm') { const m = message(b, id); return m ? busy(b, m) ? BUSY : open(m) && isOld(m, x.version) ? NEWER : saveDraft(b, id, { to: x.to ?? m.to_email, subject: x.subject ?? m.subject, body: x.body ?? m.body }, user) : GONE; }
   const d = list === 'd' && draftOf(b, id), c = d && b.customers.get(d.customer_id, user); if (!c) return GONE; if (whereIs(b, d).state !== 'draft') return { error: 'This email is no longer a draft.' };
   const subject = line(x.subject ?? d.subject), body = String(x.body ?? d.body).replace(/\r\n?/g, '\n'), contact = usable(b, c, x.contactId ?? d.contact_id)?.id;
   if (subject.length > 300 || body.length > 10_000) return { error: 'This is too long.' }; if (!contact) return { error: 'Choose an email address first.' };
@@ -173,9 +177,10 @@ export function save(b, ref, x, user) {
 }
 const LEAVES = 'Approved. It leaves soon';
 export function yes(b, ref, x, user) {
-  const kept = save(b, ref, x, user); if (kept.error) return kept; const [list, id] = parts(ref);
+  const [list, id] = parts(ref); if (list === 'm' && message(b, id) && [x.subject, x.body].some(v => typeof v !== 'string')) return { error: 'Load this page again. An approval needs the text that you see.' }; // another one may stand there by now
+  const kept = save(b, ref, x, user); if (kept.error) return kept;
   if (list === 'm') meetLead(b, message(b, id).lead_key); // before, so Undo knows how the customer was
-  if (list === 'm') return undoable(b, user, LEAVES, [['messages', id]], () => { const r = approve(b, id, user, { warningsAck: x.warningsAck === true, wait: UNDO }); return r.error ? r : decide(b, message(b, id), { result: 'approved' }, user); });
+  if (list === 'm') return undoable(b, user, LEAVES, [['messages', id]], () => { const r = approve(b, id, user, { warningsAck: x.warningsAck === true, wait: UNDO }); if (r.error) return r; b.db.prepare('UPDATE messages SET back_why=NULL WHERE id=?').run(id); return decide(b, message(b, id), { result: 'approved' }, user); }); // a person has read it, so it never goes back to the agent, also not after Undo
   const d = draftOf(b, id); let sent;
   return undoable(b, user, LEAVES, [['mailer_drafts', d.id]], () => {
     sent = b.email.queue({ tool: 'mailer', ref: String(d.id), customerId: d.customer_id, contactId: d.contact_id, brandId: d.brand_id, subject: d.subject, body: d.body, approvedBy: user }); if (sent.error) return sent;
@@ -247,8 +252,11 @@ export function label(b, id, word, user) {
   const c = r.test ? null : ofLead(b, r.lead_key); // before, so Undo knows how the customer was
   return undoable(b, user, SAID[word], [['replies', r.id]], () => { if (c && word === 'stop') note(b, alike(b, [c])); return labelReply(b, r.id, word, user, b.now()); });
 }
-// The step that the agent added from this reply, as long as it is on the list. A person can take it off again
-function added(b, id, user) { const a = b.db.prepare('SELECT action_id a FROM mailer_suggestions WHERE reply_id=?').get(Number(id) || 0)?.a, s = a && b.next.get(a, user); return s && !s.doneAt ? s : null; }
+// The call that the agent added from this reply, as long as it is on the list and nobody has changed it: one with another time, note or line is a person's by now
+function added(b, id, user) {
+  const a = b.db.prepare('SELECT action_id a FROM mailer_suggestions WHERE reply_id=?').get(Number(id) || 0)?.a, s = a && b.next.get(a, user); if (!s || s.doneAt) return null;
+  return s.line === 'Added by Mailer' && s.when === 'day' && Math.abs(s.dueAt - s.madeAt) < 1000 && /^They wrote: "[^\n]*"$/.test(s.note ?? '') && Object.keys(s.fill).join() === 'why' ? s : null;
+}
 export function stepBack(b, id, user) {
   const step = added(b, id, user); if (!step) return { error: 'This step is not on the list any more.' };
   return undoable(b, user, 'Taken back', [], () => b.next.done(step.id, 'taken back', user));
