@@ -5,13 +5,16 @@ import { PLATFORM_PHRASE } from '../../base/pitch.mjs';
 import { answerTools } from './answers.mjs';
 import { checkText, shortName, withGoodbye, withPointers } from './compose.mjs';
 import { openDraft } from './drafts.mjs';
-import { earlier, followupsDue, openFollowup } from './followups.mjs';
+import { earlier, followupsDue, numberOf, openFollowup } from './followups.mjs';
 import { get as brandOf, RAJMUDRA } from '../../base/brands.mjs';
 import { factsFor, scoresOn } from '../../base/lead-scores.mjs';
+import { bySource } from '../../base/customers.mjs';
 import { findOf } from '../../base/old-work.mjs';
 import { foundByHand, lookAgain, toWrite, waitsFor } from '../../base/site-checks.mjs';
 import { hidePeople } from '../../base/text.mjs';
 import { NAME } from '../../base/name.mjs';
+import { hide } from './hide.mjs';
+import { backWith, byOf, factsOf as factsIn, firstRef, followRef, isAsked, isMine, quiet, readRef, TOOL } from './written.mjs';
 import { flat, GUESS, GUILT, HARSH, noise, obj, QUOTED, SIGN_OFF, UNSEEN, UNSEEN_SAYS } from '../../base/writing.mjs';
 
 const MIN_SITE = 200, WORDS = [20, 60];
@@ -140,12 +143,12 @@ const TOOLS = [
 export function makeClaudeTools({ O, readSite, now = O.now }) {
   const seen = new Map(); // what was read since the Claude app started, to check drafts against
   const find = (id) => findOf(O, id);
-  const about = (l) => { const w = classifyWeb(l.website); return { id: l.key, name: hidePeople(shortName(l.name)), type: hidePeople(l.category), area: hidePeople(l.locality), rating: l.rating, reviews: l.review_count,
-    website: w.kind === 'own' ? 'their own' : w.kind === 'none' ? 'none on the listing' : `only ${PLATFORM_PHRASE[w.platform] || 'a page on another site'}`, ...(scoresOn(O) && { what_we_know: factsFor(O, l.key, RAJMUDRA).map(hidePeople) }) }; };
+  const about = (l) => { const w = classifyWeb(l.website); return { id: l.key, name: hide(shortName(l.name)), type: hide(l.category ?? ''), area: hide(l.locality ?? ''), rating: l.rating, reviews: l.review_count,
+    website: w.kind === 'own' ? 'their own' : w.kind === 'none' ? 'none on the listing' : `only ${PLATFORM_PHRASE[w.platform] || 'a page on another site'}`, ...(scoresOn(O) && { what_we_know: factsFor(O, l.key, RAJMUDRA).map(hide) }) }; };
 
   // what happened to Claude's earlier drafts
   const past = (where, n) => O.db.prepare(`SELECT m.lead_key, m.subject, m.body, a.facts_json FROM messages m JOIN analyses a ON a.id=m.analysis_id WHERE a.status='claude' AND ${where} ORDER BY m.id DESC LIMIT ${n}`).all().map(r => ({ ...r, facts: JSON.parse(r.facts_json) }));
-  const mail = (m) => hidePeople(`${m.subject}\n\n${m.body}`);
+  const mail = (m) => hide(`${m.subject}\n\n${m.body}`);
   const lessons = () => ({
     learn_from_edits: past(`m.edited=1 AND m.status IN ('approved','sending','sent')`, 20).filter(r => r.facts.original && r.facts.original.body !== r.body).slice(0, 5).map(r => ({ you_wrote: mail(r.facts.original), person_changed_it_to: mail(r) })),
     thrown_away: past(`m.status='skipped' AND m.skip_reason='bad draft'`, 3).map(mail),
@@ -202,29 +205,44 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
     const used = new Set(before.flatMap(m => sentences(m.body))), again = sentences(b).find(x => used.has(x)); if (again) return `They already received this sentence: "${again}"`;
     const { missing, warnings } = checkText({ subject: '', body: b }, l, facts.site || ''); return missing ? `Fill in ${missing}.` : warnings.join(' ') || noise(b);
   }
-  const factsOf = (m) => JSON.parse((m.analysis_id && O.db.prepare('SELECT facts_json f FROM analyses WHERE id=?').get(m.analysis_id)?.f) || '{}');
+  const factsOf = (m) => factsIn(O, m);
 
   // the pointers in the emails they already got
   const given = (sent) => sent.flatMap(m => factsOf(m).notes || []);
 
+  // For a fair test: the side of this business, or nothing
+  const side = (key, kind, task) => { const s = task?.refs && O.agents.side({ tool: TOOL, agent: task.agent, kind, brandId: RAJMUDRA, customerId: bySource(O, 'leader', key), leadKey: key }); return s ? { test_side: s } : {}; };
+  // What the checker found wrong in its own last words
+  const again = (m) => (m ? { a_checker_says: hide(m.back_why), your_last_text: hide(`${m.subject}\n\n${m.body}`) } : {});
+  // The words and who wrote them. false: a person has worked on it
+  const write = (id, set, analysis, task) => O.db.prepare(`UPDATE messages SET ${Object.keys(set).map(k => `${k}=?, `).join('')}analysis_id=?, agent=?, agent_run=?, rewrites=rewrites+(back_why IS NOT NULL), back_why=NULL, status='draft'
+    WHERE id=? AND edited=0 AND touched_at IS NULL AND status IN ('manual','draft')`).run(...Object.values(set), analysis, task?.agent ?? null, task?.runId ?? null, id).changes > 0;
+  const THEIRS = { error: 'A person has already worked on this one. Leave it.' }, ASKED = { error: 'A person asked for changes in this draft. Leave it.' };
+  // In a run a draft that stands there is written again only when the checker sent it back, and that still holds
+  const notNow = (m, kind, task) => (m.edited || m.touched_at ? THEIRS : isAsked(O, m.id) ? ASKED : task?.refs && m.status === 'draft' && !backWith(O, kind).some(x => x.id === m.id) ? { error: 'This draft waits for a person now. Leave it.' } : null);
+  const set = (k, none) => hide(O.getSetting(k, '')) || none, voice = (none) => set('voice', none), services = () => set('services', 'Websites'), proof = (none) => set('proof', none);
+  const firstRules = () => ({ rules: RULES(brandOf(O, RAJMUDRA)?.city) + (scoresOn(O) ? KNOWN : ''), shapes: SHAPES, we_are: O.getSetting('identity', {}).legalName || '', our_services: services(), our_past_work: proof('None written down. Do not use the similar_work shape or claim any past work.'),
+    writing_samples: voice('None yet. Follow the rules.'), ...lessons() });
+  const followRules = () => ({ rules: FOLLOW_RULES + (scoresOn(O) ? KNOWN : ''), writing_samples: voice('None yet.'), our_services: services(), our_past_work: proof('None written down.') });
+  const firstSent = (key) => O.db.prepare(`SELECT * FROM messages WHERE lead_key=? AND kind='first' AND status='sent' ORDER BY id DESC`).get(key), sentAfter = (first) => earlier(O, { ...first, id: Infinity, status: 'sent' });
+  const followItem = ({ first, number }, sent = sentAfter(first)) => { const f = factsOf(first); return { ...about(find(first.lead_key)), email_number: number, email_1_was_about: f.insight || '', previous_emails: sent.map(mail), pointers_they_have: given(sent).map(x => x.note), website_text: f.site || '' }; };
+
   const answers = answerTools(O);
   const run = {
     ...answers.run,
-    followups_to_write({ count: n = 3 }) {
-      const rows = followupsDue(O, now()).slice(0, Math.min(5, Math.max(1, Math.trunc(n) || 3)));
+    followups_to_write({ count: n = 3 }, task) {
+      const back = task?.refs ? backWith(O, 'followup').map(m => ({ lead_key: m.lead_key, number: numberOf(m.kind), first: firstSent(m.lead_key), m })).filter(r => r.first) : [];
+      const mine = [...back, ...followupsDue(O, now())].filter(r => isMine(task, followRef(r.lead_key, r.number))), rows = task?.refs ? mine : mine.slice(0, Math.min(5, Math.max(1, Math.trunc(n) || 3)));
       if (!rows.length) return { businesses: [], note: 'No follow-up is due.' };
-      return { rules: FOLLOW_RULES + (scoresOn(O) ? KNOWN : ''), writing_samples: hidePeople(O.getSetting('voice', '')) || 'None yet.', our_services: O.getSetting('services', '') || 'Websites', our_past_work: O.getSetting('proof', '') || 'None written down.', businesses: rows.map(r => {
-        const f = factsOf(r.first), sent = earlier(O, { ...r.first, id: Infinity, status: 'sent' });
-        return { ...about(find(r.lead_key)), email_number: r.number, email_1_was_about: f.insight || '', previous_emails: sent.map(mail), pointers_they_have: given(sent).map(x => x.note), website_text: f.site || '' };
-      }) };
+      return { ...followRules(), businesses: rows.map(r => ({ ...followItem(r), ...again(r.m), ...side(r.lead_key, 'followup', task) })) };
     },
-    save_followup({ id, email_number, angle, body, notes, why }) {
+    save_followup({ id, email_number, angle, body, notes, why }, task) {
       const l = find(id), key = String(id ?? ''), text = (v) => String(v ?? '').replace(/\s+/g, ' ').trim(); if (!l) return { error: "Can't find that business." };
       const mine = O.db.prepare(`SELECT * FROM messages WHERE lead_key=? AND kind LIKE 'followup%' AND status='draft' ORDER BY id DESC`).get(key), due = followupsDue(O, now()).find(r => r.lead_key === key);
-      if (mine?.edited) return { error: 'A person has already worked on this one. Leave it.' };
+      const not = mine && notNow(mine, 'followup', task); if (not) return not;
       if (!mine && !due) return { error: 'No follow-up is due for this business.' };
       const n = mine ? { followup1: 2, followup2: 3, followup3: 4 }[mine.kind] : due.number; if (email_number !== n) return { error: `The next one for this business is email ${n}.` };
-      const first = due?.first ?? O.db.prepare(`SELECT * FROM messages WHERE lead_key=? AND kind='first' AND status='sent' ORDER BY id DESC`).get(key), facts = factsOf(first), before = earlier(O, { ...first, id: Infinity, status: 'sent' });
+      const first = due?.first ?? firstSent(key), facts = factsOf(first), before = sentAfter(first);
       const b = String(body ?? '').replace(/\r\n?/g, '\n').trim(), three = n < 4 ? pointers(notes) : [], studied = facts.tier === 'personal' && !!facts.site, booking = O.getSetting('booking', '');
       if (!text(angle) || !text(why)) return { error: 'Send the angle and why it is worth sending.' };
       if (flat(angle) === flat(facts.insight)) return { error: 'Email 1 was about this. Choose a different angle.' };
@@ -234,16 +252,18 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
       }
       const p = badFollowup(n, b, l, facts, before); if (p) return { error: p };
       const whole = n < 4 ? withPointers(b, three.map(x => x.note), { booking, studied }) : withGoodbye(b, booking);
-      const open = mine ?? openFollowup(O, key, null, now()); if (open.error) return open;
-      const note = Number(O.db.prepare(`INSERT INTO analyses (lead_key,reason,facts_json,status,created_at) VALUES (?,?,?,'claude-followup',?)`).run(key, text(why).slice(0, 500), JSON.stringify({ quotes: [], notes: three, ending: n < 4 ? ENDING : '', site: facts.site || '', insight: text(angle).slice(0, 300), followup: n, original: { body: whole } }), now()).lastInsertRowid);
-      O.db.prepare(`UPDATE messages SET body=?, analysis_id=?, status='draft' WHERE id=? AND edited=0 AND status IN ('manual','draft')`).run(whole, note, open.id);
+      const open = mine ?? openFollowup(O, key, null, now()); if (open.error) return open; const { subject } = O.db.prepare('SELECT subject FROM messages WHERE id=?').get(open.id);
+      const note = Number(O.db.prepare(`INSERT INTO analyses (lead_key,reason,facts_json,status,created_at) VALUES (?,?,?,'claude-followup',?)`).run(key, text(why).slice(0, 500), JSON.stringify({ quotes: [], notes: three, ending: n < 4 ? ENDING : '', site: facts.site || '', insight: text(angle).slice(0, 300), followup: n, original: { subject, body: whole }, ...byOf(open.id, task) }), now()).lastInsertRowid);
+      if (!write(open.id, { body: whole }, note, task)) return THEIRS;
       O.log({ action: 'follow-up written by Claude', leadKey: key, detail: { message: open.id, number: n } });
       return { saved: true, note: `Email ${n} waits in ${NAME}, in Today and in Mailer. A person must approve it.` };
     },
-    businesses_to_write({ search = '', count = 10 }) {
-      const rows = [...toWrite(O, String(search).trim()).filter(l => !waitsFor(O, l)).take(Math.min(20, Math.max(1, Math.trunc(count) || 10)))];
-      return { businesses: rows.map(about), rules: RULES(brandOf(O, RAJMUDRA)?.city) + (scoresOn(O) ? KNOWN : ''), shapes: SHAPES, we_are: O.getSetting('identity', {}).legalName || '', our_services: O.getSetting('services', '') || 'Websites', our_past_work: O.getSetting('proof', '') || 'None written down. Do not use the similar_work shape or claim any past work.',
-        writing_samples: hidePeople(O.getSetting('voice', '')) || 'None yet. Follow the rules.', ...lessons() };
+    businesses_to_write({ search = '', count = 10 }, task) {
+      const back = new Map((task?.refs ? backWith(O, 'first') : []).filter(m => isMine(task, firstRef(m.lead_key)) && find(m.lead_key)).map(m => [m.lead_key, m]));
+      // In a run by area, as the agent looked for them
+      const mine = () => { const places = new Set([...task.refs].map(ref => find(readRef(ref)?.key)).filter(Boolean).map(l => l.locality ?? '')), all = [...places].flatMap(p => [...toWrite(O, p)]).filter(l => isMine(task, firstRef(l.key)) && !waitsFor(O, l)); return [...new Map(all.map(l => [l.key, l])).values()]; };
+      const fresh = task?.refs ? mine() : toWrite(O, String(search).trim()).filter(l => isMine(task, firstRef(l.key)) && !waitsFor(O, l)).take(Math.min(20, Math.max(1, Math.trunc(count) || 10)));
+      return { businesses: [...[...back.keys()].map(find), ...fresh].map(l => ({ ...about(l), ...again(back.get(l.key)), ...side(l.key, 'first', task) })), ...firstRules() };
     },
     async read_business({ id }) {
       const l = find(id); if (!l) return { error: "Can't find that business. Use an id from businesses_to_write." };
@@ -253,7 +273,7 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
       seen.set(l.key, ok ? text : '');
       return { ...about(l), website_text: ok ? text : classifyWeb(l.website).kind === 'own' ? 'The website could not be read. Use the segment tier, or skip this business. Do not guess what the website says.' : 'The page could not be read. Use only the facts above.' };
     },
-    save_draft({ id, tier, insight, scores, shape, subject, alternate_subject, body, quotes, assumed_problem, notes, other_versions, critique }) {
+    save_draft({ id, tier, insight, scores, shape, subject, alternate_subject, body, quotes, assumed_problem, notes, other_versions, critique }, task) {
       const l = find(id); if (!l) return { error: "Can't find that business." };
       const waits = waitsFor(O, l); if (waits) return { error: `This business waits: ${waits}. Skip it.` };
       if (!seen.has(l.key)) return { error: 'Call read_business for this business first.' };
@@ -286,12 +306,19 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
       if (again) return { error: `Another email already has the same sentence: "${again}" Say it differently.` };
 
       const open = openDraft(O, l.key, null); if (open.error) return open;
-      if (O.db.prepare('SELECT edited FROM messages WHERE id=?').get(open.id).edited) return { error: 'A person has already worked on this one. Leave it.' };
-      const note = Number(O.db.prepare(`INSERT INTO analyses (lead_key,reason,facts_json,status,created_at) VALUES (?,?,?,'claude',?)`).run(l.key, text(assumed_problem).slice(0, 500), JSON.stringify({ quotes: q, site: known, shape, tier, insight: text(insight).slice(0, 300), score: total, alternate_subject: text(alternate_subject), notes: three, ending: ENDING, critique: String(critique).slice(0, 500), versions: all.slice(1).map(v => ({ ...v, body: whole(v) })), original: { subject: all[0].subject, body: whole(all[0]) } }), now()).lastInsertRowid);
-      O.db.prepare(`UPDATE messages SET subject=?, body=?, analysis_id=?, status='draft' WHERE id=? AND edited=0 AND status IN ('manual','draft')`).run(all[0].subject, whole(all[0]), note, open.id);
+      const not = notNow(O.db.prepare('SELECT * FROM messages WHERE id=?').get(open.id), 'first', task); if (not) return not;
+      const note = Number(O.db.prepare(`INSERT INTO analyses (lead_key,reason,facts_json,status,created_at) VALUES (?,?,?,'claude',?)`).run(l.key, text(assumed_problem).slice(0, 500), JSON.stringify({ quotes: q, site: known, shape, tier, insight: text(insight).slice(0, 300), score: total, alternate_subject: text(alternate_subject), notes: three, ending: ENDING, critique: String(critique).slice(0, 500), versions: all.slice(1).map(v => ({ ...v, body: whole(v) })), original: { subject: all[0].subject, body: whole(all[0]) }, ...byOf(open.id, task) }), now()).lastInsertRowid);
+      if (!write(open.id, { subject: all[0].subject, body: whole(all[0]) }, note, task)) return THEIRS;
       O.log({ action: 'draft written by Claude', leadKey: l.key, detail: { message: open.id } });
       return { saved: true, note: `It waits in ${NAME}, in Today and in Mailer. A person must approve it.` };
     },
   };
-  return { list: [...TOOLS, ...answers.list], call: (name, args) => run[name](args || {}) }; // a save finishes at once. Only read_business gives a promise
+  // What Claude needs to write to somebody we wrote to before, without saving. It gets only what was known then. null: no email to them has left
+  const rehearse = {
+    first(key) { const m = firstSent(key); return m ? { ...firstRules(), businesses: [{ ...about(find(key)), website_text: factsOf(m).site || '' }] } : null; },
+    followup(key, number) { const first = firstSent(key); return first ? { ...followRules(), businesses: [followItem({ first, number }, sentAfter(first).filter(m => numberOf(m.kind) < number))] } : null; },
+    answer: answers.rehearse,
+  };
+  // A save finishes at once. Only read_business gives a promise. task: see ARCHITECTURE.md, "The agent of a tool". Without it, as for a person in the Claude app
+  return { list: [...TOOLS, ...answers.list], about, rehearse, call(name, args, task) { const r = run[name](args || {}, task); return task?.refs && r.error ? quiet(r, args) : r; } };
 }

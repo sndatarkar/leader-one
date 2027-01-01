@@ -132,7 +132,7 @@ test('a restored backup has no suggestions, and counts only what was approved', 
 });
 test('the table comes to an old database with a reply in it, and its change can run again', async () => {
   const { all } = await allTools(), before = all.map(t => (t.id === 'mailer' ? { ...t, changes: t.changes.slice(0, 2) } : t)), db = openDb(':memory:'); runChanges(db, before); db.exec(`INSERT INTO replies (id,lead_key,body) VALUES (1,'gone','Hello')`);
-  assert.deepEqual(runChanges(db, all).map(c => [c.tool, c.n, c.name]), [['mailer', 3, 'suggested answers']]); db.exec(`INSERT INTO mailer_suggestions (reply_id,text,at) VALUES (1,'Hi',1)`);
+  assert.deepEqual(runChanges(db, all).map(c => [c.tool, c.n, c.name]), [['mailer', 3, 'suggested answers'], ['mailer', 4, 'who wrote an email']]); db.exec(`INSERT INTO mailer_suggestions (reply_id,text,at) VALUES (1,'Hi',1)`);
   for (const bad of [`(2,NULL,NULL,1)`, `(2,'Hi','Why',1)`]) assert.throws(() => db.exec(`INSERT INTO mailer_suggestions (reply_id,text,none_why,at) VALUES ${bad}`), /CHECK/);
   upgrade(db); assert.equal(db.prepare('SELECT text FROM mailer_suggestions').get().text, 'Hi');
 });

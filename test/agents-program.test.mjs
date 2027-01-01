@@ -107,7 +107,7 @@ test('stop() ends it at once, while its connector is starting and while it is co
   }
 });
 // Ends well, and something it started prints one more line once it is gone
-const lastLine = (line, d) => node(`const c = require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(`console.error('ready'); const t = setInterval(() => { try { process.kill(process.ppid, 0); } catch { clearInterval(t); setTimeout(() => console.log(${JSON.stringify(JSON.stringify(line))}), 50); } }, 5)`)}], { stdio: ['ignore', 'inherit', 'pipe'], detached: true, windowsHide: true });
+const lastLine = (line, d) => node(`const c = require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(`console.error('ready'); const t = setInterval(() => { try { process.kill(process.ppid, 0); } catch { clearInterval(t); setTimeout(() => console.log(${JSON.stringify(JSON.stringify(line))}), 400); } }, 5)`)}], { stdio: ['ignore', 'inherit', 'pipe'], detached: true, windowsHide: true });
   c.stderr.once('data', () => process.stdout.write(${JSON.stringify([INIT, GOOD].map(l => JSON.stringify(l) + '\n').join(''))}, () => process.exit(0)))`, d);
 test('a key that is read after its end still decides, and a stop() after its end does not', async () => {
   const key = await lastLine({ ...INIT, apiKeySource: 'x' }).done; assert.deepEqual([key.ok, key.state, key.why], [false, 'failed', 'key']);

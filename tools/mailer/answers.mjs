@@ -1,20 +1,24 @@
 // What Claude may do with the replies that wait: read them, and suggest an answer. A person sees it above the answer box in
-// Mailer and may copy it. Nothing here sends, sets a label, marks a reply as handled or adds a next step.
+// Mailer and may copy it. Nothing here sends, sets a label or marks a reply as handled. Mailer's agent may put a call in Today when they ask for one.
 import { get as brandOf, RAJMUDRA } from '../../base/brands.mjs';
-import { bySource, get as customerOf } from '../../base/customers.mjs';
-import { findOf, findsOf, TO_RAJMUDRA } from '../../base/old-work.mjs';
+import { bySource, get as customerOf, group } from '../../base/customers.mjs';
+import { findOf, findsOf, ofLead, TO_RAJMUDRA } from '../../base/old-work.mjs';
 import { together } from '../../base/together.mjs';
-import { obj } from '../../base/writing.mjs';
+import { asksForCall } from './asking.mjs';
+import { flat, obj } from '../../base/writing.mjs';
 import { bare, hide } from './hide.mjs';
 import { readReply } from './mails.mjs';
 import { OPEN, reachable } from './replies.mjs';
 import { LANGUAGES, wrongAnswer } from './words.mjs';
+import { isMine, replyRef } from './written.mjs';
 
 // The whole team reads the suggestion, so it rests only on what the whole team may see. Nothing of Prospector's
 const TEAM = { id: -1, role: 'gtm_engineer', active: 1 };
 const COUNT = 5, TALK = 8, LONG = 3000, SAID = 5000;
 const GONE = { error: 'This reply is not waiting for a suggestion any more. Leave it out.' };
 
+const ADDING = `
+- add_step puts a call on the person's list for today. Set it only with next_step "call", and only when they plainly ask to be called. Copy the words in which they ask into their_words. When in doubt, leave it out: next_step alone is enough.`;
 const RULES = (city) => `You suggest answers to people who replied to an email from a small company${city ? ` in ${city}` : ''}. A person reads your answer, changes it and sends it, or writes their own. You only write.
 
 - Use only replies_to_answer and save_answer. No web search and no other tools.
@@ -48,7 +52,8 @@ const TOOLS = [
   { name: 'save_answer', title: 'Save a suggested answer', annotations: { readOnlyHint: false, destructiveHint: false }, description: 'Saves a suggested answer to one reply, for a person to read and use, or says that none is needed. Nothing is sent. If it is refused, fix what it says and try again.',
     inputSchema: obj({ id: { type: 'integer', description: 'The id from replies_to_answer.' }, answer_needed: { type: 'boolean', description: 'false when no answer is needed, such as after a plain "no" or "thanks".' }, reason: text('Only when no answer is needed: why, in one short sentence.'),
       text: text('The answer, 3 to 90 words. No sign-off.'), english: text('For Hindi and Marathi: what the answer says, in English.'), language: { type: 'string', enum: LANGUAGES, description: 'The language of the answer.' },
-      must_check: { type: 'boolean', description: 'true when they ask about a number, price, date, time, discount or promise.' }, next_step: text('One of next_steps_allowed, or empty.') }, ['id', 'answer_needed']) },
+      must_check: { type: 'boolean', description: 'true when they ask about a number, price, date, time, discount or promise.' }, next_step: text('One of next_steps_allowed, or empty.'),
+      add_step: { type: 'boolean', description: "Only for Mailer's own agent, and only with next_step call: true puts a call on the person's list, when they ask to be called." }, their_words: text('With add_step: the words in which they ask for it, copied exactly from they_said.') }, ['id', 'answer_needed']) },
 ];
 
 export function answerTools(b) {
@@ -58,32 +63,46 @@ export function answerTools(b) {
     return { id: r.id, name: hide(c.name), type: hide(c.kind), area: hide(c.area), language: hide(c.id && customerOf(b, c.id, TEAM)?.language), subject: hide(r.subject), they_said: hide(r.said).slice(0, SAID),
       the_talk: talk.map(x => ({ from: x.from, text: (hide(x.body) ?? '').slice(0, LONG) })), next_steps_allowed: r.next }; // hidden first: half a phone number isn't found
   }
+  // The call they ask for, from today on: { id }, { error }, or null when there is none to add or it stands on the list already. A sample or a quote stays a hint: a person adds those
+  function addCall(r, { add_step: wanted, their_words: theirs }, type) {
+    if (!wanted) return null; if (type !== 'call') return { error: 'Only a call can be added. Leave out add_step.' };
+    const said = hide(r.body), words = typeof theirs === 'string' ? hide(theirs).replace(/\s+/g, ' ').trim() : '';
+    if (words.length < 3 || words.length > 300 || !flat(said).includes(flat(words))) return { error: 'Copy their_words exactly from they_said, in 3 to 300 letters, or leave out add_step.' };
+    if (!asksForCall(said, words)) return { error: 'They did not plainly ask to be called. Leave out add_step.' };
+    const c = r.lead_key && ofLead(b, r.lead_key), ids = c ? group(b, c).map(x => x.id) : []; if (!c) return { error: 'There is nobody to add a step for. Leave out add_step.' };
+    if (b.next.open({ user: null }).some(s => s.type === type && s.brandId === RAJMUDRA && ids.includes(s.customerId))) return null;
+    return b.next.add({ type, customerId: c, brandId: RAJMUDRA, dueAt: b.now(), when: 'day', line: 'Added by Mailer', note: `They wrote: "${words}"`, fill: { why: 'They asked for it in an email' }, user: null });
+  }
+  const set = (k) => hide(b.getSetting(k, ''));
+  const given = (inRun) => ({ rules: RULES(brandOf(b, RAJMUDRA)?.city) + (inRun ? ADDING : ''), writing_samples: set('voice') || 'None yet.', we_are: hide(b.getSetting('identity', {}).legalName ?? ''), our_services: set('services') || 'Websites', our_past_work: set('proof') || 'None written down.' });
   const run = {
-    replies_to_answer({ count }) {
-      const n = Number.isInteger(count) ? Math.min(10, Math.max(1, count)) : COUNT, all = waitingReplies(b), set = (k) => hide(b.getSetting(k, ''));
+    replies_to_answer({ count }, task) {
+      const all = waitingReplies(b).filter(r => isMine(task, replyRef(r.id))), n = task?.refs ? all.length : Number.isInteger(count) ? Math.min(10, Math.max(1, count)) : COUNT;
       if (!all.length) return { replies: [], note: 'No reply waits for a suggestion.' };
-      return { rules: RULES(brandOf(b, RAJMUDRA)?.city), writing_samples: set('voice') || 'None yet.', we_are: hide(b.getSetting('identity', {}).legalName ?? ''), our_services: set('services') || 'Websites', our_past_work: set('proof') || 'None written down.',
-        replies: all.slice(0, n).map(shown), more: Math.max(0, all.length - n) };
+      return { ...given(!!task?.refs), replies: all.slice(0, n).map(shown), more: Math.max(0, all.length - n) };
     },
-    save_answer: (a) => together(b, () => {
+    save_answer: (a, task) => together(b, () => {
       const r = waitingReplies(b).find(x => x.id === a.id); if (!r) return GONE;
       const save = (s) => {
-        b.db.prepare('INSERT INTO mailer_suggestions (reply_id,customer_id,lead_key,text,english,language,must_check,next,none_why,at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-          .run(r.id, bySource(b, 'leader', r.lead_key), findOf(b, r.lead_key)?.key ?? null, s.text ?? null, s.english ?? null, s.language ?? null, s.check ? 1 : 0, s.next ?? null, s.none ?? null, b.now());
+        b.db.prepare('INSERT INTO mailer_suggestions (reply_id,customer_id,lead_key,text,english,language,must_check,next,none_why,run,action_id,at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+          .run(r.id, bySource(b, 'leader', r.lead_key), findOf(b, r.lead_key)?.key ?? null, s.text ?? null, s.english ?? null, s.language ?? null, s.check ? 1 : 0, s.next ?? null, s.none ?? null, task?.runId ?? null, s.step ?? null, b.now());
         b.log({ action: 'answer suggested by Claude', leadKey: r.lead_key, detail: { reply: r.id } });
-        return { saved: true, note: 'It stands above the answer box in Mailer. Nothing is sent before a person presses Send.' };
+        return { saved: true, note: 'It stands above the answer box in Mailer. Nothing is sent before a person presses Send.' + (s.step ? ' The next step was added.' : a.add_step === true && !task?.refs ? ' No step was added: a person does that.' : '') };
       };
       if (typeof a.answer_needed !== 'boolean') return { error: 'answer_needed must be true or false.' };
       if (!a.answer_needed) {
         const none = typeof a.reason === 'string' ? a.reason.trim() : '';
         return none.length < 3 || none.length > 300 || hide(none) !== bare(none) ? { error: 'Say in reason why no answer is needed, in 3 to 300 letters, without a phone number or email address.' } : save({ none });
       }
-      if (a.must_check != null && typeof a.must_check !== 'boolean') return { error: 'must_check must be true or false.' };
+      for (const k of ['must_check', 'add_step']) if (a[k] != null && typeof a[k] !== 'boolean') return { error: `${k} must be true or false.` };
       const clean = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim(), { language } = a, words = clean(a.text), english = clean(a.english);
       const wrong = wrongAnswer({ text: words, english, language }, r.body); if (wrong) return { error: wrong };
       const next = a.next_step || null, { next: allowed } = readReply(b, r.id, TEAM); if (next && !allowed.includes(next)) return { error: `next_step is one of: ${allowed.join(', ')}. Or leave it out.` };
-      return save({ text: words, english: language === 'en' ? null : english, language, check: a.must_check, next });
+      const step = task?.refs ? addCall(r, a, next) : null; if (step?.error) return step;
+      return save({ text: words, english: language === 'en' ? null : english, language, check: a.must_check, next, step: step?.id });
     }),
   };
-  return { list: TOOLS, run };
+  // One that may have been answered before. null: it is gone
+  const rehearse = (id) => { const r = b.db.prepare('SELECT * FROM replies WHERE id=? AND test=0').get(id); return r ? { ...given(false), replies: [shown(r)] } : null; };
+  return { list: TOOLS, run, rehearse };
 }
