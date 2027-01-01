@@ -2,11 +2,12 @@
 // The mailbox, the limits and the sending itself are the base's, base/email/, because every tool shares them.
 import { sendingHealth } from '../../base/health.mjs';
 import { readSite } from '../../base/site.mjs';
+import { mailerAgent } from './agent.mjs';
 import { makeClaudeTools } from './claude.mjs';
 import { changes, restored, saveSettings, showSettings } from './db.mjs';
 import { openDraft } from './drafts.mjs';
 import { checklist, goLive, goTest } from './golive.mjs';
-import { answer, back, closeSteps, label, never, next, preview, read, reopenReplies, save, settle, skip, yes } from './mails.mjs';
+import { answer, back, closeSteps, label, never, next, preview, read, reopenReplies, save, settle, skip, stepBack, wasOpened, yes } from './mails.mjs';
 import { pause, resume, sendList } from './queue.mjs';
 import { results } from './replies.mjs';
 import { mailRows } from '../../base/email/limits.mjs';
@@ -25,9 +26,9 @@ export default {
       note: () => countLine(b),
       health: () => sendingHealth(b, 'mailer', 'sending-mailer', 'Mailer', b.db.prepare(`SELECT approved_at at, kind<>'reply' cold FROM messages WHERE status='approved' AND kind<>'whatsapp'`).all(), b.db.prepare(`SELECT MAX(sent_at) at FROM messages WHERE kind NOT IN ('reply','whatsapp')`).get().at ?? 0),
       routes: [
-        team('POST', '/jobs/:id/open', ({ user, params }) => openJob(b, params.id, user)),
-        team('POST', '/write', ({ user, body }) => { const r = openDraft(b, body.key, user); return r.error ? r : read(b, `m${r.id}`, user); }),
-        team('GET', '/emails/:ref', ({ user, params }) => read(b, params.ref, user)),
+        team('POST', '/jobs/:id/open', ({ user, params }) => wasOpened(b, openJob(b, params.id, user), user)),
+        team('POST', '/write', ({ user, body }) => { const r = openDraft(b, body.key, user); return r.error ? r : wasOpened(b, read(b, `m${r.id}`, user), user); }),
+        team('GET', '/emails/:ref', ({ user, params }) => wasOpened(b, read(b, params.ref, user), user)),
         team('POST', '/emails/:ref/save', ({ user, params, body }) => save(b, params.ref, body, user)),
         team('POST', '/emails/:ref/preview', ({ params, body }) => preview(b, params.ref, body.body)),
         team('POST', '/emails/:ref/approve', ({ user, params, body }) => yes(b, params.ref, body, user)),
@@ -38,6 +39,7 @@ export default {
         team('POST', '/replies/:id/send', ({ user, params, body }) => answer(b, params.id, body.body, user)),
         team('POST', '/replies/:id/label', ({ user, params, body }) => label(b, params.id, body.label, user)),
         team('POST', '/replies/:id/next', ({ user, params, body }) => next(b, params.id, body, user)),
+        team('POST', '/replies/:id/step-back', ({ user, params }) => stepBack(b, params.id, user)),
         team('GET', '/lists/:name', ({ user, params, query }) => list(b, params.name, query.q, user)),
         team('GET', '/results', () => results(b)),
         team('GET', '/status', () => status(b)),
@@ -52,7 +54,8 @@ export default {
         owner('POST', '/test-mode', ({ user }) => said(goTest(b, user), 'Test mode is on')),
       ],
       jobs: [{ name: 'close steps whose email has left', every: 60_000, run: () => { closeSteps(b); reopenReplies(b); } }],
-      claude: claude.list.map(t => ({ ...t, run: (args) => claude.call(t.name, args) })),
+      claude: claude.list.map(t => ({ ...t, run: (args, task) => claude.call(t.name, args, task) })),
+      agent: mailerAgent(b, claude),
     };
   },
 };

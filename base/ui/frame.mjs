@@ -1,4 +1,5 @@
 // The frame: the menu, the addresses, ctx, and keeping the person's place. Each page draws into its own <main>
+import * as drafts from './ask.mjs';
 import * as parts from './parts.mjs';
 import { PAGES, TOOL_IDS, address, inView, isPage, parse, settle, takes } from './address.mjs';
 import { barHtml, menuHtml, startOf } from './menu.mjs';
@@ -287,7 +288,7 @@ async function load() {
 
 async function boot() {
   ctx = {
-    name: document.querySelector('meta[name="app"]').content, parts, api, act, go, instead, menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
+    name: document.querySelector('meta[name="app"]').content, parts: { ...parts, ...drafts }, api, act, go, instead, menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
     reload: async () => { const s = await load(); if (s.error) return toast(s.error); await refresh(); loadScreens(); },
     setBrand(id) {
       ctx.brand = Number(id) || 0;

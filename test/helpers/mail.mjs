@@ -17,7 +17,8 @@ export function mailOffice({ live = true, only = found.filter(f => f.id === 'mai
   const start = () => { const tools = makeTools({ O: w.O, found: only, now: w.clock.now, outside: { mailer: box, resolver, readSite: async () => '', ...outside }, log: (...a) => said.push(a.join(' ')) }); return { tools, b: tools.base }; };
   const { b, tools } = start(); w.O.setSetting('sending', { live, liveSince: live ? MONDAY : null, testAddress: 'owner@media.example' }); w.O.setSetting('identity', IDENTITY); w.O.setSetting('inbox', { lastOkAt: MONDAY });
   const ask = async (as, method, p, body = {}) => { const r = await tools.answer(as, method, new URL('http://localhost/api/mailer' + p), async () => JSON.stringify(body)); return { code: r.code, ...r.data }; };
-  const get = (p, as = w.gita) => ask(as, 'GET', p), post = (p, body, as = w.gita) => ask(as, 'POST', p, body), undo = (r, as = w.gita) => b.undo.back(r.undo, as);
+  const get = (p, as = w.gita) => ask(as, 'GET', p), // an approval sends the words that stand on the page, so without others it gets those of the draft
+    onPage = (p) => { const id = /^\/emails\/m(\d+)\/approve$/.exec(p)?.[1], m = id && w.db.prepare('SELECT subject, body FROM messages WHERE id=?').get(id); return { ...m }; }, post = (p, body, as = w.gita) => ask(as, 'POST', p, { ...onPage(p), ...body }), undo = (r, as = w.gita) => b.undo.back(r.undo, as);
   const go = async (n = 1, gap = 10 * MIN) => { for (let i = 0; i < n; i++) { await b.email.run(); w.clock.add(gap); } }; // the app does this once a minute
   let n = 0; const person = (d = {}) => { n++; return w.add({ name: `Sample Studio ${n}`, phone: `90000 ${30000 + n}`, email: `studio${n}@sample${n}.example`, ...d }).id; };
   const contact = (id) => w.db.prepare(`SELECT id FROM customer_contacts WHERE customer_id=? AND kind='email'`).get(id).id;

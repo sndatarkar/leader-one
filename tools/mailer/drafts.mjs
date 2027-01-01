@@ -33,7 +33,7 @@ export function listEmails(O, tab, search = '', now = O.now()) {
 const noteOf = (O, m) => { const a = m.analysis_id && O.db.prepare('SELECT reason, facts_json FROM analyses WHERE id=?').get(m.analysis_id); return a ? { why: a.reason, ...JSON.parse(a.facts_json || '{}') } : null; };
 
 export function readEmail(O, id) {
-  const m = message(O, id); if (!m) return null; const n = noteOf(O, m);
+  const m = message(O, id); if (!m) return null; let n = noteOf(O, m); if (n?.rewrite && !n.why && !n.insight && !n.notes.length) n = null; // a person's own email, written again: it rests on nothing
   return { email: m, number: numberOf(m.kind), earlier: m.kind.startsWith('followup') ? earlier(O, m) : [], lead: findOf(O, m.lead_key), claude: n && { quotes: n.quotes || [], why: n.why || '', critique: n.critique || '', versions: n.versions || [], tier: n.tier || '', insight: n.insight || '', score: n.score ?? null, alternate: n.alternate_subject || '', notes: n.notes || [], ending: n.ending || '' } };
 }
 
@@ -58,7 +58,7 @@ export function saveDraft(O, id, { to, subject, body } = {}, user) {
   if (next[0].length > 200 || next[1].length > 300 || next[2].length > 10_000) return { error: 'This is too long.' };
   if (next[0] === m.to_email && next[1] === m.subject && next[2] === m.body) return { ok: true };
   if (!m.edited) O.log({ userId: user?.id, action: 'draft edited', leadKey: m.lead_key, detail: { message: m.id } });
-  O.db.prepare(`UPDATE messages SET to_email=?, subject=?, body=?, edited=1, status='draft' WHERE id=?`).run(...next, m.id);
+  O.db.prepare(`UPDATE messages SET to_email=?, subject=?, body=?, edited=1, status='draft', touched_at=COALESCE(touched_at,?) WHERE id=?`).run(...next, O.now(), m.id);
   return { ok: true };
 }
 
