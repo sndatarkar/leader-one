@@ -1,7 +1,8 @@
 // tools/mailer/claude.mjs — what the Claude app may do here: see who to write to, read about one business,
-// save a draft. It never sees an email address or phone number, and has no way to approve or send.
+// save a draft, and suggest an answer to a reply (answers.mjs). It never sees an email address or phone number, and has no way to approve or send.
 import { classifyWeb } from '../../base/web-kind.mjs';
 import { PLATFORM_PHRASE } from '../../base/pitch.mjs';
+import { answerTools } from './answers.mjs';
 import { checkText, shortName, withGoodbye, withPointers } from './compose.mjs';
 import { openDraft } from './drafts.mjs';
 import { earlier, followupsDue, openFollowup } from './followups.mjs';
@@ -101,7 +102,7 @@ const NOTE_WORDS = [8, 32];
 const OFFER = /\bthree (\w+ ){0,2}(things|notes|changes|points|ideas)\b/i;
 const APP_LINE = 'Leave out the line about three changes. The app adds it after the pointers.';
 const count = (t, re) => (t.match(re) || []).length;
-const OFFERS = /\b(mock-?ups?|audits?|prototypes?|(free|rough|quick|sample) (sample|picture|design|page|demo|draft|report|review)|sample of|picture of (how|your|that|the))\b/i;
+export const OFFERS = /\b(mock-?ups?|audits?|prototypes?|(free|rough|quick|sample) (sample|picture|design|page|demo|draft|report|review)|sample of|picture of (how|your|that|the))\b/i;
 const STUDIED = /\byour (web)?(site|page|listing)\b|\bi (saw|noticed|read|looked|found|see)\b|\breading your\b/i;
 const sentences = (b) => flat(b).split(/(?<=[.?])\s+/).filter(x => x.split(' ').length >= 7 && !OFFER.test(x)); // there are only so many ways to offer the notes
 
@@ -206,7 +207,9 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
   // the pointers in the emails they already got
   const given = (sent) => sent.flatMap(m => factsOf(m).notes || []);
 
+  const answers = answerTools(O);
   const run = {
+    ...answers.run,
     followups_to_write({ count: n = 3 }) {
       const rows = followupsDue(O, now()).slice(0, Math.min(5, Math.max(1, Math.trunc(n) || 3)));
       if (!rows.length) return { businesses: [], note: 'No follow-up is due.' };
@@ -290,5 +293,5 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
       return { saved: true, note: `It waits in ${NAME}, in Today and in Mailer. A person must approve it.` };
     },
   };
-  return { list: TOOLS, async call(name, args) { return run[name](args || {}); } };
+  return { list: [...TOOLS, ...answers.list], call: (name, args) => run[name](args || {}) }; // a save finishes at once. Only read_business gives a promise
 }

@@ -9,7 +9,7 @@ import { note } from '../../base/undo.mjs';
 import { neverContact, openDraft, readEmail, saveDraft, skipDraft } from './drafts.mjs';
 import { earlier, numberOf } from './followups.mjs';
 import { approve, canSend, settleUnsure, undoApprove } from './queue.mjs';
-import { brandOfReply, labelReply, readThread, sendReply } from './replies.mjs';
+import { brandOfReply, labelReply, readThread, sendReply, suggestionOf } from './replies.mjs';
 
 const GONE = { error: "Can't find that email." }, NO_REPLY = { error: "Can't find that reply." };
 const START = 'Hello,\n\n[Write your message here.]'; // it can't be approved like this
@@ -98,7 +98,7 @@ export function readReply(b, id, user) {
   // what we wrote to them from a step is part of the talk
   const more = [...(c && !r.test ? b.email.rows(['sent', 'unsure'], 1000) : []).filter(o => c.ids.includes(o.customer_id) && o.brand_id === own && !o.test), ...answersTo(b, r, 'waiting', 'sending', 'failed')].map(o => ({ from: 'us', id: `o${o.id}`, at: o.sent_at ?? o.approved_at, subject: o.subject, body: o.body, status: o.state === 'waiting' ? 'approved' : o.state, error: o.error })); // the words the screen knows
   return { ...ofBrand(b, own), kind: 'reply', id: r.id, from: r.from_email, test: !!r.test, label: r.label, at: r.received_at, customer: { ...person(c, t.lead), status: c?.brands[own]?.status ?? null }, brandId: own, said: r.body ?? '', subject: r.subject ?? '', handled: !!r.handled_at,
-    items: [...t.items.filter(x => (x.from === 'us' ? RAJMUDRA : brandOfReply(b, one(b, 'replies', x.id))) === own), ...more].sort((x, y) => x.at - y.at).map(({ from, id, at, subject, body, status = null, error = null }) => ({ from, id, at, subject, body, status, error })), draft: t.draft || (answersTo(b, r, 'back', 'failed')[0]?.body ?? ''), booking: t.booking, notes: t.notes, ending: t.ending, invite: t.invite,
+    items: [...t.items.filter(x => (x.from === 'us' ? RAJMUDRA : brandOfReply(b, one(b, 'replies', x.id))) === own), ...more].sort((x, y) => x.at - y.at).map(({ from, id, at, subject, body, status = null, error = null }) => ({ from, id, at, subject, body, status, error })), draft: t.draft || (answersTo(b, r, 'back', 'failed')[0]?.body ?? ''), booking: t.booking, notes: t.notes, ending: t.ending, invite: t.invite, suggestion: suggestionOf(b, r),
     next: r.test || r.label === 'stop' || c?.never ? [] : [brand.calls && 'call', 'sample', brand.quotes && 'quote'].filter(Boolean) };
 }
 
