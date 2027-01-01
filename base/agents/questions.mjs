@@ -9,7 +9,7 @@ import { isRunning } from './runs.mjs';
 const MOST = 1000, WAITS = 'q.closed_at IS NULL AND q.answered_at IS NULL';
 // Only about a thing that this run holds. { ok, person, said } or { error }. person: it is theirs now, and the agent is done with it
 export function ask(b, runId, { ref, question, customerId, leadKey }) {
-  const text = hidePeople(tidy(question, 300)); if (!text) return { error: 'Write your question.' };
+  const text = hidePeople(tidy(typeof question === 'string' ? question : '', 300)); if (!text) return { error: 'Write your question.' };
   return b.together(() => {
     const held = isRunning(b, runId) && sql(b, `SELECT tool FROM agent_work WHERE run_id=? AND ref=? AND state='taken'`).get(runId, ref); if (!held) return { error: 'This is not your work, or it is done already.' };
     const before = sql(b, 'SELECT answered_at FROM agent_questions WHERE tool=? AND ref=? AND closed_at IS NULL').all(held.tool, ref), who = about(b, { customerId, leadKey }); if (isBlocked(b, who)) return BLOCKED; if (before.some(q => !q.answered_at)) return { error: 'A person was asked about this already.' };
