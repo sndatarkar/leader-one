@@ -37,12 +37,22 @@ test('a fact needs to be rarely luck, and 100 on each side', () => {
   const no = compare(side(7, 100), side(2, 100)); assert.equal(no.fact, false); assert.equal(no.better, null); assert.match(no.says, /^Too early to know\. About \d+ more are needed on each side\.$/);
   const few = compare(side(40, 99), side(0, 500)); assert.ok(few.luck < 0.001); assert.equal(few.fact, false); assert.deepEqual(few.more, { first: 1, second: 0 }); assert.match(few.says, /About 1 more is needed on the first side\.$/); assert.equal(compare(side(40, 100), side(0, 500)).fact, true);
 });
+test('a page that looks all the time needs 1 in 100, and a test that looks once 5 in 100', () => {
+  const a = side(14, 200), b = side(4, 200), p = luck(a, b); assert.ok(p > 0.01 && p < 0.05);
+  for (const r of [compare(a, b), compare(a, b, {}), compare(a, b, { once: undefined })]) { assert.equal(r.fact, false, 'whoever forgets to say it gets the stricter one'); assert.ok(r.more.first > 0); } assert.equal(compare(a, b, { once: true }).fact, true);
+  assert.equal(compare(side(7, 100), side(2, 100), { once: true }).fact, false); assert.ok(compare(side(7, 100), side(2, 100), { once: true }).more.first < compare(side(7, 100), side(2, 100)).more.first);
+});
+test('looking again and again rarely makes luck a fact', () => {
+  let seed = 7, wrong = 0; const RUNS = 1000, odds = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }; // always the same numbers, so this test never changes its mind
+  for (let r = 0; r < RUNS; r++) { let x = 0, y = 0; for (let n = 1; n <= 1000; n++) { x += odds() < 0.05; y += odds() < 0.05; if (n >= 100 && n % 20 === 0 && luck(side(x, n), side(y, n)) < 0.05 && compare(side(x, n), side(y, n)).fact) { wrong++; break; } } }
+  assert.ok(wrong < RUNS * 0.05, `${wrong} of ${RUNS}`);
+});
 test('with that many more at the same rates it is a fact', () => {
   for (const [a, b] of [[side(7, 100), side(2, 100)], [side(3, 40), side(1, 60)], [side(30, 900), side(1, 100)], [side(2, 150), side(20, 700)], [side(5, 10), side(0, 10)]]) {
     const r = compare(a, b); assert.equal(r.fact, false); assert.ok(r.more.first + r.more.second > 0);
     const grow = (s, n) => side(Math.round(s.answered * (s.of + n) / s.of), s.of + n); assert.equal(compare(grow(a, r.more.first), grow(b, r.more.second)).fact, true, JSON.stringify([a, b, r]));
   }
-  const { more } = compare(side(7, 100), side(2, 100)); assert.ok(more.first <= 200, 'the design says 300 each would do'); assert.equal(more.first, more.second);
+  const { more } = compare(side(7, 100), side(2, 100)); assert.ok(more.first <= 200, `the design says 300 each would do, and not ${more.first + 100}`); assert.equal(more.first, more.second);
 });
 test('two that look the same give no number', () => {
   for (const [a, b] of [[side(5, 100), side(5, 100)], [side(0, 200), side(0, 200)], [side(0, 0), side(3, 100)], [side(501, 10_000), side(500, 10_000)]]) { const r = compare(a, b); assert.equal(r.fact, false); assert.equal(r.more, null); assert.match(r.says, /^Too early to know\./); }
