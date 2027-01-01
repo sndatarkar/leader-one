@@ -24,7 +24,7 @@ const BANNED = [
     एक्कावन्न एकावन्न बावन्न त्रेपन्न चोपन्न पंचावन्न छप्पन्न सत्तावन्न अठ्ठावन्न अट्ठावन्न अठावन्न एकोणसाठ एकोणसत्तर एकोणनव्वद उन्नासी
     हजार लाख कोटी दोनदा तीनदा तीनों चारों पांचों पाँचों सातों आठों दसों सवा सव्वा पौने पाऊण दर्जन टक्के टक्का`, CASE),
   // The ones base does have, with an ending or joined: "चारला", "दोनशेपर्यंत", "दोनतीन"
-  new RegExp(`${START}(?:दोन|तीन|चार|पाच|सहा|सात|आठ|नऊ|दहा|अकरा|बारा|तेरा|चौदा|पंधरा|सोळा|सतरा|अठरा|एकोणीस|वीस|चोवीस|पंचवीस|तीस|पन्नास|साठ|सत्तर|नव्वद|शंभर)+(?:शे)?${CASE}${END}`, 'u'),
+  new RegExp(`${START}(?:दोन|तीन|चार|पाच|सहा|सात|आठ|नऊ|दहा|अकरा|बारा|तेरा|चौदा|पंधरा|सोळा|सतरा|अठरा|एकोणीस|वीस|चोवीस|पंचवीस|तीस|पन्नास|साठ|सत्तर|नव्वद|शंभर)+(?:शे|[ेए]क)?${CASE}${END}`, 'u'),
   whole('साडे साढे पावणे दोघ तिघ चौघ टक्क्य टक्केवारी डझन', ANY), whole('twice thrice zero'),
   // Money
   whole('price pricing priced cost costing costly rupee rs inr paisa paise fee charge charged charging payment pay paid paying advance budget amount rate money gst tax taxes bill billing invoice dollar rupaye rupye rupaya hazar hazaar hajar muft', 's?'),
@@ -46,11 +46,12 @@ const BANNED = [
   whole('निश्चित सुनिश्चित यकीन नक्की खात्री आश्वासन', ANY), whole('वादा वादे वचन', CASE), whole('जरूर जरुर पक्की पक्के'), // not with endings: "जरूरत" is a need
   // "I will" and "we will" are in the ending of the verb
   new RegExp(`${START}${ANY}[ऊू][ंँ]ग[ाी]${END}`, 'u'),
-  // Hindi often leaves "we" out ("भेज देंगे"), so it is refused unless "आप" does it. "आपको" and "आप को" are no doer, and a later "हम" takes over. चाहेंगे is "would like to"
-  new RegExp(`(?<!${START}आप(?:लोग)?${END}(?!\\s+(?:सब\\s*|सभी\\s*)?(?:को|से|का|के|की|तक|पर|में)${END})(?:(?!${START}हम(?:लोग|सब)?${END})[^।.!?\\n])*)${START}(?!चाहे[ंँ]ग)${ANY}[ेएो][ंँ]ग[ेी]${END}`, 'u'),
+  // Hindi often leaves "we" out ("भेज देंगे"), so it is refused unless "आप" does it. "आपको" and "आप को" are no doer, and a later "हम" takes over. चाहेंगे is "would like to", and a verb right up to a "?" asks: "भेज देंगे, ठीक है?" doesn't
+  new RegExp(`${START}(?<!${START}आप(?:लोग)?${END}(?!\\s+(?:सब\\s*|सभी\\s*)?(?:को|से|का|के|की|तक|पर|में)${END})(?:(?!${START}हम(?:लोग|सब)?${END})[^।.!?\\n])*)(?!चाहे[ंँ]ग)${ANY}[ेएो][ंँ]ग[ेी]${END}(?![^।.!?\\n,]*\\?)`, 'u'),
+  new RegExp(`${START}(?:हम(?:लोग|सब)?|मैं)${END}[^।.!?\\n]*?(?<word>${START}${ANY}ने\\s*वाल[ेाी])\\s+ह(?:ैं|ू[ंँ])${END}`, 'u'), // "भेजने वाले हैं", about to send
   // After "मी" and "आम्ही". The words that are left out aren't verbs
   new RegExp(`${START}(?:मी|आम्ही)(?:च|ही)?${END}[^।.!?\\n]*?(?<word>${START}${ANY}णार)${END}`, 'u'),
-  new RegExp(`${START}मी(?:च|ही)?${END}[^।.!?\\n]*?(?<word>${START}(?!(?:नवीन|मशीन|जमीन|प्राचीन|रंगीन|शौकीन|तल्लीन|विलीन|अधीन|स्वाधीन|शालीन|मलीन|चीन|सीन|स्क्रीन|ग्रीन|क्लीन|रुटीन|कॅन्टीन|नमकीन|डिझाईन|डिजाईन|साईन|फाईन|${ANY}लाईन|पेन|ट्रेन|चेन|मेन)${END})${ANY}(?:ईन|ेन|[क-ह]ीन)च?)${END}`, 'u'),
+  new RegExp(`${START}मी(?:च|ही)?${END}[^।.!?\\n]*?(?<word>${START}(?!(?:नितीन|जतीन|नवीन|मशीन|जमीन|प्राचीन|रंगीन|शौकीन|तल्लीन|विलीन|अधीन|स्वाधीन|शालीन|मलीन|चीन|सीन|स्क्रीन|ग्रीन|क्लीन|रुटीन|कॅन्टीन|नमकीन|डिझाईन|डिजाईन|साईन|फाईन|${ANY}लाईन|पेन|ट्रेन|चेन|मेन)${END})${ANY}(?:ईन|ेन|[क-ह]ीन)च?)${END}`, 'u'),
   // "करू शकतो" is "can", "करू इच्छितो" is "would like to", "करू का" and "करू?" ask
   new RegExp(`${START}आम्ही(?:च|ही)?${END}[^।.!?\\n]*?(?<word>${START}(?!(?:सुरू|चालू|लागू|वस्तू|बाजू|मेनू|हळू|हळूहळू|भाऊ|बंधू|हेतू|गुरू|हिंदू|लघू|धातू)च?${END})${ANY}[ूऊ]च?)${END}(?!\\s*\\?|\\s+(?:शक|इच्छ|का${END}))`, 'u'),
 ];
@@ -65,6 +66,7 @@ const banned = (text) => {
 const SITE = /[a-z0-9-]\.[a-z]{2,}/i; // also the ones LINK doesn't know, such as sample.shop
 const SIGNED = /\n\s*(सादर|भवदीय|धन्यवाद|आपला|आपली|आपका|आपकी)[\s,]*\n[^\n]{0,60}$/; // as SIGN_OFF, in Hindi and Marathi
 
+const TOO_LONG = 'Write 3 to 90 words, in at most 1,000 letters.';
 function wrongText(text) {
   const n = countWords(text);
   if (n < 3 || n > 90) return `Write 3 to 90 words. This has ${n}.`;
@@ -76,7 +78,7 @@ function wrongText(text) {
   if (guilt) return `Take out "${guilt}". Don't make them feel guilty.`;
   const word = banned(text);
   if (word) return `Take out "${word}". Name no price, day, month, time or promise. If they ask about one, set must_check.`;
-  const push = pushy(text.replace(/\bfeel free to (?=(ask|write|call|reply)\b)/gi, '')); // an invitation, not a gift
+  const push = pushy(text.replace(/\bfeel free to (?=(ask|write|call|reply|tell|contact|share|send)\b)/gi, '')); // an invitation, not a gift
   if (push) return `Take out "${push}". No hurry, offer or boasting.`;
   return noise(text) || null;
 }
@@ -85,6 +87,9 @@ function wrongText(text) {
 export function wrongAnswer({ text, english, language }, theySaid) {
   if (!LANGUAGES.includes(language)) return 'The language is mr, hi or en.';
   const own = String(text ?? ''), meaning = String(english ?? '');
+  // Before any pattern runs: on a long text without spaces they take minutes
+  if (own.length > 1000) return TOO_LONG;
+  if (language !== 'en' && meaning.length > 1000) return `English meaning: ${TOO_LONG}`;
   const letters = (s, lang) => inScript(s, lang) && !/[^\P{L}\p{Script=Latin}\p{Script=Devanagari}]/u.test(s); // in a third script no word would be checked
   if (!letters(own, language)) return language === 'en' ? 'Write English in English letters.' : 'Write Hindi and Marathi in Devanagari letters.';
   if (language === 'en' && inScript(theySaid, 'mr')) return 'They wrote in Hindi or Marathi. Answer in their language.';

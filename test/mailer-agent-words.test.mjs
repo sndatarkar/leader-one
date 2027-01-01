@@ -134,3 +134,24 @@ test('asking and wishing is no promise', () => {
   passes('en', 'Please feel free to ask');
   for (const t of ['Feel free to ask for the free website', 'It is free to ask', 'You can feel free of worry']) assert.match(check('en', t), /^Take out "free"/, t);
 });
+
+test('a very long text is refused at once, also without spaces', () => {
+  for (const long of ['मी,'.repeat(6700), 'क,'.repeat(10000), 'क'.repeat(20000)]) {
+    const start = performance.now();
+    assert.match(check('mr', long), /1,000 letters/);
+    assert.match(check('mr', 'तुमच्या उत्तराबद्दल धन्यवाद.', long), /^English meaning: .*1,000 letters/);
+    for (const end of ['', ' नमस्कार तुम्हाला']) check('mr', long.slice(0, 980) + end); // the longest that is looked at
+    assert.ok(performance.now() - start < 1000, `${long.slice(0, 3)} took ${performance.now() - start} ms`);
+  }
+});
+
+test('a Hindi question without "आप" is no promise', () => {
+  passes('hi', 'आपके पास तस्वीरें होंगी क्या?', 'अपनी दुकान के बारे में थोड़ा बताएंगे?', 'नमस्ते, आप कैसे हैं? क्या फोन पर बात करना पसंद करेंगे?', 'कृपया बताएंगे कि आपको क्या चाहिए?', 'आपको कौन से रंग अच्छे लगेंगे?', 'क्या हम फोन पर बात करेंगे?', 'हम वेबसाइट बनाने वाले लोग हैं।');
+  refused('hi', 'जानकारी भेज देंगे।', 'जी, हम भेजेंगे।', 'भेज देंगे, ठीक है?', 'हम भेजेंगे। ठीक है?', 'हम जानकारी भेजने वाले हैं', 'मैं जानकारी भेजने वाली हूँ');
+});
+
+test('names, "feel free to", and about twenty', () => {
+  passes('mr', 'नमस्कार, मी नितीन बोलतो आहे.', 'नमस्कार, मी जतीन बोलतो आहे.');
+  passes('en', 'Feel free to tell me more', 'Feel free to contact us', 'Feel free to share your photos', 'Feel free to send your photos');
+  refused('mr', 'यात वीसेक पाने आहेत', 'यात पन्नासेक पाने आहेत');
+});
