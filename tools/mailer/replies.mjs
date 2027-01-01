@@ -38,7 +38,8 @@ export function reachable(O, user, only = null) {
 // What Claude suggests for a reply, or null. The sentence about checking is added here, so one the owner changes is right everywhere
 export function suggestionOf(O, r) {
   if (r.handled_at || r.test || ['auto', 'stop'].includes(r.label)) return null;
-  const s = O.db.prepare('SELECT * FROM mailer_suggestions WHERE reply_id=?').get(r.id); if (!s || !reachable(O, null, r.lead_key)(r.lead_key, r.from_email, findOf(O, r.lead_key))) return null;
+  const s = O.db.prepare('SELECT * FROM mailer_suggestions WHERE reply_id=?').get(r.id); if (!s) return null;
+  const may = reachable(O, null, r.lead_key); if (!may(r.lead_key, r.from_email, findOf(O, r.lead_key))) return null;
   const whole = (text, language) => (text && s.must_check ? withCheck(text, language) : text);
   return s.none_why ? { none: s.none_why } : { text: whole(s.text, s.language), english: whole(s.english, 'en'), language: s.language, next: s.next };
 }

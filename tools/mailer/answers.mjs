@@ -12,9 +12,19 @@ import { LANGUAGES, wrongAnswer } from './words.mjs';
 
 // The whole team reads the suggestion, so it rests only on what the whole team may see. Nothing of Prospector's
 const TEAM = { id: -1, role: 'gtm_engineer', active: 1 };
-const COUNT = 5, TALK = 8, LONG = 3000;
+const COUNT = 5, TALK = 8, LONG = 3000, SAID = 5000;
 const GONE = { error: 'This reply is not waiting for a suggestion any more. Leave it out.' };
-const hide = (s) => (s == null ? null : hidePeople(s));
+
+// Customers write numbers and addresses in ways the base's hidePeople doesn't know: odd spaces and dashes, two lines, "asha at example dot com".
+// It hides too much rather than too little. A name is tried once, from its start, and every gap has a limit, so a long text stays quick
+const bare = (s) => String(s ?? '').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, ''); // letters nobody can see
+const NUMBER = /\p{Nd}(?:[\s\p{Pd}\u2212.,/()[\]{}+]*\p{Nd}){9,}/gu;
+const NAME = '(?<![\\p{L}\\p{M}\\p{N}._%+-])[\\p{L}\\p{M}\\p{N}._%+-]+', PART = '[\\p{L}\\p{M}\\p{N}_-]{1,63}', IN = '\\s{0,9}[[({<]\\s{0,3}', OUT = '\\s{0,3}[\\])}>]\\s{0,9}';
+const DOT = `(?:${IN}dot${OUT}|\\s{1,9}dot\\s{1,9})`, TIGHT = '\\.(?=[\\p{L}\\p{N}])';
+const SIGN = new RegExp(`${NAME}(?:\\s{0,9}@\\s{0,9}|${IN}(?:at|@)${OUT})${PART}(?:(?:${DOT}|${TIGHT}|\\s{1,9}\\.\\s{0,9}|\\.\\s{1,9}(?=(?:com|net|org|in|co)(?!\\p{L})))${PART})+`, 'giu');
+// "look at our shop. Come" is no address, so after the plain word "at" there must be a "dot" in words or a known ending
+const WORD = new RegExp(`${NAME}\\s{1,9}at(?:\\s{1,9}the\\s{1,9}rate)?\\s{1,9}${PART}(?:${TIGHT}${PART}){0,4}?(?:${DOT}${PART}|(?:\\s{0,9}\\.\\s{0,9}(?:com|net|org)|\\.(?:in|co|io|app|dev|info|biz))(?!\\p{L}))(?:(?:${DOT}|${TIGHT})${PART})*`, 'giu');
+const hide = (s) => (s == null ? null : hidePeople(bare(s).replace(SIGN, '[email]').replace(WORD, '[email]').replace(NUMBER, '[phone]')));
 
 const RULES = (city) => `You suggest answers to people who replied to an email from a small company${city ? ` in ${city}` : ''}. A person reads your answer, changes it and sends it, or writes their own. You only write.
 
@@ -55,14 +65,14 @@ export function answerTools(b) {
   function shown(row) {
     const r = readReply(b, row.id, TEAM), c = r.customer;
     const talk = r.items.filter(x => x.from === 'them' || !['failed', 'cancelled'].includes(x.status)).slice(-TALK); // what never reached them was never said
-    return { id: r.id, name: hide(c.name), type: hide(c.kind), area: hide(c.area), language: hide(c.id && customerOf(b, c.id, TEAM)?.language), subject: hide(r.subject), they_said: hide(r.said),
-      the_talk: talk.map(x => ({ from: x.from, text: hidePeople(x.body).slice(0, LONG) })), next_steps_allowed: r.next }; // hidden first: half a phone number isn't found
+    return { id: r.id, name: hide(c.name), type: hide(c.kind), area: hide(c.area), language: hide(c.id && customerOf(b, c.id, TEAM)?.language), subject: hide(r.subject), they_said: hide(r.said).slice(0, SAID),
+      the_talk: talk.map(x => ({ from: x.from, text: (hide(x.body) ?? '').slice(0, LONG) })), next_steps_allowed: r.next }; // hidden first: half a phone number isn't found
   }
   const run = {
     replies_to_answer({ count }) {
-      const n = Number.isInteger(count) ? Math.min(10, Math.max(1, count)) : COUNT, all = waitingReplies(b), set = (k) => hidePeople(b.getSetting(k, ''));
+      const n = Number.isInteger(count) ? Math.min(10, Math.max(1, count)) : COUNT, all = waitingReplies(b), set = (k) => hide(b.getSetting(k, ''));
       if (!all.length) return { replies: [], note: 'No reply waits for a suggestion.' };
-      return { rules: RULES(brandOf(b, RAJMUDRA)?.city), writing_samples: set('voice') || 'None yet.', we_are: hidePeople(b.getSetting('identity', {}).legalName), our_services: set('services') || 'Websites', our_past_work: set('proof') || 'None written down.',
+      return { rules: RULES(brandOf(b, RAJMUDRA)?.city), writing_samples: set('voice') || 'None yet.', we_are: hide(b.getSetting('identity', {}).legalName ?? ''), our_services: set('services') || 'Websites', our_past_work: set('proof') || 'None written down.',
         replies: all.slice(0, n).map(shown), more: Math.max(0, all.length - n) };
     },
     save_answer: (a) => together(b, () => {
@@ -76,7 +86,7 @@ export function answerTools(b) {
       if (typeof a.answer_needed !== 'boolean') return { error: 'answer_needed must be true or false.' };
       if (!a.answer_needed) {
         const none = typeof a.reason === 'string' ? a.reason.trim() : '';
-        return none.length < 3 || none.length > 300 || hidePeople(none) !== none ? { error: 'Say in reason why no answer is needed, in 3 to 300 letters, without a phone number or email address.' } : save({ none });
+        return none.length < 3 || none.length > 300 || hide(none) !== bare(none) ? { error: 'Say in reason why no answer is needed, in 3 to 300 letters, without a phone number or email address.' } : save({ none });
       }
       if (a.must_check != null && typeof a.must_check !== 'boolean') return { error: 'must_check must be true or false.' };
       const clean = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim(), { language } = a, words = clean(a.text), english = clean(a.english);

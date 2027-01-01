@@ -43,6 +43,8 @@ test('not offered, and not saved', async () => {
     automatic: [{ label: 'auto' }], stop: [{ label: 'stop' }], test: [{ test: 1 }], answered: [{}, (w, r) => w.post(`/replies/${r.id}/send`, { body: 'Yes' })], 'marked as done': [{}, (w, r) => w.post(`/replies/${r.id}/label`, { label: 'done' })],
     'blocked customer': [{}, (w, r) => w.b.dnc.block(r.customer, 'Asked us', w.gita)], 'blocked number': [{ lead: { phone: '90000 55555' } }, (w) => w.db.exec(`INSERT INTO dnc (phone) VALUES ('9000055555')`)], 'blocked in SQL': [{}, never], 'not a fit': [{}, (w, r) => w.db.prepare('UPDATE gmaps_leads SET not_fit_at=1 WHERE key=?').run(r.key)],
     'another brand': [{}, (w, r) => { const email = w.db.prepare('SELECT email e FROM gmaps_leads WHERE key=?').get(r.key).e, id = w.db.prepare(`INSERT INTO emails_out (tool,ref,customer_id,contact_id,to_email,brand_id,subject,body,approved_by,approved_at,leave_at,sent_at,state) VALUES ('mailer','x',?,?,?,2,'Hi','Hello',1,1,1,1,'sent')`).run(r.customer, w.contact(r.customer), email).lastInsertRowid; w.db.prepare('UPDATE replies SET email_id=? WHERE id=?').run(id, r.id); }],
+    "only the sender's address": [{}, (w, r) => { w.db.prepare(`UPDATE replies SET from_email='other@elsewhere.example' WHERE id=?`).run(r.id); w.db.exec(`INSERT INTO dnc (email) VALUES ('other@elsewhere.example')`); assert.equal(w.db.prepare('SELECT never_at n FROM customers WHERE id=?').get(r.customer).n, null); }],
+    "only Prospector's entry": [{ lead: { website: 'https://demo.example', email: 'me@demo.example' } }, (w, r) => { const id = w.prospect('demo.example'); w.b.customers.fill(); const own = w.of('prospector', id); assert.notEqual(own, r.customer); never(w, { customer: own }); w.db.prepare('UPDATE customers SET never_at=NULL WHERE id=?').run(r.customer); /* the database marks both, so this is the code's own check */ assert.deepEqual([own, r.customer].map(id => !!w.db.prepare('SELECT never_at n FROM customers WHERE id=?').get(id).n), [true, false]); }],
     'an answer taken back': [{}, async (w, r) => w.undo(await w.post(`/replies/${r.id}/send`, { body: 'Yes' }))], 'an answer that failed': [{}, own('failed')],
   };
   for (const [name, [d, then]] of Object.entries(cases)) {
@@ -59,6 +61,23 @@ test('no number and no address reaches Claude, wherever it stands', async () => 
   const P = '90000 10001 and ९०००० १०००१ and asha@example.com', w = mailOffice(), r = reply(w, { lead: { name: `Demo ${P}`, category: `Kind ${P}`, locality: `Area ${P}` }, subject: `Subject ${P}`, body: `Said ${P} ${'x'.repeat(2000)} ${'y'.repeat(900)} ${P}` });
   w.db.prepare('UPDATE messages SET body=? WHERE lead_key=?').run(`Ours ${P}`, r.key); w.O.setSetting('identity', { legalName: `We ${P}` }); for (const k of ['services', 'proof', 'voice']) w.O.setSetting(k, `${k} ${P}`);
   const got = await list(w), all = JSON.stringify(got); for (const word of ['Demo', 'Kind', 'Area', 'Subject', 'Said', 'Ours', 'We', 'services', 'proof', 'voice']) assert.ok(all.includes(`${word} [`), word); assert.doesNotMatch(all, /90000|10001|०|asha@|example\.com/);
+});
+const ODD = ['90000\u00a010001', '90000\u202f10001', '90000\u201110001', '90000\u201310001', '90000 \u2014 10001', '90000\u221210001', '९००००\u2011१०००१', '९००००\u00a0१०००१', '90000\n10001', '90000\r\n  10001', '90000/10001', '90000,10001', '+91-90000 10001', '(+91) 90000.10001', '9 0 0 0 0 1 0 0 0 1', '90000\u200b10001', '9\u200d0000 1000\u20601',
+  'asha @ example . com', 'asha at example dot com', 'asha[at]example[dot]com', 'asha (at) example (dot) com', 'asha at example.com', 'asha@example dot com', 'asha at the rate example dot com', 'ASHA AT EXAMPLE DOT COM', 'asha@\nexample.com', 'asha\u200b@example.com', 'asha@example.com'], LEAK = /\d{4}|[०-९]{4}|9 0 0|asha|example/i;
+test('nor one written in an odd way, in any text', async () => {
+  for (const odd of ODD) {
+    const w = mailOffice(), r = reply(w, { lead: { name: `Demo ${odd} x` }, subject: `On ${odd} x`, body: `Write to ${odd} soon` }); w.db.prepare('UPDATE messages SET body=? WHERE lead_key=?').run(`Ours ${odd} x`, r.key); w.O.setSetting('identity', { legalName: `We ${odd} x` }); for (const k of ['services', 'proof', 'voice']) w.O.setSetting(k, `${k} ${odd} x`);
+    const { rules, ...got } = await list(w); assert.ok(rules); assert.doesNotMatch(JSON.stringify(got), LEAK, JSON.stringify(odd)); assert.match(got.replies[0].they_said, /^Write .*soon$/s, odd);
+    assert.match((await save(w, r.id, { answer_needed: false, reason: `They say ${odd} only` })).error ?? 'SAVED', /reason/, JSON.stringify(odd));
+  }
+});
+test('ordinary words stay as they are, and a long text is quick', async () => {
+  for (const body of ['Come and look at our shop. We open at 10.30.', 'Here since 1998, 12,000 smiles, 440022', 'We are at home.Please write. I work at home. In the evening I read', 'दुकान १९९८ पासून आहे, ४४००२२', 'Meet me @ 5 or look at it']) { const w = mailOffice(); reply(w, { body }); assert.equal((await list(w)).replies[0].they_said, body); }
+  const w = mailOffice(), r = reply(w); assert.equal((await save(w, r.id, { answer_needed: false, reason: 'त्यांनी फक्त "दुसऱ्या, र\u094d\u200dया" असे लिहिले' })).saved, true, 'a joiner is no phone number');
+  for (const part of ['1 ', '1', ' ', 'a', 'a at ', 'a@', 'a.', '- ', 'a dot ', 'a@a.', '[at]', '1' + ' '.repeat(999), 'at ' + ' '.repeat(99)]) { const w = mailOffice(); reply(w, { body: part.repeat(Math.ceil(20_000 / part.length)) }); const from = performance.now(); await list(w); assert.ok(performance.now() - from < 1000, JSON.stringify(part.slice(0, 9))); }
+});
+test('their words are cut at 5,000 letters, after hiding', async () => {
+  const w = mailOffice(); reply(w, { body: `${'x'.repeat(4990)} 90000 10001 ${'y'.repeat(500)}` }); const { they_said } = (await list(w)).replies[0]; assert.equal(they_said.length, 5000); assert.match(they_said, /x \[phone\] y$/);
 });
 test('what only Prospector knows stays there', async () => {
   const w = mailOffice(), r = reply(w, { lead: { website: 'https://demo.example', email: 'me@demo.example' } }); w.prospect('demo.example', { first_name: 'Secretname' }); w.b.customers.fill(); const all = JSON.stringify(await list(w)); assert.match(all, /Demo Hair/); assert.doesNotMatch(all, /Secretname|coaching|screenshot/); assert.equal((await save(w, r.id)).saved, true);
