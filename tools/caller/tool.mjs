@@ -1,6 +1,6 @@
 // Caller: who to call next, what to say, what happened. What the parts of a tool are: ARCHITECTURE.md, "A tool describes itself".
 import { countLine, dial, job, jobs, numbers, saveResult } from './calls.mjs';
-import { callerTools } from './claude.mjs';
+import { callerAgent, callerTools } from './claude.mjs';
 import { changes, saveSettings, showSettings } from './db.mjs';
 import { carryOn } from './pace.mjs';
 
@@ -22,6 +22,7 @@ export default {
       ],
       jobs: [],
       claude: callerTools(b),
+      agent: callerAgent(b),
     };
   },
 };
