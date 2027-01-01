@@ -50,25 +50,26 @@ const LOOKS = [9, 13, 17];
 export const lookDue = (now) => { const day = dayStart(now), all = [-DAY, 0, DAY].flatMap(d => LOOKS.map(h => day + d + h * HOUR)); return { last: all.filter(t => t <= now).at(-1), next: all.find(t => t > now) }; };
 
 // What is clearly off: [{ id, text }], in words made by code. plan: the one in force, or null. done: { calls, samples, quotes } since the plan began.
-// back: what workBack said. kinds: see kindsOf
-// Behind: at least 2 fewer than should be done by now, and under three quarters of it. So one call less is never "behind"
+// back: what workBack said. kinds: see kindsOf. days: the weekdays on which people call. reached: the goal is, and then nothing is off
+// Behind: at least 2 fewer than should be done by now, and under three quarters of it. Only calling days that are over count, so nothing is behind on the first day
 export const PLANNED = ['calls', 'samples', 'quotes'];
-export function offOf({ plan, done, back, kinds, now }) {
-  const off = [];
-  if (back?.can === false) off.push({ id: 'goal', text: back.says });
+export function offOf({ plan, done, back, kinds, now, days = [1, 2, 3, 4, 5, 6], reached = false }) {
+  const off = []; if (reached) return off;
+  if (back?.can === false) off.push({ id: 'goal', text: back.says, guess: onGuess(back) });
   if (plan) {
-    const part = Math.min(1, Math.max(0, (now - plan.from) / (plan.to - plan.from)));
+    const all = []; for (let t = plan.from; t < plan.to; t += DAY) if (days.includes(new Date(t + IST).getUTCDay())) all.push(t); const part = all.length ? all.filter(t => t + DAY <= now).length / all.length : 0;
     for (const k of PLANNED) { const due = Math.floor(plan[k] * part); if (due - done[k] >= 2 && done[k] < due * 0.75) off.push({ id: k, text: `Behind on ${k}: ${done[k]} of the ${plan[k]} in this plan are done, and ${due} should be by now.` }); }
     const emails = (group) => plan.lines.filter(l => l.group === group).reduce((n, l) => n + l.emails, 0);
-    for (const k of kinds) if (k.fact && (k.better ? !emails(k.group) : emails(k.group))) off.push({ id: `kind ${k.group}`, text: `${k.group}: ${k.answered} of ${k.of} answered, and ${k.others.answered} of ${k.others.of} of all others. ${k.better ? 'The plan writes to none of them.' : `The plan writes ${many(emails(k.group), ['email', 'emails'])} to them.`}` });
+    for (const k of kinds) if (k.fact && (k.better ? k.canPlan && !emails(k.group) : emails(k.group))) off.push({ id: `kind ${k.group}`, text: `${k.group}: ${k.answered} of ${k.of} answered, and ${k.others.answered} of ${k.others.of} of all others. ${k.better ? 'The plan writes to none of them.' : `The plan writes ${many(emails(k.group), ['email', 'emails'])} to them.`}` });
   }
   return off;
 }
+const onGuess = (back) => Object.values(back.rates ?? {}).some(r => r?.guess);
 export const behindOn = (off) => PLANNED.filter(k => off.some(o => o.id === k));
 
 // The evening message: at most two lines, only numbers
 export function eveningLines({ goal, have, off, proposals, now }) {
-  const behind = behindOn(off ?? []), how = !goal || isOver(goal, now) ? '' : off?.some(o => o.id === 'goal') ? " It can't be reached like this." : behind.length ? ` Behind on ${list(behind)}.` : '';
+  const behind = behindOn(off ?? []), far = off?.find(o => o.id === 'goal'), how = !goal || isOver(goal, now) ? '' : have >= goal.n ? ' It is reached.' : far ? ` It can't be reached like this${far.guess ? ' (a guess)' : ''}.` : behind.length ? ` Behind on ${list(behind)}.` : '';
   return [...(goal ? [`Goal: ${have} of ${many(goal.n, STEPS[goal.what].words)}, ${leftWords(goal, now).toLowerCase()}.${how}`] : []), ...(proposals ? [`${proposals === 1 ? '1 proposal waits' : `${proposals} proposals wait`}.`] : [])];
 }
 
@@ -86,6 +87,9 @@ export function planChanges(was, is) {
   for (const [k, name] of [['calls', 'Calls'], ['samples', 'Samples'], ['quotes', 'Quotes'], ['lowestScore', 'Lowest score']]) if (was?.[k] !== is[k]) out.push({ what: name, was: was ? String(was[k]) : null, is: String(is[k]) });
   return out;
 }
+
+// Why another plan is proposed: what is off, and what would change. Code writes it, from what code counted
+export const reasonOf = (off, changes) => `${off.join(' ')} This plan would change: ${changes.map(c => `${c.what}, ${c.is === null ? 'taken out' : c.was === null ? `new: ${c.is}` : `${c.is} instead of ${c.was}`}`).join('; ')}.`;
 
 // ---------- the agents ----------
 // What each does by itself, what it asks, and what is always a person's. kinds: the work whose drafts people decide about, by the name the tool gives it

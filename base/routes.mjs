@@ -42,7 +42,7 @@ export function baseRoutes(b, tools) {
     return b.agents.putBack(c.id, user, { now: d.fields, write: () => put(old), undo: () => (printOf(d.rewrite.read(c.ref)?.fields) === printOf(old) ? put(d.fields, { runId: d.runId ?? null, agent: d.agent ?? null }) : bad("This can't be undone, because it was changed again since.")) });
   }
   const named = ({ customerId, leadKey, ...x }, user) => { const c = customerId ? b.customers.get(customerId, user) : null; return { ...x, toolName: tools.nameOf(x.tool), name: c?.name ?? null, customerId: c?.id ?? null }; }; // Leader's key stays here
-  const questionsOf = (user) => b.agents.questions(user).filter(q => tools.opens(user, q.tool) && sees(q.customerId, user)).map(q => named(q, user)), proposalsOf = (user) => b.agents.proposals().filter(p => tools.opens(user, p.tool)).map(p => named(p, user));
+  const questionsOf = (user) => b.agents.questions(user).filter(q => tools.opens(user, q.tool) && sees(q.customerId, user)).map(q => named(q, user)), proposalsOf = (user) => b.agents.proposals().filter(p => tools.opens(user, p.tool) && sees(p.customerId, user)).map(p => named(p, user));
   return [
     team('GET', '/start', ({ user }) => {
       const all = list(b, user), count = (id) => all.filter(c => c.brands[id]).length;
@@ -128,7 +128,7 @@ export function baseRoutes(b, tools) {
     team('GET', '/agents/questions', ({ user }) => ({ questions: questionsOf(user) })),
     team('POST', '/agents/questions/:id/answer', ({ user, params, body }) => (questionsOf(user).some(q => q.id === Number(params.id)) ? b.agents.answerQuestion(params.id, body.text, user) : bad("Can't find that question. It may be answered already."))),
     owner('GET', '/agents/proposals', ({ user }) => ({ proposals: proposalsOf(user) })),
-    owner('POST', '/agents/proposals/:id/answer', ({ user, params, body }) => { const p = b.agents.proposal(params.id); return !p || !tools.opens(user, p.tool) ? bad("Can't find that proposal.") : b.agents.answer(p.id, body.yes, user); }),
+    owner('POST', '/agents/proposals/:id/answer', ({ user, params, body }) => { const p = b.agents.proposal(params.id); return !p || !tools.opens(user, p.tool) || !sees(p.customerId, user) ? bad("Can't find that proposal.") : b.agents.answer(p.id, body.yes, user); }),
     owner('GET', '/briefing', ({ user }) => ({ now: b.now(), ...briefing({ jobs: tools.today(user), questions: questionsOf(user), proposals: proposalsOf(user), now: b.now() }) })),
 
     owner('GET', '/never', ({ user }) => {

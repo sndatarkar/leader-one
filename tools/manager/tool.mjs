@@ -23,36 +23,37 @@ const notes = (b, agents) => b.brands.all().map(x => ({ id: x.id, name: x.name, 
 export default {
   id: 'manager', name: 'Manager', group: 'lead', job: 'Turns your goal into work for the team, and says when something must change', access: 'owner', needs: [], takes: [], changes,
   start(b) {
-    const owner = (method, path, run) => ({ method, path, who: 'owner', run }), off = () => b.getSetting('toolsOff', []).includes('manager');
-    b.agents.carry.goal = ({ content, brandId }, user) => (off() ? { error: 'Switch the Manager on first.' } : setGoal(b, { ...content, brandId }, user));
-    // Without those about a tool that this person may not open, also when they are an owner
-    const proposals = (user) => { const closed = closedTo(b.db, user); return b.agents.proposals().filter(p => !closed.includes(p.tool)); };
+    const owner = (method, path, run) => ({ method, path, who: 'owner', run }), OTHER = { error: 'Another plan is in force now. Load this page again.' };
+    b.agents.carry.goal = ({ content, brandId }, user) => setGoal(b, { ...content, brandId }, user); // while the Manager is off the base refuses a yes
+    // Without those about a tool or a customer that this person may not see, also when they are an owner
+    const proposals = (user) => { const closed = closedTo(b.db, user); return b.agents.proposals().filter(p => !closed.includes(p.tool) && (p.customerId === null || b.customers.get(p.customerId, user))); };
     // What the owner has to do here. A proposal waits for a yes. Without a plan nobody knows what this week is for
     function today(user) {
       const now = b.now(), brand = goalBrand(b), goal = brand && goalNow(b, brand.id), own = (id, title, line) => ({ id, type: 'plan', brandId: brand.id, title, line, dueAt: now, when: 'day' });
       return [...proposals(user).map(p => ({ id: `proposal-${p.id}`, type: 'proposal', brandId: p.brandId, customerId: p.customerId, title: proposalTitle(p), line: p.tool === 'manager' ? 'The Manager proposes it' : 'An agent proposes it', dueAt: p.madeAt, when: 'day', approve: true })),
-        ...(goal && isOver(goal, now) ? [own('goal-over', 'The day of your goal has come', goalWords(goal, haveOf(b, goal)))] : goal && !b.agents.planNow(brand.id) ? [own('no-plan', 'There is no plan for these days', leftWords(goal, now))] : [])];
+        ...(goal && isOver(goal, now) ? [own('goal-over', 'The day of your goal has come', goalWords(goal, haveOf(b, goal)))] : goal && !b.agents.planNow(brand.id) && haveOf(b, goal) < goal.n ? [own('no-plan', 'There is no plan for these days', leftWords(goal, now))] : [])];
     }
     function evening(user) {
       const brand = goalBrand(b), goal = brand && goalNow(b, brand.id), x = goal ? numbers(b) : null;
       return eveningLines({ goal, have: x?.have, off: x?.off, proposals: proposals(user).length, now: b.now() });
     }
+    const agents = (user) => WRITERS.filter(a => !closedTo(b.db, user).includes(a)); // whose page this person may read and write
     return {
       today, evening,
       routes: [
         owner('GET', '/room', () => { const l = lastLook(b); return { now: b.now(), decisions: decisions(b), permissions: permissions(b), lookedAt: l?.at ?? null, nextLook: lookDue(b.now()).next }; }),
         owner('GET', '/plan', () => ({ ...numbers(b), groups: KINDS, lookedAt: lastLook(b)?.at ?? null, nextLook: lookDue(b.now()).next })),
         owner('GET', '/way', ({ query }) => way(b, Number(query.brand) || null)),
-        owner('GET', '/notes', () => ({ brands: notes(b, WRITERS) })),
+        owner('GET', '/notes', ({ user }) => ({ brands: notes(b, agents(user)) })),
         owner('GET', '/proposals/:id', ({ user, params }) => { const { leadKey, ...p } = proposals(user).find(x => x.id === Number(params.id)) ?? {}; return p.id ? { ...p, name: p.customerId ? b.customers.get(p.customerId, user)?.name ?? null : null, now: p.brandId ? b.agents.planNow(p.brandId) : null, brand: b.brands.own(p.brandId)?.name ?? null } : { error: "Can't find that proposal. It may be answered already." }; }),
         owner('POST', '/goal', ({ user, body }) => setGoal(b, body, user)),
-        owner('POST', '/goal/end', ({ user, body }) => endGoal(b, body.brandId, user)),
+        owner('POST', '/goal/end', ({ user, body }) => endGoal(b, body.brandId, body.id, user)),
         owner('POST', '/plan', ({ user, body }) => {
           if (Number(body.brandId) !== goalBrand(b)?.id) return { error: "This brand can't have a plan for now." };
-          const r = b.agents.putPlan({ ...body, brandId: Number(body.brandId) }, user); if (r.ok) { const now = b.agents.planNow(Number(body.brandId)); if (now) keepPlan(b, now); } return r;
+          return b.agents.putPlan({ ...body, brandId: Number(body.brandId), planId: body.planId ?? null }, user); // planId: the one that was on the screen
         }),
-        owner('POST', '/plan/end', ({ user, body }) => b.agents.endPlan(Number(body.brandId), '', user)),
-        owner('POST', '/notes', ({ user, body }) => (body.agent !== '' && !WRITERS.includes(body.agent) ? { error: 'There is no page for this agent.' } : b.agents.notebook.save(Number(body.brandId), body.agent, body.text, user))),
+        owner('POST', '/plan/end', ({ user, body }) => { const now = b.agents.planNow(Number(body.brandId)); if (now && now.id !== body.id) return OTHER; const r = b.agents.endPlan(Number(body.brandId), '', user); if (r.ok && now) keepPlan(b, now); return r; }),
+        owner('POST', '/notes', ({ user, body }) => (body.agent !== '' && !agents(user).includes(body.agent) ? { error: 'There is no page for this agent.' } : b.agents.notebook.save(Number(body.brandId), body.agent, body.text, user))),
         owner('POST', '/permissions/:id/end', ({ user, params }) => grants.end(b, params.id, 'Taken back by the owner', user)),
       ],
       jobs: [{ name: 'look at the numbers', every: 300_000, run: () => look(b) }],

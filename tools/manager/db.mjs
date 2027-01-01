@@ -34,7 +34,8 @@ export function setGoal(b, d, user) {
     b.log({ userId: user.id, action: 'goal set', detail: { id, brand: brand.id } }); return { ok: true, id, said: 'The goal is set' };
   }, () => { if (openRow(b, brand.id)?.id !== id) return CHANGED; b.db.prepare('DELETE FROM manager_goals WHERE id=?').run(id); if (had) reopen(b, had); });
 }
-export function endGoal(b, brandId, user) {
-  const no = notOwner(b, user); if (no) return no; const r = openRow(b, brandId); if (!r) return { error: 'There is no goal.' };
+// id: the goal that the person saw
+export function endGoal(b, brandId, id, user) {
+  const no = notOwner(b, user); if (no) return no; const r = openRow(b, brandId); if (!r) return { error: 'There is no goal.' }; if (r.id !== id) return { error: 'Another goal was set meanwhile. Load this page again.' };
   return b.undo.around(user, () => { endRow(b, r, user); b.log({ userId: user.id, action: 'goal ended', detail: { id: r.id, brand: r.brand_id } }); return { ok: true, said: 'The goal is taken back' }; }, () => { if (openRow(b, r.brand_id)) return CHANGED; reopen(b, r); });
 }
