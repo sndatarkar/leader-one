@@ -108,6 +108,37 @@ test('a sign-off is refused, because Socket adds it', () => {
   assert.equal(check({ body: 'Hello,\n\nDo you open on Sunday? This is Asha from Sample Media, based in Nagpur.' }), null); assert.match(check({ body: 'Do you open on Sunday?\nAsha' }), /sign-off/);
 });
 
+// refused when Claude brings it, fine when it stood in the letter
+const onlyWhenItStood = (re, ...lines) => { refused(re, ...lines); for (const l of lines) assert.equal(say(l, stood(l)), null, l); };
+test('more made-up meetings', () => {
+  onlyWhenItStood(/has to be true/, 'I was at your clinic yesterday.', 'I stopped at your clinic.', 'I sat in your waiting room.', 'My cousin is your patient.', 'A friend recommended you.', 'मी तुमच्या क्लिनिकला भेट दिली.', 'मैं आपके क्लिनिक आया था।');
+  passes('मी तुमच्या वेबसाइटला भेट दिली.', 'मैं आपके क्लिनिक नहीं आया था।', 'Ask patients who liked the visit to recommend you.');
+});
+test('more that is not ready', () => {
+  onlyWhenItStood(/nothing ready/, 'I already made the new page.', 'I have built a new homepage for you.', 'The new design is ready.', 'Here is a draft of the page.', 'I recorded a video for you.');
+  passes('We built a website for a clinic in Nagpur.', 'We have made websites for clinics.', 'Once the new page is ready, tell Google.', 'Record a short video of the chair.', 'Here is one idea for your page.');
+});
+test('more hurry, guilt and gifts', () => {
+  onlyWhenItStood(/^Take out "/, 'Reply by Friday.', 'Last few slots left.', 'Act fast.', 'Tell me ASAP.', 'Offer ends Sunday.', 'Do it before someone else does.', 'I am yet to hear from you.', 'I wrote to you twice already.', 'It costs nothing.', 'No charge.', 'The first page is on us.');
+  passes('Do you open on Sunday?', 'I wrote to you about the chair.', 'Parents may decide on us or you.', 'Callers want an answer before they leave home.');
+});
+test('more sign-offs, and an address in words', () => {
+  for (const end of ['धन्यवाद,\nआशा', 'आपला,\nआशा', 'Yours truly', 'Yours sincerely,\nA. Demo']) { const body = `${OPENING}\n\n${end}`; assert.match(check({ body }) || 'PASSED', /sign-off/, end); assert.equal(check({ body }, { before: { subject: '', body } }), null, end); }
+  onlyWhenItStood(/email address/, 'Write to asha at example dot com.'); assert.match(say('Write to ravi at example dot com.', stood('Write to asha at example dot com.')) || 'PASSED', /email address/);
+  passes('Parents look at the first page.', 'धन्यवाद, तुमची वेबसाइट छान आहे.');
+});
+test('a wording that Claude suggests may stand in quotation marks, what they say must be theirs', () => {
+  passes('Add a button that says "Book a visit".', 'A heading such as "Nervous children are welcome" would help.', 'Say "We are gentle with children" at the top.', 'You could write "Parking behind the clinic" there.', 'Add a line to your page that says "Ask us anything".', 'Use a title such as "Gentle care for children".', 'Add the line "Ask us anything".', 'Add a button, such as ‘Book a visit’.');
+  refused(/quotation marks/, 'Your page says "We have lasers".', 'You say "We have lasers".', 'Your page has a line that says "We have lasers".', 'Move the line "We have lasers" up.', 'Put it higher, because your page says "We have lasers".', 'Patients say "We love them".', 'Add this, because patients say "We love them".', 'Your heading "We have lasers" is good.');
+  refused(/"5"/, 'Add a button that says "Save 5 today".');
+  assert.equal(check({ body: 'Hello,\n- Add a button that says "Book a visit"\n- Put up a sign that says "Park here"' }), null);
+});
+test('the points of a letter may be counted, as a list or as paragraphs', () => {
+  const [a, , c] = NOTES.map(n => n.note), two = ['I have two small suggestions.', 'Here are two quick changes.', 'These are two of the changes I noted.'], letter = (line, ...rest) => check({ body: ['Hello,', line, ...rest].join('\n\n') }, { before: { subject: 'x', body: TODAY } });
+  for (const line of two) { assert.equal(letter(line, `1. ${a}`, `2. ${c}`), null, line); assert.equal(letter(line, a, c), null, line); assert.match(letter(line, `1. ${a}`) || 'PASSED', /"two"/, line); }
+  assert.match(letter('I have five small suggestions.', a, c) || 'PASSED', /"five"/); assert.match(letter('You have two doctors.', a, c) || 'PASSED', /"two"/);
+});
+
 test('the pointers in a letter, with the quote only when the words are the same', () => {
   const list = (...lines) => pointersIn([OPENING, ...lines, 'Would that help?'].join('\n\n'), NOTES), [a, b, c] = NOTES;
   assert.deepEqual(pointersIn(TODAY, NOTES), NOTES); assert.deepEqual(list(`1. ${c.note}`, `2. ${a.note}`), [c, a], 'another order, and only two'); assert.deepEqual(list(`- ${a.note}\n- ${b.note}`), [a, b]); assert.deepEqual(list(`1) ${a.note.toUpperCase()}`)[0].quote, Q);

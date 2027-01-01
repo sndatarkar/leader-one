@@ -69,7 +69,7 @@ const banned = (text) => {
   return (t.match(new RegExp(`${L}+`, 'gu')) || []).find(w => madeUpNumber(w, [])) ?? text.match(MAY)?.[0];
 };
 const SITE = /[a-z0-9-]\.[a-z]{2,}/i; // also the ones LINK doesn't know, such as sample.shop
-const SIGNED = /\n\s*(सादर|भवदीय|धन्यवाद|आपला|आपली|आपका|आपकी)[\s,]*\n[^\n]{0,60}$/; // as SIGN_OFF, in Hindi and Marathi
+export const SIGNED = /\n\s*(सादर|भवदीय|धन्यवाद|आपला|आपली|आपका|आपकी)[\s,]*\n[^\n]{0,60}$/; // as SIGN_OFF, in Hindi and Marathi
 
 const TOO_LONG = 'Write 3 to 90 words, in at most 1,000 letters.';
 function wrongText(text) {
