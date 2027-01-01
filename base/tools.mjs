@@ -277,7 +277,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     if (!on) agents.toolOff(id, user); // off means off: what its agent is doing ends too
     parts(t); return { ok: true };
   }
-  own.parts = { routes: baseRoutes(base, { menu, able, today, notes, running: runningNow, switchTool, nameOf: (id) => all.find(t => t.id === id)?.name ?? id }) };
+  own.parts = { routes: baseRoutes(base, { menu, able, today, notes, running: runningNow, switchTool, agents, nameOf: (id) => all.find(t => t.id === id)?.name ?? id }) };
 
   return { base, answer, runJobs, claude, agents, today, menu, screen, switchTool,
     list: () => all.map(t => ({ id: t.id, name: t.name, on: isOn(t.id), why: t.why || null })) };

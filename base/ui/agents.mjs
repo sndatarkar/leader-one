@@ -1,0 +1,103 @@
+// Settings, Agents: what each agent does now, how to hold it back, and what came of its last runs. For the owner only.
+import { esc, icon, mod, own, btn, field, fieldError, waiting, wrong, empty, ask, toast, day, time, when } from './parts.mjs';
+
+const MINUTE = 60_000, NEEDS = {
+  'signed-out': ['Claude Code is signed out.', 'Open a terminal, type claude, then /login.'],
+  missing: ["Claude Code isn't on this PC.", 'Install it and sign in once.'],
+  key: ['Claude Code would use a paid key, so nothing starts.', 'Open a terminal, type claude, then /login, and choose your Claude plan.'],
+};
+export const needs = (why) => NEEDS[why] ?? NEEDS['signed-out'];
+const soFar = (ms) => { const n = Math.floor(ms / MINUTE); return n < 1 ? 'less than a minute' : `${n} ${n === 1 ? 'minute' : 'minutes'}`; };
+export const workLine = (r, now) => `${r.things} ${r.says ?? (r.things === 1 ? 'thing' : 'things')}, for ${soFar(now - r.since)}`;
+
+// ---------- what is shown (pure) ----------
+// [icon, sentence, kind]
+export function stateLine(a, now) {
+  const at = (ts) => when(ts, 'at', now).replace('Tomorrow', 'tomorrow');
+  switch (a.state) {
+    case 'working': return ['Edit', `Working: ${workLine(a, now)}`, 'ok'];
+    case 'off': return ['Close', 'Off'];
+    case 'needs you': { const [what, fix] = needs(a.why); return ['Warning', `Needs you: ${what} ${fix} Then press Look again.`, 'late']; }
+    case 'paused': return a.why === 'Paused by hand.' ? ['Lock', 'Paused. Nothing starts until you resume it.'] : ['Warning', `Paused. ${a.why} Press Resume to try again.`, 'late'];
+    case 'restart needed': return ['Warning', 'The app was updated. Close its window and start it again.', 'warn'];
+    case 'resting': return ['Time', a.why === 'offline' ? `No connection. Tries again at ${at(a.until)}` : a.why === 'plan-limit' ? `The limit of your Claude plan is reached. Looks again at ${at(a.until)}`
+      : a.why === 'agent-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} runs` : a.why === 'day-limit' ? `Resting until tomorrow: all agents together had their ${a.of} runs` : `Resting until ${at(a.until)}`];
+    default: return a.waiting ? ['Time', `Starts soon: ${a.waiting} ${a.waiting === 1 ? 'thing waits' : 'things wait'}`] : ['Done', 'Nothing to do'];
+  }
+}
+function buttons(a) {
+  const one = (text, act, kind) => btn(text, { a: act, v: a.tool, kind, more: `aria-label="${esc(`${text}: ${a.name}`)}"` }), pause = one('Pause', 'pause');
+  if (a.state === 'off') return ''; if (a.state === 'working') return one('Stop', 'stop') + pause;
+  if (a.state === 'needs you') return one('Look again', 'look-again', 'go'); if (a.state === 'paused') return one('Resume', 'resume', 'go');
+  return (a.state === 'nothing to do' || ['hours', 'offline'].includes(a.why) ? one('Run now', 'run') : '') + pause;
+}
+export function topHtml(a, now) {
+  const [pic, text, kind = ''] = stateLine(a, now);
+  return `${mod(a.tool, 32, a.state !== 'working')}<div class="g"><h3 tabindex="-1">${esc(a.name)}</h3><p class="ag-now ${kind}">${icon(pic)}<span>${esc(text)}</span></p><p class="s">${esc(a.job)}</p>${a.state === 'off' ? '' : `<p class="s n">${a.runs} of ${a.most} ${a.most === 1 ? 'run' : 'runs'} today</p>`}`
+    + `${a.state === 'working' ? '<p class="s">Stop ends this run, and what it held waits until tomorrow. Other waiting work may still start. Pause holds everything.</p>' : ''}<div class="fl">${buttons(a)}</div></div><label class="tog"><input type="checkbox" role="switch" data-a="switch" data-v="${esc(a.tool)}" aria-label="${esc(`${a.name}'s agent`)}"${a.state === 'off' ? '' : ' checked'}></label>`;
+}
+const MODELS = [['sonnet', 'Sonnet, uses less of your plan'], ['opus', 'Opus, thinks longer and uses more']];
+export const formHtml = (a) => `<form novalidate data-form="${esc(a.tool)}">${field({ id: `runs-${a.tool}`, label: 'Runs a day', type: 'number', value: a.most, help: 'From 1 to 30. One run does a few things and uses a part of your Claude plan.', more: 'min="1" max="30" step="1" inputmode="numeric"' })}${field({ id: `model-${a.tool}`, label: 'Claude model', value: a.model, options: MODELS })}${field({ id: `rules-${a.tool}`, label: 'Extra rules', type: 'textarea', value: a.rules, help: 'In your own words, such as "Be short". They are added to the rules of the tool. Phone numbers and email addresses are taken out.', more: 'maxlength="2000" rows="4"' })}<button type="submit" class="btn">Save</button></form>`;
+export const agentHtml = (a, now) => `<section class="ag" style="${own(a.tool)}"><div class="ag-top" data-top="${esc(a.tool)}">${topHtml(a, now)}</div><details><summary>How it works<span class="sr">: ${esc(a.name)}</span></summary>${formHtml(a)}</details></section>`;
+export const mayPause = (agents) => agents.some(a => !['off', 'paused'].includes(a.state));
+const INTRO = 'They start by themselves when there is work. They write, and never call, send or approve. Pause holds an agent until you resume it.';
+
+// A refusal is written for Claude, and ends with what Claude should do
+const plain = (note) => String(note).replace(/ Leave it out\.$/, '');
+export function runLine(r) {
+  const done = r.saved ? `${r.saved} done` : '', what = r.says ? `${r.says[0].toUpperCase()}${r.says.slice(1)}: ` : '', stop = (text) => `${text}${/[.!?]$/.test(text) ? '' : '.'}${done ? ` ${done} before that.` : ''}`;
+  if (r.state === 'running') return `${what}working now`; if (r.state === 'failed') return stop(`Failed: ${r.error ?? 'nobody knows why'}`); if (r.state === 'stopped') return stop(r.error ?? 'Stopped');
+  return what + ([done, r.left ? `${r.left} left${r.note ? `: ${plain(r.note)}` : ''}` : ''].filter(Boolean).join(', ') || 'nothing done');
+}
+// No customer's name stands here. It is looked up when the run is opened
+export const runHtml = (r, now) => `<details data-run="${Number(r.id)}"><summary><time class="n">${day(r.startedAt) === day(now) ? '' : `${esc(day(r.startedAt, now))}, `}${esc(time(r.startedAt))}</time> <b>${esc(r.name)}</b> <span>${esc(runLine(r))}</span></summary><div data-what></div></details>`;
+export const runsHtml = (runs, now) => `<h3>Last runs</h3>${runs.map(r => runHtml(r, now)).join('') || '<p class="s">No runs yet.</p>'}`;
+const CAME = { saved: ['Done', 'Done'], left: ['Info', 'Left'], back: ['Undo', 'Waits again'], taken: ['Edit', 'Being done'] };
+export function oneHtml(r) {
+  const things = r.things.map(x => { const [pic, word] = CAME[x.state] ?? ['Info', x.state]; return `<li>${icon(pic)}<span>${x.customerId ? `<a class="lnk" href="/customers/${Number(x.customerId)}">${esc(x.name)}</a>` : 'Not on the list any more'}: ${esc(word)}${x.note ? `. ${esc(plain(x.note))}` : ''}</span></li>`; }).join('');
+  return `<p class="s">${r.byHand ? 'Started by hand' : 'Started by itself'}${r.endedAt ? `, took ${soFar(r.endedAt - r.startedAt)}` : ''}.</p><ul>${things}</ul>${r.said ? `<p class="s">Claude's last words: ${esc(r.said)}</p>` : ''}`;
+}
+
+// ---------- the page ----------
+export async function show(box, ctx) {
+  let data, asked = 0;
+  const cards = () => `<p class="s">${INTRO}</p><p data-all>${mayPause(data.agents) ? btn('Pause all', { a: 'pause-all' }) : ''}</p>${data.agents.map(a => agentHtml(a, Date.now())).join('') || empty('off', 'No agent here', 'Switch on a tool that has one, such as Caller, in Tools.')}<div class="ag-runs" data-runs></div>`;
+  // Only what changed is drawn again, so a form that is open keeps what was typed, and the cursor stays
+  function put(el, html) {
+    if (!el || el.was === html) return; const at = el.contains(document.activeElement) ? document.activeElement : null, key = at?.dataset.a; const first = el.was === undefined; el.was = html; if (first && el.innerHTML) return; el.innerHTML = html;
+    if (at) (el.querySelector(key ? `[data-a="${key}"]` : 'h3') ?? el.querySelector('h3') ?? box.closest('.work')?.querySelector('h2'))?.focus({ preventScroll: true });
+  }
+  function update() {
+    const now = Date.now(); put(box.querySelector('[data-all]'), mayPause(data.agents) ? btn('Pause all', { a: 'pause-all' }) : '');
+    for (const a of data.agents) put(box.querySelector(`[data-top="${a.tool}"]`), topHtml(a, now));
+    const list = box.querySelector('[data-runs]'), html = runsHtml(data.runs, now), open = [...list.querySelectorAll('details[open]')].map(d => d.dataset.run), on = list.contains(document.activeElement) ? document.activeElement.closest('[data-run]')?.dataset.run : null; if (list.was === html) return;
+    list.innerHTML = list.was = html; for (const id of open) { const d = list.querySelector(`[data-run="${id}"]`); if (d) d.open = true; } if (on) list.querySelector(`[data-run="${on}"] summary`)?.focus({ preventScroll: true });
+  }
+  const same = (r) => r.agents.map(a => a.tool).join() === data?.agents.map(a => a.tool).join();
+  async function look(first) {
+    const mine = ++asked, stop = first ? waiting(box) : () => {}, r = await ctx.api('agents'); stop(); if (mine !== asked || !box.isConnected) return;
+    if (r.error) { if (first) box.innerHTML = wrong(r.error); return; } // the next look tries again
+    const draw = first || !same(r); data = r; if (draw) box.innerHTML = cards(); update();
+  }
+  async function send(path, body, said) { const r = await ctx.api(`agents/${path}`, body); toast(r.error || said || r.said); if (!r.error) await look(); return r; }
+  const turnOn = (a) => ask({ title: `Turn on ${a.name}'s agent?`, yes: 'Turn on',
+    body: `<p>Open your Claude account and look under usage. Extra paid use must be off, or an agent could cost money.</p><p><a class="lnk" href="https://claude.ai/settings/usage" target="_blank" rel="noopener noreferrer">Open my Claude account</a></p><label class="ck"><input type="checkbox" id="paid-off"><span>Extra paid use is off</span></label>`,
+    onYes: async (form) => { if (!form.querySelector('#paid-off').checked) return 'Look at your Claude account first, then tick the box.'; const r = await ctx.api(`agents/${a.tool}/on`, { on: true, paidOff: true }); if (r.error) return r.error; toast(`${a.name}'s agent is on`); await look(); } });
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-a]'), a = b && data?.agents.find(x => x.tool === b.dataset.v); if (!b || b.disabled) return; const act = b.dataset.a;
+    if (act === 'again') return look(true);
+    if (act === 'switch') { if (!a) return; if (a.state === 'off') { e.preventDefault(); return turnOn(a); } b.disabled = true; const r = await send(`${a.tool}/on`, { on: false }, `${a.name}'s agent is off`); if (r.error) b.checked = true; b.disabled = false; return; }
+    b.disabled = true; try { await send(['stop', 'pause-all', 'look-again'].includes(act) ? act : `${a.tool}/${act}`, {}); } finally { b.disabled = false; if (document.activeElement === document.body) (b.isConnected ? b : b.dataset.v ? box.querySelector(`[data-top="${b.dataset.v}"] h3`) : box.closest('.work')?.querySelector('h2'))?.focus({ preventScroll: true }); }
+  };
+  box.onsubmit = async (e) => {
+    e.preventDefault(); const form = e.target, tool = form.dataset.form, go = form.querySelector('[type=submit]'), at = (x) => form.querySelector(`[id="${x}-${tool}"]`); if (go.disabled) return;
+    const runs = Number(at('runs').value), ok = Number.isInteger(runs) && runs >= 1 && runs <= 30; fieldError(form, `rules-${tool}`, ''); fieldError(form, `runs-${tool}`, ok ? '' : 'Write a whole number from 1 to 30.'); if (!ok) return;
+    go.disabled = true; const r = await ctx.api(`agents/${tool}/settings`, { runs, model: at('model').value, rules: at('rules').value }); go.disabled = false; if (document.activeElement === document.body) go.focus();
+    if (r.error) return fieldError(form, `rules-${tool}`, r.error); toast(r.said); await look(); const a = data.agents.find(x => x.tool === tool); if (a && at('rules')) at('rules').value = a.rules; // without what was taken out
+  };
+  box.addEventListener('toggle', async (e) => {
+    const d = e.target, id = d.dataset?.run; if (!id || !d.open) return; const r = await ctx.api(`agents/runs/${Number(id)}`), at = d.querySelector('[data-what]'); at.innerHTML = r.error ? `<p class="s">${esc(r.error)}</p>` : oneHtml(r);
+  }, true);
+  await look(true);
+  const timer = setInterval(() => { if (!box.isConnected) return clearInterval(timer); if (document.visibilityState === 'visible') look(); }, 10_000);
+}
