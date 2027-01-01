@@ -308,14 +308,16 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - Jobs are listed in `tool.mjs`. The base runs them, one run of each at a time, and records the result in `job_runs`. One failure doesn't stop the others.
 - A job may be late or skipped, because PCs sleep. It looks at what is due now, not at how often it ran.
 - Heavy work goes through `base.busy`, because the PC has little memory.
-- **The agents are all off** until the owner turns one on, and says that extra paid use is off in the Claude account. No screen or route does that yet.
+- **No screen or route reaches the agents yet.** Turning on, Run now, Stop, Pause, Resume and the limits exist only as functions in `base/agents/agents.mjs`.
+- **The agents are all off** until the owner turns one on, and says that extra paid use is off in the Claude account.
 - An agent works Monday to Saturday, 8:30 to 18:30, unless its kind of work says otherwise. It starts when nothing new came for 2 minutes, or 4 minutes after the first thing. So ten calls added in a row are one or two runs.
 - **Limits:** 12 runs a day for each agent, which the owner can set from 1 to 30, and 60 a day in all. Run now obeys these too, but not the hours or the gathering.
 - **Pauses:** three failed runs in a row pause that agent, with the reason. Signed out, Claude Code not found, or a key in use pauses all that are on. After the limit of the Claude plan, all rest for an hour. When the code on the disk is newer than the app, nothing starts until the app is restarted.
 - **The agents look every 10 seconds, but ask each tool for work at most once a minute,** because with many customers `work()` takes long and holds up the app. In between, the look goes by what it last heard. Right before a run starts it asks anew, so nothing that was done or blocked meanwhile is taken. Run now asks at once, and so does the next look after an agent is turned on or resumed, or its hours begin.
 - `MAIL_OFF=1` and `CHECKS_OFF=1` keep a test copy from sending or visiting websites. New jobs that reach the internet obey the same kind of switch.
-- `AGENTS_OFF=1` keeps the app from looking, so no agent starts by itself. Tests and the practice app have it. `TRY_AGENTS=1 npm run try` takes it away and turns on Caller's agent there, which uses the owner's Claude plan.
-- `AGENT_PROGRAM` puts a stand-in in place of Claude Code: a JSON list with the full path of a program and its first arguments. Only the practice app (`PRACTICE=1`) reads it, and a wrong one stops it.
+- `AGENTS_OFF=1` keeps the app from looking, and from finding Claude Code. So no agent starts, also not with Run now. Tests and the practice app have it. `TRY_AGENTS=1 npm run try` takes it away and turns on Caller's agent there, which uses the owner's Claude plan.
+- `AGENT_PROGRAM` puts a stand-in in place of Claude Code: a JSON list with the full path of a program and its first arguments. Only the practice app (`PRACTICE=1`) reads it, and a wrong or empty one stops it.
+- **No test can start the real Claude:** in a test, and in an app that it starts (under `node --test`, or through `startApp()`), `findProgram()` in `base/agents/program.mjs` finds none. Only a stand-in that the test passes itself runs.
 
 ## Backup and going back
 

@@ -142,18 +142,12 @@ Two tools need it, so it is in the base: `base/agents/`. Names below are **(my c
 
 ### A tool describes its agent
 
-`start(base)` returns one more optional part, because `work()` needs the base:
+`start(base)` returns one more optional part, because `work()` needs the base.
 
-```js
-agent: {
-  job: 'Writes follow-ups, first emails and suggested answers',
-  kinds: [{ id: 'followup', says: 'Follow-ups due', actions: ['followups_to_write', 'save_followup'], most: 5, counts: true,
-            work() { return [{ ref: 'f:<lead key>:2', dueAt }]; } }],   // what waits now, first things first. Only reads
-}
-```
+The built form, with every field, is in [ARCHITECTURE.md](../../../ARCHITECTURE.md), "A tool describes itself".
 
 - `work()` leaves out what is blocked, stopped, edited by a person or already written. It uses the functions that fill Claude's lists today, not new ones.
-- A kind with `counts: true` counts towards the day's drafts.
+- Counting towards the day's drafts is not built yet.
 - A `ref` holds ids only, never a name, a number or an address.
 - A tool without `agent` works as before. A tool that is off has no agent.
 
@@ -171,13 +165,13 @@ The settings of each agent are in the table `agents`. Its hours are in the kind 
 
 ### One run
 
-1. The base looks every 10 seconds, and at once after a comment. It asks: agents on, not paused, in hours, under the limit, no run going, code of the app the same as on disk.
+1. The base looks every 10 seconds, and at once after a comment. It asks: agents on, not paused, in hours, under the limit, no run going, code of the app the same as on disk. It asks each tool for work at most once a minute, and once more right before a run starts.
 2. In one step it writes the run and its `taken` rows. Whoever comes second is refused by the database.
 3. It starts `claude.exe` itself, never through a shell, in an empty folder, with a short list of environment variables and without any key:
    `-p --restricted --strict-mcp-config --mcp-config <ours> --tools "" --allowedTools <this kind's actions> --permission-mode dontAsk --disable-slash-commands --no-session-persistence --model <model> --system-prompt <short role> --output-format stream-json --verbose`, and the task on stdin.
 4. The connection is `claude-connector.mjs` with `AGENT_RUN=<id>`. With that it **offers only this kind's actions, lists only this run's things, and refuses any other id.** It checks at every call that the run is still going, so a run that was stopped can't save.
 5. When something is saved, its row becomes `saved` in the same step.
-6. At the end, what is still `taken` becomes `left`, with the last refusal as the reason.
+6. At the end, what is still `taken` becomes `left`, with the last refusal as the reason. It becomes `back` when the end says nothing about the work: a person or the closing app ended the run, the plan's limit was reached, or Claude Code was signed out, missing or used a key.
 
 - **Time:** 15 minutes at most, then it is ended **(my call)**. Stop ends it at once. What was saved stays.
 - **A start after a crash:** a run still marked `running` becomes `stopped`, and its work is free again.
