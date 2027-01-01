@@ -188,7 +188,7 @@ export function workHtml(j, st, env) {
   const all = boxes(P, j, st, now), put = id => wrap(id, all[id]);
   h += `<form novalidate class="po" data-f="words" style="margin-top:18px">`;
   h += put('box-did') + promised + put('box-next');
-  h += `<div id="rp-claude">${claudeHtml(P, j)}</div><div id="rp-claim">${claimHtml(P, j, st)}</div>`;
+  h += `</form><div class="po" style="margin:18px 0"><div id="rp-claude">${claudeHtml(P, j)}</div><div id="rp-claim">${claimHtml(P, j, st)}</div></div><form novalidate class="po">`; // what somebody asks for is a form of its own, and one can't stand inside another
   h += fold(st, 'other', 'Other numbers', put('box-extras'));
   if (j.numbers) h += fold(st, 'typed', 'Type a number yourself', put('box-nums'), j.numbers.rating.now.value != null);
   h += `</form><h3 style="margin-top:22px">The page</h3>${sheet}<h3 style="margin-top:22px">Who gets it</h3><div class="po">${j.byHand ? `<p>${esc(j.why)}</p>` : put('box-to') + fold(st, 'email', 'The email', j.may.write ? put('box-subject') + put('box-body') : `<div class="paper">${put('box-subject')}${put('box-body')}</div>`) + put('test')}</div><p class="s" style="margin-top:14px"><small>If a number falls, the report shows that too.</small></p>`;
