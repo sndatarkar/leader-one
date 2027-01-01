@@ -26,14 +26,15 @@ export function summary(jobs) {
   return [...shown.map(({ w, list, n }) => { const names = list.map(j => j.name); return count(n, w) + (n <= NAMED && names.every(Boolean) && new Set(names).size === n ? ` (${names.join(', ')})` : ''); }), ...(rest ? [`${rest} more`] : [])].join(', ');
 }
 
-// The evening message. jobs: with group and dueAt. health: what is watched. told: ids of faults the owner heard about and that were not over
-export function evening({ jobs, health, told, now, name }) {
+// The evening message. jobs: with group and dueAt. health: what is watched. told: ids of faults the owner heard about and that were not over. team: lines of the tools themselves, which go first when there is no room
+export function evening({ jobs, health, told, now, name, team = [] }) {
   const tomorrow = dayStart(now) + DAY, of = (g) => jobs.filter(j => j.group === g), late = of('late'), approve = of('approve'), today = of('today'), next = of('later').filter(j => j.dueAt >= tomorrow && j.dueAt < tomorrow + DAY);
   const is = (state) => health.filter(h => h.state === state), broken = is('broken'), unknown = is('not checked'), works = is('works'), back = works.filter(h => told.includes(h.id)), n = total([...late, ...approve, ...today]) + broken.length, names = (list) => list.map(h => h.name).join(', ');
   const lines = [...(late.length ? [`Late: ${summary(late)}.`] : []), ...(approve.length ? [`Waiting for your approval: ${summary(approve)}.`] : []), ...(today.length ? [`Still open today: ${summary(today)}.`] : [])];
   if (!lines.length) lines.push('Nothing waits for you.'); if (next.length) lines.push(`Tomorrow: ${summary(next)}.`);
   const after = [...(unknown.length ? [`Not checked: ${names(unknown)}. Look in ${name}.`] : []), ...(back.length ? [`Working again: ${names(back)}.`] : []), ...(works.length > back.length && (n || unknown.length) ? [`Working: ${names(works.filter(h => !back.includes(h)))}.`] : [])], room = LINES - lines.length - after.length;
   const shown = broken.length > room ? broken.slice(0, room - 1) : broken; lines.push(...shown.map(h => `Not working: ${h.name}. ${h.fix ?? ''}`.trim()), ...(broken.length > shown.length ? [`And ${broken.length - shown.length} more that don't work. Look in ${name}.`] : []), ...after);
+  lines.push(...team.slice(0, Math.max(0, LINES - lines.length)));
   return { subject: n ? `${name} needs you: ${n} ${n === 1 ? 'thing' : 'things'}` : unknown.length ? `${name}: nothing waits, but not everything was checked` : `${name}: nothing waits for you`, text: lines.join('\n') };
 }
 // The short one in the morning: only what has a time before noon. Null when there is nothing

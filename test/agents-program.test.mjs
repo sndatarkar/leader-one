@@ -43,6 +43,10 @@ test('it gets no key and nothing of ours', async (t) => {
   assert.deepEqual(args, ['-p', '--restricted', '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { socket: { command: process.execPath, args: [CONNECTOR], env: { DB_FILE: '', POSTER_OFFLINE: '1' } } } }), '--tools', '', '--allowedTools', 'mcp__socket__calls_to_prepare,mcp__socket__save_call_notes',
     '--permission-mode', 'dontAsk', '--disable-slash-commands', '--no-session-persistence', '--model', 'sonnet', '--system-prompt', ASK.system, '--output-format', 'stream-json', '--verbose']);
 });
+test('the web is added only with web: true, and nothing else changes', async () => {
+  const argsOf = async (d) => JSON.parse((await begin('env', d).done).said).args, plain = await argsOf({}), web = await argsOf({ web: true }); for (const odd of [false, 1, 'yes', null]) assert.deepEqual(await argsOf({ web: odd }), plain); const at = plain.indexOf('--tools');
+  assert.equal(web[at + 1], 'WebSearch,WebFetch'); assert.equal(web[at + 3], `${plain[at + 3]},WebSearch,WebFetch`); assert.deepEqual(web.filter((_, i) => ![at + 1, at + 3].includes(i)), plain.filter((_, i) => ![at + 1, at + 3].includes(i)));
+});
 test('a whole run through the real connector, and a refused save does not fail it', async () => {
   for (const scene of ['works', 'foreign']) {
     const d = database(), s = seen(), r = await begin(scene, { onLine: s.onLine }, d.file).done;

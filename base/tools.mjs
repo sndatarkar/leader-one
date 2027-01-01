@@ -249,7 +249,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     if (over()) return [];
     const r = db.prepare('SELECT tool, kind FROM agent_runs WHERE id=?').get(runId), mine = agentsNow().find(x => x.id === r?.tool), kind = mine?.agent.kinds.find(k => k.id === r.kind); if (!kind) return [];
     const t = all.find(x => x.id === mine.id), names = [kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves)], own = (c) => ({ t: mine, c, kind });
-    return [...(t ? forClaude(t).filter(x => names.includes(x.c.name)).map(x => ({ ...x, kind })) : []), ...ours.actions.filter(c => names.includes(c.name)).map(own), own(ours.askPerson(OURS.includes(kind.list) ? [] : [...refsOf(base, runId)]))];
+    return [...(t ? forClaude(t).filter(x => names.includes(x.c.name)).map(x => ({ ...x, kind })) : []), ...ours.actions.filter(c => names.includes(c.name)).map(own), own(ours.asking(OURS.includes(kind.list) ? [] : [...refsOf(base, runId)]))];
   }
   // For a person in the Claude app. What an agent holds can't be saved here meanwhile, and no agent can take it between that question and the save
   function byHand({ t, c }, args) {
