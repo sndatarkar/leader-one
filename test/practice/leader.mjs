@@ -16,6 +16,7 @@ export function leaderWork(db) {
     return id;
   };
   const first = search(['Dentist', 'Skin clinic'], ['Sadar', 'Dharampeth', 'Civil Lines'], 'done', 6, 4, { raw_results: 60, unique_leads: 41, duplicates: 19, errors: 1 }), second = search(['Gym', 'Yoga classes'], ['Wardha Road', 'Laxmi Nagar'], 'stopped', 1, 1, { raw_results: 12, unique_leads: 9, duplicates: 3 });
+  put('leader_plan_searches', { job_id: search(['Dentist', 'Dental clinic'], ['Civil Lines'], 'done', 2, 2, { raw_results: 21, unique_leads: 6, duplicates: 15 }), plan_id: 1, line: 0, grp: 'Dental / Ortho', city: 'Sample City', area: 'Civil Lines', at: now - 2 * DAY }); // of the plan that test/practice/manager.mjs puts in force
   const no = { web: { not_mobile: true, no_seo: true }, geo: { no_schema: true, no_answer_content: true, no_llms_txt: true, no_sitemap: true } }, bad = { web: { no_ssl: true, thin: true, no_seo: true }, geo: { no_schema: true } };
   const KINDS = ['Dentist', 'Skin clinic', 'Gym', 'Yoga classes', 'Physiotherapist'], AREAS = ['Sadar', 'Dharampeth', 'Civil Lines', 'Wardha Road', 'Laxmi Nagar'];
   const finds = [ // name, kind, area, phone, email, rating, reviews, website, audit, more
