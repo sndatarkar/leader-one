@@ -1,15 +1,16 @@
 // tools/mailer/replies.mjs — reading and answering replies, and counting which emails get them.
-import { addDnc } from '../../base/dnc.mjs';
+import { addDnc, findCheck } from '../../base/dnc.mjs';
 import { RAJMUDRA } from '../../base/brands.mjs';
-import { moveStatus } from '../../base/customers.mjs';
+import { bySource, moveStatus, visible } from '../../base/customers.mjs';
 import { answers } from '../../base/email/out.mjs';
-import { findOf, findsOf, ofLead, TO_RAJMUDRA } from '../../base/old-work.mjs';
+import { findOf, findsOf, haltedLeads, ofLead, TO_RAJMUDRA } from '../../base/old-work.mjs';
 import { together } from '../../base/together.mjs';
 import { approve, sendingState } from './queue.mjs';
+import { withCheck } from './words.mjs';
 
 const LIMIT = 100, ENOUGH = 100; // emails of each kind before the counts mean much
 // automatic replies and opt-outs need no answer
-const OPEN = `r.handled_at IS NULL AND r.label NOT IN ('auto','stop')`;
+export const OPEN = `r.handled_at IS NULL AND r.label NOT IN ('auto','stop')`;
 const TABS = { open: OPEN, done: `NOT (${OPEN})` };
 const LABELS = ['interested', 'later', 'no', 'stop', 'done'];
 
@@ -23,6 +24,23 @@ export function listReplies(O, tab) {
   const rows = O.db.prepare(`SELECT r.id, r.lead_key, r.from_email, r.subject, substr(r.body,1,140) AS start, r.received_at, r.label, r.test FROM replies r WHERE ${TABS[tab]} ORDER BY r.received_at ${tab === 'open' ? 'ASC' : 'DESC'}, r.id LIMIT ${LIMIT}`).all();
   const finds = findsOf(O, rows.map(r => r.lead_key)), of = (r) => finds.get(r.lead_key);
   return { rows: rows.map(r => ({ ...r, name: of(r)?.name ?? null, outreach_status: of(r)?.outreach_status ?? null })), open: openReplies(O) };
+}
+
+// May they be contacted? Gives their entries in the shared list (none for a find nobody worked on), or null when they may not.
+// Made once for many: it reads the lists one time. only: when it is about one find
+export function reachable(O, user, only = null) {
+  const halted = haltedLeads(O, only), isBlocked = findCheck(O);
+  return (key, email, find) => {
+    const id = bySource(O, 'leader', String(key)), rows = id ? visible(O, id, user) : [];
+    return rows.some(c => c.never_at) || ['never', 'notfit'].includes(halted.get(key)) || isBlocked({ ...find, email }) ? null : rows;
+  };
+}
+// What Claude suggests for a reply, or null. The sentence about checking is added here, so one the owner changes is right everywhere
+export function suggestionOf(O, r) {
+  if (r.handled_at || r.test || ['auto', 'stop'].includes(r.label)) return null;
+  const s = O.db.prepare('SELECT * FROM mailer_suggestions WHERE reply_id=?').get(r.id); if (!s || !reachable(O, null, r.lead_key)(r.lead_key, r.from_email, findOf(O, r.lead_key))) return null;
+  const whole = (text, language) => (text && s.must_check ? withCheck(text, language) : text);
+  return s.none_why ? { none: s.none_why } : { text: whole(s.text, s.language), english: whole(s.english, 'en'), language: s.language, next: s.next };
 }
 
 // Everything said between us and one business. Test conversations are kept apart from real ones.

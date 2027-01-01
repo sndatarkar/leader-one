@@ -1,7 +1,8 @@
 // tools/mailer/claude.mjs — what the Claude app may do here: see who to write to, read about one business,
-// save a draft. It never sees an email address or phone number, and has no way to approve or send.
+// save a draft, and suggest an answer to a reply (answers.mjs). It never sees an email address or phone number, and has no way to approve or send.
 import { classifyWeb } from '../../base/web-kind.mjs';
 import { PLATFORM_PHRASE } from '../../base/pitch.mjs';
+import { answerTools } from './answers.mjs';
 import { checkText, shortName, withGoodbye, withPointers } from './compose.mjs';
 import { openDraft } from './drafts.mjs';
 import { earlier, followupsDue, openFollowup } from './followups.mjs';
@@ -206,7 +207,9 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
   // the pointers in the emails they already got
   const given = (sent) => sent.flatMap(m => factsOf(m).notes || []);
 
+  const answers = answerTools(O);
   const run = {
+    ...answers.run,
     followups_to_write({ count: n = 3 }) {
       const rows = followupsDue(O, now()).slice(0, Math.min(5, Math.max(1, Math.trunc(n) || 3)));
       if (!rows.length) return { businesses: [], note: 'No follow-up is due.' };
@@ -290,5 +293,5 @@ export function makeClaudeTools({ O, readSite, now = O.now }) {
       return { saved: true, note: `It waits in ${NAME}, in Today and in Mailer. A person must approve it.` };
     },
   };
-  return { list: TOOLS, async call(name, args) { return run[name](args || {}); } };
+  return { list: [...TOOLS, ...answers.list], call: (name, args) => run[name](args || {}) }; // a save finishes at once. Only read_business gives a promise
 }

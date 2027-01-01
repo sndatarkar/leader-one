@@ -11,10 +11,19 @@ export const changes = [...first, { n: 2, name: 'emails to people we know', up(d
     CREATE UNIQUE INDEX one_draft_for_a_step ON mailer_drafts(action_id); -- two people, or a double click: one draft
     CREATE INDEX idx_mailer_drafts_customer ON mailer_drafts(customer_id); CREATE INDEX idx_mailer_drafts_email ON mailer_drafts(email_id);`);
   refuseBlocked(db, 'mailer_drafts');
+} }, { n: 3, name: 'suggested answers', up(db) {
+  // What Claude suggests for a reply, or why none is needed. must_check: a fixed sentence is added when it is read. run: which run of the agent wrote it
+  db.exec(`CREATE TABLE IF NOT EXISTS mailer_suggestions (reply_id INTEGER PRIMARY KEY REFERENCES replies(id) ON DELETE CASCADE,
+      customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE, lead_key TEXT REFERENCES gmaps_leads(key) ON DELETE CASCADE,
+      text TEXT, english TEXT, language TEXT, must_check INTEGER NOT NULL DEFAULT 0, next TEXT, none_why TEXT, run INTEGER, at INTEGER NOT NULL,
+      CHECK ((text IS NULL) <> (none_why IS NULL)));
+    CREATE INDEX IF NOT EXISTS idx_mailer_suggestions_customer ON mailer_suggestions(customer_id); CREATE INDEX IF NOT EXISTS idx_mailer_suggestions_lead ON mailer_suggestions(lead_key);`);
+  refuseBlocked(db, 'mailer_suggestions');
 } }];
 
 // An old copy doesn't know what left since. Everything approved goes back to a person. The base does the same for emails_out
 export function restored(db) {
+  db.prepare('DELETE FROM mailer_suggestions').run(); // the talk went on since
   db.prepare(`UPDATE replies SET handled_at=NULL WHERE message_id IN (SELECT in_reply_to FROM messages WHERE status='approved' AND kind='reply')`).run();
   return Number(db.prepare(`UPDATE messages SET status='draft', approved_by=NULL, approved_at=NULL, attempts=0, next_try_at=NULL, error=NULL WHERE status='approved'`).run().changes);
 }
