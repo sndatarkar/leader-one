@@ -137,7 +137,7 @@ Indexes on `customer_id` and `lead_key`, and `refuseBlocked(db, 'mailer_suggesti
 
 **Files:** Create `tools/mailer/results.mjs`, `test/mailer-agent-results.test.mjs`
 
-**Interfaces:** Produces `resultsByGroup(b, { from, to }, groupOf)` → `[{ group, area, n: { wrote, answered, stopped, back } }]`. `groupOf(category)` gives a name; lane D's `base/business-kinds.mjs` brings it, so here it is an argument. Nothing calls it yet: `start()` may not return `results` before lane F adds that part.
+**Interfaces:** Produces `results(b, { from, to })` → `[{ group, area, n: { wrote, answered, stopped, back } }]`. The groups are those of `kindOf` in `base/business-kinds.mjs`, which lane D merged while this lane was built; areas are compared with `samePlace`, as in Leader. Nothing calls it yet: `start()` may not return `results` before lane F adds that part.
 
 - A business counts once, also when two finds are joined to one customer. Its first real email is the earliest row of `messages` with kind `first`, status `sent`, `test=0`. One that came back (`bounced_at`) gives way to a later one that didn't.
 - It counts when that email left in `[from, to)` and `sent_at + 21 days <= b.now()`.
@@ -145,7 +145,7 @@ Indexes on `customer_id` and `lead_key`, and `refuseBlocked(db, 'mailer_suggesti
 - An address that doesn't exist got no email: it counts in `back`, and not in `wrote`, `answered` or `stopped` (company design: "undeliverable addresses don't count").
 - `area` is the find's `locality`, or null. Rows sorted by group, then area. Numbers only, no name or key.
 
-- [ ] **Step 1: Write the failing tests:** exactly 21 days counts and one minute less doesn't; `from` is in and `to` is not; an answer after 22 days doesn't count; automatic, test and another brand's replies don't; an answer and a later stop count in both; a bounced one only in `back`; a bounced one with a second first email in `wrote`; two joined finds once; two areas and two groups in separate rows; nobody gives `[]`; a find that is gone goes to `groupOf(undefined)` with area null.
+- [ ] **Step 1: Write the failing tests:** exactly 21 days counts and one minute less doesn't; `from` is in and `to` is not; an answer after 22 days doesn't count; automatic, test and another brand's replies don't; an answer and a later stop count in both; a bounced one only in `back`; a bounced one with a second first email in `wrote`; two joined finds once; two areas and two groups in separate rows; nobody gives `[]`; a find that is gone goes to the group for an unknown kind, with area null.
 - [ ] **Step 2:** `node --test test/mailer-agent-results.test.mjs`: fails.
 - [ ] **Step 3:** Write it.
 - [ ] **Step 4:** It passes.
