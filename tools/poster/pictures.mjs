@@ -47,10 +47,11 @@ export const allWords = (r) => [r.text, ...wordsIn(picOf(r))].join('\n');
 export const shapeOfPicture = (pic) => (pic.photo ? 'photo' : `${pic.layout} ${pic.parts.map(p => p.kind).join(' ')}`);
 
 // What Claude sent, as it is kept: { pic }, or { error } that says what to change. Also says so when it doesn't fit, which nobody can see from the words
-export function readPicture(b, given, voice, now) {
+// its: the photo that this post has already
+export function readPicture(b, given, voice, now, its = null) {
   let v = given; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return no('this is not proper JSON.'); } } if (!v || typeof v !== 'object' || Array.isArray(v)) return no('give it as an object.');
   const description = tidy(v.description).replace(/\n/g, ' '); if (description.length < 20 || description.length > 400) return no('describe it in 20 to 400 letters, for people who can\'t see it.');
-  if (v.photo != null) { const id = Number(v.photo), p = photoOf(b, id); return !p || usedPhotos(b).has(id) ? no('choose a photo from the list.') : { pic: { photo: id, description } }; }
+  if (v.photo != null) { const id = Number(v.photo), p = photoOf(b, id); return !p || (usedPhotos(b).has(id) && id !== its) ? no('choose a photo from the list.') : { pic: { photo: id, description } }; }
   if (!MOODS.includes(v.mood)) return no(`mood must be one of: ${MOODS.join(', ')}.`); if (!LAYOUTS.includes(v.layout)) return no(`layout must be one of: ${LAYOUTS.join(', ')}.`); const list = Array.isArray(v.parts) ? v.parts : [];
   if (!list.length || list.length > MOST) return no(`use 1 to ${MOST} parts.`); if (v.layout === 'split' && list.length < 2) return no('"split" needs two parts or more.'); if (['stamp', 'note'].some(k => list.filter(p => p?.kind === k).length > 1)) return no('use one stamp and one note at most.');
   const parts = []; for (const [i, p] of list.entries()) { const r = partOf(p, i); if (r.error) return no(r.error); parts.push(r.part); }

@@ -80,10 +80,10 @@ export const mustBeNew = (used) => used.length >= EVERY - 1 && !used.slice(0, EV
 // { shape, isNew } or { error }. sparks: known formats, which are never used as they are
 export function shapeOf(text, used, sparks = []) {
   const shape = String(text ?? '').replace(/\s+/g, ' ').trim(), words = own(shape); if (!words.size || shape.length > 90) return { error: 'Say in shape what this post is like, in 3 to 8 words.' };
-  const plain = sparks.find(s => [...words].every(w => own(s).has(w))); if (plain) return { error: `"${shape}" is a known format as it is. Mix it with something that doesn't belong to it, or find another shape.` };
+  const plain = sparks.find(s => [...words].every(w => own(s).has(w))); if (plain) return { error: `"${shape}" is a known format, just as everybody uses it. Join it with something that doesn't belong to it, or find another shape.` };
   const again = used.slice(0, LAST).find(u => alike(u.shape, shape)); if (again) return { error: `One of the last ${LAST} posts had this shape already: "${again.shape}". Find another shape. Other words for the same one don't help.` };
-  const isNew = !used.some(u => alike(u.shape, shape)); return isNew || !mustBeNew(used) ? { shape, isNew } : { error: 'This one has to be an experiment: a shape that no earlier post had.' };
+  const isNew = !used.some(u => alike(u.shape, shape)); return isNew || !mustBeNew(used) ? { shape, isNew } : { error: 'It is time for something new: no earlier post may have had this shape.' };
 }
-// The formats the owner keeps, one on a line or with · between them. Each round gets others
+// The formats the owner keeps, one on a line or with · between them. Every round hears others
 export const sparksIn = (text) => [...new Set(String(text ?? '').split('\n').filter(l => !/^\s*#/.test(l)).flatMap(l => l.replace(/^\s*(?:[-*]\s+)?(?:\*\*[^*]+\*\*:?\s*)?/, '').split('·')).map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s && s.length <= 120))];
 export const someSparks = (all, round, n = 6) => (all.length <= n ? all : Array.from({ length: n }, (_, i) => all[(round * n + i) % all.length]));

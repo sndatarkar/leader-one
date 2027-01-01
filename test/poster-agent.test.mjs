@@ -71,7 +71,7 @@ test('a weekly plan that failed goes on counting, so nobody gets twice as many p
 // ---------- shapes ----------
 test('a shape of the last ten is refused, also under another name, and one in four is new', () => {
   assert.ok(alike('A lost-and-found shelf for socks', 'lost and found shelf')); assert.ok(!alike('A museum label', 'A recipe in three lines'));
-  const used = Array.from({ length: 12 }, (_, i) => ({ shape: `thing${i} plan${i}`, isNew: false })); assert.equal(mustBeNew(used), true); assert.match(shapeOf('The thing3 plan3', used).error, /last 10/); assert.match(shapeOf('thing11 plan11', used).error, /experiment/); assert.deepEqual(shapeOf('a thing11 plan11', [{ shape: 'x1 y1', isNew: true }, ...used]), { shape: 'a thing11 plan11', isNew: false }); assert.deepEqual(shapeOf('museum label', used), { shape: 'museum label', isNew: true });
+  const used = Array.from({ length: 12 }, (_, i) => ({ shape: `thing${i} plan${i}`, isNew: false })); assert.equal(mustBeNew(used), true); assert.match(shapeOf('The thing3 plan3', used).error, /last 10/); assert.match(shapeOf('thing11 plan11', used).error, /something new/); assert.deepEqual(shapeOf('a thing11 plan11', [{ shape: 'x1 y1', isNew: true }, ...used]), { shape: 'a thing11 plan11', isNew: false }); assert.deepEqual(shapeOf('museum label', used), { shape: 'museum label', isNew: true });
   assert.equal(mustBeNew([]), false); for (const bad of ['', '  ', 'the of a', 'x'.repeat(91)]) assert.ok(shapeOf(bad, []).error, bad);
 });
 test('a spark is never a shape as it stands. Mixed it is', () => {

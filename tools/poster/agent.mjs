@@ -13,7 +13,7 @@ const GONE = { error: 'This post is not a draft any more. Leave it out.' };
 
 const POST = `One post for X, at most 280 characters, and what goes with it.
 - "text" is the post. "first_reply" is shown under it and may stay empty. "picture_page" is the picture as JSON, or empty. Keep its form: { mood, layout, parts, description } or { photo, description }.
-- Normal capitals, no hashtags, no long dashes, no link in the post.
+- Normal capitals. No link, long dash or hashtag in the post.
 - Keep what makes it different from other posts. Don't turn it into a format that everybody knows.
 - Every fact stays as it is. A new one can't be checked here, so don't add any, neither in the post nor in the picture.
 - A picture never looks like a message, an app, a bank, the news or anything official. "Less text" means fewer parts and words. Other moods are: riso, signboard, ledger, night, matchbox, quiet. Other layouts are: stack, low, tilt, split.`;
@@ -44,7 +44,7 @@ export function posterAgent(b, claude) {
     const clean = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim(), text = clean(fields.text), reply = fields.first_reply === undefined ? r.first_reply : clean(fields.first_reply) || null, s = settings(b), now = b.now(); if (!text) return { error: 'The text is empty.' };
     const wrong = problems({ text, kind: r.kind, sourceUrl: r.source_url, sourceDate: r.source_date }, now).filter(x => !['date', 'source'].includes(x.code)); if (wrong.length) return { error: wrong.map(x => x.message).join(' ') };
     const off = reply && problems({ text: reply, kind: 'tip' }, now)[0]; if (off) return { error: `In the first reply: ${off.message}` }; const small = smallLetter(text) ?? smallLetter(reply); if (small) return { error: `Use normal capitals. "${small}" needs a capital letter.` }; if (hasLink(text)) return { error: 'The post has a link, or words joined by a dot that X turns into one. Take it out.' };
-    const page = clean(fields.picture_page), kept = page === (r.picture_json ?? ''), p = !page ? {} : kept ? { pic: picOf(r) } : readPicture(b, page, r.voice, now); if (p.error) return p;
+    const page = clean(fields.picture_page), kept = page === (r.picture_json ?? ''), p = !page ? {} : kept ? { pic: picOf(r) } : readPicture(b, page, r.voice, now, picOf(r)?.photo); if (p.error) return p;
     const tag = r.voice === 'founder' && brandTag([text, ...wordsIn(p.pic)].join('\n'), s.accounts.brand, s.brand.name); if (tag) return { error: tag };
     const mine = new Set([...sentences(r.text), ...sentences(r.original)]), said = new Set(b.db.prepare('SELECT text, original FROM poster_posts WHERE id<>?').all(r.id).flatMap(x => [...sentences(x.text), ...sentences(x.original)])), again = sentences(text).find(x => x.split(' ').length >= 4 && !mine.has(x) && said.has(x)); if (again) return { error: `Another post already says: "${again}". Say it differently.` };
     const c = columnsFor(b, p.pic ?? null, r.voice); if (c.error) return c; put(r, { text, first_reply: reply, ...c, original: text, edited: 0, agent: task.agent, agent_run: task.runId }, wordsOf(r)); b.log({ action: 'post written again by Claude', detail: { post: r.id } }); return { ok: true };
