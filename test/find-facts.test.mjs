@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CATEGORY_RULES, kindOf, SEARCH_WORDS } from '../base/business-kinds.mjs';
 import { findFacts, samePlace } from '../base/find-facts.mjs';
+import { fitsPlan } from '../base/plan.mjs';
 import { makeOffice, MEET, RAJ } from './helpers/base.mjs';
 
 const job = (w, params, city = 'Sample City') => Number(w.db.prepare(`INSERT INTO jobs (source,city,params_json) VALUES ('google_maps',?,?)`).run(city, params).lastInsertRowid);
@@ -17,6 +18,7 @@ test('every group that is searched has one or two words, and Google gives them b
 
 test('the same place however it is spaced, written or composed', () => {
   assert.equal(samePlace('  Sample   NAGAR '), 'sample nagar'); assert.equal(samePlace(null), ''); assert.equal(samePlace('\u0929'), samePlace('\u0928\u093C'));
+  assert.equal(samePlace('\u200BSample\u200B Na\u200Dgar'), 'sample nagar', 'letters nobody can see');
 });
 
 test('the facts of a find', () => {
@@ -24,13 +26,23 @@ test('the facts of a find', () => {
   assert.deepEqual(findFacts(w.b, w.find()), { group: 'Fitness / Sports', city: 'Sample City', locality: 'Sample Nagar', searchedAreas: ['Sample Nagar', 'Demo Park'], score: null });
 });
 
-test('the locality only when the address names it, as whole words', () => {
+test('the locality only when a whole part of the address between commas names it', () => {
   const w = office(), of = (d) => findFacts(w.b, w.find(d)).locality;
-  assert.equal(of({ address: '12 Main Road, Demo Park' }), null); assert.equal(of({ address: '' }), null); assert.equal(of({ address: null }), null); assert.equal(of({ locality: null }), null);
+  assert.equal(of({ address: '12 Main Road, Demo Park' }), null); assert.equal(of({ address: '' }), null); assert.equal(of({ address: null }), null); assert.equal(of({ locality: null }), null); assert.equal(of({ locality: '\u200B', address: 'Demo Park,' }), null);
   assert.equal(of({ locality: ' Sample Nagar ', address: 'SAMPLE  nagar, Sample City' }), 'Sample Nagar');
-  assert.equal(of({ locality: 'Nagar', address: '4 Sample Nagarpur' }), null); assert.equal(of({ locality: 'Nagar', address: '4 Samplenagar' }), null);
-  assert.equal(of({ locality: 'नगर', address: 'नगरी रोड' }), null); assert.equal(of({ locality: 'नगर', address: 'महानगर' }), null); assert.equal(of({ locality: 'नगर', address: 'डेमो नगर, पुणे' }), 'नगर');
-  assert.equal(of({ locality: 'Demo (East)', address: '3 Demo (East), Sample City' }), 'Demo (East)');
+  assert.equal(of({ address: '1 Sample Nagar Road, Demo Park, Sample City' }), null, 'a road named after the next area');
+  assert.equal(of({ locality: 'Nagar', address: '4 Sample Nagarpur' }), null); assert.equal(of({ locality: 'Nagar', address: '4, Sample Nagar' }), null);
+  assert.equal(of({ locality: 'नगर', address: 'महानगर, पुणे' }), null); assert.equal(of({ locality: 'नगर', address: 'डेमो नगर, पुणे' }), null); assert.equal(of({ locality: 'नगर', address: 'डेमो रोड, नगर, पुणे' }), 'नगर');
+  assert.equal(of({ locality: 'Demo (East)', address: '3 Main Road, Demo (East), Sample City' }), 'Demo (East)');
+});
+
+test('with the plan: only a find that is surely in a planned area fits', () => {
+  const w = office(), plan = { lowestScore: 60, lines: [{ group: 'Fitness / Sports', city: 'Sample City', areas: ['Sample Nagar'] }] };
+  const scored = (key) => { w.db.prepare(`INSERT INTO lead_scores (key,brand_id,score,checked,need,may,parts_json,at) VALUES (?,?,80,80,10,1,'[]',0)`).run(key, RAJ); return key; };
+  const inside = scored(w.find()), road = scored(w.find({ address: '1 Sample Nagar Road, Demo Park, Sample City' })), alone = scored(w.lead({ category: 'Gym', locality: 'Sample Nagar', address: 'Sample Nagar, Sample City' }));
+  const fits = (key) => fitsPlan(findFacts(w.b, key), plan);
+  assert.equal(fits(inside), false, 'new scores off'); w.b.setSetting('newScores', true);
+  assert.equal(fits(inside), true); assert.equal(fits(road), false); assert.equal(fits(alone), false);
 });
 
 test('found again by another search: those areas count too, each once', () => {

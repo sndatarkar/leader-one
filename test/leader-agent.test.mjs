@@ -66,6 +66,7 @@ test('the lines take turns', async () => {
 test('what was searched in the last 60 days is not searched again, however it was written', () => {
   const next = (fill, plan = planOf()) => { const w = office(); fill(w); const r = nextSearch(w.b, plan); return r.why ?? `${r.area}: ${r.kinds}`; };
   assert.equal(next(w => w.had('SAMPLE nagar', 'GYM', { city: ' sample  CITY' })), 'Sample Nagar: Yoga');
+  assert.equal(next(w => w.had('Sample\u200B Nagar', 'Gym')), 'Sample Nagar: Yoga', 'a letter nobody can see');
   assert.equal(next(w => { w.had('SAMPLE  nagar ', 'GYM'); w.had('sample nagar', 'yoga'); }), 'Demo Park: Gym,Yoga');
   assert.equal(next(w => w.had('Sample Nagar', 'Gym', { days: 60 })), 'Sample Nagar: Gym,Yoga'); assert.equal(next(w => w.had('Sample Nagar', 'Gym', { city: 'Demo City' })), 'Sample Nagar: Gym,Yoga');
   assert.equal(next(w => w.had('Sample Nagar', 'Gym', { status: 'error' })), 'Sample Nagar: Gym,Yoga'); assert.equal(next(w => w.had('Sample Nagar', 'Gym', { status: 'pending' })), 'Sample Nagar: Gym,Yoga');
@@ -88,7 +89,7 @@ test('when nothing is left it says so, and saves nothing', async () => {
   const no = async (plan, why) => { const r = await searchForPlan(w.b, plan); assert.equal(r.why, why); assert.ok(r.said && !r.ok); assert.deepEqual(nextSearch(w.b, plan), r); return r.said; };
   assert.ok(await no(null, 'plan')); await no(undefined, 'plan');
   for (const d of [{ group: 'Sample group' }, { group: 'constructor' }, { group: 'Public place' }, { areas: [] }, { areas: undefined }, { areas: 'Sample Nagar' }, { areas: [' ', null] }]) { const said = await no(planOf(line(d)), 'left'); assert.ok(said.includes(d.group ?? GYM) && said.includes('Sample City'), said); }
-  for (const d of [{ city: '' }, { city: null }, { group: null }]) await no(planOf(line(d)), 'left'); await no(planOf(line({ searches: 0 })), 'done'); await no({ id: 7 }, 'done'); assert.equal(before(), empty);
+  for (const d of [{ city: '' }, { city: null }, { group: null }]) await no(planOf(line(d)), 'left'); await no(planOf(line({ searches: 0 })), 'done'); await no({ id: 7 }, 'done'); await no(planOf(null), 'done'); assert.equal(before(), empty);
   for (const a of ['Sample Nagar', 'Demo Park']) for (const k of ['Gym', 'Yoga']) w.had(a, k); const now = before(); assert.match(await no(planOf(), 'left'), /Fitness \/ Sports in Sample City.*60 days/); assert.equal(before(), now);
 });
 test('the number of searches of a line is reached', async () => {

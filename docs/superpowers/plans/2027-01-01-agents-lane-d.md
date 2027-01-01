@@ -23,7 +23,7 @@
 
 - **A plan's `group` is the group's name in `base/business-kinds.mjs`**, such as `Fitness / Sports`. The contract writes `gym` as an example. `kindOf` gives the same names, so `fitsPlan` can compare them.
 - **A group is no search word.** So the base also has `SEARCH_WORDS`: one or two words for Google for each group. `Public place` and `Other / Unclear` have none and are never searched.
-- **`locality` in `findFacts` is given only when the address Google gave names it.** Today `gmaps_leads.locality` is the area that was *searched*, not where the business lies (`mapGosom` in `base/google.mjs`). Otherwise it is null, and `fitsPlan` uses the stricter rule with all searched areas.
+- **`locality` in `findFacts` is given only when a whole part of the address Google gave, between commas, is that area.** A road named after the next area doesn't count. Today `gmaps_leads.locality` is the area that was *searched*, not where the business lies (`mapGosom` in `base/google.mjs`). Otherwise it is null, and `fitsPlan` uses the stricter rule with all searched areas.
 - **One search of the plan is one area** with the words of its group that we did not have yet. At most 30 results for each word, the number a new search starts with.
 - **"Did we have it" looks at each step of a search,** not at the whole search: same city, area and word, status `ok`, in the last 60 days. Who started it doesn't matter.
 - **A search of the plan runs only when nothing else runs or waits.** If a person starts one and both places are taken, the plan's one steps aside after its current step and goes on later.
@@ -54,7 +54,7 @@
   - `SEARCH_WORDS`: for each `[group, words]`, 1 or 2 words, and `kindOf(word).group === group`. Every group in `CATEGORY_RULES` and `Personal appointments` has words. `Public place` and `Other / Unclear` have none.
   - `samePlace('  Sample   NAGAR ') === 'sample nagar'`; null gives `''`; the two Unicode spellings of one Devanagari word (`'\u0929'` and `'\u0928\u093C'`) are the same.
   - A find of a job with city `Sample City` and areas `['Sample Nagar', 'Demo Park']`, locality `Sample Nagar`, address `12 Main Road, Sample Nagar, Sample City`, category `Gym`: `{ group: 'Fitness / Sports', city: 'Sample City', locality: 'Sample Nagar', searchedAreas: ['Sample Nagar', 'Demo Park'], score: null }`.
-  - Address `12 Main Road, Demo Park`, or empty: `locality: null`. `Nagar` isn't named by `Sample Nagarpur`: whole words only, also in Devanagari.
+  - Address `12 Main Road, Demo Park`, or empty: `locality: null`. Only a whole part of the address between commas counts, also in Devanagari: `1 Sample Nagar Road, Demo Park` doesn't name `Sample Nagar`.
   - Found again by another search (`areas_json` `{"Sample Nagar":1,"Third Area":1}`): `Third Area` is in `searchedAreas` too, each area once after `samePlace`.
   - Score: with `newScores` off null, although `lead_scores` has a row; on, the score for `RAJMUDRA`, not the other brand's; on without a row, or a null score, null.
   - No job, no category, broken `params_json` or `areas_json`: `{ group: 'Other / Unclear', city: null, locality: null, searchedAreas: [], score: null }`. An unknown key: null.

@@ -18,7 +18,7 @@ export function nextSearch(b, plan) {
   if (!plan) return no('plan', 'There is no plan to search for.');
   const now = b.now(), tried = ask(b, 'SELECT p.line, p.grp, p.city, p.area, j.status FROM leader_plan_searches p LEFT JOIN jobs j ON j.id=p.job_id WHERE p.plan_id=? ORDER BY p.job_id').all(plan.id ?? null);
   // the names are cut as a search saves them, so they are known again
-  const lines = (Array.isArray(plan.lines) ? plan.lines : []).map((l, line) => ({ line, group: tidy(l.group), city: tidy(l.city, 80), areas: (Array.isArray(l.areas) ? l.areas : []).map(a => tidy(a, 120)).filter(Boolean), searches: Number(l.searches) || 0, did: tried.filter(t => t.line === line).length }));
+  const lines = (Array.isArray(plan.lines) ? plan.lines : []).map((l, line) => ({ line, group: tidy(l?.group), city: tidy(l?.city, 80), areas: (Array.isArray(l?.areas) ? l.areas : []).map(a => tidy(a, 120)).filter(Boolean), searches: Number(l?.searches) || 0, did: tried.filter(t => t.line === line).length }));
   const todo = lines.filter(l => l.did < l.searches).sort((x, y) => x.did - y.did); if (!todo.length) return no('done', 'Every line of the plan had its searches.');
   // each step counts by itself, whoever started it. Compared here, because small letters in SQLite are only A to Z
   const had = new Set(ask(b, `SELECT DISTINCT j.city, s.area, s.query FROM searches s JOIN jobs j ON j.id=s.job_id WHERE s.status='ok' AND s.ts>?`).all(now - KNOWN).map(s => same(s.city, s.area, s.query)));
@@ -54,7 +54,8 @@ export async function searchForPlan(b, plan) {
   return { ok: true, id: r.id, line, area, kinds };
 }
 
-// What was found from..to, for each group and area searched. fits: for Mailer's brand, and null while the new scores are off. Only numbers, nothing about a business
+// What was found from..to, for each group and area searched. fits: for Mailer's brand, and null while the new scores are off. Only numbers, nothing about a business.
+// fits goes by the brand's own label limit and by the labels a person chose, not by the plan's lowest score
 export function results(b, { from, to }) {
   const scores = scoresOn(b), names = new Map(ask(b, 'SELECT area FROM leader_plan_searches ORDER BY job_id').all().map(r => [samePlace(r.area), r.area])), out = new Map();
   for (const l of ask(b, `SELECT l.category, l.locality, COALESCE(l.email,'')<>'' mail, ${scores ? `l.not_fit_at IS NULL AND ${FITS(RAJMUDRA)}` : 'NULL'} fits FROM gmaps_leads l WHERE l.key NOT LIKE 'customer:%' AND l.first_seen>=? AND l.first_seen<?`).all(from, to)) {

@@ -24,6 +24,7 @@ test('someone who is ready is listed by a reference and nothing else', () => {
 test('who is not ready is left out', () => {
   const w = world(), add = (n, o) => w.prospect(`demo-${n}.example`, o), set = (id, what) => w.db.prepare(`UPDATE prospects SET ${what} WHERE id=?`).run(id);
   add('noname', { first_name: null }); add('spaces', { first_name: '   ' }); set(add('nogroup'), 'grp=NULL'); add('noaddress', { email: null });
+  // no address for "maybe": the database allows contact details only for those who fit
   set(add('maybe', { email: null }), `decision='maybe'`); add('blocked'); addDnc(w.O, { domain: 'demo-blocked.example' });
   set(add('replied'), `ended='replied'`); set(add('bounced'), 'bounced_at=1');
   w.db.prepare(`INSERT INTO prospect_replies (prospect_id,message_id,from_email,received_at,label,test) VALUES (?,'<1@demo.example>','me@demo-asks.example',?,'other',0)`).run(add('asks'), w.clock.t);
