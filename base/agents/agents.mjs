@@ -6,7 +6,7 @@ import { NAME } from '../name.mjs';
 import { startOfIndiaDay } from '../policy.mjs';
 import { hidePeople } from '../text.mjs';
 import { codeVersion } from '../version.mjs';
-import { findProgram, start } from './program.mjs';
+import { findProgram, short, start } from './program.mjs';
 import { ALL_A_DAY, askAgain, FAILURES, gathered, HOURS, LIMIT_REST, mayStart, offlineRest, opensAt } from './rules.mjs';
 import { claim, counts, end, forget, isRunning, leftToday, OFFLINE, stopLost } from './runs.mjs';
 
@@ -52,10 +52,11 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     const { id, tool, result: r } = going, needs = NEEDS.includes(r.why), limit = r.why === 'limit', away = r.why === 'offline';
     try {
       if (b.db.isTransaction) return; // work another tool left open, which will be undone
+      // Claude's last words may name a customer, so they are kept only when it failed, to find out why
       if (r.why !== 'time') stopLost(b); // it ended while the PC slept: that says nothing about the agent
       const ours = b.together(() => {
         const error = away ? OFFLINE : hide(r.error) ?? (r.why === 'time' ? 'It took longer than 15 minutes' : null);
-        if (!end(b, id, { state: limit || away ? 'stopped' : r.state, error, said: hide(r.said), turns: r.turns, tokens: r.tokens, back: r.state === 'failed' })) return false; // the fault is seldom the work's, and three in a row pause the agent
+        if (!end(b, id, { state: limit || away ? 'stopped' : r.state, error, said: r.state === 'failed' && r.said ? short(r.said) : null, turns: r.turns, tokens: r.tokens, back: r.state === 'failed' })) return false; // the fault is seldom the work's, and three in a row pause the agent
         if (needs) pauseAs(r.why); else if (r.state === 'failed' && !limit && !away && counts(b, tool).failedInARow >= FAILURES) pauseAs(`${FAILURES} runs failed in a row. The last one: ${error}`, 'tool=?', tool);
         return true;
       });
@@ -194,8 +195,8 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
 
   // ---------- what is shown ----------
   const nameOf = (tools, id) => tools.find(t => t.id === id)?.name ?? id, saysOf = (tools, r) => { const says = tools.find(t => t.id === r.tool)?.agent.kinds.find(k => k.id === r.kind)?.says; return says ? says[r.things === 1 ? 0 : 1] : null; };
-  const RUNS = `SELECT r.*, (SELECT COUNT(*) FROM agent_work WHERE run_id=r.id) things, (SELECT COUNT(*) FROM agent_work WHERE run_id=r.id AND state='saved') saved FROM agent_runs r`;
-  const lineOf = (tools, r) => ({ id: r.id, tool: r.tool, name: nameOf(tools, r.tool), says: saysOf(tools, r), state: r.state, startedAt: r.started_at, endedAt: r.ended_at, saved: r.saved, left: r.state === 'running' ? 0 : r.things - r.saved, error: r.error, byHand: r.user_id !== null });
+  const RUNS = `SELECT r.*, (SELECT COUNT(*) FROM agent_work WHERE run_id=r.id) things, (SELECT COUNT(*) FROM agent_work WHERE run_id=r.id AND state='saved') saved, (SELECT note FROM agent_work WHERE run_id=r.id AND state='left' AND note IS NOT NULL ORDER BY rowid LIMIT 1) note FROM agent_runs r`;
+  const lineOf = (tools, r) => ({ id: r.id, tool: r.tool, name: nameOf(tools, r.tool), says: saysOf(tools, r), state: r.state, startedAt: r.started_at, endedAt: r.ended_at, saved: r.saved, left: r.state === 'running' ? 0 : r.things - r.saved, note: r.note, error: r.error, byHand: r.user_id !== null });
   function stateOf(tools, t, row, n) {
     const now = b.now(), r = rows(`${RUNS} WHERE r.state='running' AND r.tool=?`, t.id)[0], tomorrow = startOfIndiaDay(now) + DAY;
     if (r) return { state: 'working', why: null, run: r.id, things: r.things, says: saysOf(tools, r), since: r.started_at };
@@ -214,7 +215,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   }
   function one(id, user) {
     if (!isOwner(user)) return OWNER; const r = rows(`${RUNS} WHERE r.id=?`, id)[0]; if (!r) return { error: "Can't find that run." };
-    return { ...lineOf(toolsWithAgent(), r), said: r.said, turns: r.turns, tokens: r.tokens, things: rows('SELECT ref, state, note FROM agent_work WHERE run_id=? ORDER BY rowid', r.id).map(x => ({ ...x })) };
+    return { ...lineOf(toolsWithAgent(), r), said: r.said, turns: r.turns, tokens: r.tokens, things: rows(`SELECT ref, state, CASE state WHEN 'left' THEN note END note FROM agent_work WHERE run_id=? ORDER BY rowid`, r.id).map(x => ({ ...x })) };
   }
   // For Running now: what this person may know of, and only the owner may stop
   function running(user) {

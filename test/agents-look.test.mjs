@@ -8,7 +8,7 @@ import readline from 'node:readline';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { makeAgents } from '../base/agents/agents.mjs';
-import { claim, isRunning, saved } from '../base/agents/runs.mjs';
+import { claim, isRunning, refused, saved } from '../base/agents/runs.mjs';
 import { start } from '../base/agents/program.mjs';
 import { giveAccess } from '../base/access.mjs';
 import { makeBase } from '../base/base.mjs';
@@ -207,9 +207,14 @@ test('what the screen, Running now and the health line get', async () => {
   const w = office(); assert.deepEqual(w.a.health(), { ok: true, why: null, tools: ['Caller'], error: null }); w.waiting.caller = calls(1, 2); await w.look(); await w.look(2 * MINUTE); saved(w.b, 1, 'call:1'); const t = w.clock.t;
   assert.deepEqual(w.state(), { tool: 'caller', name: 'Caller', job: 'Prepares your calls. You make them', state: 'working', why: null, run: 1, things: 2, says: 'calls to prepare', since: t, waiting: 2, runs: 1, most: 12, model: 'sonnet', rules: '' });
   const line = { id: 1, tool: 'caller', name: 'Caller', things: 2, says: 'calls to prepare', since: t }; assert.deepEqual(w.a.running(w.owner), [{ ...line, mayStop: true }]); assert.deepEqual(w.a.running(w.gita), [{ ...line, mayStop: false }]); assert.deepEqual(w.a.running(null), []);
-  w.clock.t += MINUTE; w.program.started[0].finish({ ...GOOD, said: 'Saved one. Call 90000 12345' }); await settle(); const row = { id: 1, tool: 'caller', name: 'Caller', says: 'calls to prepare', state: 'done', startedAt: t, endedAt: t + MINUTE, saved: 1, left: 1, error: null, byHand: false };
-  assert.deepEqual(w.a.list(w.owner).runs, [row]); assert.deepEqual(w.a.run(1, w.owner), { ...row, said: 'Saved one. Call [phone]', turns: 3, tokens: 10, things: [{ ref: 'call:1', state: 'saved', note: null }, { ref: 'call:2', state: 'left', note: null }] }); assert.match(w.a.run(99, w.owner).error, /find/); assert.deepEqual(w.a.running(w.owner), []);
+  w.clock.t += MINUTE; w.program.started[0].finish({ ...GOOD, said: 'Saved one. Call 90000 12345' }); await settle(); const row = { id: 1, tool: 'caller', name: 'Caller', says: 'calls to prepare', state: 'done', startedAt: t, endedAt: t + MINUTE, saved: 1, left: 1, note: null, error: null, byHand: false };
+  assert.deepEqual(w.a.list(w.owner).runs, [row]); assert.deepEqual(w.a.run(1, w.owner), { ...row, said: null, turns: 3, tokens: 10, things: [{ ref: 'call:1', state: 'saved', note: null }, { ref: 'call:2', state: 'left', note: null }] }); assert.match(w.a.run(99, w.owner).error, /find/); assert.deepEqual(w.a.running(w.owner), []);
   w.a.pause('caller', w.owner); assert.equal(w.a.health(), null, 'paused by hand is not broken, and not working'); w.a.turn('caller', { on: false }, w.owner); assert.equal(w.a.health(), null);
+});
+test("Claude's own last words are kept only when the run failed, hidden and short. A note stands only with what was left", async () => {
+  const w = office({ result: { ...bad(), said: 'I met Sample Clinic, 90000 12345. ' + 'word '.repeat(200) } }); w.waiting.caller = calls(1); w.a.runNow('caller', w.owner); await settle(); const { said } = w.a.run(1, w.owner); assert.match(said, /\[phone\]/); assert.ok(said.length <= 300);
+  w.program.result = null; w.waiting.caller = calls(2, 3); w.a.runNow('caller', w.owner); refused(w.b, 2, 'call:2', 'Too long'); refused(w.b, 2, 'call:3', 'It is done already'); saved(w.b, 2, 'call:2'); w.program.started.at(-1).finish({ ...GOOD, said: 'Sample Clinic is ready' }); await settle();
+  const r = w.a.run(2, w.owner); assert.equal(r.said, null); assert.deepEqual(r.things.map(x => x.note), [null, 'It is done already']); assert.equal(w.a.list(w.owner).runs[0].note, 'It is done already'); assert.equal(w.db.prepare('SELECT said FROM agent_runs WHERE id=2').get().said, null);
 });
 test('when the app closes, the run is marked and its program ended', async () => {
   const w = office(); w.a.shutdown(); w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE); w.a.shutdown(); assert.equal(w.runs()[0].state, 'stopped'); assert.equal(w.program.stops, 1);

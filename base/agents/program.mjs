@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { hidePeople } from '../text.mjs';
 
 // The only names it gets from our environment. No key, and nothing of a Claude session the app may run in
 const ENV = ['PATH', 'SystemRoot', 'SystemDrive', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'ProgramFiles', 'ProgramData'];
@@ -22,6 +23,8 @@ export function findProgram(env = process.env, exists = fs.existsSync) {
   return folders.filter(d => path.isAbsolute(d)).map(d => path.join(d, 'claude.exe')).find(f => exists(f)) ?? null;
 }
 
+// Hidden first and cut afterwards, at a space, so half a number or address never stays
+export function short(text, most = ERROR) { const s = hidePeople(text.slice(0, 10 * most)), at = s.length > most ? s.slice(0, most + 1).search(/\s\S*$/) : -1; return s.length <= most ? s : s.slice(0, at > 0 ? at : most); }
 const isText = (s) => typeof s === 'string' && s.trim() !== '', number = (n) => (Number.isFinite(n) ? n : 0);
 const errorOf = (end) => [end?.result, ...(Array.isArray(end?.errors) ? end.errors : [])].filter(isText).join('\n');
 // For a run that failed. end: its result line, or null. text: what it printed as errors, which counts only when there is no result line.
@@ -68,16 +71,16 @@ export function start({ program, model, actions, system, prompt, connector, minu
   }
 
   function result(code) {
-    const good = end?.is_error === false, said = (good && isText(end.result) ? end.result : words)?.slice(0, SAID) ?? null, u = end?.usage;
+    const good = end?.is_error === false, own = good && isText(end.result) ? end.result : words, said = own === null ? null : short(own, SAID), u = end?.usage;
     const told = { said, turns: Number.isFinite(end?.num_turns) ? end.num_turns : null, tokens: u ? number(u.input_tokens) + number(u.cache_creation_input_tokens) + number(u.cache_read_input_tokens) + number(u.output_tokens) : null };
-    const failed = (why, error) => ({ ok: false, state: 'failed', why, error: error.slice(0, ERROR), ...told });
+    const failed = (why, error) => ({ ok: false, state: 'failed', why, error: short(error), ...told });
     if (halted) return { ok: false, error: null, ...halted, ...told };
     if (fault) return failed(fault.code === 'ENOENT' && fault.syscall?.startsWith('spawn') ? 'missing' : 'broken', String(fault.message ?? fault));
     if (good) return !checked ? failed('broken', 'It never said which sign-in it uses') : code !== 0 ? failed('broken', stderr.trim() || `It ended with exit code ${code}`) : { ok: true, state: 'done', why: null, error: null, ...told };
     // Claude's last words can be the result of a run that failed. They may be about a customer, so they say nothing about why,
     // except the one text that a real failed sign-in was seen to begin with
-    const own = end && end.result === words && !words?.startsWith('Failed to authenticate') ? { ...end, result: null } : end, why = whyFailed({ end: own, text: stderr });
-    return failed(end && tries ? 'offline' : why === 'broken' && rejected ? 'limit' : why, errorOf(own) || stderr.trim() || (end ? `It failed without saying why${end.subtype && end.subtype !== 'success' ? ` (${end.subtype})` : ''}` : `It ended without a result (exit code ${code})`));
+    const fail = end && end.result === words && !words?.startsWith('Failed to authenticate') ? { ...end, result: null } : end, why = whyFailed({ end: fail, text: stderr });
+    return failed(end && tries ? 'offline' : why === 'broken' && rejected ? 'limit' : why, errorOf(fail) || stderr.trim() || (end ? `It failed without saying why${end.subtype && end.subtype !== 'success' ? ` (${end.subtype})` : ''}` : `It ended without a result (exit code ${code})`));
   }
 
   async function run() {
@@ -93,7 +96,7 @@ export function start({ program, model, actions, system, prompt, connector, minu
         child.once('exit', (c) => { over = true; clearTimeout(timer); const late = setTimeout(yes, GRACE, c); child.once('close', () => { clearTimeout(late); yes(c); }); }); // something it started may hold its output open
       });
       timer = setTimeout(() => stop('time'), minutes * 60_000);
-      child.stderr.setEncoding('utf8').on('data', (d) => { if (stderr.length < ERROR) stderr = (stderr + d).trimStart().slice(0, ERROR); });
+      child.stderr.setEncoding('utf8').on('data', (d) => { if (stderr.length < 10 * ERROR) stderr = (stderr + d).trimStart(); });
       readLines(child.stdout, read);
       child.stdin.on('error', () => {}); child.stdin.end(prompt); // it may be gone already
       code = await gone;

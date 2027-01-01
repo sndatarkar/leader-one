@@ -79,6 +79,14 @@ test("words about a customer are not the error's own", async () => {
   const r = await says(INIT, claude, { ...GOOD, is_error: true, result: words }).done; assert.deepEqual([r.state, r.why, r.said], ['failed', 'broken', words]);
   const good = await says(INIT, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected' } }, { ...GOOD, result: words }).done; assert.deepEqual([good.ok, good.why, good.said], [true, null, words], 'a good run may mention a limit, or have waited for one');
 });
+test('half a number or address never stays where a long text is cut', async () => {
+  const long = (n, tail) => `${'word '.repeat(80)}`.slice(0, n) + tail; // the cut at 300 letters falls into the tail
+  for (const tail of ['90000 12345 is their number', 'asha.sample@example.com is theirs']) for (const n of [285, 290, 295]) {
+    const text = long(n, ' ' + tail), r = await says(INIT, { ...GOOD, is_error: true, result: text }).done; assert.ok(r.error.length <= 300); assert.doesNotMatch(r.error, /9000|asha/, r.error.slice(-40));
+    const err = await node(`console.error(${JSON.stringify(text)}); process.exitCode = 3`).done; assert.doesNotMatch(err.error, /9000|asha/);
+  }
+  const said = await says(INIT, { ...GOOD, result: 'word '.repeat(399) + '90000 12345' }).done; assert.doesNotMatch(said.said, /9000/); assert.ok(said.said.length <= 2000);
+});
 test('without a checked sign-in no run is good', async () => {
   const r = await says(GOOD).done; assert.deepEqual([r.ok, r.state, r.why], [false, 'failed', 'broken']);
   const { apiKeySource, ...none } = INIT; assert.equal((await says(none, GOOD).done).why, 'key'); assert.equal((await says(INIT, { ...INIT, apiKeySource: 'x' }, GOOD).done).why, 'key');

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { OFFLINE, claim, counts, end, forget, isRunning, leftToday, refsOf, refused, saved, stopLost, takenRefs } from '../base/agents/runs.mjs';
+import { claim, counts, end, forget, isRunning, leftToday, refsOf, refused, saved, stopLost, takenRefs, OFFLINE } from '../base/agents/runs.mjs';
 import { openDb, pending, runChanges } from '../base/changes.mjs';
 import { together } from '../base/together.mjs';
 import { allTools } from '../base/tools.mjs';
@@ -74,6 +74,11 @@ test('what was not saved is left with the last reason, and twice in a day is eno
   end(b, take(['call:2']).id, { state: 'failed', error: 'Sample fault' }); assert.deepEqual(leftToday(b, 'caller'), new Set(['call:2'])); assert.deepEqual(leftToday(b, 'mailer'), new Set());
   clock.t = Date.parse('2027-01-04T18:29:59Z'); assert.equal(leftToday(b, 'caller').size, 1); clock.t += 1000; assert.equal(leftToday(b, 'caller').size, 0, 'midnight in India');
 });
+test('what was saved twice on one day waits until tomorrow too, in two runs', () => {
+  const { b, clock, take } = office(), go = () => { const r = take(); saved(b, r.id, 'call:1'); end(b, r.id, { state: 'done' }); };
+  go(); assert.equal(leftToday(b, 'caller').size, 0); go(); assert.deepEqual(leftToday(b, 'caller'), new Set(['call:1'])); clock.t += DAY; assert.equal(leftToday(b, 'caller').size, 0);
+  go(); end(b, take().id, { state: 'done' }); assert.equal(leftToday(b, 'caller').size, 0, 'once saved and once left is neither twice');
+});
 test('a lost run is stopped and its work is free', () => {
   const { b, clock, take, run, work } = office(), r = take(); refused(b, r.id, 'call:1', 'Too long');
   clock.t += 15 * MINUTE; stopLost(b); assert.equal(isRunning(b, r.id), true, 'it still has its last moment');
@@ -87,7 +92,7 @@ test('a run older than 15 minutes saves nothing, also before anyone stopped it',
 });
 test('work that Claude never got to is given back, and does not count as left', () => {
   const { b, take, work } = office(); for (let i = 0; i < 3; i++) { const r = take(['call:1', 'call:2']); saved(b, r.id, 'call:2'); end(b, r.id, { state: 'stopped', back: true }); assert.deepEqual(work(r.id).map(x => x.state), ['back', 'saved']); }
-  assert.deepEqual(leftToday(b, 'caller'), new Set()); end(b, take().id, { state: 'failed' }); assert.equal(leftToday(b, 'caller').size, 0); end(b, take().id, { state: 'failed' }); assert.equal(leftToday(b, 'caller').size, 1);
+  const left = () => leftToday(b, 'caller').has('call:1'); assert.equal(left(), false); end(b, take().id, { state: 'failed' }); assert.equal(left(), false); end(b, take().id, { state: 'failed' }); assert.equal(left(), true);
 });
 test('saved stays saved when the run is stopped', () => {
   const { b, take, work } = office(), r = take(['call:1', 'call:2']); saved(b, r.id, 'call:1'); stopLost(b, { all: true });
