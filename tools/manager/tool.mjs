@@ -1,4 +1,5 @@
 // Manager: the goal, the plan, and how the team does. It counts and proposes, and only the owner decides. What the parts of a tool are: ARCHITECTURE.md, "A tool describes itself".
+import { closedTo } from '../../base/access.mjs';
 import { last } from '../../base/agents/decisions.mjs';
 import * as grants from '../../base/agents/grants.mjs';
 import { SEARCH_WORDS } from '../../base/business-kinds.mjs';
@@ -24,15 +25,17 @@ export default {
   start(b) {
     const owner = (method, path, run) => ({ method, path, who: 'owner', run }), off = () => b.getSetting('toolsOff', []).includes('manager');
     b.agents.carry.goal = ({ content, brandId }, user) => (off() ? { error: 'Switch the Manager on first.' } : setGoal(b, { ...content, brandId }, user));
+    // Without those about a tool that this person may not open, also when they are an owner
+    const proposals = (user) => { const closed = closedTo(b.db, user); return b.agents.proposals().filter(p => !closed.includes(p.tool)); };
     // What the owner has to do here. A proposal waits for a yes. Without a plan nobody knows what this week is for
-    function today() {
+    function today(user) {
       const now = b.now(), brand = goalBrand(b), goal = brand && goalNow(b, brand.id), own = (id, title, line) => ({ id, type: 'plan', brandId: brand.id, title, line, dueAt: now, when: 'day' });
-      return [...b.agents.proposals().map(p => ({ id: `proposal-${p.id}`, type: 'proposal', brandId: p.brandId, customerId: p.customerId, title: proposalTitle(p), line: p.tool === 'manager' ? 'The Manager proposes it' : 'An agent proposes it', dueAt: p.madeAt, when: 'day', approve: true })),
+      return [...proposals(user).map(p => ({ id: `proposal-${p.id}`, type: 'proposal', brandId: p.brandId, customerId: p.customerId, title: proposalTitle(p), line: p.tool === 'manager' ? 'The Manager proposes it' : 'An agent proposes it', dueAt: p.madeAt, when: 'day', approve: true })),
         ...(goal && isOver(goal, now) ? [own('goal-over', 'The day of your goal has come', goalWords(goal, haveOf(b, goal)))] : goal && !b.agents.planNow(brand.id) ? [own('no-plan', 'There is no plan for these days', leftWords(goal, now))] : [])];
     }
-    function evening() {
+    function evening(user) {
       const brand = goalBrand(b), goal = brand && goalNow(b, brand.id), x = goal ? numbers(b) : null;
-      return eveningLines({ goal, have: x?.have, off: x?.off, proposals: b.agents.proposals().length, now: b.now() });
+      return eveningLines({ goal, have: x?.have, off: x?.off, proposals: proposals(user).length, now: b.now() });
     }
     return {
       today, evening,
@@ -41,7 +44,7 @@ export default {
         owner('GET', '/plan', () => ({ ...numbers(b), groups: KINDS, lookedAt: lastLook(b)?.at ?? null, nextLook: lookDue(b.now()).next })),
         owner('GET', '/way', ({ query }) => way(b, Number(query.brand) || null)),
         owner('GET', '/notes', () => ({ brands: notes(b, WRITERS) })),
-        owner('GET', '/proposals/:id', ({ params }) => { const p = b.agents.proposals().find(x => x.id === Number(params.id)); return p ? { ...p, now: p.brandId ? b.agents.planNow(p.brandId) : null, brand: b.brands.own(p.brandId)?.name ?? null } : { error: "Can't find that proposal. It may be answered already." }; }),
+        owner('GET', '/proposals/:id', ({ user, params }) => { const { leadKey, ...p } = proposals(user).find(x => x.id === Number(params.id)) ?? {}; return p.id ? { ...p, name: p.customerId ? b.customers.get(p.customerId, user)?.name ?? null : null, now: p.brandId ? b.agents.planNow(p.brandId) : null, brand: b.brands.own(p.brandId)?.name ?? null } : { error: "Can't find that proposal. It may be answered already." }; }),
         owner('POST', '/goal', ({ user, body }) => setGoal(b, body, user)),
         owner('POST', '/goal/end', ({ user, body }) => endGoal(b, body.brandId, user)),
         owner('POST', '/plan', ({ user, body }) => {

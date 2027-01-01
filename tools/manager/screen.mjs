@@ -261,7 +261,7 @@ async function notes(el, ctx, id) {
 }
 
 export default {
-  noJobs: true, band: ['thing waits for you', 'things wait for you'],
+  noJobs: true,
   // A job in Today: a proposal, or a day without a plan
   async work(el, job, ctx) {
     const n = /^proposal-(\d+)$/.exec(job.id)?.[1], P = ctx.parts, over = job.id === 'goal-over'; if (n) return proposal(el, ctx, n, false);
