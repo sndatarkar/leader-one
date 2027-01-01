@@ -153,6 +153,20 @@ test('what waits is what the rule says for each customer, and what the list says
   for (const yes of ['no lines', 'talked since', 'no answer, in small letters', 'wrote since', 'said on a note', 'wrote to Mailer', 'the joined one wrote', 'the step is on the joined one', 'lines for the other brand']) assert.ok(say(work).includes(yes), yes);
   for (const no of ['has lines', 'blocked', 'done', 'no answer since', 'talked at that moment', 'an automatic one', 'taken back', 'a private word', 'lines on the joined one', 'the joined one is blocked', 'a private one wrote']) assert.ok(!say(work).includes(no), no);
 });
+test('a joined customer: lines on one entry and a talk or an answer on the other, the call waits again', async (t) => {
+  const both = { 'lines on the joined one': (x, y) => [x, y, y], 'lines on the main one': (x, y) => [x, y, x] }; // main, joined, and the one with the call and the lines
+  const since = {
+    'a phone talk': async (w, { step }) => { const r = await w.tools.answer(w.owner, 'POST', new URL(`http://localhost/api/caller/jobs/${step}/result`), async () => JSON.stringify({ result: 'later' })); assert.equal(r.code, 200, JSON.stringify(r.data)); },
+    'words that are no reply': async (w, { other }) => w.b.history.add({ customerId: other, brandId: RAJ, tool: 'quoter', what: 'quote_no', text: 'Said no', said: 'Too much for us', user: w.owner }),
+    'no answer': async (w, { step }) => { const r = await w.tools.answer(w.owner, 'POST', new URL(`http://localhost/api/caller/jobs/${step}/result`), async () => JSON.stringify({ result: 'no_answer' })); assert.equal(r.code, 200, JSON.stringify(r.data)); },
+  };
+  for (const [where, pick] of Object.entries(both)) for (const [what, act] of Object.entries(since)) {
+    const w = office(t), add = (n) => w.b.customers.add({ name: `Sample ${n}`, phone: `90000 5000${n}`, tool: 'caller', brandId: RAJ, user: w.owner }).id, [main, joined, mine] = pick(add(1), add(2)), other = mine === main ? joined : main, said = `${where}, ${what}`;
+    const { id: step } = w.b.next.add({ type: 'call', customerId: mine, brandId: RAJ, fill: { why: 'They asked' }, user: w.owner }); assert.equal((await w.save(step)).ok, true); w.clock.t += MINUTE; assert.equal(w.b.customers.join(main, joined, w.owner).ok, true); assert.deepEqual(w.work(), [], said);
+    w.clock.t += MINUTE; await act(w, { step, other }); const open = w.b.next.open({ tool: 'caller', user: TEAM }).map(s => `call:${s.id}`); assert.equal(open.length, 1, said);
+    assert.deepEqual(w.work(), what === 'no answer' ? [] : open, said); assert.deepEqual(w.work(), byRule(w.b), said); assert.deepEqual((await w.list()).calls.map(c => `call:${c.id}`), w.work(), said);
+  }
+});
 test('asking what waits is fast, also with hundreds of calls', (t) => {
   const w = office(t), calls = []; w.b.together(() => { for (let i = 0; i < 300; i++) calls.push(w.call()); for (const [i, c] of calls.entries()) { w.wrote(c.id, 'We want a website', NOON - DAY); if (i % 3) w.db.prepare(`INSERT INTO call_notes VALUES (?,1,'x','x','x','x','mr','[]',?)`).run(c.id, i % 3 === 1 ? NOON : NOON - 2 * DAY); } });
   assert.equal(w.work().length, 200); const took = [1, 2, 3].map(() => { const s = performance.now(); w.work(); return performance.now() - s; }).sort((x, y) => x - y)[1]; assert.ok(took < LIMIT, `it took ${Math.round(took)} ms`);
