@@ -80,8 +80,9 @@ const PRESSED = new RegExp(`\\b(?:reply|answer|respond|decide|let me know|tell m
 const GIFT = /\bcosts? (?:you )?nothing\b|\bno (?:charge|cost)\b|\b(?:is|are) on us\b|\b(?:discount|free of (?:charge|cost)|guarantee)\w*|(?<![\p{L}\p{M}])(?:सवलत|डिस्काउंट|मोफत|फुकट|छूट|मुफ्त|गारंटी|गॅरंटी|हमी)[\p{L}\p{M}]*/gu;
 
 // The sentence that says what to fix, or null. known: the website's words and our past work. before: the letter that stands there now, so what a person
-// typed into it is no invention of Claude's: numbers, facts, something ready and gifts may stay. Hurry, guilt, links, addresses and sign-offs never may. who: the setting "identity"
-export function wrongLetter({ subject, body }, { lead, known = '', before = { subject: '', body: '' }, booking = '', who = {} }) {
+// typed into it is no invention of Claude's: numbers, facts, something ready and gifts may stay. Hurry, guilt, links, addresses and sign-offs never may. who: the setting "identity".
+// studied: whether their website was read, because our past work alone is known too
+export function wrongLetter({ subject, body }, { lead, known = '', before = { subject: '', body: '' }, booking = '', who = {}, studied = !!known.trim() }) {
   const s = String(subject ?? '').trim(), b = String(body ?? '').replace(/\r\n?/g, '\n').trim(), l = lead ?? {};
   if (!s || !b) return 'Write a subject and a letter.';
   if (s.length > 300 || b.length > 10_000) return 'Too long. The subject may have 300 letters and the letter 10,000.';
@@ -108,7 +109,7 @@ export function wrongLetter({ subject, body }, { lead, known = '', before = { su
 
   const was = norm(without(old, names)), site = norm(known), sentences = text.split(/[.?!।\n]+/);
   const met = fresh(FAMILIAR, text, was); if (met) return `Take out "${met}". What you say about us and them has to be true.`;
-  const looked = !known.trim() && !LOOKED.test(was) && text.match(LOOKED)?.[0]; if (looked) return `Take out "${looked}". Nothing was read on their website.`;
+  const looked = !studied && !LOOKED.test(was) && text.match(LOOKED)?.[0]; if (looked) return `Take out "${looked}". Nothing was read on their website.`;
   for (const x of sentences) { const m = offered(x, site, was) ?? fresh(MADE, x, was); if (m) return `Take out "${m}". We have nothing ready to show them.`; }
 
   const kept = text.replace(GIFT, m => (was.includes(m.replace(/(?:s|e?d)$/, '')) ? ' ' : m)), latin = /[a-z!#]+/g; // base/words.mjs also refuses "free" and "best", which are fine in an English letter

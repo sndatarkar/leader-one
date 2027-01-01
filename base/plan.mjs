@@ -84,19 +84,20 @@ export function workBack({ goal, from, by, rates, limits = {}, open = {}, waits 
   for (const s of steps) { if (still <= 0) break; if (known[s]) still = still / known[s].rate - (open[s] ?? 0); else missing.push(s); }
   if (missing.length) return { can: null, missing, week: null, says: `We don't know yet ${missing.map(s => `how many of 100 ${s} become ${s === 'quotes' ? 'clients' : STEPS[STEPS.indexOf(s) - 1]}`).join(', or ')}. Give a guess.` };
 
+  const counted = [...(STEPS.includes(what) ? [what] : []), ...steps]; // answers and calls have a number for each week themselves, and calls a limit. Clients have neither
   const lead = (s) => (EARLY.includes(s) ? waits : 0), most = (s) => limits[s] ?? Infinity;
   // What each step still needs for a goal of n, and the first day on which that can be done
   const look = (n) => {
     let need = Math.max(0, n - have), first = 0, stops = null, guess = false; const needs = {};
-    for (const s of steps) {
-      if (need) guess ||= known[s].guess; need = need && Math.max(0, need / known[s].rate - (open[s] ?? 0)); needs[s] = { need, guess }; if (!need) continue;
+    for (const s of counted) {
+      if (s !== what) { if (need) guess ||= known[s].guess; need = need && Math.max(0, need / known[s].rate - (open[s] ?? 0)); } needs[s] = { need, guess }; if (!need) continue;
       const on = need === Infinity ? Infinity : Math.ceil(lead(s) + Math.max(1, need / most(s) * 7) - 1e-9); if (on > first) { first = on; stops = s; }
     }
     return { needs, first, stops, guess };
   };
   const { needs, first, stops, guess } = look(want), aim = `${many(want, what)} by ${day(by)}`, shown = Object.fromEntries(steps.map(s => [s, known[s]]));
   if (first <= days) {
-    const week = Object.fromEntries(steps.map(s => [s, { n: Math.ceil(Math.max(0, needs[s].need / Math.max(1, (days - lead(s)) / 7) - 1e-6)), guess: needs[s].guess }]));
+    const week = Object.fromEntries(counted.map(s => [s, { n: Math.ceil(Math.max(0, needs[s].need / Math.max(1, (days - lead(s)) / 7) - 1e-6)), guess: needs[s].guess }]));
     return { can: true, week, rates: shown, says: want <= have ? `${many(want, what)}: this is reached already.` : `${aim} can be reached.${guess ? ' This rests on a guess.' : ''}` };
   }
   let fewer = have, over = want; while (over - fewer > 1) { const n = Math.floor((fewer + over) / 2); if (look(n).first <= days) fewer = n; else over = n; } if (fewer === have) fewer = null; // the largest number that can
