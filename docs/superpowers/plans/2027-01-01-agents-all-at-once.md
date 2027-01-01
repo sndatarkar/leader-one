@@ -19,7 +19,7 @@ Wave 2   F Foundation: everything that two or more lanes would touch. ONE sessio
             │
 Wave 3   G Mailer │ H Quoter, Maker, Reporter │ I Leader, Prospector │ J Manager │ K Checker, briefing │ L Poster
             │
-Wave 4   M Freedom │ N Rehearsal, learning, tests │ O Talk │ P Listener (after 19 January) │ R Phone
+Wave 4   M Freedom │ N Rehearsal, learning, tests │ O Talk │ P Listener (after 19 January) │ R Phone │ S Pictures to X
             │
 Wave 5   Q Specialists, the whole thing once, the papers
 ```
@@ -76,7 +76,7 @@ Lane F starts when A, D and E are merged. **No other lane works in `base/` until
 | **I** | Agents of Leader and Prospector | `tools/leader/`, `tools/prospector/` | D, F |
 | **J** | Manager: team, goal, plan, proposals, work in progress, `evening`, and the place where a permission is seen, given and taken back | `tools/manager/` | F |
 | **K** | The checker, the morning briefing | `base/agents/check.mjs`, `base/ui/briefing.mjs`, `base/ui/today.mjs`, `base/ui/frame.mjs` | F. Its checks are tried on a made-up tool, and on Mailer once G is merged |
-| **L** | Poster's agent: round, check, "How I write" | `tools/poster/`, not `x.mjs` and `budget.mjs` | F |
+| **L** | Poster's agent: round, check, "How I write". It remembers the shape of each post, refuses one of the last ten, and keeps one in four for a shape never used. Known formats are sparks that get mixed, never filled in. **[Pictures](../specs/2027-01-01-poster-pictures-design.md), step 1:** drawn pages and the owner's photos, approved with the post | `tools/poster/`, not `x.mjs` and `budget.mjs` | F |
 
 Start with **G, J, K**: the owner gets most from them. Then H, I, L.
 
@@ -88,6 +88,7 @@ Start with **G, J, K**: the owner gets most from them. Then H, I, L.
 | **N** | (Mailer only in the first version) Rehearsal, learning, rules with versions, fair tests, "What they learned" | `base/agents/learn.mjs`, `base/agents/tests.mjs`, `tools/manager/` (one page) | G, J |
 | **O** | Talk with the Manager | `tools/manager/` (talk) | J |
 | **P** | Listener's agent | `tools/listener/` | F, step 17 |
+| **S** | Pictures, step 2: upload to X with the post, and the accounts connected again | `base/x.mjs`, `tools/poster/` | L, step 17 |
 | **R** | Socket in your pocket: questions, proposals and Stop in Telegram, for the owner only | `base/phone.mjs`, `base/ui/phone.mjs`, one line each in `server.mjs`, `base/ui/settings.mjs`, `.env.example`, and base change 11 | J, K |
 
 **N and O both touch the Manager: one after the other.** M is the most dangerous piece of all. It gets Opus, its own review by a second fresh reader who only looks for ways an email could leave, and no other lane merges that day.
@@ -115,8 +116,13 @@ This chat. It starts a lane when what it needs is merged, keeps the table below,
 
 | Lane | State | Session | Pull request |
 |---|---|---|---|
-| 0 Designs | pull request open | this chat | |
-| A to R | not started | | |
+| 0 Designs | merged | this chat | 93 |
+| A Engine, Caller | being built | Agents A | |
+| B Mailer | merged | Agents B | 98 |
+| C Quoter | merged | Agents C | 97, 99 |
+| D Leader, Prospector | merged | Agents D | 95 |
+| E Proof | merged | Agents E | 94, 96 |
+| F to S | not started | | |
 
 ## Turning on
 
@@ -127,7 +133,7 @@ This chat. It starts a lane when what it needs is merged, keeps the table below,
 | 3 | Mailer: suggested answers, follow-ups, first emails | Ten pairs, old and new: the agent's are as good or better. Then "Socket morning drafts" is paused |
 | 4 | Checker and briefing | A week of mornings that save time |
 | 5 | Leader and Manager | 20 questions with known answers, none wrong. The first plan is approved by the owner |
-| 6 | Poster | Ten founder posts beside ten of today's. Until then all its posts are for the owner only. Then its three tasks are paused |
+| 6 | Poster | Ten founder posts beside ten of today's. Until then all its posts are for the owner only. The first 20 pictures always wait for the owner. Then its three tasks are paused |
 | 7 | Prospector, Listener | The owner's yes |
 | 8 | Learning and tests | One rule went all the way |
 | 9 | Freedom for follow-ups | 50 decisions, 14 days, and every way to lose it was tried on purpose |
@@ -141,8 +147,8 @@ Steps 2, 6 and 7 may change places. 1, 3, 4, 9 and 10 may not.
 |---|---|
 | Before wave 1 | Yes to the designs. Yes to commits, branches and pull requests for all lanes. Sign in to Claude Code |
 | During A | Read 20 opening lines |
-| Before F | Yes to Manager's colour and face |
-| Before L | The text for "How I write" |
+| Before F | Yes to Manager's colour and face. **Done on 1 January** |
+| Before L | The text for "How I write". **Done on 1 January**, it is kept outside this repository |
 | Before R | A Telegram bot, made by the owner, with its key typed into `.env` by the owner |
 | Each lane | Merge |
 | Each wave | Yes to one restart |
