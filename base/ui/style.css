@@ -8,24 +8,24 @@
 --sheet:#fff;--mix:#fff;--pane:#f6f8f6;--ink:#10201a;--soft:#55655e;--line:#e3e9e5;--edge:#74857c;--pick:#e9f1ec;--bubble:#fff;
 --act:#0c4a38;--act-ink:#fff;--act-hover:#0a3c2e;
 --late:#b4261c;--late-bg:#fcebe9;--ok:#0d7a3d;--ok-bg:#e6f6ec;--warn:#855400;--warn-bg:#fdf2d6;--info-bg:#eaf1ed;
---socket:#7fe5a8;--leader:#2f6bff;--prospector:#00b3c4;--poster:#a071ff;--listener:#7f97b8;--mailer:#ff8a1f;--caller:#12a150;--maker:#ee7be0;--quoter:#ffcf1a;--reporter:#9ccf1b;--reminder:#bd6b42;
---socket-w:#0d7a3d;--leader-w:#2860d6;--prospector-w:#017785;--poster-w:#7a45e6;--listener-w:#566d89;--mailer-w:#ad5406;--caller-w:#117a3d;--maker-w:#b03da0;--quoter-w:#8a6700;--reporter-w:#557500;--reminder-w:#9e552f;
---socket-b:#7fe5a8;--leader-b:#2a5fe6;--prospector-b:#00b3c4;--poster-b:#a884ff;--listener-b:#8ea6c8;--mailer-b:#ff8a1f;--caller-b:#2fbd6c;--maker-b:#ee7be0;--quoter-b:#ffcf1a;--reporter-b:#9ccf1b;--reminder-b:#a85a33;
---socket-i:#0c2b22;--leader-i:#fff;--prospector-i:#0c2b22;--poster-i:#0c2b22;--listener-i:#0c2b22;--mailer-i:#0c2b22;--caller-i:#0c2b22;--maker-i:#0c2b22;--quoter-i:#0c2b22;--reporter-i:#0c2b22;--reminder-i:#fff;
+--socket:#7fe5a8;--leader:#2f6bff;--prospector:#00b3c4;--poster:#a071ff;--listener:#7f97b8;--mailer:#ff8a1f;--caller:#12a150;--maker:#ee7be0;--quoter:#ffcf1a;--reporter:#9ccf1b;--reminder:#bd6b42;--manager:#b0457f;
+--socket-w:#0d7a3d;--leader-w:#2860d6;--prospector-w:#017785;--poster-w:#7a45e6;--listener-w:#566d89;--mailer-w:#ad5406;--caller-w:#117a3d;--maker-w:#b03da0;--quoter-w:#8a6700;--reporter-w:#557500;--reminder-w:#9e552f;--manager-w:#93316a;
+--socket-b:#7fe5a8;--leader-b:#2a5fe6;--prospector-b:#00b3c4;--poster-b:#a884ff;--listener-b:#8ea6c8;--mailer-b:#ff8a1f;--caller-b:#2fbd6c;--maker-b:#ee7be0;--quoter-b:#ffcf1a;--reporter-b:#9ccf1b;--reminder-b:#a85a33;--manager-b:#98366d;
+--socket-i:#0c2b22;--leader-i:#fff;--prospector-i:#0c2b22;--poster-i:#0c2b22;--listener-i:#0c2b22;--mailer-i:#0c2b22;--caller-i:#0c2b22;--maker-i:#0c2b22;--quoter-i:#0c2b22;--reporter-i:#0c2b22;--reminder-i:#fff;--manager-i:#fff;
 --k:#0c2b22;--p:#0c2b22;--h:#fff}
 :root[data-theme=dark]{color-scheme:dark;
 --sheet:#152b23;--mix:#0d201a;--pane:#11241d;--ink:#eef6f1;--soft:#a9bdb3;--line:#294339;--edge:#7f978c;--pick:#204033;--bubble:#1a342a;
 --act:#8becb4;--act-ink:#0c241c;--act-hover:#a5f3c6;
 --late:#ff9d92;--late-bg:#412622;--ok:#7be3a6;--ok-bg:#173b29;--warn:#ffd074;--warn-bg:#3a321a;--info-bg:#20382f;
---leader:#6f9bff;--poster:#b190ff;--listener:#a3b8d6;--caller:#2fcb74;--reminder:#d98a62;
---socket-w:#7fe5a8;--leader-w:#8fb2ff;--prospector-w:#00b3c4;--poster-w:#b190ff;--listener-w:#a3b8d6;--mailer-w:#ff8a1f;--caller-w:#2fcb74;--maker-w:#ee7be0;--quoter-w:#ffcf1a;--reporter-w:#9ccf1b;--reminder-w:#e09a75;
+--leader:#6f9bff;--poster:#b190ff;--listener:#a3b8d6;--caller:#2fcb74;--reminder:#d98a62;--manager:#d778a8;
+--socket-w:#7fe5a8;--leader-w:#8fb2ff;--prospector-w:#00b3c4;--poster-w:#b190ff;--listener-w:#a3b8d6;--mailer-w:#ff8a1f;--caller-w:#2fcb74;--maker-w:#ee7be0;--quoter-w:#ffcf1a;--reporter-w:#9ccf1b;--reminder-w:#e09a75;--manager-w:#e79ac2;
 --k:#fff;--p:#7fe5a8;--h:#0c2b22}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;
 --sheet:#152b23;--mix:#0d201a;--pane:#11241d;--ink:#eef6f1;--soft:#a9bdb3;--line:#294339;--edge:#7f978c;--pick:#204033;--bubble:#1a342a;
 --act:#8becb4;--act-ink:#0c241c;--act-hover:#a5f3c6;
 --late:#ff9d92;--late-bg:#412622;--ok:#7be3a6;--ok-bg:#173b29;--warn:#ffd074;--warn-bg:#3a321a;--info-bg:#20382f;
---leader:#6f9bff;--poster:#b190ff;--listener:#a3b8d6;--caller:#2fcb74;--reminder:#d98a62;
---socket-w:#7fe5a8;--leader-w:#8fb2ff;--prospector-w:#00b3c4;--poster-w:#b190ff;--listener-w:#a3b8d6;--mailer-w:#ff8a1f;--caller-w:#2fcb74;--maker-w:#ee7be0;--quoter-w:#ffcf1a;--reporter-w:#9ccf1b;--reminder-w:#e09a75;
+--leader:#6f9bff;--poster:#b190ff;--listener:#a3b8d6;--caller:#2fcb74;--reminder:#d98a62;--manager:#d778a8;
+--socket-w:#7fe5a8;--leader-w:#8fb2ff;--prospector-w:#00b3c4;--poster-w:#b190ff;--listener-w:#a3b8d6;--mailer-w:#ff8a1f;--caller-w:#2fcb74;--maker-w:#ee7be0;--quoter-w:#ffcf1a;--reporter-w:#9ccf1b;--reminder-w:#e09a75;--manager-w:#e79ac2;
 --k:#fff;--p:#7fe5a8;--h:#0c2b22}}
 
 /* logos */

@@ -50,7 +50,7 @@ test('when: at, after, by, day, and late', () => {
 });
 
 test('every tool has a drawing awake and asleep, and Socket its five moods', () => {
-  const tools = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder'];
+  const tools = ['manager', 'leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder'];
   assert.deepEqual(Object.keys(ART).sort(), [...tools].sort());
   for (const tool of tools) { assert.notEqual(p.mod(tool), p.mod(tool, 28, true), tool); assert.ok(!p.mod(tool).includes('undefined'), tool); }
   assert.deepEqual(Object.keys(FACE), ['hello', 'busy', 'done', 'need', 'off']);
