@@ -48,6 +48,7 @@ function reader(b) {
 }
 export function callerTools(b) {
   const { hide, open, look, waiting } = reader(b);
+  // inRun: the reason is kept with the run, so it never repeats what Claude wrote: that may hold a name, in any letters. Words of our own lists may stand in it
   function check(x, a, inRun) {
     const { c, brand, shown } = x, known = Object.values(shown).flat().filter(v => typeof v === 'string'), names = [c.name, shown.name, brand.name].filter(Boolean).sort((p, q) => q.length - p.length);
     for (const [key, name, lang, max] of [...LANGUAGES.map(l => [`say_${l}`, LANGUAGE[l], l, SAY]), ['whatsapp', 'WhatsApp message', a.language, MESSAGE - 1]]) {
@@ -57,14 +58,14 @@ export function callerTools(b) {
       const own = names.reduce((t, n) => t.replaceAll(n, n === brand.name ? ' ★ ' : ' ◦ '), v); // a business may be called "Best Dental 24", or "Dental.in"
       if (LINK.test(own)) return say('leave out links.');
       if (!inScript(own, lang)) return say(lang === 'en' ? 'write it in English.' : `write it in ${LANGUAGE[lang]}, in Devanagari.`);
-      const two = lang !== 'en' && own.match(TWO_FORMS); if (two) return say(`"${two[0]}" can't be read aloud. Leave out the slash and write one word. For the caller's own verb: ${FITS[lang]}.`);
+      const two = lang !== 'en' && own.match(TWO_FORMS); if (two) return say(`${inRun ? 'a word with a slash' : `"${two[0]}"`} can't be read aloud. Leave out the slash and write one word. For the caller's own verb: ${FITS[lang]}.`);
       if (lang === 'hi' && I_AS_WE.test(plain(own))) return say(`"मैं" doesn't go with "रहे हैं". Write "हम" in place of "मैं": ${FITS.hi}.`);
       if (key === 'say_hi' && TALKING_TO.test(plain(own))) return say(`"से बात कर रहे हैं" can be heard as talking to us. Write ${FITS.hi}.`);
       if (lang === 'mr' && WE_AS_I.test(plain(own))) return say(`"आम्ही" doesn't go with "बोलत आहे". Write "मी" in place of "आम्ही": ${FITS.mr}.`);
-      const number = madeUpNumber(own, known); if (number) return say(`"${number}" is not in what we know about them. Leave it out.`);
+      const number = madeUpNumber(own, known); if (number) return say(`${inRun ? 'a number in it' : `"${number}"`} is not in what we know about them. Leave it out.`);
       const push = pushy(own); if (push) return say(`take out "${push}". It sounds pushy.`);
     }
-    const odd = a.facts_used.findIndex(f => !shown.facts.includes(f)); // the reason is kept with the run, so there it doesn't repeat what Claude wrote about them
+    const odd = a.facts_used.findIndex(f => !shown.facts.includes(f));
     return odd < 0 ? null : `${inRun ? `Number ${odd + 1} in facts_used` : `"${String(a.facts_used[odd]).slice(0, 100)}"`} is not one of the facts. Copy them word for word.`;
   }
   return [
