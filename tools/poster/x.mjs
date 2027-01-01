@@ -1,80 +1,28 @@
-// x.mjs — posts to X through its official API: signing in to each account, sending what was approved, and fetching results.
+// x.mjs — posts to X through its official API: sending what was approved, and fetching results. Signing in and the budget are in base/x.mjs.
 // A post is claimed before it is sent. If X's answer is lost, it is never sent again: the app looks for it on the profile, then a person does.
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { broke, limitFor, money, PRICE, spend } from './budget.mjs';
+import { broke, LIMIT, makeLink, money, NO_CREDIT, NO_KEYS, NOT_SENT, PRICE, spend } from '../../base/x.mjs';
+import { limitFor } from './budget.mjs';
 import { settings } from './db.mjs';
 import { findPeople, tooDear, wrongWord } from './people.mjs';
 import { APART, due, finishPosting, found, refused, replan, saveResults, startPosting, VOICES } from './posts.mjs';
 import { hasLink } from './rules.mjs';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, PAUSE = 10 * MIN, LONG = 30 * MIN;
-const LAST = '22:30', SIGN_IN = 10 * MIN, LOOK = { from: 2 * MIN, every: 30 * MIN, until: 3 * HOUR }, RESULTS = { from: 2 * DAY, until: 14 * DAY, every: 6 * HOUR }, HELD = { from: 10 * MIN, every: 3 * HOUR, until: DAY + 3 * HOUR };
-const SCOPES = 'tweet.read tweet.write users.read offline.access', NO_KEYS = 'Add X_CLIENT_ID and X_CLIENT_SECRET to the .env file first.';
-const NOT_SENT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT']); // the request never left, so the post can't be on X
+const LAST = '22:30', LOOK = { from: 2 * MIN, every: 30 * MIN, until: 3 * HOUR }, RESULTS = { from: 2 * DAY, until: 14 * DAY, every: 6 * HOUR }, HELD = { from: 10 * MIN, every: 3 * HOUR, until: DAY + 3 * HOUR };
 // X's words for trouble with the app or the account, not with the post
 const NOT_THE_POST = /client-forbidden|missing-scopes|unsupported-authentication|\b(suspended|locked)\b/i;
-const NO_CREDIT = 'X has no credit left for this app. Add some in the X Developer Console.', LIMIT = 'The spending limit set in the X Developer Console is used up.';
 const plain = (s) => String(s ?? '').normalize('NFC').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-const same = (a, b) => a?.toLowerCase() === b?.toLowerCase();
 
-// The tokens change every two hours, so they can't live in .env. They are locked with the Client Secret, so a copy of leads.db alone can't post.
-const lockKey = (secret) => createHash('sha256').update(`poster-x:${secret}`).digest();
-function seal(o, secret) { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', lockKey(secret), iv), data = Buffer.concat([c.update(JSON.stringify(o)), c.final()]); return Buffer.concat([iv, c.getAuthTag(), data]).toString('base64'); }
-function unseal(s, secret) { try { const b = Buffer.from(s, 'base64'), d = createDecipheriv('aes-256-gcm', lockKey(secret), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()])); } catch { return null; } }
-
-export function makeX({ O, secret, callback, send = fetch, now, base = 'https://api.x.com' }) {
-  let busy = false, wait = 0; const pending = new Map(), looked = new Map(), sought = new Map(), pause = new Map(), noes = new Map(); // pause: one account waits. noes: refusals in a row
-  const state = () => ({ on: false, since: 0, problem: null, resultsAt: 0, accounts: {}, ...O.getSetting('poster_x', {}) });
-  const set = (change) => O.setSetting('poster_x', { ...state(), ...change });
-  const setAccount = (voice, a) => { const accounts = { ...state().accounts, [voice]: a }; if (!a) delete accounts[voice]; set({ accounts }); };
-  const keys = () => { const { xId, xSecret } = secret(); return xId && xSecret ? { id: xId, secret: xSecret } : null; };
-  const account = (voice) => { const a = state().accounts[voice]; return a && !a.lost && same(`@${a.name}`, settings(O).accounts[voice]) ? a : null; };
-  // the owner may disconnect or connect again while X is answering, so a late answer changes only the sign-in it was about
-  const update = (voice, a, change) => { const current = state().accounts[voice]?.sealed === a.sealed; if (current) setAccount(voice, { ...a, ...change }); return current; };
+// link: the connection of the base. A test without one gets its own
+export function makeX({ O, now, link, ...own }) {
+  const { state, set, keys, account, update, call, startConnect, disconnect, callback } = link ??= makeLink({ O, now, ...own });
+  let busy = false, wait = 0; const looked = new Map(), sought = new Map(), pause = new Map(), noes = new Map(); // pause: one account waits. noes: refusals in a row
   const later = (problem, ms = PAUSE) => { wait = now() + ms; set({ problem }); };
   const well = () => { if (state().problem) set({ problem: null }); };
   // trouble with one account must not stop the other
   const rest = (voice, a, why) => { pause.set(voice, now() + LONG); update(voice, a, { problem: `X refused @${a.name}: ${why}` }); };
 
-  async function call(method, path, { token, form, json } = {}) {
-    const k = keys(), res = await send(base + path, { method, redirect: 'error', signal: AbortSignal.timeout(60_000), body: form ? new URLSearchParams(form).toString() : json && JSON.stringify(json),
-      headers: { Authorization: token ? `Bearer ${token}` : `Basic ${Buffer.from(`${k.id}:${k.secret}`).toString('base64')}`, ...(form && { 'Content-Type': 'application/x-www-form-urlencoded' }), ...(json && { 'Content-Type': 'application/json' }) } });
-    return { ok: res.ok, status: res.status, after: Number(res.headers.get('retry-after')) || 0, body: (await res.json().catch(() => null)) ?? {} };
-  }
-  const forget = (token) => call('POST', '/2/oauth2/revoke', { form: { token } }).catch(() => {}); // best effort: the owner can also remove the app on X
-  const lock = (t, old) => ({ sealed: seal({ access: t.access_token, refresh: t.refresh_token || old }, keys().secret), expires: now() + (Number(t.expires_in) || 7200) * 1000 });
-
-  // ---------- signing in ----------
-  function startConnect(voice, user) {
-    if (!VOICES.includes(voice)) return { error: 'Choose an account.' };
-    const k = keys(); if (!k) return { error: NO_KEYS };
-    const code = randomBytes(24).toString('base64url'), verifier = randomBytes(48).toString('base64url');
-    for (const [c, p] of pending) if (p.voice === voice) pending.delete(c);
-    pending.set(code, { voice, verifier, user, at: now() });
-    return { url: `https://x.com/i/oauth2/authorize?${new URLSearchParams({ response_type: 'code', client_id: k.id, redirect_uri: callback, scope: SCOPES, state: code, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' })}` };
-  }
-  // X sends the browser here without a login, so only the one-time code from startConnect opens it
-  async function finishConnect({ state: code, code: grant, error }) {
-    const p = pending.get(code); pending.delete(code);
-    if (!p || now() - p.at > SIGN_IN || !keys()) return { error: 'This sign-in is no longer open. Click Connect again.' };
-    if (error || !grant) return { error: 'X was not given access. Click Connect again.' };
-    try {
-      const t = await call('POST', '/2/oauth2/token', { form: { grant_type: 'authorization_code', code: grant, redirect_uri: callback, code_verifier: p.verifier } });
-      if (!t.ok || !t.body.access_token || !t.body.refresh_token) return { error: `X refused the sign-in (${t.status}). Check the Client ID and Secret in .env, then click Connect again.` };
-      const me = await call('GET', '/2/users/me', { token: t.body.access_token }), { id, username } = me.body.data ?? {}; if (me.ok) spend(O, PRICE.user, { voice: p.voice, at: now() });
-      if (!/^\d+$/.test(id ?? '')) return { error: me.status === 402 ? 'X has no credit left for this app. Add some in the X Developer Console, then click Connect again.' : `X didn't say which account this is (${me.status}). Click Connect again.` };
-      const want = settings(O).accounts[p.voice];
-      if (!same(`@${username}`, want)) { await forget(t.body.refresh_token); return { error: `You signed in as @${username}, but this is for ${want}. Switch account on X, then click Connect again.` }; }
-      setAccount(p.voice, { name: username, id, ...lock(t.body) }); wait = 0; set({ problem: null }); pause.delete(p.voice); noes.delete(p.voice); O.log({ userId: p.user.id, action: 'X account connected', detail: { voice: p.voice } });
-      return { ok: true, name: `@${username}` };
-    } catch { return { error: "X can't be reached. Click Connect again." }; }
-  }
-  async function disconnect(voice, user) {
-    const a = state().accounts[voice]; if (!a) return { error: 'This account is not connected.' };
-    setAccount(voice, null); O.log({ userId: user.id, action: 'X account disconnected', detail: { voice } });
-    const t = keys() && unseal(a.sealed, keys().secret); if (t) await forget(t.refresh);
-    return { ok: true };
-  }
+  const finishConnect = (answer) => link.finishConnect(answer, (voice) => { wait = 0; set({ problem: null }); pause.delete(voice); noes.delete(voice); });
   function switchOn(on, user) {
     if (typeof on !== 'boolean') return { error: 'Choose on or off.' };
     if (on && !keys()) return { error: NO_KEYS };
@@ -90,15 +38,7 @@ export function makeX({ O, secret, callback, send = fetch, now, base = 'https://
   }
   const view = () => { const { on, accounts } = state(), names = settings(O).accounts; return { on, problem: on ? problemNow() : null, keys: !!keys(), callback, accounts: Object.fromEntries(VOICES.map(v => [v, { name: names[v], connected: !!account(v), lost: !!accounts[v] && !account(v) }])) }; };
 
-  // A token that works now, or null. A renewal gives a new refresh token and ends the old one, so it is saved at once.
-  async function tokenFor(voice) {
-    const a = account(voice), t = a && unseal(a.sealed, keys().secret); if (!t) { if (a) update(voice, a, { lost: true }); return null; }
-    if (a.expires - now() > 5 * MIN) return t.access;
-    const r = await call('POST', '/2/oauth2/token', { form: { grant_type: 'refresh_token', refresh_token: t.refresh } });
-    if (r.ok && r.body.access_token) return update(voice, a, lock(r.body, t.refresh)) ? r.body.access_token : null;
-    if (r.status === 400 || r.status === 401) update(voice, a, { lost: true }); else later(`X answered ${r.status} when renewing the sign-in.`);
-    return null;
-  }
+  const tokenFor = async (voice) => { const { token, why } = await link.tokenFor(voice); if (why) later(why); return token; };
 
   // ---------- posting ----------
   const clock = (t) => new Date(t + 330 * MIN).toISOString().slice(11, 16);
