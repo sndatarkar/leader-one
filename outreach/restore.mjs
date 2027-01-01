@@ -129,6 +129,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (r.error) fail(r.error);
   console.log(['The backup is in place. Nothing will be sent until you switch it on again.', '',
     `- Emails and posts that need your approval again: ${r.drafts}.`, '- Both mailboxes are paused. Posting to X, posting to the community and hands-off mode are off.',
+    '- All agents are off. Turn them on again in Settings, Agents.',
     "- Old posts are not sent to the community by themselves. Change a post's words if it should go there.", '- Everyone has to sign in again. Check in People that only the right people can.',
     r.blockedLost ? "- The do-not-contact list is the old one: the file you had couldn't be read, or not completely. Add everyone who said no since then before you send anything, and delete again what you deleted for someone." : `- Everyone who said no since then is still blocked. Added from the file you had: ${r.blocked}.`,
     r.kept ? `- The file you had is kept in ${r.kept}` : null, '',

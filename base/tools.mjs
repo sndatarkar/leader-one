@@ -13,6 +13,7 @@ import { NAME } from './name.mjs';
 import { TOOLS as OLD } from './old-tools.mjs';
 import { baseRoutes } from './routes.mjs';
 import { sortJobs } from './today.mjs';
+import { workLine } from './ui/agents.mjs';
 
 export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools');
 const ORDER = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder']; // in the menu
@@ -112,7 +113,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   const isOn = (id) => !O.getSetting('toolsOff', []).includes(id); // asked each time: the app and Claude's connection are two programs
   const all = found.map(f => ({ ...f, parts: null })); for (const f of found) if (f.tool?.access === 'named') NAMED.add(f.id);
   base.today = today;
-  base.health = () => health(base, all.map(t => ({ id: t.id, name: t.name, why: t.why, on: isOn(t.id), needs: t.tool?.needs ?? [], parts: parts(t) })), base.owner.person());
+  base.health = () => health(base, all.map(t => ({ id: t.id, name: t.name, why: t.why, on: isOn(t.id), needs: t.tool?.needs ?? [], parts: parts(t) })), base.owner.person(), () => agents.health());
   const broken = (t, why) => { t.why = why; t.parts = null; log(`${t.name} couldn't start: ${why}`); return null; };
 
   // Work a tool began in the database and never finished. Left open, everything saved after it by anyone would be lost
@@ -184,6 +185,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   function runningNow(user) {
     const rows = [];
     for (const t of all) { const p = t.tool && mayOpen(db, user, t.tool) && parts(t); if (p?.running) try { for (const { name, line, button } of p.running(user)) rows.push({ tool: t.id, name, line, ...(button && { button: { label: button.label, path: `/api/${t.id}${button.path}` } }) }); } catch (e) { log(`${t.name}, running:`, e); rows.push({ tool: t.id, name: t.name, line: "The app couldn't look" }); } finally { tidy(t); } }
+    try { for (const r of agents.running(user)) rows.push({ tool: r.tool, name: r.name, line: workLine(r, now()), ...(r.mayStop && { button: { label: 'Stop', path: '/api/base/agents/stop' } }) }); } catch (e) { log('Agents, running:', e); }
     return rows;
   }
 

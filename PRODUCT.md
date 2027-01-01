@@ -43,6 +43,8 @@ If an idea doesn't fit one of these jobs, it is a new tool or it isn't built. A 
 | **Find** | A business Leader found that nobody has kept yet. It becomes a customer when someone presses Keep or does any work on it |
 | **Job** | One thing a person has to do, with a day. It belongs to one tool |
 | **Brand** | One of the owner's businesses, with its own mailbox, prices, look and voice |
+| **Agent** | Claude doing one tool's writing by itself. It starts when work waits, and never calls, sends or approves |
+| **Run** | One time that an agent works, on a few things, for 15 minutes at most |
 | **Never contact** | No tool may call, email or remind this person, for any brand |
 
 ## Places that never move
@@ -68,7 +70,9 @@ At the top it says how many things wait and how many are late, with a button tha
 
 **Search** (Ctrl K) finds customers, tools, settings and actions. "Write quote" from a tool uses the same box to choose a customer.
 
-**Settings** has Tools, Hands-off mode, Brands, People, Never contact, Connections and Backup. A tool's own settings are one more line there.
+**Settings** has Tools, Agents, Hands-off mode, Brands, People, Never contact, Connections and Backup. A tool's own settings are one more line there.
+
+**Agents** is for the owner only, and every agent is off until the owner turns it on. Caller's agent prepares calls: it writes the opening lines and a WhatsApp message, and a person makes the call. Stop ends the run that is going, and Pause holds everything.
 
 ## How it behaves, everywhere
 

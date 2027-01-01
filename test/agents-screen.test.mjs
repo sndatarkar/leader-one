@@ -58,6 +58,18 @@ test('nothing from outside becomes HTML', () => {
   for (const html of [agentHtml(agent({ name: BAD, job: BAD, rules: BAD, state: 'paused', why: BAD }), NOW), agentHtml(agent({ state: 'working', says: BAD, things: 1, since: NOW }), NOW), runHtml(row({ name: BAD, says: BAD, left: 1, note: BAD }), NOW), runHtml(row({ state: 'failed', error: BAD }), NOW), oneHtml({ ...row(), said: BAD, things: [{ state: BAD, name: BAD, customerId: 1, note: BAD }] })]) assert.doesNotMatch(html, /<img/);
 });
 
+test('Today says what the agent does now, with Stop only for the owner', async () => {
+  const w = office(), rows = async (as) => (await w.tools.answer(as, 'GET', new URL('http://localhost/api/base/running'), async () => '')).data.rows; for (const name of ['Sample Clinic', 'Demo Gym', 'Example Salon']) w.call(name);
+  await w.ask(w.owner, 'POST', '/caller/on', { on: true, paidOff: true }); assert.deepEqual(await rows(w.owner), []); await w.ask(w.owner, 'POST', '/caller/run'); w.clock.t += 2 * MINUTE;
+  const line = { tool: 'caller', name: 'Caller', line: '3 calls to prepare, for 2 minutes' }; assert.deepEqual(await rows(w.gita), [line]); assert.deepEqual(await rows(w.owner), [{ ...line, button: { label: 'Stop', path: '/api/base/agents/stop' } }]);
+  assert.equal((await w.ask(w.owner, 'POST', '/stop')).said, 'Stopped'); assert.deepEqual(await rows(w.owner), []);
+});
+test('is everything working: one line for the agents that are on', async () => {
+  const w = office(), at = async () => { const all = (await w.b.health()).filter(h => h.id === 'agents'); assert.ok(all.length < 2); return all[0]; }, row = (sql) => w.db.exec('UPDATE agents SET ' + sql); assert.equal(await at(), undefined);
+  await w.ask(w.owner, 'POST', '/caller/on', { on: true, paidOff: true }); assert.deepEqual([(await at()).name, (await at()).state], ['Agents', 'works']);
+  row("paused_at=1, paused_why='signed-out'"); let h = await at(); assert.deepEqual([h.state, h.why, h.fix], ['broken', 'Claude Code is signed out.', 'Open a terminal, type claude, then /login. Then press Look again in Settings, Agents.']);
+  row("paused_why='3 runs failed in a row. The last one: x'"); h = await at(); assert.deepEqual([h.state, h.why, h.fix], ['broken', 'Caller is paused. 3 runs failed in a row. The last one: x', 'Look in Settings, Agents, then press Resume.']); row("paused_why='Paused by hand.'"); assert.equal(await at(), undefined);
+});
 test('the owner turns it on, runs, stops and changes it by keyboard', { skip: exe ? false : 'no Chrome or Edge on this PC', timeout: 90_000 }, async (t) => {
   const app = await startApp({ env: { PRACTICE: '1', AGENT_PROGRAM: JSON.stringify([process.execPath, FAKE, 'hangs']) } }), as = await app.owner(); t.after(() => app.stop());
   const c = await (await app.req('/api/base/customers', { as, method: 'POST', body: { name: 'Sample Clinic', phone: '90000 10001' } })).json(); await app.req(`/api/base/customers/${c.id}/step`, { as, method: 'POST', body: { type: 'call', brandId: 1, why: 'Website enquiry' } });
@@ -65,6 +77,7 @@ test('the owner turns it on, runs, stops and changes it by keyboard', { skip: ex
   await focus('[data-a="switch"]'); await p.key(' '); await p.until('document.querySelector("#ask[open] #paid-off")', 'the tick'); assert.equal(await p.run('document.querySelector(".ag .tog input").checked'), false); await focus('#ask [type=submit]'); await p.enter(); await p.until('!document.querySelector("#ask [data-wrong]").hidden', 'without the tick it stays off');
   await focus('#paid-off'); await p.key(' '); await focus('#ask [type=submit]'); await p.enter(); await p.until('!document.querySelector("#ask[open]")'); await p.until('document.querySelector(".ag .tog input").checked'); assert.equal(await cursor(), 'switch');
   await focus('[data-a="run"]'); await p.enter(); await says('Working: 1 call to prepare');
+  await p.go(app.base + '/today'); await p.until('document.querySelector(".now")?.textContent.includes("1 call to prepare")'); await p.go(app.base + '/settings/agents'); await says('Working');
   await focus('.ag > details > summary'); await p.enter(); await p.until('document.querySelector(".ag > details").open'); await p.run('document.querySelector("#rules-caller").value = "Typed and not saved"'); await focus('[data-a="stop"]'); await p.enter(); await p.until('document.querySelector(".toast")?.textContent.includes("Stopped")'); await says('Nothing to do');
   assert.equal(await p.run('document.querySelector("#rules-caller").value'), 'Typed and not saved'); assert.notEqual(await cursor(), 'BODY');
   await p.run('document.querySelector("#runs-caller").value = "31"'); await focus('.ag [type=submit]'); await p.enter(); await p.until('!document.querySelector("#runs-caller-e").hidden'); await p.run('document.querySelector("#runs-caller").value = "9"; document.querySelector("#rules-caller").value = "Call 90000 12345"'); await focus('.ag [type=submit]'); await p.enter(); await p.until('document.querySelector("#rules-caller").value === "Call [phone]"'); await p.until('document.querySelector(".ag-top").textContent.includes("of 9 runs")');
