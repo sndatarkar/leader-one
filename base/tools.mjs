@@ -220,10 +220,11 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     const task = { runId: null, refs: null, taken: takenRefs(base, t.id) }, kinds = (parts(t)?.agent?.kinds ?? []).filter(k => Object.hasOwn(k.saves, c.name)); if (!kinds.length) return c.run(args, task);
     let r; base.together(() => { task.taken = takenRefs(base, t.id); r = kinds.some(k => task.taken.has(refBy(k.saves, c.name, args))) ? HELD : c.run(args, task); }); return r; // a promise goes on after this, as before
   }
-  function inRun({ t, c, kind }, args) {
+  async function inRun({ t, c, kind }, args) {
     const task = { runId, refs: refsOf(base, runId), taken: new Set() }, saves = Object.hasOwn(kind.saves, c.name); if (!saves && !Object.hasOwn(kind.uses, c.name)) return c.run(args, task); // its list
     const ref = refBy(saves ? kind.saves : kind.uses, c.name, args); if (!task.refs.has(ref) && (saves || ref !== null)) return FOREIGN; // null: not about one thing
-    return saves ? saveInRun(t, c, ref, args, task) : c.run(args, task);
+    if (saves) return saveInRun(t, c, ref, args, task);
+    const r = await c.run(args, task); return over() ? ENDED : r; // it may have taken its time, and the run was stopped meanwhile
   }
   // The save and its mark, or neither. Whether the run goes on is asked in the same step, because the app may stop it at any moment
   function saveInRun(t, c, ref, args, task) {
@@ -233,8 +234,8 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
       base.together(() => {
         r = over() ? ENDED : !takenRefs(base, t.id).has(ref) ? DONE : c.run(args, task) ?? { ok: true };
         if (waits(r)) throw new Error(`${c.name} must finish at once. This connection saves nothing more`);
+        if (!db.isTransaction) throw new Error(`${c.name} may not save or undo by itself`); // first: what it kept is no ordinary refusal
         if (r.error) throw undo;
-        if (!db.isTransaction) throw new Error(`${c.name} may not save or undo by itself`);
         if (!saved(base, runId, ref)) { r = ENDED; throw undo; } // its time was up during the save
       });
       return r;

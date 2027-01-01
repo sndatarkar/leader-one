@@ -29,6 +29,7 @@ export default { id: 'packer', name: 'Packer', group: 'keep', job: 'Packs', acce
     const save = ({ id, words = 'Sample words' }, task) => {
       write(Number(id), words); // before it looks, so a refusal has something to take back
       if (!open().some(p => p.id === Number(id))) return { error: '${GONE}' };
+      if (words === 'commits') { db.exec('COMMIT'); return { error: 'An ordinary reason' }; }
       if (words === 'throws') throw new Error('secret detail'); if (words === 'wrong') return { error: 'Leave out 90000 12345. ' + 'x'.repeat(900) };
       return words === 'silent' ? undefined : { ok: true, saved: Number(id), task: told(task) };
     };
@@ -39,7 +40,7 @@ export default { id: 'packer', name: 'Packer', group: 'keep', job: 'Packs', acce
       { id: 'slow', says, most: 5, list: 'parcels_to_pack', uses: {}, saves: { save_slow: about, save_parcel: about }, work },
       { id: 'quick-slow', says, most: 5, list: 'parcels_to_pack', uses: {}, saves: { save_thenable: about }, work }] },
     claude: [action('parcels_to_pack', list), action('labels_to_write', list), action('save_parcel', save), action('save_label', save), action('forget_parcels', () => { db.exec('DELETE FROM packer_parcels'); }),
-      action('read_parcel', async (a, task) => { await new Promise(r => setTimeout(r, 20)); return { read: a.id ?? 'all', task: told(task) }; }),
+      action('read_parcel', async (a, task) => { await new Promise(r => setTimeout(r, 20)); if (a.slowly) { write(a.id, 'reading'); while (db.prepare("SELECT 1 FROM agent_runs WHERE state='running'").get()) await new Promise(r => setTimeout(r, 20)); } return { read: a.id ?? 'all', task: told(task) }; }),
       action('save_slow', async ({ id }) => { write(id, 'before'); await new Promise(r => setTimeout(r, 30)); write(id, 'after'); return { ok: true, slow: id }; }),
       action('save_thenable', ({ id }) => { write(id, 'then'); return { then(yes) { yes({ ok: true }); } }; })] };
   } };`;
@@ -91,6 +92,13 @@ test('a stopped run saves nothing, and is told to stop whatever it asks', async 
   for (const [name, args] of [['save_parcel', { id: 1 }], ['parcels_to_pack'], ['read_parcel', { id: 1 }], ['read_parcel', { all: true }], ['save_parcel', { id: 3 }]]) assert.deepEqual(await c.call(name, args), { error: ENDED }, name);
   assert.deepEqual(await c.names(), []); assert.deepEqual(w.notes(), []); assert.deepEqual(w.things(run).map(x => x.state), ['back', 'back']);
   const next = w.take([1]); assert.deepEqual(await c.call('save_parcel', { id: 1 }), { error: ENDED }, 'also when the next run has it'); assert.equal((await w.connect(next).call('save_parcel', { id: 1 })).ok, true);
+});
+test('stopped while it reads: it hears nothing of what was read', async (t) => {
+  const w = await office(t), run = w.take([1]), c = w.connect(run), reading = c.call('read_parcel', { id: 1, slowly: true }); for (let i = 0; i < 400 && !w.notes().length; i++) await new Promise(r => setTimeout(r, 25));
+  assert.deepEqual(w.notes(), ['1 reading']); end(w.b, run, { state: 'stopped', back: true }); assert.deepEqual(await reading, { error: ENDED });
+});
+test('a save that commits by itself and then refuses is a fault, not a refusal', async (t) => {
+  const w = await office(t), run = w.take([1]), c = w.connect(run); assert.match((await c.call('save_parcel', { id: 1, words: 'commits' })).error, /had a problem/); assert.match(c.said(), /save_parcel may not save or undo by itself/); assert.deepEqual(w.things(run), [{ ref: 'parcel:1', state: 'taken', note: null }]);
 });
 test('a run older than 15 minutes is over, before anyone wrote that down', async (t) => {
   const w = await office(t), run = w.take([1], { ago: 15 * MINUTE + 1 }), c = w.connect(run); assert.deepEqual(await c.names(), []); assert.deepEqual(await c.call('save_parcel', { id: 1 }), { error: ENDED }); assert.deepEqual(w.notes(), []);
