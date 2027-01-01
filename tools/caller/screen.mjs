@@ -34,12 +34,17 @@ const chipsOf = (P, name, x) => [x.agent && P.writtenByChip(name), writing(x.ask
 // renew(said): other words may stand there now. redraw(): only the comment is different
 function asking(el, ctx, tool, { d, save = async () => '', renew, redraw }) {
   const P = ctx.parts, mine = el.asking = {}, act = what => ctx.act(`${COMMENTS}/${d().asked.comments[0]?.id}/${what}`);
-  const on = () => d()?.asked && P.askOn(el, {
-    send: async text => { const error = await save(); return error ? { error } : ctx.act(COMMENTS, { tool, ref: d().ref, text }); },
-    back: () => act('back'),
-    stop: () => act('back'), // what the run saves after this is refused
-    earlier: async () => { const error = await save(); return error ? P.toast(error) : act('earlier'); },
-  });
+  const on = () => {
+    if (!d()?.asked) return;
+    P.askOn(el, {
+      send: async text => { const error = await save(); return error ? { error } : ctx.act(COMMENTS, { tool, ref: d().ref, text }); },
+      back: () => act('back'),
+      stop: () => act('back'), // what the run saves after this is refused
+      earlier: async () => { const error = await save(); return error ? P.toast(error) : act('earlier'); },
+    });
+    // the last buttons stay in view and would lie over the new box
+    el.querySelector('.askc')?.addEventListener?.('click', e => { if (e.target.closest('[data-ask="open"]')) el.querySelector('.askc form')?.scrollIntoView({ block: 'center' }); });
+  };
   // A drawing takes the box away, so what somebody is asking for goes into the new one
   const hold = () => {
     const text = el.querySelector('#askc-t')?.value;
