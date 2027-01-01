@@ -23,9 +23,10 @@ export function add(b, { tool, ref, text, customerId, leadKey }, user) {
   });
 }
 // Also while it is being written again: what that run saves afterwards is refused
-export function takeBack(b, id, user) {
+// also(comment): more to do in the same step
+export function takeBack(b, id, user, also = () => {}) {
   const c = one(b, id); if (!c) return GONE; const no = noPerson(b, user, c.tool); if (no) return no; if (c.done_at) return { error: 'This comment is done already.' };
-  return b.undo.around(user, () => { finish(b, c.id, 'taken back'); return { ok: true, said: 'Taken back' }; });
+  return b.undo.around(user, () => { also(c); finish(b, c.id, 'taken back'); return { ok: true, said: 'Taken back' }; });
 }
 // The draft was approved or skipped. Called inside the tool's own undo.around, whose Undo then brings the comment back too
 export function close(b, { tool, ref }) { const c = openOn(b, tool, ref); if (c) finish(b, c.id, 'closed'); return !!c; }

@@ -23,7 +23,7 @@ function office() {
 
 test('every address is the owner\'s only', async () => {
   const w = office();
-  for (const [method, p] of [['GET', ''], ['GET', '/runs/1'], ...['/caller/on', '/caller/settings', '/caller/run', '/caller/pause', '/caller/resume', '/stop', '/pause-all', '/look-again'].map(p => ['POST', p])]) {
+  for (const [method, p] of [['GET', ''], ['GET', '/runs/1'], ...['/caller/on', '/caller/settings', '/caller/run', '/caller/pause', '/caller/resume', '/caller/stop', '/stop', '/pause-all', '/look-again'].map(p => ['POST', p])]) {
     assert.equal((await w.ask(w.gita, method, p, { on: true, paidOff: true })).code, 403, p); assert.notEqual((await w.ask(w.owner, method, p)).code, 404, p); assert.notEqual((await w.ask(w.owner, method, p)).code, 500, p);
   }
 });
@@ -61,7 +61,7 @@ test('nothing from outside becomes HTML', () => {
 test('Today says what the agent does now, with Stop only for the owner', async () => {
   const w = office(), rows = async (as) => (await w.tools.answer(as, 'GET', new URL('http://localhost/api/base/running'), async () => '')).data.rows; for (const name of ['Sample Clinic', 'Demo Gym', 'Example Salon']) w.call(name);
   await w.ask(w.owner, 'POST', '/caller/on', { on: true, paidOff: true }); assert.deepEqual(await rows(w.owner), []); await w.ask(w.owner, 'POST', '/caller/run'); w.clock.t += 2 * MINUTE;
-  const line = { tool: 'caller', name: 'Caller', line: '3 calls to prepare, for 2 minutes' }; assert.deepEqual(await rows(w.gita), [line]); assert.deepEqual(await rows(w.owner), [{ ...line, button: { label: 'Stop', path: '/api/base/agents/stop' } }]);
+  const line = { tool: 'caller', name: 'Caller', line: '3 calls to prepare, for 2 minutes' }; assert.deepEqual(await rows(w.gita), [line]); assert.deepEqual(await rows(w.owner), [{ ...line, button: { label: 'Stop', path: '/api/base/agents/caller/stop' } }]);
   assert.equal((await w.ask(w.owner, 'POST', '/stop')).said, 'Stopped'); assert.deepEqual(await rows(w.owner), []);
 });
 test('is everything working: one line for the agents that are on', async () => {

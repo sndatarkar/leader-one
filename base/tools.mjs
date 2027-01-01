@@ -4,7 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mayOpen, NAMED } from './access.mjs';
+import { answersFor, askPerson, baseActions, COMMENT, commentKind, NAMES as OURS, whoIs } from './agents/actions.mjs';
 import { makeAgents } from './agents/agents.mjs';
+import { CHECKER, checker } from './agents/check.mjs';
+import * as questions from './agents/questions.mjs';
+import { results } from './agents/results.mjs';
+import { LANES, LIMITS, wrongHours } from './agents/rules.mjs';
+import * as specialists from './agents/specialists.mjs';
 import { isRunning, refsOf, refused, saved, takenRefs } from './agents/runs.mjs';
 import { makeBase } from './base.mjs';
 import { pending, runChanges } from './changes.mjs';
@@ -12,14 +18,16 @@ import { health } from './health.mjs';
 import { NAME } from './name.mjs';
 import { TOOLS as OLD } from './old-tools.mjs';
 import { baseRoutes } from './routes.mjs';
+import { tidy as tidyText } from './text.mjs';
 import { sortJobs } from './today.mjs';
 import { workLine } from './ui/agents.mjs';
 
 export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools');
 const ORDER = ['manager', 'leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder']; // in the menu
 const GROUPS = ['lead', 'find', 'talk', 'sell', 'keep'], ACCESS = ['team', 'owner', 'named'], NEEDS = ['mailbox', 'docker', 'chrome', 'papertrail', 'x'], METHODS = ['GET', 'POST', 'DELETE'];
-const TAKEN = ['base', 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset']; // ids in use, and addresses that server.mjs answers
-const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'running', 'history', 'health', 'routes', 'jobs', 'claude', 'agent'], AGENT = ['job', 'kinds', 'runs'], KIND = ['id', 'says', 'most', 'list', 'uses', 'saves', 'hours', 'gather', 'work'];
+const TAKEN = ['base', 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset', CHECKER]; // ids in use, and addresses that server.mjs answers
+const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'running', 'history', 'health', 'evening', 'routes', 'jobs', 'claude', 'agent'];
+const AGENT = ['job', 'kinds', 'runs', 'drafts', 'results', 'rewrite', 'rehearse', 'earn'], KIND = ['id', 'says', 'most', 'list', 'uses', 'saves', 'web', 'drafts', 'lane', 'hours', 'gather', 'limit', 'about', 'work'];
 const text = (s) => typeof s === 'string' && s.trim() !== '', fn = (f) => typeof f === 'function', words = (a) => Array.isArray(a) && a.every(text), object = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const BASE = OLD.find(t => t.id === 'base');
 const reason = (e) => { try { return String(e?.message || e || '').slice(0, 300) || 'unknown problem'; } catch { return 'unknown problem'; } }; // a tool can throw anything
@@ -45,11 +53,11 @@ function checkTool(t, folder) {
 }
 
 // What is wrong with what start() gave back, or null
-function checkParts(p) {
+function checkParts(p, id) {
   if (typeof p?.then === 'function') { p.then(null, () => {}); return 'start() must finish at once'; } // a failure nobody waits for would stop the app
   if (!object(p)) return 'start() must return its parts';
   const extra = Object.keys(p).find(k => !PARTS.includes(k)); if (extra) return `"${extra}" is not a part of a tool`;
-  if (!fn(p.today)) return 'today() is missing'; for (const k of ['note', 'running', 'history', 'health']) if (p[k] !== undefined && !fn(p[k])) return `${k} must be a function`;
+  if (!fn(p.today)) return 'today() is missing'; for (const k of ['note', 'running', 'history', 'health', 'evening']) if (p[k] !== undefined && !fn(p[k])) return `${k} must be a function`;
   for (const k of ['routes', 'jobs', 'claude']) if (!Array.isArray(p[k])) return `${k} must be a list`;
   for (const r of p.routes) {
     if (!METHODS.includes(r?.method) || !/^(\/:?[A-Za-z0-9-]+)+$/.test(r.path) || !fn(r.run)) return `a route needs a method, a path and run() (${r?.method} ${r?.path})`;
@@ -58,25 +66,31 @@ function checkParts(p) {
   const same = twice(p.routes.map(r => `${r.method} ${r.path.replace(/:[^/]+/g, ':')}`)); if (same) return `two routes are the same: ${same}`;
   if (p.jobs.some(j => !text(j?.name) || !(j.every >= 1000) || !fn(j.run)) || twice(p.jobs.map(j => j.name))) return 'each job needs its own name, every (at least 1000) and run()';
   if (p.claude.some(c => !text(c?.name) || !/^[a-z][a-z_]*$/.test(c?.name) || !text(c.description) || c.inputSchema?.type !== 'object' || !jsonable(c.inputSchema) || !fn(c.run)) || twice(p.claude.map(c => c.name))) return 'each Claude action needs its own name, a description, an inputSchema of type object and run()';
-  return p.agent === undefined ? null : checkAgent(p.agent, p.claude.map(c => c.name));
+  return p.agent === undefined ? null : checkAgent(p.agent, p.claude.map(c => c.name), id);
 }
 
-// What is wrong with the agent of a tool, or null. names: the tool's own Claude actions, because an agent gets no others
-function checkAgent(a, names) {
+// What is wrong with the agent of a tool, or null. names: the tool's own Claude actions, because an agent gets no others but those of the base. id: the tool's
+function checkAgent(a, names, id) {
   if (!object(a) || !text(a.job)) return 'its agent needs a job';
   const extra = Object.keys(a).find(k => !AGENT.includes(k)); if (extra) return `"${extra}" is not part of an agent`;
   if (a.runs !== undefined && !(Number.isInteger(a.runs) && a.runs >= 1 && a.runs <= 30)) return 'runs of its agent must be a whole number from 1 to 30';
-  if (!Array.isArray(a.kinds) || !a.kinds.length) return 'the kinds of work of its agent must be a list with one or more'; const actions = (o) => object(o) && Object.values(o).every(fn);
+  if (!Array.isArray(a.kinds)) return 'the kinds of work of its agent must be a list, empty for one that is only code';
+  for (const [k, parts] of [['drafts', ['unchecked', 'read', 'wrong']], ['rewrite', ['read', 'save']]]) if (a[k] !== undefined && !(object(a[k]) && Object.keys(a[k]).every(x => parts.includes(x)) && parts.every(x => fn(a[k][x])))) return `${k} of its agent needs the functions ${parts.join(', ')}, and nothing else`;
+  for (const k of ['results', 'rehearse']) if (a[k] !== undefined && !fn(a[k])) return `${k} of its agent must be a function`;
+  if (a.earn !== undefined && !(words(a.earn) && a.earn.every(x => a.kinds.some(k => k?.id === x)))) return 'earn of its agent must be a list of ids of its kinds of work'; const actions = (o) => object(o) && Object.values(o).every(fn);
   for (const k of a.kinds) {
     if (!object(k) || !text(k.id) || !/^[a-z][a-z0-9-]*$/.test(k.id)) return 'each kind of work of its agent needs an id';
-    const more = Object.keys(k).find(x => !KIND.includes(x)), h = k.hours ?? 'always'; if (more) return `"${more}" is not part of a kind of work`;
+    if (k.id === COMMENT) return `the id "${COMMENT}" is in use`; const more = Object.keys(k).find(x => !KIND.includes(x)), h = k.hours ?? 'always'; if (more) return `"${more}" is not part of a kind of work`;
     if (!words(k.says) || k.says.length !== 2) return `says of ${k.id} must be two texts, for one and for more`;
     if (!Number.isInteger(k.most) || k.most < 1) return `most of ${k.id} must be a whole number from 1`;
     if (!actions(k.uses)) return `uses of ${k.id} must be functions by the name of an action`;
     if (!actions(k.saves) || !Object.keys(k.saves).length) return `saves of ${k.id} must be one or more functions by the name of an action`;
     const other = [k.list, ...Object.keys(k.uses), ...Object.keys(k.saves)].filter(n => !text(n) || !names.includes(n)); if (other.length) return `its agent uses a Claude action it doesn't have: ${other[0]}`;
-    if (h !== 'always' && !(Array.isArray(h.days) && h.days.length && h.days.every(d => Number.isInteger(d) && d >= 0 && d <= 6) && Number.isInteger(h.from) && Number.isInteger(h.to) && h.from >= 0 && h.from < h.to && h.to <= 1440)) return `hours of ${k.id} need days from 0 to 6, and from and to in minutes`;
-    if (k.gather !== undefined && typeof k.gather !== 'boolean') return `gather of ${k.id} must be true or false`;
+    if (h !== 'always' && wrongHours(h)) return `hours of ${k.id} ${wrongHours(h)}`;
+    for (const x of ['gather', 'web', 'drafts']) if (k[x] !== undefined && typeof k[x] !== 'boolean') return `${x} of ${k.id} must be true or false`;
+    if (k.web && id !== 'poster') return 'only Poster may search the web'; // Poster sees no customer, so a page that tells it to do something finds nothing to take
+    if (k.lane !== undefined && !LANES.includes(k.lane)) return `lane of ${k.id} must be one of ${LANES.join(', ')}`; if (k.limit !== undefined && !Object.hasOwn(LIMITS, k.limit)) return `limit of ${k.id} must be one of ${Object.keys(LIMITS).join(', ')}`;
+    if (k.about !== undefined && !fn(k.about)) return `about of ${k.id} must be a function`;
     if (!fn(k.work)) return `work() of ${k.id} is missing`;
   }
   return twice(a.kinds.map(k => k.id)) ? 'each kind of work of its agent needs its own id' : null;
@@ -102,17 +116,19 @@ export function changeTools(db, found, { before = () => {}, now, log = console.e
 }
 
 // What an agent's Claude hears. See "the lock" in makeTools
-const ENDED = { error: 'This run has ended. Stop now.' }, FOREIGN = { error: 'This is not part of your work. Leave it out.' }, DONE = { error: 'This one is saved already. Leave it out.' }, HELD = { error: 'An agent is working on this one. Try again in a few minutes.' }, LATER = { error: 'Try again in a moment.' };
-// The thing an action is about, from the tool's own function in uses or saves. Claude wrote args, so it may throw or give back anything: then undefined
-function refBy(functions, name, args) { try { const ref = functions[name](args); if (waits(ref)) ref.then(null, () => {}); return ref === null || text(ref) ? ref : undefined; } catch { return undefined; } }
+const ENDED = { error: 'This run has ended. Stop now.' }, FOREIGN = { error: 'This is not part of your work. Leave it out.' }, DONE = { error: 'This one is saved already. Leave it out.' }, ASKED = { error: 'A person was asked about this one. Leave it out.' }, HELD = { error: 'An agent is working on this one. Try again in a few minutes.' }, LATER = { error: 'Try again in a moment.' };
+// The thing an action is about, from the tool's own function in uses or saves. Claude wrote args, so it may throw or give back anything: then undefined.
+// run: only the base's own functions use it
+function refBy(functions, name, args, run) { try { const ref = functions[name](args, run); if (waits(ref)) ref.then(null, () => {}); return ref === null || text(ref) ? ref : undefined; } catch { return undefined; } }
 
 // outside: see makeBase. program, connector and version: see makeAgents. run: the number of the run that Claude's connection is locked to, or null
 export function makeTools({ O, found, now = Date.now, outside, log = console.error, program, connector, version, run: runId = null }) {
-  const { db } = O, base = makeBase(O, now, outside), names = new Set(), running = new Set();
+  const { db } = O, base = makeBase(O, now, outside), names = new Set(OURS), running = new Set();
   const own = { id: 'base', name: NAME, tool: { id: 'base', access: 'team' }, parts: null };
   const isOn = (id) => !O.getSetting('toolsOff', []).includes(id); // asked each time: the app and Claude's connection are two programs
   const all = found.map(f => ({ ...f, parts: null })); for (const f of found) if (f.tool?.access === 'named') NAMED.add(f.id);
-  base.today = today;
+  base.today = today; base.evening = evening;
+  Object.assign(base.agents, { results: (when) => results(base, agentsNow(), when), mayWork: (tool) => agents.mayWork(tool), waits: (tool) => agents.commentWaits(tool) });
   base.health = () => health(base, all.map(t => ({ id: t.id, name: t.name, why: t.why, on: isOn(t.id), needs: t.tool?.needs ?? [], parts: parts(t) })), base.owner.person(), () => agents.health());
   const broken = (t, why) => { t.why = why; t.parts = null; log(`${t.name} couldn't start: ${why}`); return null; };
 
@@ -126,7 +142,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     if (t.parts) return t.parts;
     try {
       if (pending(db, [BASE, t.tool]).length) return null; // Claude's connection may be open before the app has made its tables. Asked again next time
-      const p = t.tool.start(base), why = checkParts(p); if (why) return broken(t, why);
+      const p = t.tool.start(base), why = checkParts(p, t.id); if (why) return broken(t, why);
       const used = p.claude.find(c => names.has(c.name)); if (used) return broken(t, `another tool has a Claude action called ${used.name}`);
       for (const c of p.claude) names.add(c.name);
       return t.parts = p;
@@ -181,11 +197,18 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     return out;
   }
 
+  // At most three lines of each tool for the owner's evening message, made by code from numbers and names of businesses
+  function evening(user) {
+    const out = [];
+    for (const t of all) { const p = t.tool && mayOpen(db, user, t.tool) && parts(t); if (p?.evening) try { const lines = p.evening(user); if (Array.isArray(lines)) out.push(...lines.filter(text).slice(0, 3).map(l => tidyText(base.hidePeople(l), 200))); } catch (e) { log(`${t.name}, evening:`, e); } finally { tidy(t); } }
+    return out;
+  }
+
   // What works by itself now: { tool, name, line, button: { label, path } }. The path is one of the tool's own routes, so that still decides who may
   function runningNow(user) {
     const rows = [];
     for (const t of all) { const p = t.tool && mayOpen(db, user, t.tool) && parts(t); if (p?.running) try { for (const { name, line, button } of p.running(user)) rows.push({ tool: t.id, name, line, ...(button && { button: { label: button.label, path: `/api/${t.id}${button.path}` } }) }); } catch (e) { log(`${t.name}, running:`, e); rows.push({ tool: t.id, name: t.name, line: "The app couldn't look" }); } finally { tidy(t); } }
-    try { for (const r of agents.running(user)) rows.push({ tool: r.tool, name: r.name, line: workLine(r, now()), ...(r.mayStop && { button: { label: 'Stop', path: '/api/base/agents/stop' } }) }); } catch (e) { log('Agents, running:', e); }
+    try { for (const r of agents.running(user)) rows.push({ tool: r.tool, name: r.name, line: workLine(r, now()), ...(r.mayStop && { button: { label: 'Stop', path: `/api/base/agents/${r.tool}/stop` } }) }); } catch (e) { log('Agents, running:', e); }
     return rows;
   }
 
@@ -209,25 +232,42 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   // Claude works for the owner, so a tool with named people is open to it only when an active owner is one of them
   const owners = () => db.prepare(`SELECT id, role, active FROM users WHERE role='owner' AND active=1`).all();
   const forOwner = (t) => owners().some(u => mayOpen(db, u, t.tool)), forClaude = (t) => { const p = parts(t); return p && forOwner(t) ? p.claude.map(c => ({ t, c })) : []; };
+  // Every agent there is now: those of the tools that are on, with the comments on their drafts, and the checker while there are drafts to check
+  function agentsNow() {
+    const own = all.filter(t => parts(t)?.agent && forOwner(t)).flatMap(t => { const a = t.parts.agent; return specialists.of(base, { id: t.id, name: t.name, access: t.tool.access, agent: a.rewrite ? { ...a, kinds: [commentKind(base, t.id, a.rewrite), ...a.kinds] } : a }); });
+    const second = checker(base, own); return second ? [...own, second] : own;
+  }
+  const agentOf = (id) => agentsNow().find(t => t.id === id)?.agent ?? null, ours = baseActions(base, { agentOf });
+  // Who a thing of a run is about, for its log
+  function about(run, ref) { const r = db.prepare('SELECT tool, kind FROM agent_runs WHERE id=?').get(run), kind = r && agentOf(r.tool)?.kinds.find(k => k.id === r.kind); try { return whoIs(base, kind ?? {}, ref); } catch { return {}; } }
+
   // The lock: whatever Claude is talked into, in a run only the actions of its kind exist, and they reach only the things of that run.
   // It stands here and not in the tools, so that no tool can forget it
   const over = () => runId !== null && !isRunning(base, runId);
   function actions() { // { t, c, kind }
     if (runId === null) return all.flatMap(forClaude);
     if (over()) return [];
-    const r = db.prepare('SELECT tool, kind FROM agent_runs WHERE id=?').get(runId), t = all.find(x => x.id === r?.tool), kind = t && parts(t)?.agent?.kinds.find(k => k.id === r.kind); if (!kind) return [];
-    const names = [kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves)]; return forClaude(t).filter(x => names.includes(x.c.name)).map(x => ({ ...x, kind }));
+    const r = db.prepare('SELECT tool, kind FROM agent_runs WHERE id=?').get(runId), mine = agentsNow().find(x => x.id === r?.tool), kind = mine?.agent.kinds.find(k => k.id === r.kind); if (!kind) return [];
+    const t = all.find(x => x.id === mine.id), names = [kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves)], own = (c) => ({ t: mine, c, kind });
+    return [...(t ? forClaude(t).filter(x => names.includes(x.c.name)).map(x => ({ ...x, kind })) : []), ...ours.actions.filter(c => names.includes(c.name)).map(own), own(ours.askPerson(OURS.includes(kind.list) ? [] : [...refsOf(base, runId)]))];
   }
   // For a person in the Claude app. What an agent holds can't be saved here meanwhile, and no agent can take it between that question and the save
   function byHand({ t, c }, args) {
     const task = { runId: null, refs: null, taken: takenRefs(base, t.id) }, kinds = (parts(t)?.agent?.kinds ?? []).filter(k => Object.hasOwn(k.saves, c.name)); if (!kinds.length) return c.run(args, task);
-    let r; base.together(() => { task.taken = takenRefs(base, t.id); r = kinds.some(k => task.taken.has(refBy(k.saves, c.name, args))) ? HELD : c.run(args, task); }); return r; // a promise goes on after this, as before
+    let r; base.together(() => { task.taken = takenRefs(base, t.id); const refs = kinds.map(k => refBy(k.saves, c.name, args)); r = refs.some(x => task.taken.has(x)) ? HELD : c.run(args, task); if (!waits(r) && !r?.error) for (const ref of new Set(refs.filter(text))) questions.close(base, { tool: t.id, ref }); }); return r; // a promise goes on after this, as before
   }
   async function inRun({ t, c, kind }, args) {
-    const task = { runId, refs: refsOf(base, runId), taken: new Set() }, saves = Object.hasOwn(kind.saves, c.name); if (!saves && !Object.hasOwn(kind.uses, c.name)) return c.run(args, task); // its list
-    const ref = refBy(saves ? kind.saves : kind.uses, c.name, args); if (!task.refs.has(ref) && (saves || ref !== null)) return FOREIGN; // null: not about one thing
+    const task = { runId, refs: refsOf(base, runId), taken: new Set(), agent: specialists.writer(base, runId, t.id) }, saves = Object.hasOwn(kind.saves, c.name); if (c.name === 'ask_person') return askInRun(t, kind, args, task.refs);
+    if (!saves && !Object.hasOwn(kind.uses, c.name)) { const r = await c.run(args, task), said = object(r) && !r.error ? answersFor(base, t.id, task.refs) : []; return said.length ? { ...r, a_person_answered: said } : r; } // its list
+    const ref = refBy(saves ? kind.saves : kind.uses, c.name, args, runId); if (!task.refs.has(ref) && (saves || ref !== null)) return FOREIGN; // null: not about one thing
     if (saves) return saveInRun(t, c, ref, args, task);
     const r = await c.run(args, task); return over() ? ENDED : r; // it may have taken its time, and the run was stopped meanwhile
+  }
+  // Claude names the thing as the list did: by its ref, or by the id that its save takes
+  function askInRun(t, kind, { ref: given, question }, refs) {
+    if (db.isTransaction) return LATER;
+    const ids = typeof given === 'string' && /^\d{1,15}$/.test(given) ? [Number(given), given] : [given], ref = refs.has(given) ? given : ids.flatMap(id => Object.keys(kind.saves).map(name => refBy(kind.saves, name, { id }, runId))).find(x => refs.has(x)); if (!ref) return FOREIGN;
+    return askPerson(base, runId, { kind, ref, question, named: t.access === 'named' || t.tool?.access === 'named' });
   }
   // The save and its mark, or neither. Whether the run goes on is asked in the same step, because the app may stop it at any moment
   function saveInRun(t, c, ref, args, task) {
@@ -235,11 +275,12 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     const undo = new Error('undo'); let r;
     try {
       base.together(() => {
-        r = over() ? ENDED : !takenRefs(base, t.id).has(ref) ? DONE : c.run(args, task) ?? { ok: true };
+        r = over() ? ENDED : !takenRefs(base, t.id).has(ref) ? (questions.refsWaiting(base, t.id).has(ref) ? ASKED : DONE) : c.run(args, task) ?? { ok: true };
         if (waits(r)) throw new Error(`${c.name} must finish at once. This connection saves nothing more`);
         if (!db.isTransaction) throw new Error(`${c.name} may not save or undo by itself`); // first: what it kept is no ordinary refusal
         if (r.error) throw undo;
         if (!saved(base, runId, ref)) { r = ENDED; throw undo; } // its time was up during the save
+        questions.close(base, { tool: t.id, ref });
       });
       return r;
     } catch (e) {
@@ -260,7 +301,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   };
 
   // Claude's connection makes these too, but starts nothing: only the app calls look(), and only a person runNow()
-  const agents = makeAgents(base, { toolsWithAgent: () => all.filter(t => parts(t)?.agent && forOwner(t)).map(t => ({ id: t.id, name: t.name, access: t.tool.access, agent: t.parts.agent })), program, connector, version, log });
+  const agents = makeAgents(base, { toolsWithAgent: agentsNow, program, connector, version, log });
 
   // For the menu and Settings: every tool this person may open
   function menu(user) {
@@ -279,7 +320,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     if (!on) agents.toolOff(id, user); // off means off: what its agent is doing ends too
     parts(t); return { ok: true };
   }
-  own.parts = { routes: baseRoutes(base, { menu, able, today, notes, running: runningNow, switchTool, agents, nameOf: (id) => all.find(t => t.id === id)?.name ?? id }) };
+  own.parts = { routes: baseRoutes(base, { menu, able, today, notes, running: runningNow, switchTool, agents, about, agentOf, opens: (user, id) => { const t = [...all, ...agentsNow()].find(x => x.id === id); return !!t && mayOpen(db, user, t.tool ?? { id, access: t.access ?? 'owner' }); }, nameOf: (id) => (id === CHECKER ? 'Checker' : all.find(t => t.id === id)?.name ?? id) }) };
 
   return { base, answer, runJobs, claude, agents, today, menu, screen, switchTool,
     list: () => all.map(t => ({ id: t.id, name: t.name, on: isOn(t.id), why: t.why || null })) };

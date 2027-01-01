@@ -1,4 +1,4 @@
-// The permissions to send without a person: reading and ending. Nothing here gives one: that comes with its own step.
+// The permissions to send without a person: reading and ending. Nothing here gives one yet: that comes with lane M.
 import { ask } from '../together.mjs';
 import { notOwner } from './about.mjs';
 
@@ -14,3 +14,9 @@ export function end(b, id, why, user) {
     b.log({ userId: user?.id ?? null, action: 'permission ended', detail: { id: Number(id), why: reason } }); return { ok: true, said: 'The permission has ended' };
   });
 }
+
+// For lane M. Carries out a yes to a proposal of the kind "freedom". An { error } leaves the proposal open
+export function give(b, proposal, user) { return { error: "An agent can't be given this yet. You approve everything." }; }
+// For lane M: looks whether a permission must end, and what may no longer leave by itself. Called at every look, and in the same step as
+// a decision, a verdict, a pause and turning off. It does nothing yet: no permission exists, and a person approves everything
+export function review(b) {}

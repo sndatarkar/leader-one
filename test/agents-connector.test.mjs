@@ -71,7 +71,7 @@ async function office(t) {
 
 test('a run sees the actions of its kind, and nothing of other kinds or tools', async (t) => {
   const w = await office(t), run = w.take([1, 2]), c = w.connect(run); assert.equal((await c.ask('initialize', {})).result.instructions, `You work on one task for ${NAME}. Use the actions you have, then stop.`);
-  assert.deepEqual(await c.names(), ['parcels_to_pack', 'save_parcel', 'read_parcel']); assert.deepEqual(await c.call('parcels_to_pack'), { parcels: [1, 2], task: { runId: run, refs: ['parcel:1', 'parcel:2'], taken: [] } });
+  assert.deepEqual(await c.names(), ['parcels_to_pack', 'save_parcel', 'read_parcel', 'ask_person']); assert.deepEqual(await c.call('parcels_to_pack'), { parcels: [1, 2], task: { runId: run, refs: ['parcel:1', 'parcel:2'], taken: [] } });
   for (const name of ['labels_to_write', 'save_label', 'save_slow', 'forget_parcels', 'plain_save', 'nothing', 'constructor', ['save_parcel'], undefined]) assert.equal(await c.call(name, { id: 1 }), 'Unknown tool', String(name));
   assert.deepEqual(w.notes(), []); assert.equal(w.db.prepare('SELECT COUNT(*) n FROM packer_parcels').get().n, 6);
 });
@@ -111,7 +111,7 @@ test('a run number that does not exist gives no actions, and never the open conn
 test('a kind or a tool that is gone, or switched off, gives no actions', async (t) => {
   const w = await office(t), run = w.take([1], { kind: 'gone' }); let c = w.connect(run); assert.deepEqual(await c.names(), []); assert.equal(await c.call('save_parcel', { id: 1 }), 'Unknown tool'); end(w.b, run, { state: 'stopped' });
   const other = w.take([1], { tool: 'plain' }); c = w.connect(other); assert.deepEqual(await c.names(), []); assert.equal(await c.call('plain_save'), 'Unknown tool'); end(w.b, other, { state: 'stopped' });
-  c = w.connect(w.take([1])); assert.equal((await c.names()).length, 3); w.O.setSetting('toolsOff', ['packer']); assert.deepEqual(await c.names(), []); assert.equal(await c.call('save_parcel', { id: 1 }), 'Unknown tool'); assert.deepEqual(w.notes(), []);
+  c = w.connect(w.take([1])); assert.equal((await c.names()).length, 4); w.O.setSetting('toolsOff', ['packer']); assert.deepEqual(await c.names(), []); assert.equal(await c.call('save_parcel', { id: 1 }), 'Unknown tool'); assert.deepEqual(w.notes(), []);
   w.O.setSetting('toolsOff', []); w.db.exec('UPDATE users SET active=0'); assert.deepEqual(await c.names(), [], 'no owner is active');
 });
 test('saved and marked as saved together', async (t) => {

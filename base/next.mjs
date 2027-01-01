@@ -1,5 +1,6 @@
 // The next step for a customer, handed from one tool to another. The database refuses one for a blocked customer.
 import { closedTo } from './access.mjs';
+import { close } from './agents/actions.mjs';
 import { get as brandOf } from './brands.mjs';
 import { get as customerOf, side, visible } from './customers.mjs';
 import { together } from './together.mjs';
@@ -46,7 +47,8 @@ export function get(b, id, user) { const s = one(b, id); return s && sees(b, s, 
 export function done(b, id, how, user) {
   const s = one(b, id); if (!s || !sees(b, s, user)) return GONE;
   if (s.done_at) return { error: `This was already done${s.done_how ? `: ${s.done_how}` : ''}.`, how: s.done_how, at: s.done_at };
-  before(b, s); b.db.prepare('UPDATE next_actions SET done_at=?, done_how=?, done_by=? WHERE id=?').run(b.now(), String(how ?? '').slice(0, 200) || null, user?.id ?? null, s.id); return { ok: true };
+  before(b, s); b.db.prepare('UPDATE next_actions SET done_at=?, done_how=?, done_by=? WHERE id=?').run(b.now(), String(how ?? '').slice(0, 200) || null, user?.id ?? null, s.id);
+  close(b, { tool: s.tool, ref: `${s.type}:${s.id}` }); return { ok: true }; // what an agent asked about it, or was asked to change, is over too. Undo opens it again
 }
 // fill.moved: this time is ours. Nobody was promised it
 export function move(b, id, dueAt, when, user) {

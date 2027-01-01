@@ -1,5 +1,6 @@
 // What every tool gets when it starts. It begins with today's O, so older code keeps working. What each call does is in
 // ARCHITECTURE.md, "What the base gives a tool". Today and health come from makeTools.
+import { agentsPart } from './agents/part.mjs';
 import * as brands from './brands.mjs';
 import { makeBrowser } from './browser.mjs';
 import * as busy from './busy.mjs';
@@ -42,7 +43,7 @@ export function makeBase(O, now = Date.now, outside = {}) {
       },
     },
     hidePeople,
-    today: () => [], health: async () => [], // makeTools puts the real ones here, because only it knows the tools
+    today: () => [], evening: () => [], health: async () => [], // makeTools puts the real ones here, because only it knows the tools
   });
-  return Object.assign(b, { email: makeEmail(b), browser: b.outside.browser ?? makeBrowser(b) });
+  return Object.assign(b, { agents: agentsPart(b), email: makeEmail(b), browser: b.outside.browser ?? makeBrowser(b) });
 }
