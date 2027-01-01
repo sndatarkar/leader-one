@@ -37,6 +37,9 @@ test('the talk: its last 8 parts, each cut, without an answer that never arrived
   assert.deepEqual((await list(w)).replies[0].the_talk.map(t => [t.from, t.text.length]), [['us', 5], ['them', 3000]]); for (let i = 9; i; i--) reply(w, { key: a.key, body: `Part ${i}`, ago: i * MIN });
   assert.deepEqual((await list(w)).replies[0].the_talk.map(t => t.text), [8, 7, 6, 5, 4, 3, 2, 1].map(i => `Part ${i}`));
 });
+test('a sample is no next step while something must be checked', async () => {
+  for (const [must_check, next_step, shown] of [[true, 'sample', null], [false, 'sample', 'sample'], [true, 'quote', 'quote'], [true, 'call', 'call']]) { const w = mailOffice(), r = reply(w); assert.equal((await save(w, r.id, { must_check, next_step })).saved, true); assert.equal((await open(w, r.id)).suggestion.next, shown); }
+});
 test('not offered, and not saved', async () => {
   const never = (w, r) => w.db.prepare('UPDATE customers SET never_at=1 WHERE id=?').run(r.customer), own = (status) => (w, r) => { const id = w.message(r.key, { kind: 'reply', status }); w.db.prepare('UPDATE messages SET in_reply_to=(SELECT message_id FROM replies WHERE id=?) WHERE id=?').run(r.id, id); };
   const cases = {
@@ -78,7 +81,7 @@ test('ordinary words stay as they are, and a long text is quick', async () => {
 });
 test('a budget or a date is not called a phone number, so that Claude marks it', async () => {
   for (const [body, seen] of [['Our budget is 50,000-60,000', 'Our budget is [number]'], ['Is 1,00,000 - 1,50,000 fine?', 'Is [number] fine?'], ['Rs 25,000/30,000', 'Rs [number]'], ['From 12/01/2027 - 20/01/2027', 'From [number]'], ['बजेट ५०,०००–६०,००० आहे', 'बजेट [number] आहे'], ['My number is 90000 10001.', 'My number is [number].']]) {
-    const w = mailOffice(); reply(w, { body }); const r = await list(w); assert.equal(r.replies[0].they_said, seen); assert.match(r.rules, /"\[number\]" is a number we hid.*must_check/);
+    const w = mailOffice(); reply(w, { body }); const r = await list(w); assert.equal(r.replies[0].they_said, seen); assert.match(r.rules, /"\[number\]" and "\[phone\]" are numbers we hid.*must_check/);
   }
 });
 test('their words are cut at 5,000 letters, after hiding', async () => {
