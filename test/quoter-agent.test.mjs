@@ -60,6 +60,13 @@ test('two items with nearly the same name are never mixed up', async () => {
   for (const name of ['Ads 5000 (INR)', 'Ads ₹(5000)', 'Ads ₹ – 5000', 'Ads ₨5000', 'Ads AED 5000', 'Ads ¥5000', 'Ads five hundred rupees']) assert.equal((await shop([name], 'We want ads').then(x => x.fill())).quotes[0].items.length, 2, name);
   const x = await shop(['Ads ₹500'], 'We want ads', ['Board', 'Reel']), r = await x.fill(); assert.deepEqual(r.quotes, []); assert.match(r.left_to_a_person[0].why, /price in its name/);
 });
+test('undo of a join takes the other customer\'s wish off the quote, and never what a person saved', async () => {
+  const reel = (w) => [w.one(1, { because: 'two reels', qty: 2 })], joined = async (then) => { const w = await desk(), a = w.askFor('We want a website'), b = w.askFor('two reels'), j = w.b.undo.around(w.owner, () => w.b.customers.join(a.customer, b.customer, w.owner)); assert.deepEqual(w.refs(), [`quote:${a.step}`]); assert.ok((await w.put(a.step, [w.one(), ...reel(w)])).ok); const s = await w.open(a.step); assert.equal(s.lines.length, 2, 'joined: both wishes'); await then?.(w, a, s); assert.ok(w.b.undo.back(j.undo, w.owner).ok); return { w, a, b, s }; };
+  const { w, a, b, s } = await joined(); assert.deepEqual(w.refs().sort(), [`quote:${a.step}`, `quote:${b.step}`]); assert.ok((await w.call('POST', `quoter/quotes/${s.id}/approve`, { seen: s.seen })).error, 'an open page approves nothing'); const o = await w.open(a.step); assert.deepEqual([o.lines, o.chosen], [[], null]);
+  assert.ok((await w.put(a.step, [w.one()])).ok); assert.ok((await w.put(b.step, reel(w))).ok); assert.deepEqual([a, b].map(x => w.lines(ofStep(w.b, x.step).id).map(l => l.name)), [['Website with 5 pages'], ['Reel']]);
+  const asked = await joined(async (v, x, q) => assert.ok((await v.call('POST', `quoter/quotes/${q.id}/ask`, { seen: q.seen }, v.gita)).ok)); assert.deepEqual([(await asked.w.open(asked.a.step)).state, asked.w.lines(asked.s.id)], ['draft', []]);
+  const own = await joined(async (v, x, q) => assert.ok((await v.call('POST', `quoter/quotes/${q.id}`, { items: [{ priceId: v.list()[1].id, qty: 3 }], discount: 0, state: 'Goa', gstin: '', address: '1 Sample Road' })).ok)); assert.equal((await own.w.open(own.a.step)).lines[0].qty, 3);
+});
 test('after a joining, a quote with only missing words holds up the other one too', async () => {
   const w = await desk(), a = w.askFor(), b = w.askFor(); assert.ok((await w.put(a.step, [], { missing: ['A logo'] })).ok); w.b.customers.join(b.customer, a.customer, w.owner); assert.deepEqual(w.refs(), []);
 });
@@ -102,7 +109,7 @@ test('who waits: an open step, somebody said something, and there is a price lis
 test('the code fills in name, price, tax and SAC', async () => {
   const w = await desk(), a = w.askFor(), r = await w.put(a.step, [w.one(), { item: w.num(1), qty: 2, because: 'two reels' }], { missing: ['A logo'] }); assert.deepEqual(r, { ok: true, saved: w.b.customers.get(a.customer, TEAM).name, check_the_number: ['Website with 5 pages'] });
   const q = ofStep(w.b, a.step); assert.deepEqual(w.lines(q.id).map(l => [l.price_id, l.name, l.qty, l.price_paise, l.tax_rate, l.sac]), w.list().map((p, i) => [p.id, p.name, i + 1, p.pricePaise, p.taxRate, p.sac]));
-  assert.deepEqual(JSON.parse(q.chosen_json), { at: w.clock.t, items: [{ id: w.list()[0].id, because: 'We want a website', check: true }, { id: w.list()[1].id, because: 'two reels', check: false }], missing: ['A logo'] }); assert.equal(q.begun_at, null);
+  assert.deepEqual(JSON.parse(q.chosen_json), { at: w.clock.t, ids: [a.customer], items: [{ id: w.list()[0].id, because: 'We want a website', check: true }, { id: w.list()[1].id, because: 'two reels', check: false }], missing: ['A logo'] }); assert.equal(q.begun_at, null);
   const s = await w.open(a.step); assert.equal(s.problem, null); const y = await w.call('POST', `quoter/quotes/${q.id}/approve`, { seen: s.seen }); assert.ok(y.ok, y.error); assert.equal(rowOf(w.b, q.id).state, 'approved');
 });
 test('nothing of the customer is lost', async () => {
