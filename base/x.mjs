@@ -143,5 +143,5 @@ export function makeX(b) {
     const posts = Array.isArray(r.body.data) ? r.body.data : r.body.meta?.result_count === 0 ? [] : null; if (!posts) return end(most, { error: "X's answer can't be read." });
     return end(tidy(posts.length * PRICE.read), { posts });
   }
-  return { link, read, whyNot, money: () => money(b), name: (brandId) => (brandId === MEETICULOUS ? link.names().brand : null), connected: (brandId) => !!link.keys() && !!signedIn(brandId), keep: (tool, usd) => { needs.set(tool, usd); } };
+  return { link, read, whyNot, money: () => money(b), name: (brandId) => (brandId === MEETICULOUS ? link.names().brand : null), isOurs: (id) => Object.values(link.state().accounts).some(a => a.id === id), connected: (brandId) => !!link.keys() && !!signedIn(brandId), keep: (tool, usd) => { needs.set(tool, usd); } };
 }

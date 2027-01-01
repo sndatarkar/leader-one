@@ -79,6 +79,8 @@ const ABOUT_IT = new RegExp(`^\\W*(?:(?:full )?disclosure|disclaimer)?\\W*(?:${W
 export function saysOurs(text, names) {
   const parts = marked(text, names).split(/(?<=[.!?।])\s+|\n+/); return namesIn(text, names).every(i => { const x = String.fromCharCode(MARK + i), re = OWNS(x); return parts.some((p, n) => p.includes(x) && (re.test(p) || (ABOUT_IT.test(parts[n + 1] ?? '') && (BOTH.test(parts[n + 1]) || new Set(p.match(/[\uE000-\uE0FF]/g)).size === 1)))); });
 }
+const FEE = 'Say "0% commission on appointments with Pro". Other sales still have a commission.', feeWrong = (t) => NO_FEE.test(t.replace(/[०-९]/g, d => d.charCodeAt(0) - 0x966)) && !/on appointments with pro\b/i.test(t);
+const manyToday = (n) => `You posted ${n} ${n === 1 ? 'reply' : 'replies'} today. Many in one day can look like advertising.`;
 // [{ kind: 'stop' | 'note' | 'ok', text }]. A stop can't be copied. names: for each of our brands, all its names. may: the rule of the place
 export function checkReply({ text, may, names, linkOk = false, today = 0, perDay = START.perDay }) {
   const out = [], add = (kind, words) => out.push({ kind, text: words }), t = String(text ?? '').trim();
@@ -92,11 +94,52 @@ export function checkReply({ text, may, names, linkOk = false, today = 0, perDay
     else add('ok', 'It doesn\'t name your business.');
     if (LINK.test(t) && !linkOk) add('stop', 'It has a link. Take it out, or tick that they asked for it.');
     if (NAMED.test(t)) add('stop', 'Leave out account names. We don\'t keep who asked.');
-    if (named && NO_FEE.test(t.replace(/[०-९]/g, d => d.charCodeAt(0) - 0x966)) && !/on appointments with pro\b/i.test(t)) add('stop', 'Say "0% commission on appointments with Pro". Other sales still have a commission.');
+    if (named && feeWrong(t)) add('stop', FEE);
   }
-  if (today >= perDay) add('note', `You posted ${today} ${today === 1 ? 'reply' : 'replies'} today. Many in one day can look like advertising.`);
+  if (today >= perDay) add('note', manyToday(today));
   return out;
 }
 export const mayCopy = (checks) => !checks.some(c => c.kind === 'stop');
 // Its first sentence, for a list
 export const titleOf = (asked) => { const s = String(asked ?? '').replace(/\s+/g, ' ').trim().match(/^.*?[.?!।](?=\s|$)|^.*/)[0]; return s.length > 90 ? s.slice(0, 88).replace(/\s+\S*$/, '') + '…' : s; };
+
+// ---------- posts that Listener found on X by itself ----------
+// letters: in a reply. look and rivals: how many posts of one look, and about a competitor on one day, are offered. life, words, person: how long a post is offered, its words stay, and a person we answered is left alone
+export const X = { letters: 280, look: 3, rivals: 2, life: 16 * 3_600_000, words: DAY, person: 7 * DAY, until: 21, search: 512, voice: 12_000, most: { accounts: 20, topics: 15, rivals: 5 } };
+export const FOUND_IN = { mentions: 'It mentions us', accounts: 'From an account you chose', competitors: 'About a competitor', topics: 'About one of your topics' };
+export const CLOSED = { 'not useful': 'Nothing useful to say', person: 'We answered this person already', never: 'Never this person again' }; // beside SKIPS, which a person chooses from
+// What each look asks for, and the most posts X may give. Topics only when few people talk about a competitor
+export const LOOKS = { morning: [['accounts', 10], ['mentions', 5]], evening: [['competitors', 10], ['topics', 10]] }, FEW = 3;
+// X's own page with the reply filled in. A person presses Reply there
+export const replyLink = (link, text) => { const id = /^https:\/\/x\.com\/i\/status\/(\d+)$/.exec(link ?? '')?.[1]; return id ? `https://x.com/intent/post?in_reply_to=${id}&text=${encodeURIComponent(text)}` : null; };
+
+// One search for each list, because every search costs at least ten posts. s: { accounts, topics, rivals: [{ name, account }] }. ours: our own accounts, which are never offered
+const ABOUT = ['alternative', 'fee', 'expensive', 'refund', 'payout', 'support', 'scam', 'worst', 'switching', '"set up"', '"setting up"', 'launching', '"should i"', '"thinking of"', 'bookings', '"first booking"', '"first sale"', '"sessions done"', 'milestone'];
+const any = (list) => `(${list.join(' OR ')})`, without = (names) => names.map(n => ` -from:${n.replace(/^@/, '')}`).join(''), PLAIN = ' -is:retweet -is:reply -has:links';
+export function searchFor(list, s, ours = []) {
+  if (list === 'accounts') return s.accounts.length ? any(s.accounts.map(a => `from:${a}`)) + PLAIN : null;
+  if (list === 'topics') return s.topics.length ? any(s.topics.map(t => `(${t})`)) + without(ours) + PLAIN : null;
+  return s.rivals.length ? `${any(s.rivals.map(r => `"${r.name}"`))} ${any(ABOUT)}${without([...s.rivals.map(r => r.account).filter(Boolean), ...ours])}${PLAIN}` : null;
+}
+
+// How long X says a text is: most letters count 1, ₹, Chinese letters and emoji 2, a link 23. ponytail: an emoji made of several parts counts more than X says, so a reply is refused too early, never too late
+export const lengthOnX = (text) => { let n = 0; for (const c of String(text ?? '').normalize('NFC').replace(/https?:\/\/\S+/gi, 'x'.repeat(23))) { const k = c.codePointAt(0); n += k <= 4351 || (k >= 8192 && k <= 8205) || (k >= 8208 && k <= 8223) || (k >= 8242 && k <= 8247) ? 1 : 2; } return n; };
+// The sentences of a reply in the form two are compared in. One word alone is no line of ours
+export const linesOf = (text) => String(text ?? '').split(/[.!?।\n]+(?=\s|$)|\n+/).map(x => plain(x).replace(/[^\p{L}\p{M}\p{N}%₹]+/gu, ' ').trim()).filter(x => x.includes(' '));
+const PRICE = /[₹$€£%]|\b(?:percent|per cent|rupees?|dollars?|rs|inr|usd)\b|(?:टक्के|टक्का|प्रतिशत|रुपये|रुपए|रुपया)/i;
+// rivals: [{ name, account }]. mention: they mentioned us. pitched: a reply that names us went out today, or may have. used: linesOf() everything we replied on X
+export function checkOnX({ text, names, rivals = [], used = [], mention = false, pitched = false, linkOk = false, toolOk = false, today = 0, perDay = START.perDay }) {
+  const out = [], add = (kind, words) => out.push({ kind, text: words }), t = String(text ?? '').trim(), n = lengthOnX(t); if (!t) add('stop', 'Write the reply first.');
+  else {
+    const named = namesIn(t, names).length > 0, before = new Set(used), sentences = t.split(/(?<=[.!?।])\s+|\n+/);
+    if (n > X.letters) add('stop', `X allows ${X.letters} letters, and this has ${n}.`);
+    if (named && !mention && pitched && !toolOk) add('stop', 'A reply that names your business went out today already. Take the name out, or tick that they asked for a tool.');
+    if (LINK.test(t) && !linkOk) add('stop', 'It has a link. Take it out, or tick that they asked for it.');
+    if (NAMED.test(t)) add('stop', 'Leave out account names.');
+    if (linesOf(t).some(x => before.has(x))) add('stop', 'We used one of these sentences on X before. X forbids repeated replies, so say it another way.');
+    if (sentences.some(x => PRICE.test(x) && rivals.some(r => finder(r.name).test(plain(x))))) add('stop', 'A sentence has a competitor\'s name and a price or a percentage. Take one of them out.');
+    if (named && feeWrong(t)) add('stop', FEE);
+    if (!out.length) add('ok', named ? 'It names your business, from its own account.' : 'It doesn\'t name your business.');
+  }
+  if (today >= perDay) add('note', manyToday(today)); return out;
+}

@@ -66,9 +66,34 @@ function carryBlocks(O, from, now) {
       // and those no old tool knows: the same entry has the same number and was added at the same moment
       for (const c of old.prepare('SELECT id, tool, added_at, never_at FROM customers WHERE never_at IS NOT NULL').all()) O.db.prepare('UPDATE customers SET never_at=? WHERE id=? AND tool=? AND added_at=? AND never_at IS NULL').run(c.never_at, c.id, c.tool, c.added_at);
     }
+    if (!carryX(O, old, key === O.getSetting('dncKey'))) complete = false;
     makeBase(O, () => now).dnc.check(); // also the ones only their scrambled address gives away
     return { added, complete };
   } finally { old.close(); }
+}
+
+// The posts on X that Listener had, the people it leaves alone, and the looks that were paid. So nobody is answered twice or offered again after "Never this person again".
+// Only numbers, our own replies and scrambled people: X's words stay behind
+function carryX(O, old, sameKey) {
+  const { db } = O, has = (t, c) => !!old.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name=?').get(t, c); if (!has('listener_questions', 'found_by')) return true;
+  const mine = db.prepare('SELECT q.id, q.closed_at, r.posted_at FROM listener_questions q LEFT JOIN listener_replies r ON r.question_id=q.id WHERE q.link_key=?');
+  const place = (name) => db.prepare('SELECT id FROM listener_places WHERE name=?').get(name)?.id ?? db.prepare('INSERT INTO listener_places (name) VALUES (?)').run(name).lastInsertRowid;
+  const add = db.prepare(`INSERT INTO listener_questions (link,link_key,place_id,brand_id,asked,asked_deleted_at,wants_reply,added_at,due_at,late_at,closed_at,why_closed,skip_reason,found_by,found_in,there_at) VALUES (?,?,?,?,'',?,?,?,?,?,?,?,?,?,?,?)`);
+  const close = db.prepare('UPDATE listener_questions SET closed_at=?, why_closed=?, skip_reason=? WHERE id=?');
+  for (const q of old.prepare(`SELECT q.*, p.name place, r.text, r.claude_text, r.copied_text, r.copied_at, r.posted_at, r.result, r.result_at, r.tool_ok FROM listener_questions q JOIN listener_places p ON p.id=q.place_id LEFT JOIN listener_replies r ON r.question_id=q.id WHERE q.link_key LIKE 'x:%'`).all()) {
+    let m = mine.get(q.link_key); const at = q.closed_at ?? q.added_at, why = q.why_closed ?? 'late';
+    if (!m) { m = { id: Number(add.run(q.link, q.link_key, place(q.place), q.brand_id, at, q.wants_reply, q.added_at, q.due_at, q.late_at, at, why, q.skip_reason, q.found_by, q.found_in, q.there_at).lastInsertRowid) }; db.prepare('INSERT INTO listener_replies (question_id,from_backup) VALUES (?,?)').run(m.id, q.copied_at && !q.posted_at ? 1 : 0); }
+    else if (!m.closed_at && q.closed_at) close.run(q.closed_at, q.why_closed, q.skip_reason, m.id);
+    if (q.posted_at && !m.posted_at) {
+      db.prepare('INSERT INTO listener_replies (question_id) VALUES (?) ON CONFLICT DO NOTHING').run(m.id); db.prepare('UPDATE listener_questions SET author_key=NULL WHERE id=?').run(m.id); // it was posted, whoever is left alone since
+      db.prepare('UPDATE listener_replies SET text=?, copied_text=?, copied_at=?, tool_ok=?, from_backup=0 WHERE question_id=?').run(q.text, q.copied_text, q.copied_at, q.tool_ok, m.id); db.prepare('UPDATE listener_replies SET posted_at=?, result=?, result_at=? WHERE question_id=?').run(q.posted_at, q.result, q.result_at, m.id);
+      close.run(q.closed_at, q.why_closed, q.skip_reason, m.id);
+    }
+  }
+  if (sameKey) for (const x of old.prepare('SELECT author_key, until FROM listener_quiet').all()) db.prepare('INSERT INTO listener_quiet (author_key,until) VALUES (?,?) ON CONFLICT(author_key) DO UPDATE SET until=CASE WHEN until IS NULL OR excluded.until IS NULL THEN NULL ELSE MAX(until,excluded.until) END').run(x.author_key, x.until);
+  const all = sameKey || !old.prepare('SELECT 1 FROM listener_quiet').get(); // scrambled with another key they would never match
+  for (const l of old.prepare('SELECT day, part, started_at, ended_at, usd, found, error FROM listener_looks').all()) db.prepare('INSERT INTO listener_looks (day,part,started_at,ended_at,usd,found,error) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING').run(l.day, l.part, l.started_at, l.ended_at, l.usd, l.found, l.error);
+  return all;
 }
 
 // Folds the newest changes into the one file. SQLite refuses while any other program has it open
@@ -131,7 +156,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const r = restoreBackup({ tools, file, backup: all.includes(`leads-${want}.db`) ? path.join(dir, `leads-${want}.db`) : all.includes(want) ? path.join(dir, want) : want });
   if (r.error) fail(r.error);
   console.log(['The backup is in place. Nothing will be sent until you switch it on again.', '',
-    `- Emails and posts that need your approval again: ${r.drafts}.`, '- Both mailboxes are paused. Posting to X, posting to the community and hands-off mode are off.',
+    `- Emails and posts that need your approval again: ${r.drafts}.`, '- Both mailboxes are paused. Posting to X, reading X for Listener, posting to the community and hands-off mode are off.',
     '- All agents are off. Turn them on again in Settings, Agents.',
     "- Old posts are not sent to the community by themselves. Change a post's words if it should go there.", '- Everyone has to sign in again. Check in People that only the right people can.',
     r.blockedLost ? "- The do-not-contact list is the old one: the file you had couldn't be read, or not completely. Add everyone who said no since then before you send anything, and delete again what you deleted for someone." : `- Everyone who said no since then is still blocked. Added from the file you had: ${r.blocked}.`,
