@@ -19,7 +19,7 @@ export const CATEGORY_RULES = [
 ];
 
 // ---------- the kind of business ----------
-// The words of grade.mjs, but a word has to begin with them: "spare parts" is no spa. Short ones are whole words
+// The words above, but a word has to begin with them: "spare parts" is no spa. Short ones are whole words
 const starts = (w) => { const t = w.trim(); return `\\b${t}${t.length < 5 && (w !== t || t.length < 4) ? 's?\\b' : ''}`; };
 const RULES = CATEGORY_RULES.map(r => ({ group: r.group, tier: r.tier, re: new RegExp(r.kws.map(starts).join('|')) }));
 // Google's names that those words miss or get wrong
@@ -41,9 +41,9 @@ export function kindOf(category) {
 // One or two words to search on Google for each group, because a group's name finds nothing. kindOf gives each word its own group back.
 // A public place and an unclear kind are never searched
 export const SEARCH_WORDS = {
-  'Dental / Ortho': ['dentist', 'dental clinic'], 'Beauty & Salon': ['beauty parlour', 'hair salon'], 'Skin / Derma': ['dermatologist', 'skin clinic'],
-  'Physio / Rehab': ['physiotherapist'], 'Doctor / Clinic': ['doctor', 'clinic'], 'Fitness / Sports': ['gym', 'yoga'],
-  'Accounting / Finance': ['chartered accountant', 'tax consultant'], 'Legal / Consulting': ['lawyer', 'architect'], 'Education / Tutoring': ['tuition', 'music class'],
-  'Photography / Events': ['photographer', 'event planner'], 'Repair / Home Services': ['plumber', 'electrician'], 'Retail / Store': ['clothing store', 'grocery store'],
-  'Food & Dining': ['restaurant', 'cafe'], 'Personal appointments': ['astrologer', 'pet groomer'],
+  'Dental / Ortho': ['Dentist', 'Dental clinic'], 'Beauty & Salon': ['Beauty parlour', 'Hair salon'], 'Skin / Derma': ['Dermatologist', 'Skin clinic'],
+  'Physio / Rehab': ['Physiotherapist'], 'Doctor / Clinic': ['Doctor', 'Clinic'], 'Fitness / Sports': ['Gym', 'Yoga'],
+  'Accounting / Finance': ['Chartered accountant', 'Tax consultant'], 'Legal / Consulting': ['Lawyer', 'Architect'], 'Education / Tutoring': ['Tuition', 'Music class'],
+  'Photography / Events': ['Photographer', 'Event planner'], 'Repair / Home Services': ['Plumber', 'Electrician'], 'Retail / Store': ['Clothing store', 'Grocery store'],
+  'Food & Dining': ['Restaurant', 'Cafe'], 'Personal appointments': ['Astrologer', 'Pet groomer'],
 };
