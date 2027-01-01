@@ -1,6 +1,6 @@
 // What is a fact and what may be luck. Code counts and compares, and Claude may only repeat it.
 // Plain maths: no database, no clock. A side is { answered, of }: businesses that answered, of those that got a first email.
-export const CHANCE = 0.05, EACH = 100, WAIT = 21, REHEARSAL = { of: 20, needed: 15 }; // EACH: businesses on each side. WAIT: days until no answer counts as none
+export const CHANCE = 0.01, ONCE = 0.05, EACH = 100, WAIT = 21, REHEARSAL = { of: 20, needed: 15 }; // CHANCE: how rare luck must be when someone may look at any time. ONCE: for a fair test, which looks once. EACH: businesses on each side. WAIT: days until no answer counts as none
 const FAR = 20_000; // so many on each side is further than we will ever get
 
 const whole = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -17,23 +17,26 @@ export function luck(a, b) {
   for (const o of odds) { sum += o; if (o <= mine) rare += o; }
   return rare / sum;
 }
-const isFact = (a, b) => a.of >= EACH && b.of >= EACH && luck(a, b) < CHANCE;
+const isFact = (a, b, chance) => a.of >= EACH && b.of >= EACH && luck(a, b) < chance;
 
 // About how many more each side needs, if both go on as they did. The smaller side catches up first. Rounded against the
 // difference. Luck goes on, so it is often a little more. Null: too alike to say
-function needed(a, b) {
+function needed(a, b, chance) {
   if (!a.of || !b.of || a.answered * b.of === b.answered * a.of) return null;
   const firstHigher = a.answered * b.of > b.answered * a.of, grow = (s, n, higher) => (n <= s.of ? s : { of: n, answered: (higher ? Math.floor : Math.ceil)(s.answered * n / s.of) });
-  for (let n = Math.max(EACH, Math.min(a.of, b.of)); n <= FAR; n = Math.ceil(Math.max(n + 1, n * 1.01) / 10) * 10) { const x = grow(a, n, firstHigher), y = grow(b, n, !firstHigher); if (isFact(x, y)) return { first: x.of - a.of, second: y.of - b.of }; }
+  for (let n = Math.max(EACH, Math.min(a.of, b.of)); n <= FAR; n = Math.ceil(Math.max(n + 1, n * 1.01) / 10) * 10) { const x = grow(a, n, firstHigher), y = grow(b, n, !firstHigher); if (isFact(x, y, chance)) return { first: x.of - a.of, second: y.of - b.of }; }
   return null;
 }
 const moreWords = ({ first, second }) => { const are = (n) => `${n} more ${n === 1 ? 'is' : 'are'} needed`; return first === second ? `About ${are(first)} on each side.` : !second ? `About ${are(first)} on the first side.` : !first ? `About ${are(second)} on the second side.` : `About ${are(first)} on the first side, and ${second} on the second.`; };
 
 // Is the difference between two groups a fact? better: 'first', 'second' or null. more: { first, second } or null
-export function compare(a, b) {
-  const p = luck(a, b);
-  if (isFact(a, b)) { const better = a.answered * b.of > b.answered * a.of ? 'first' : 'second'; return { fact: true, better, luck: p, more: null, says: `The ${better} side gets more answers. That is rarely luck.` }; }
-  const more = needed(a, b);
+// Looking again and again finds luck sooner or later, so a page needs 1 in 100: two equal sides then give a false fact about 4 times in 100,
+// however often it looks up to 1,000 on each side. That is for one pair: compare a kind with all others together, not with each of them.
+// once: true is only for a fair test at its end, whose size was fixed before it began
+export function compare(a, b, { once = false } = {}) {
+  const p = luck(a, b), chance = once === true ? ONCE : CHANCE;
+  if (isFact(a, b, chance)) { const better = a.answered * b.of > b.answered * a.of ? 'first' : 'second'; return { fact: true, better, luck: p, more: null, says: `The ${better} side gets more answers. That is rarely luck.` }; }
+  const more = needed(a, b, chance);
   return { fact: false, better: null, luck: p, more, says: `Too early to know. ${more ? moreWords(more) : a.of >= EACH && b.of >= EACH ? 'So far both sides are about the same.' : `At least ${EACH} on each side are needed.`}` };
 }
 
