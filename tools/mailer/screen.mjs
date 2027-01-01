@@ -36,7 +36,19 @@ export function stateWords(P, m) {
   return '';
 }
 
-function claudeHtml(P, c, edit, open) {
+// ---------- what the agent did with it (pure) ----------
+// m.asked: { comments: newest first, why }. What askHtml draws
+export function askOf({ comments = [], why } = {}) {
+  const c = comments[0], comment = c?.text ?? '';
+  if (c?.state === 'waits') return { state: 'waiting', comment, why };
+  if (c?.state === 'working') return { state: 'writing', comment };
+  if (c?.state === 'written' && !c.putBack) return { state: 'again', comment, earlier: c.before };
+  return {};
+}
+const locked = m => askOf(m.asked).state === 'writing'; // nobody types in it or approves it meanwhile
+const chips = (P, m) => [m.agent && P.writtenByChip(cap(m.agent)), locked(m) ? P.chip('Being written again', '', 'Time') : m.check !== undefined && P.checkedChip(m.check)].filter(Boolean).join(' ');
+
+function claudeHtml(P, c, edit, open, agent) {
   const { esc, btn } = P, segment = c.tier === 'segment';
   const list = items => `<ol class="know">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`;
   let h = '';
@@ -55,11 +67,11 @@ function claudeHtml(P, c, edit, open) {
   }
   if (edit && c.alternate) h += `<p><b>Other subject:</b> ${esc(c.alternate)}</p>${btn('Use this subject', { a: 'alt' })}`;
   if (edit) h += (c.versions ?? []).map((v, i) => `<details data-d="v${i}"${open.has('v' + i) ? ' open' : ''}><summary>Another version: ${esc(v.subject)}</summary><div class="say"><p${lang(v.body)}>${esc(v.body)}</p></div>${btn('Use this version', { a: 'version', v: i })}</details>`).join('');
-  return `<details data-d="claude"${open.has('claude') ? ' open' : ''}><summary>Written by Claude, and why</summary><div class="po">${h}</div></details>`;
+  return `<details data-d="claude"${open.has('claude') ? ' open' : ''}><summary>${agent ? 'What it is based on' : 'Written by Claude, and why'}</summary><div class="po">${h}</div></details>`;
 }
 
 export function emailHtml(m, st, env) {
-  const P = env.parts, { esc, btn, field } = P, c = m.customer ?? {}, f = fields(m), edit = m.state === 'draft';
+  const P = env.parts, { esc, btn, field } = P, c = m.customer ?? {}, f = fields(m), edit = m.state === 'draft', lock = edit && locked(m), shut = lock ? ' readonly' : '';
   const open = st.open ?? new Set(), name = c.name || m.to || 'Deleted customer';
   let h = '';
   h += `<h2 tabindex="-1">${edit ? 'Email to' : 'Email for'} ${esc(name)}</h2>`;
@@ -71,13 +83,15 @@ export function emailHtml(m, st, env) {
     h += `<h3>Email ${Number(m.number)} of 4</h3><p>${m.dueAt ? `Due ${esc(P.day(m.dueAt))}. ` : ''}They have not answered. Give them something new, and leave out that they did not reply.</p>`;
   }
   h += (m.earlier ?? []).map((e, i) => `<details data-d="e${i}"${open.has('e' + i) ? ' open' : ''}><summary>Email ${Number(e.number ?? i + 1)}, sent ${esc(P.day(e.at))}: ${esc(e.subject)}</summary><div class="say"><p${lang(e.body)}>${esc(e.body)}</p></div></details>`).join('');
-  if (m.claude) h += claudeHtml(P, m.claude, edit, open);
+  if (edit && chips(P, m)) h += `<p class="fl" style="margin:12px 0">${chips(P, m)}</p>`;
+  if (m.claude) h += claudeHtml(P, m.claude, edit && !lock, open, m.agent);
   if (edit) {
     if (m.wrong) h += P.msg('warn', 'This email came back to you', cap(m.wrong).replace(/\.?$/, '.'));
     const to = choosing(m) ? !m.contacts.length ? P.msg('warn', 'This customer has no email address', 'Add one on their page first.') : field({ id: 'ml-contact', label: 'To', value: f.contactId, options: m.contacts.map(x => [x.id, [x.person, x.value].filter(Boolean).join(', ')]) })
-      : field({ id: 'ml-to', label: 'To', value: f.to, more: 'maxlength="200"' });
-    h += `<form novalidate class="po">${to}${field({ id: 'ml-subj', label: 'Subject', value: f.subject, more: 'maxlength="300"' })}${field({ id: 'ml-body', label: 'Message', type: 'textarea', value: f.body, more: `maxlength="10000" rows="14"${lang(f.body)}` })}</form>`;
-    h += `<p class="s" id="ml-saved" role="status">${esc(st.unsaved ? `Not saved. ${st.unsaved}` : 'Changes are saved as you type.')}</p>`;
+      : field({ id: 'ml-to', label: 'To', value: f.to, more: `maxlength="200"${shut}` });
+    h += `<form novalidate class="po">${to}${field({ id: 'ml-subj', label: 'Subject', value: f.subject, more: `maxlength="300"${shut}` })}${field({ id: 'ml-body', label: 'Message', type: 'textarea', value: f.body, more: `maxlength="10000" rows="14"${lang(f.body)}${shut}` })}</form>`;
+    h += `<p class="s" id="ml-saved" role="status">${esc(st.unsaved ? `Not saved. ${st.unsaved}` : lock ? 'You can type again when it is done, or after Stop.' : 'Changes are saved as you type.')}</p>`;
+    if (m.asked) h += P.askHtml(askOf(m.asked));
   } else {
     if (m.state === 'unsure') h += P.msg('warn', 'Was it sent?', 'Look in the Sent folder in Gmail. Is this email there?');
     else h += P.msg(m.state === 'failed' || m.state === 'cancelled' ? 'late' : m.state === 'sent' ? 'ok' : 'info', stateWords(P, m), '');
@@ -89,7 +103,7 @@ export function emailHtml(m, st, env) {
   if (edit) {
     h += `<div id="ml-warn">${st.warnings ? `${st.warnings.map(w => P.msg('warn', w, '')).join('')}<label class="ck"><input type="checkbox" id="ml-ack"${st.ack ? ' checked' : ''}><span>I checked this and it is right</span></label>` : ''}</div>`;
     if (m.live === false || (m.live === undefined && env.status && !env.status.live)) h += '<p class="s">Test mode: approved emails go to the owner\'s own address, not to them.</p>';
-    h += `<div class="acts stay">${btn('Approve', { a: 'approve', kind: 'go' })}${btn('Skip', { a: 'skip' })}${btn('Never contact', { a: 'never' })}</div>`;
+    h += `<div class="acts stay">${btn('Approve', { a: 'approve', kind: 'go', more: lock ? 'disabled' : '' })}${btn('Skip', { a: 'skip' })}${btn('Never contact', { a: 'never' })}</div>`;
   } else if (m.state === 'waiting') h += `<div class="acts stay">${btn('Take back', { a: 'back' })}</div>`;
   else if ((m.state === 'failed' || m.state === 'cancelled') && m.ref[0] !== 'o') h += // o: another tool wrote it, so there is no draft here
     `<div class="acts stay">${btn('Back to drafts', { a: 'back' })}${btn('Close', { a: 'close' })}</div>`;
@@ -135,9 +149,10 @@ export function greenOne(j, st) {
 // What Claude suggests. It only stands here: a person puts it into the box, and sends it
 function suggested(P, s) {
   if (!s) return '';
-  if (s.none) return `<div class="po">${P.msg('info', 'No answer needed', s.none)}<p class="s">Claude thinks so. You decide below.</p></div>`;
+  const by = s.agent ? cap(s.agent) : 'Claude', step = s.step ? P.STEP[s.step] ?? s.step : '';
+  if (s.none) return `<div class="po">${P.msg('info', 'No answer needed', s.none)}<p class="s">${by} thinks so. You decide below.</p></div>`;
   const theirs = s.language === 'mr' || s.language === 'hi';
-  return `<div class="po"><h3>Suggested</h3><div class="say"><p${theirs ? ` lang="${s.language}"` : ''}>${P.esc(s.text)}</p></div>${theirs ? `<p class="s">In English: ${P.esc(s.english)}</p>` : ''}<p class="s">Claude wrote this. Nothing is sent before you press Send answer.</p>${s.next ? `<p class="s">It suggests next: ${P.esc(P.STEP[s.next] ?? s.next)}.</p>` : ''}<div class="fl">${P.btn('Use this', { a: 'use' })}</div></div>`;
+  return `<div class="po"><h3>Suggested</h3>${s.agent ? `<p>${P.writtenByChip(by)}</p>` : ''}<div class="say"><p${theirs ? ` lang="${s.language}"` : ''}>${P.esc(s.text)}</p></div>${theirs ? `<p class="s">In English: ${P.esc(s.english)}</p>` : ''}<p class="s">${s.agent ? '' : 'Claude wrote this. '}Nothing is sent before you press Send answer.</p>${s.next && !step ? `<p class="s">It suggests next: ${P.esc(P.STEP[s.next] ?? s.next)}.</p>` : ''}<div class="fl">${P.btn('Use this', { a: 'use' })}</div>${step ? `<div class="fl"><span>${P.esc(by)} put this in Today, because they ask for it: ${P.esc(step)}</span>${P.btn('Take back', { a: 'stepback' })}</div>` : ''}</div>`;
 }
 
 export function replyHtml(j, st, env) {
@@ -278,7 +293,43 @@ function email(el, m, ctx, o) {
   S.api = ctx.api;
   let asked = 0, timer;
   const focus = sel => el.querySelector(sel)?.focus();
-  const draw = () => { el.innerHTML = emailHtml(m, st, { parts: P, status: o.status }); };
+  const draw = () => {
+    const asking = el.querySelector('#askc-t')?.value; // what somebody is asking for stays, whatever is drawn again around it
+    el.innerHTML = emailHtml(m, st, { parts: P, status: o.status });
+    if (!m.asked || m.state !== 'draft') return;
+    const id = m.asked.comments[0]?.id, comments = '/api/base/agents/comments';
+    P.askOn(el, {
+      send: async text => { const r = S.typed[ref] ? await save(m, ctx.api) : {}; return r.error ? r : ctx.act(comments, { tool: 'mailer', ref, text }); }, // it starts from the words that stand there
+      back: () => ctx.act(`${comments}/${id}/back`),
+      stop: () => ctx.act(`${comments}/${id}/back`), // what the run saves after this is refused
+      earlier: async () => { const r = S.typed[ref] ? await save(m, ctx.api) : {}; return r.error ? P.toast(r.error) : ctx.act(`${comments}/${id}/earlier`); },
+    });
+    if (asking && askOf(m.asked).state !== 'writing') { el.querySelector('[data-ask="open"]')?.click(); const box = el.querySelector('#askc-t'); if (box) box.value = asking; }
+  };
+  // While a comment waits or is worked on, the page looks by itself what became of it. It asks for the comment and not for the email, because opening that is counted
+  const watch = () => {
+    if (!['waiting', 'writing'].includes(askOf(m.asked).state)) return;
+    setTimeout(async () => {
+      if (!el.isConnected) return;
+      const r = await ctx.api(`/api/base/agents/comments?tool=mailer&ref=${encodeURIComponent(ref)}`);
+      if (!el.isConnected) return;
+      const was = askOf(m.asked), now = r.error ? was : askOf(r);
+      if (now.state !== was.state || now.comment !== was.comment || now.why !== was.why) {
+        if (now.state === 'again' || (was.state === 'writing' && now.state !== 'waiting')) { // other words may stand there now
+          const fresh = await ctx.api(refUrl(ref));
+          if (!el.isConnected) return;
+          if (fresh.error || fresh.state !== 'draft') return ctx.refresh();
+          clearTimeout(S.timers[ref]); delete S.typed[ref];
+          Object.assign(m, fresh);
+          if (now.state === 'again') P.toast('The email was written again');
+        } else m.asked = r;
+        const at = document.activeElement?.id, inside = el.contains(document.activeElement);
+        draw(); preview();
+        if (inside) (at && document.getElementById(at) ? document.getElementById(at) : el.querySelector('.askc button, h2'))?.focus({ preventScroll: true });
+      }
+      watch();
+    }, 3000);
+  };
   const preview = async () => {
     const n = ++asked, r = await ctx.api(refUrl(ref, 'preview'), { body: fields(m).body });
     if (n !== asked || !el.isConnected) return; // a newer one was asked for
@@ -368,7 +419,7 @@ function email(el, m, ctx, o) {
       onYes: async () => (await change('never', {})).error,
     });
   };
-  draw();
+  draw(); watch();
   if (S.typed[ref] && m.state === 'draft') S.timers[ref] = setTimeout(keep, 1000);
   return preview();
 }
@@ -444,6 +495,7 @@ function reply(el, j, ctx, o) {
         onYes: form => { use(); form.closest('dialog').addEventListener('close', () => focus('#ml-answer'), { once: true }); },
       });
     }
+    if (a === 'stepback') return change(url + 'step-back', {});
     if (a === 'label') {
       if (v !== 'stop') return label(v);
       return P.ask({

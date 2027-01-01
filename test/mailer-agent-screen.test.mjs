@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { claim, end } from '../base/agents/runs.mjs';
+import { openDb } from '../base/changes.mjs';
+import { findTools, makeTools } from '../base/tools.mjs';
+import * as ask from '../base/ui/ask.mjs';
 import * as parts from '../base/ui/parts.mjs';
-import { greenOne, replyHtml, S, work } from '../tools/mailer/screen.mjs';
+import { initOutreach } from '../outreach/db.mjs';
+import { askOf, emailHtml, greenOne, replyHtml, S, work } from '../tools/mailer/screen.mjs';
+import { exe, openPage } from './helpers/page.mjs';
+import { startApp } from './helpers/server.mjs';
 
 const now = Date.parse('2026-12-29T15:00:00+05:30');
 const talk = (more = {}) => ({ kind: 'reply', id: 9, from: 'hello@hair.example.com', test: false, label: 'unsure', at: now,
@@ -117,4 +124,69 @@ test('the green moves to Send answer while typing, and back to the suggested ste
   assert.deepEqual(now(), [true, false, false, false]);
   p.type('');
   assert.deepEqual(now(), [false, false, false, true]);
+});
+
+// ---------- a draft the agent wrote, and what a person asks for ----------
+const P = { ...parts, ...ask };
+const mail = (more = {}) => ({ kind: 'email', ref: 'm12', type: 'first', number: 1, state: 'draft', customer: { id: 4, name: 'Demo Hair Lounge' }, to: 'hello@hair.example.com', contacts: null, subject: 'Your timings', body: 'Hello', earlier: [], claude: null, agent: null, asked: { comments: [], why: null }, ...more });
+const drawn = (more, st = {}) => emailHtml(mail(more), st, { parts: P, status: { live: true } });
+const said2 = (state, more = {}) => ({ comments: [{ id: 3, text: 'Make it two lines', state, before: null, putBack: false, ...more }], why: null });
+
+test('a draft says who wrote it, and whether a second one checked it', () => {
+  assert.match(drawn({ agent: 'mailer', check: null }), /Written by Mailer[\s\S]*Not checked yet/);
+  assert.match(drawn({ agent: 'mailer', check: { holds: true, why: '' } }), /chip ok[\s\S]*Checked/);
+  assert.match(drawn({ agent: 'mailer', check: { holds: false, why: '<b>' } }), /Wrong: &lt;b&gt;/);
+  assert.doesNotMatch(drawn({}), /Written by|class="chip/, 'nothing is said about one that a person or nobody we know wrote');
+  assert.match(drawn({ agent: 'mailer', claude: { insight: 'x', notes: [], quotes: [] } }), /What it is based on/);
+  assert.doesNotMatch(drawn({ type: 'mail', asked: undefined }), /Ask for changes/);
+});
+
+test('each state of a comment, and nobody types or approves while it is written again', () => {
+  assert.match(drawn({}), /Ask for changes/);
+  const waits = drawn({ asked: { ...said2('waits'), why: "Mailer's agent is off." } });
+  assert.match(waits, /Make it two lines[\s\S]*agent is off\.[\s\S]*Take back/);
+  assert.doesNotMatch(waits, /readonly|data-a="approve" disabled/, 'the draft can be used as before');
+  const writing = drawn({ agent: 'mailer', check: null, asked: said2('working') });
+  assert.match(writing, /Being written again[\s\S]*data-ask="stop"/);
+  assert.equal((writing.match(/readonly/g) ?? []).length, 3);
+  assert.match(writing, /<button[^>]*data-a="approve"[^>]*disabled|<button[^>]*disabled[^>]*data-a="approve"/);
+  assert.doesNotMatch(writing, /<button[^>]*data-a="(skip|never)"[^>]*disabled/);
+  const again = drawn({ asked: said2('written', { before: { subject: 'Old', body: 'The old words' } }) });
+  assert.match(again, /Written again[\s\S]*The old words[\s\S]*Put it back/);
+  for (const c of [said2('written', { putBack: true }), said2('taken back'), said2('closed'), undefined]) assert.deepEqual(askOf(c), {});
+});
+
+test('a suggestion of the agent says so, and the step it added can be taken back', () => {
+  const h = replyHtml(talk({ suggestion: said({ agent: 'mailer', step: 'call', next: 'call' }) }), {}, { ...env, parts: P });
+  assert.match(h, /Written by Mailer[\s\S]*Mailer put this in Today, because they ask for it: Call[\s\S]*data-a="stepback"/);
+  assert.doesNotMatch(h, /Claude wrote this|It suggests next/);
+});
+
+test('in the browser: ask by keyboard, see it written again, and put the earlier text back', { skip: exe ? false : 'no Chrome or Edge on this PC' }, async t => {
+  const key = 'demo-hair', words = { subject: 'Your timings', body: 'Hello,\n\nPut your timings on the first page. People call only to ask for them.' };
+  const app = await startApp(), as = await app.owner();
+  let db, p;
+  t.after(async () => { db?.close(); await p?.stop(); await app.stop(); }); // the file can't go while it is open
+  app.open(db => {
+    db.prepare(`INSERT INTO gmaps_leads (key,name,category,email,outreach_status) VALUES (?,'Demo Hair Lounge','Salon','hello@hair.example','new')`).run(key);
+    db.prepare(`INSERT INTO messages (id,lead_key,kind,to_email,subject,body,status) VALUES (1,?,'first','hello@hair.example',?,?,'draft')`).run(key, words.subject, words.body);
+  });
+  p = await openPage(app.base + '/mailer/email-1', { cookie: as });
+  const box = `document.querySelector('.askc')?.innerText ?? ''`;
+  await p.until(`/Ask for changes/.test(${box})`);
+  await p.run(`document.querySelector('[data-ask="open"]').focus()`); await p.enter(); await p.type('Say why it helps'); await p.key('Tab'); await p.enter();
+  await p.until(`/Say why it helps[\\s\\S]*agent is off[\\s\\S]*Take back/.test(${box})`);
+
+  db = openDb(app.file);
+  const O = initOutreach(db), found = await findTools(), make = run => makeTools({ O, found: found.map(f => ({ ...f })), log() {}, run });
+
+  const c = db.prepare('SELECT id, length(text) n FROM agent_comments').get(), base = make(null).base, run = claim(base, { tool: 'mailer', kind: 'comment', lane: 'talk', refs: [`comment:${c.id}:${c.n}`] }), claude = make(run.id).claude;
+  await claude.call('comments_to_answer', {});
+  await p.until(`/Being written again/.test(${box}) && document.querySelector('[data-a="approve"]').disabled && document.querySelector('#ml-body').readOnly`);
+  assert.deepEqual(await claude.call('save_rewrite', { id: 1, fields: { ...words, body: `${words.body}\n\nThat way the phone is free for bookings.` } }), { ok: true });
+  end(base, run.id, { state: 'done' });
+  await p.until(`/Written again/.test(${box}) && /the phone is free/.test(document.querySelector('#ml-body').value) && !document.querySelector('[data-a="approve"]').disabled`);
+  await p.run(`document.querySelector('.askc details').open = true; document.querySelector('[data-ask="earlier"]').focus()`); await p.enter();
+  await p.until(`document.querySelector('#ml-body')?.value === ${JSON.stringify(words.body)} && /Ask for changes/.test(${box})`);
+  assert.deepEqual(p.errors, []);
 });
