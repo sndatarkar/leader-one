@@ -32,6 +32,13 @@ export function openEmails(b, c) { return contactsOf(b, c.ids, [...NAMED]).filte
 export function openEmail(b, c, contactId) { const same = ask(b, `SELECT same FROM customer_contacts WHERE id=? AND kind='email'`).get(Number(contactId) || 0)?.same; return openEmails(b, c).find(x => x.same === same); }
 // The entries this person may see, or none
 export function visible(b, id, user) { const closed = closedTo(b.db, user), c = one(b, id); return !c || closed.includes(c.tool) ? [] : group(b, id).filter(x => !closed.includes(x.tool)); }
+// The same for many at once, in one question: a Map of each id asked for to { ids: what visible() gives, the main one first, never: one of those is blocked }. One that isn't there, or that this person may not see, is missing
+export function many(b, ids, user) {
+  const closed = json(closedTo(b.db, user)), found = new Map(), wanted = (id) => Number(id) || 0;
+  for (const r of ask(b, `SELECT c.id asked, g.id, g.never_at FROM customers c JOIN customers g ON g.id=COALESCE(c.joined_to,c.id) OR g.joined_to=COALESCE(c.joined_to,c.id)
+    WHERE c.id IN ${IN} AND c.tool NOT IN ${IN} AND g.tool NOT IN ${IN} ORDER BY c.id, g.id<>COALESCE(c.joined_to,c.id), g.id`).all(json(ids.map(wanted)), closed, closed)) { let c = found.get(r.asked); if (!c) found.set(r.asked, c = { ids: [], never: false }); c.ids.push(r.id); if (r.never_at) c.never = true; }
+  return new Map(ids.filter(id => found.has(wanted(id))).map(id => [id, found.get(wanted(id))]));
+}
 const contactsOf = (b, ids, closed = []) => ask(b, `SELECT * FROM customer_contacts WHERE customer_id IN ${IN} AND tool NOT IN ${IN} ORDER BY wrong_at IS NOT NULL, id`).all(json(ids), json(closed));
 const linesOf = (b, ids, brandId) => ask(b, `SELECT * FROM customer_brands WHERE customer_id IN ${IN} AND brand_id=? ORDER BY changed_at DESC, customer_id DESC`).all(json(ids), brandId);
 export const statusOf = (b, ids, brandId) => linesOf(b, ids, brandId)[0]?.status ?? 'new';

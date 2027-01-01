@@ -1,6 +1,6 @@
 // What happened, one line each. The database refuses to rewrite or delete a line.
 import { closedTo } from './access.mjs';
-import { visible } from './customers.mjs';
+import { many, visible } from './customers.mjs';
 import { oldHistory, oldLast } from './old-work.mjs';
 import { note, noteRow } from './undo.mjs';
 
@@ -29,12 +29,22 @@ export function add(b, h) {
   return { id: line(b, h) };
 }
 
+// The lines of these entries, without what was undone and what this person may not see. closed: see closedTo
+const own = (customer) => `SELECT h.*, u.name AS by_name FROM history h LEFT JOIN users u ON u.id=h.user_id WHERE h.undone_at IS NULL AND ${customer} IN (SELECT value FROM json_each(?1)) AND h.tool NOT IN (SELECT value FROM json_each(?2))`;
+const shape = (h) => ({ id: h.id, at: h.at, tool: h.tool, brandId: h.brand_id, what: h.what, text: h.text, said: h.said, language: h.language, amountPaise: h.amount_paise, by: h.by_name, test: !!h.test });
+const newest = (x, y) => y.at - x.at || (y.id ?? 0) - (x.id ?? 0);
 // Newest first, with what the older tools did before the history began. Without what this person may not see, and what was undone
 export function of(b, customerId, user) {
   const rows = visible(b, customerId, user), closed = closedTo(b.db, user), ids = JSON.stringify(rows.map(c => c.id));
-  const own = b.db.prepare(`SELECT h.*, u.name AS by_name FROM history h LEFT JOIN users u ON u.id=h.user_id WHERE h.undone_at IS NULL AND h.customer_id IN (SELECT value FROM json_each(?1)) AND h.tool NOT IN (SELECT value FROM json_each(?2))`).all(ids, JSON.stringify(closed))
-    .map(h => ({ id: h.id, at: h.at, tool: h.tool, brandId: h.brand_id, what: h.what, text: h.text, said: h.said, language: h.language, amountPaise: h.amount_paise, by: h.by_name, test: !!h.test }));
-  return [...own, ...oldHistory(b, rows.map(c => c.id))].sort((x, y) => y.at - x.at || (y.id ?? 0) - (x.id ?? 0));
+  const mine = b.db.prepare(own('h.customer_id')).all(ids, JSON.stringify(closed)).map(shape);
+  return [...mine, ...oldHistory(b, rows.map(c => c.id))].sort(newest);
+}
+// The same since a moment (that moment too), for many at once: a Map of each id asked for to its lines, for everyone this person may see, also without any.
+// Not what the older tools keep themselves: for their answers there is replies(). The +: look up by time, which is quicker for many than through all the lines of each
+export function latest(b, ids, from, user) {
+  const who = many(b, ids, user), lines = new Map();
+  for (const h of b.db.prepare(`${own('+h.customer_id')} AND h.at>=?3`).all(JSON.stringify([...new Set([...who.values()].flatMap(c => c.ids))]), JSON.stringify(closedTo(b.db, user)), from)) { if (!lines.has(h.customer_id)) lines.set(h.customer_id, []); lines.get(h.customer_id).push(shape(h)); }
+  return new Map([...who].map(([id, c]) => [id, c.ids.flatMap(x => lines.get(x) ?? []).sort(newest)]));
 }
 
 // Who wrote to us since then, and when last, for everyone at once. By every entry a joined customer has. Without tests and what this person may not see

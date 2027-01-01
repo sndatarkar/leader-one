@@ -1,5 +1,4 @@
 // What the work side shows, what each result does, and the counts. A result is saved all or nothing, and can be undone for 10 seconds.
-import { closedTo } from '../../base/access.mjs';
 import { reached } from '../../base/history.mjs';
 import { isMobile } from '../../base/policy.mjs';
 import { samePhone } from '../../base/text.mjs';
@@ -45,15 +44,16 @@ export function prepared(b, c, brandId, history) {
   const since = Math.max(lastSaid(history)?.at ?? 0, lastTalk(history)?.at ?? 0); return n.written_at >= since ? n : null;
 }
 
-// Which of the open calls have no lines that still count: what prepared() says for each, asked for all at once, because opening hundreds of customers holds up the app. Without who is blocked
+// Which of the open calls wait for lines: nobody in the customer's group is blocked, and prepared() would say null. Asked for all at once, because opening hundreds of customers holds up the app
 export function unprepared(b, steps, user) {
-  const all = (select, more, end = '') => b.db.prepare(`SELECT n.id, ${select} FROM next_actions n JOIN brands r ON r.id=n.brand_id JOIN customers c ON c.id=n.customer_id JOIN customers g ON g.id=COALESCE(c.joined_to,c.id) OR g.joined_to=COALESCE(c.joined_to,c.id)
-    ${more} WHERE n.done_at IS NULL AND n.type='call' AND n.tool='caller' AND g.tool NOT IN (SELECT value FROM json_each(?1)) ${end}`).all(JSON.stringify(closedTo(b.db, user)));
-  const found = new Map(all('MAX(g.never_at) never, MAX(x.written_at) written', 'LEFT JOIN call_notes x ON x.customer_id=g.id AND x.brand_id=n.brand_id', 'GROUP BY n.id').map(r => [r.id, r])), written = (id) => found.get(id)?.written, times = [...found.values()].filter(r => r.written != null).map(r => r.written);
-  // By every entry of a joined customer: the lines can be on one, and the talk on another
-  const since = new Set(all('h.at, h.what, h.text, h.said, h.test', `JOIN history h ON h.customer_id=g.id AND h.at>${times.length ? Math.min(...times) : 'NULL'} AND h.undone_at IS NULL`, 'AND h.tool NOT IN (SELECT value FROM json_each(?1))').filter(h => h.at > written(h.id) && (lastSaid([h]) || lastTalk([h]))).map(h => h.id));
-  const wrote = times.length ? b.history.replies(Math.min(...times), user) : new Map(); // also to the older tools, whose lines aren't in the history. It may count an empty one, so those few are opened
-  return steps.filter(({ id, customerId, brandId }) => found.has(id) && !found.get(id).never && (written(id) == null || since.has(id) || (wrote.get(customerId) > written(id) && !prepared(b, b.customers.get(customerId, user), brandId, b.history.of(customerId, user)))));
+  const who = b.customers.many(steps.map(s => s.customerId), user), brands = new Set(b.brands.all().map(x => x.id)), open = steps.filter(s => who.has(s.customerId) && !who.get(s.customerId).never && brands.has(s.brandId)), idsOf = (s) => who.get(s.customerId).ids;
+  const notes = new Map(b.db.prepare('SELECT customer_id id, brand_id brand, written_at at FROM call_notes WHERE customer_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(open.flatMap(idsOf))).map(n => [`${n.id} ${n.brand}`, n.at]));
+  const written = new Map(); for (const s of open) { const all = idsOf(s).map(id => notes.get(`${id} ${s.brandId}`)).filter(at => at !== undefined); if (all.length) written.set(s.id, Math.max(...all)); } if (!written.size) return open;
+  const from = Math.min(...written.values()), since = b.history.latest(open.filter(s => written.has(s.id)).map(s => s.customerId), from, user), wrote = b.history.replies(from, user); // also to the older tools, whose lines aren't in the history. It may count an empty one, so those few are opened
+  return open.filter(s => {
+    const at = written.get(s.id), id = s.customerId; if (at === undefined) return true; const after = since.get(id)?.filter(h => h.at > at) ?? [];
+    return !!(lastSaid(after) || lastTalk(after)) || (wrote.get(id) > at && !prepared(b, b.customers.get(id, user), s.brandId, b.history.of(id, user)));
+  });
 }
 
 const GONE = { error: "Can't find that call." };

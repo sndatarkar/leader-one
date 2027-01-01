@@ -23,9 +23,9 @@ export function makeBase(O, now = Date.now, outside = {}) {
   Object.assign(b, {
     outside: { secrets: () => ({}), callback: '', ...outside },
     together: (work) => together(b, work),
-    customers: { ...calls(customers, 'get', 'add', 'change', 'setStatus', 'wrongContact', 'stopEmails', 'find', 'same', 'join', 'apart', 'separate', 'clients'), fill: () => fill(b) },
+    customers: { ...calls(customers, 'get', 'many', 'add', 'change', 'setStatus', 'wrongContact', 'stopEmails', 'find', 'same', 'join', 'apart', 'separate', 'clients'), fill: () => fill(b) },
     dnc: calls(dnc, 'has', 'block', 'allow', 'check'),
-    history: calls(history, 'add', 'of', 'count', 'since', 'replies'),
+    history: calls(history, 'add', 'of', 'latest', 'count', 'since', 'replies'),
     next: calls(next, 'add', 'done', 'move', 'get', 'open'),
     brands: calls(brands, 'get', 'all', 'change', 'own', 'setPosts', 'logo', 'prices', 'setPrice', 'setLabelFrom'),
     numbers: calls(numbers, 'save', 'of'),
