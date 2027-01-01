@@ -36,6 +36,11 @@ base/
   browser.mjs           pictures and PDFs, made with the Chrome or Edge on the PC
   words.mjs             what Claude may write to a customer, checked by code: no made-up number, hurry or boasting
   health.mjs            what works and what doesn't
+  agents/               the agents: Claude works by itself on what waits in a tool
+    rules.mjs           when one may start: hours, gathering, limits. No database and no clock
+    runs.mjs            the runs and what they hold, in the database
+    program.mjs         finds Claude Code, starts it and reads how it ended
+    agents.mjs          puts them together: look, start, end, pause
   ui/                   the frame, the parts, colours, fonts, logos
 tools/
   caller/
@@ -69,7 +74,17 @@ export default {
       running(user) {},                 // optional: what works by itself, for "Running now" on Today: [{ name, line, button: { label, path } }]. path is a route of its own, and that route says who may use it
       routes: [{ method: 'POST', path: '/calls/:id/result', who: 'team', run({ user, params, query, body }) { /* ... */ } }],
       jobs: [{ name: 'tidy', every: 60_000, run() {} }],
-      claude: [{ name: 'calls_to_prepare', description: '...', inputSchema: { type: 'object', properties: {} }, run(args) {} }],
+      claude: [{ name: 'calls_to_prepare', description: '...', inputSchema: { type: 'object', properties: {} }, run(args, task) {} }],   // task: see "The agent of a tool"
+      agent: {                          // optional: Claude does this work by itself
+        job: 'Prepares your calls. You make them',
+        kinds: [{ id: 'call', says: ['call to prepare', 'calls to prepare'], most: 5,   // says: for one and for more. most: how many things one run takes
+          list: 'calls_to_prepare',     // list, uses and saves name Claude actions of this tool. In a run Claude gets these and no others
+          uses: {},                     // actions that read: { name: (args) => ref }, or null when it isn't about one thing
+          saves: { save_call_notes: (args) => `call:${args.id}` },   // actions that save: which thing it is about
+          hours: { days: [1, 2, 3, 4, 5, 6], from: 510, to: 1110 },   // optional, in minutes of the India day, or 'always'. These are the usual ones
+          gather: true,                 // optional: false starts without waiting for more
+          work() { return [{ ref: 'call:12' }]; } }],   // what waits now, first things first
+      },
     };
   },
 };
@@ -87,6 +102,14 @@ export default {
 - `health()` may be added by a tool with a connection of its own. It gives rows like those of `base.health()`, and nothing for what is switched off. Poster gives X and the community. Mailer and Prospector give a line when their own approved emails can't leave (`sendingHealth` in `base/health.mjs`).
 - `history(customerId)` may be added for an old tool whose past work isn't in the shared history yet. New tools never need it.
 - `allTools()` gives the base, the old tools and `tools/`. The app, the restore, `reset-password` and the tests all use it, so none misses a change when a tool moves. If a change of the base breaks, the app stops. If a tool's breaks, only that tool does.
+
+**The agent of a tool** is returned by `start(base)`, because `work()` needs the base. A tool that is off has none, and a "named" tool has one only when an active owner is one of its people.
+
+- **`work()` only reads, and finishes at once.** The database refuses what it writes. It leaves out what is done, blocked or already written. A `ref` holds ids only, never a name, a number or an address.
+- **A save finishes at once, and acts on the same id as its `ref`.** The lock looks only at the `ref`. The save and its mark are kept together or not at all, so a save may not commit or undo by itself. A save that returns a promise is refused, and that connection can save nothing more.
+- **An action in `uses` shouldn't write anything that matters.** What it writes isn't marked, and stays when the run was stopped meanwhile.
+- **Every Claude action gets a second argument, `task`:** `{ runId, refs, taken }`. In a run, `refs` is the Set of its things. Without a run, `refs` is null and `taken` is the Set of what an agent holds in this tool now.
+  A list must obey both: in a run it gives only what is in `refs`, and otherwise it leaves out what is in `taken`.
 
 **A job** is what Today and the tool's list show:
 
@@ -207,7 +230,12 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 | `lead_labels` | Leader's find, the brands a person chose, who, when | Stands above every score. An empty list means no label |
 | `changes_done` | tool, number, name, when | Each number once |
 | `job_runs` | tool, job, last run, worked or not, why not | |
+| `agents` | tool, on_at, paid_off_at (when the owner said that extra paid use is off), paused_at, paused_why, resumed_at, runs_a_day, model, rules (the owner's own) | One line for each tool. No line means off |
+| `agent_runs` | lane, tool, kind, why, user (only when started by hand), state, started_at, ended_at, turns, tokens, error, said | One `running` run in each lane. Today there is one lane, `work`, so one run in all |
+| `agent_work` | run, tool, ref, state, note (why the last save was refused), at | One `taken` line for each tool and ref. It goes when its run goes |
 
+- **A run** is `running`, then `done`, `failed` or `stopped`, and never changes after that. **What it holds** is `taken`, then `saved`, or `left` when the run ended without it, or `back` when that says nothing about the work:
+  a person ended the run, the app was closed, the plan's limit was reached, or Claude Code was signed out, missing or used a key. What was `left` twice on one day isn't taken again that day. `back` doesn't count. After Stop, what the run held isn't taken again by itself that day, until the app is restarted.
 - **Kinds of next step:** `call`, `email`, `sample`, `quote`, `quote_answer` (ask about a quote that was sent), `invoice` (one that is past its date), `report`, `idea`. The base knows their names and which tool takes them.
 - **`talked` and `wrote`** also read the old tables (`messages`, `replies`, `outreach_sends` and Prospector's) through `customer_sources`, without tests and automatic answers. Otherwise everyone who answered before the week would count as a stranger.
 - **History starts the day a tool moves.** At every start the tool adds lines that are missing since that day, for example after an older version ran. From then on the tool writes its lines, and its `history(customerId)` gives only what is older. So nothing shows twice, and "Our week" says from which day it counts.
@@ -264,19 +292,37 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - Every tool has a plain standard text for when Claude is off.
 - **The connection stays named `leader-one`, and today's 13 actions keep their names.** The owner's scheduled tasks call them. New actions get new names.
 
+**In a run of an agent:**
+
+- **One run at a time,** for all tools together. The app and the connector are two programs, so the database decides it.
+- The app starts Claude Code itself, without a shell, in an empty folder, with the owner's own sign-in. It gets a short list of names from our environment and never a key. It has no built-in tools: no files, no commands, no web. It reaches only our connector.
+  If it says that it uses a key, it is ended at once.
+- **The lock.** The app starts `claude-connector.mjs` with `AGENT_RUN=<number of the run>`. Then only the actions of that kind of work exist, and they reach only the things of that run. Any other id is refused.
+  Each call asks again whether the run still goes on, so a run that is over saves nothing. This stands in `base/tools.mjs`, so no tool can forget it. `AGENT_RUN` with anything but a number is a run that is over.
+- Without `AGENT_RUN` the connection works as before, except that lists leave out what an agent holds now, and a save for it is refused.
+- **A run ends** when Claude is done or fails, after 15 minutes, when a person stops or pauses it, when its agent or tool is switched off, or when the app closes. A run older than 15 minutes counts as over before anyone wrote that down, for when the PC slept.
+- **A stopped run is not a failure.** What it saved stays, and it doesn't count towards the pause after three failures. After a crash, the next start of the app sets the lost run to `stopped`, and its work can be taken again.
+
 ## Background work
 
 - Jobs are listed in `tool.mjs`. The base runs them, one run of each at a time, and records the result in `job_runs`. One failure doesn't stop the others.
 - A job may be late or skipped, because PCs sleep. It looks at what is due now, not at how often it ran.
 - Heavy work goes through `base.busy`, because the PC has little memory.
+- **The agents are all off** until the owner turns one on, and says that extra paid use is off in the Claude account. No screen or route does that yet.
+- An agent works Monday to Saturday, 8:30 to 18:30, unless its kind of work says otherwise. It starts when nothing new came for 2 minutes, or 4 minutes after the first thing. So ten calls added in a row are one or two runs.
+- **Limits:** 12 runs a day for each agent, which the owner can set from 1 to 30, and 60 a day in all. Run now obeys these too, but not the hours or the gathering.
+- **Pauses:** three failed runs in a row pause that agent, with the reason. Signed out, Claude Code not found, or a key in use pauses all that are on. After the limit of the Claude plan, all rest for an hour. When the code on the disk is newer than the app, nothing starts until the app is restarted.
 - **The agents look every 10 seconds, but ask each tool for work at most once a minute,** because with many customers `work()` takes long and holds up the app. In between, the look goes by what it last heard. Right before a run starts it asks anew, so nothing that was done or blocked meanwhile is taken. Run now asks at once, and so does the next look after an agent is turned on or resumed, or its hours begin.
 - `MAIL_OFF=1` and `CHECKS_OFF=1` keep a test copy from sending or visiting websites. New jobs that reach the internet obey the same kind of switch.
+- `AGENTS_OFF=1` keeps the app from looking, so no agent starts by itself. Tests and the practice app have it. `TRY_AGENTS=1 npm run try` takes it away and turns on Caller's agent there, which uses the owner's Claude plan.
+- `AGENT_PROGRAM` puts a stand-in in place of Claude Code: a JSON list with the full path of a program and its first arguments. Only the practice app (`PRACTICE=1`) reads it, and a wrong one stops it.
 
 ## Backup and going back
 
 - Every day, checked, the last 7 kept, with an optional second folder. File names and folders stay as they are.
 - **An old copy doesn't know what was sent since.** Its approved emails and posts would go out a second time, and its pause switch is old too. So a restore is done only with
   `npm run restore`, while the app is stopped: it turns everything approved or waiting back into a draft, asks every tool's `restored(db)`, marks blocked customers again, and pauses every sender, before anything runs. The owner checks the Sent folder and X, then turns sending on.
+- **A restored backup has every agent off,** and its runs are `stopped`.
 - **Going back a version of the app** needs no restore, but a setting that moved keeps two copies. Since step 6 Poster's accounts, rules, facts and search questions are in the brand: after going back or forward, look at Settings, Poster.
 - **Pictures and PDFs are in `data/`, beside the database file,** so the practice app never sees real ones. Git ignores them and the backup leaves them out. Each file's name is a random id made with it, never the row's id, and the row keeps the name and a fingerprint.
   The sender refuses a file that doesn't match. So after a restore, nobody gets another customer's file. A missing one is made again from the saved words and numbers, or asked from Papertrail again with the same `ref`. What a customer got is in the mailbox's Sent folder.

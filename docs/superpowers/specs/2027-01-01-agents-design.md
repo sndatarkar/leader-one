@@ -142,7 +142,7 @@ Two tools need it, so it is in the base: `base/agents/`. Names below are **(my c
 
 ### A tool describes its agent
 
-`tool.mjs` gets one more optional part:
+`start(base)` returns one more optional part, because `work()` needs the base:
 
 ```js
 agent: {
@@ -161,12 +161,13 @@ agent: {
 
 | Table | Columns | Guard in the database |
 |---|---|---|
-| `agent_runs` | tool, kind, why, user, state (`running`, `done`, `failed`, `stopped`), started_at, ended_at, turns, tokens, error, said | One `running` row in all |
-| `agent_work` | run, tool, kind, ref, state (`taken`, `saved`, `left`), note, at | One `taken` row for each tool and ref |
+| `agents` | tool, on_at, paid_off_at, paused_at, paused_why, resumed_at, runs_a_day, model, rules | One row for each tool |
+| `agent_runs` | lane, tool, kind, why, user, state (`running`, `done`, `failed`, `stopped`), started_at, ended_at, turns, tokens, error, said | One `running` row in each lane. There is one lane, `work` |
+| `agent_work` | run, tool, ref, state (`taken`, `saved`, `left`, or `back` when the end of the run says nothing about the work), note, at | One `taken` row for each tool and ref |
 | `agent_comments` | tool, ref, customer, lead key, text, user, at, run, done_at, before_json | One open comment for each tool and ref. Adding a second adds to it |
 | `mailer_suggestions` (Mailer's) | reply, customer, lead key, text, english, language, next, run, at | One for each reply. It goes when the reply goes |
 
-The settings of each agent are in the setting `agents`: on, hours, runs a day, drafts a day, model, extra rules, paused since and why.
+The settings of each agent are in the table `agents`. Its hours are in the kind of work, and drafts a day are not built yet.
 
 ### One run
 
