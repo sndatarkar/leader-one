@@ -10,8 +10,13 @@ const ENV = ['PATH', 'SystemRoot', 'SystemDrive', 'ComSpec', 'PATHEXT', 'TEMP', 
 export const PREFIX = 'mcp__socket__'; // how Claude names the actions of the one server it gets
 const LINE = 1_000_000, ERROR = 300, SAID = 2000, GRACE = 1000; // letters, and the milliseconds its output may stay open after its end
 
+// No test may start the real Claude, also not one that forgets its stand-in. This is the one place that sees to it: for a test, and with AGENTS_OFF=1, there is none.
+// node --test sets NODE_TEST_CONTEXT, and what a test starts gets it too. startApp() in the tests sets it when it is missing, for a test started with node alone
+const forbidden = (env) => env.AGENTS_OFF === '1' || !!env.NODE_TEST_CONTEXT || (env === process.env && /\.test\.mjs$/.test(process.argv[1] ?? ''));
+
 // Never a .cmd: that would need a shell
 export function findProgram(env = process.env, exists = fs.existsSync) {
+  if (forbidden(env)) return null;
   const under = (dir, ...more) => (dir ? [path.join(dir, ...more)] : []);
   const folders = [...(env.PATH ?? '').split(path.delimiter), ...under(env.USERPROFILE, '.local', 'bin'), ...under(env.APPDATA, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin')];
   return folders.filter(d => path.isAbsolute(d)).map(d => path.join(d, 'claude.exe')).find(f => exists(f)) ?? null;

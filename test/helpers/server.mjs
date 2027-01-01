@@ -15,7 +15,8 @@ const freePort = () => new Promise((ok) => { const s = net.createServer().listen
 export async function startApp({ make = (db) => runChanges(db, TOOLS.slice(0, 1)), seed = () => {}, env = {}, port: want, again } = {}) { // again: an app that was killed, to start anew on its file
   const dir = again?.dir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'leader-app-')), file = path.join(dir, 'leads.db'), port = want ?? await freePort();
   if (!again) { const db = new DatabaseSync(file); make(db); seed(db); db.close(); } // make: only Leader's tables, so each start also upgrades
-  const child = spawn(process.execPath, ['server.mjs'], { cwd: root, env: { ...process.env, MAIL_OFF: '1', CHECKS_OFF: '1', AGENTS_OFF: '1', ENV_FILE: path.join(dir, '.env'), ...env, PORT: String(port), DB_FILE: file } });
+  // NODE_TEST_CONTEXT: this app never finds the real Claude. Only the practice app takes that away
+  const child = spawn(process.execPath, ['server.mjs'], { cwd: root, env: { ...process.env, NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT || 'startApp', MAIL_OFF: '1', CHECKS_OFF: '1', AGENTS_OFF: '1', ENV_FILE: path.join(dir, '.env'), ...env, PORT: String(port), DB_FILE: file } });
   let out = ''; child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
   const base = `http://127.0.0.1:${port}`;
   const app = { dir, file, port, base, output: () => out,

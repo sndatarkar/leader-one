@@ -311,14 +311,17 @@ function realApp(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agents-app-')), folder = path.join(home, 'tools', 'caller'), pidFile = path.join(home, 'pids'), apps = [], mine = []; fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(folder, 'tool.mjs'), `import caller from '${pathToFileURL(path.join(ROOT, 'tools', 'caller', 'tool.mjs'))}';
     export default { ...caller, start(b) { const p = caller.start(b); return { ...p, agent: { ...p.agent, kinds: p.agent.kinds.map(k => ({ ...k, hours: 'always', gather: false })) } }; } };`);
-  const pids = () => (fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8').split(/\s+/).filter(Boolean).map(Number) : []), alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const pids = () => (fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8').split(/\s+/).filter(Boolean).map(Number) : [])
+  // Windows gives a number out again. So what was once seen to be gone is never looked at again, and never killed
+  const ended = new Set(), alive = (pid) => { if (ended.has(pid)) return false; try { process.kill(pid, 0); return true; } catch { ended.add(pid); return false; } }, watch = setInterval(() => pids().forEach(alive), 50);
   // No app here can find the real Claude, also when AGENT_PROGRAM would stop working
   const none = Object.fromEntries([...new Set([...Object.keys(process.env).filter(k => /^(path|userprofile|appdata)$/i.test(k)), 'PATH', 'USERPROFILE', 'APPDATA'])].map(k => [k, home]));
   const program = (scene) => JSON.stringify([process.execPath, FAKE, scene, '--pids', pidFile]), env = (more) => ({ ...none, PRACTICE: '1', AGENTS_OFF: '', TOOLS_DIR: path.join(home, 'tools'), TEMP: home, TMP: home, AGENT_PROGRAM: program('works'), ...more });
   t.after(async () => {
-    const own = [...pids(), ...mine.map(c => c.pid)]; for (const pid of own) if (alive(pid)) process.kill(pid, 'SIGKILL'); // first: they hold the database open
+    clearInterval(watch); const gone = mine.map(c => c.exitCode !== null || c.signalCode || new Promise(r => c.once('exit', r))); for (const c of mine) c.kill('SIGKILL'); // first: they hold the database open. These are ours by their handle, not by their number
+    for (const pid of pids()) if (alive(pid)) process.kill(pid, 'SIGKILL');
     for (const a of apps.reverse()) await a.stop(); // the one that was started again before the one it came from, because they share a folder
-    for (let i = 0; i < 200 && own.some(alive); i++) await new Promise(r => setTimeout(r, 50)); assert.deepEqual(own.filter(alive), [], 'no process is left behind');
+    for (let i = 0; i < 200 && pids().some(alive); i++) await new Promise(r => setTimeout(r, 50)); assert.deepEqual(pids().filter(alive), [], 'no process is left behind'); await Promise.all(gone);
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   const start = async (more, again) => { const a = await startApp({ env: env(more), again }); apps.push(a); return a; };
@@ -351,6 +354,10 @@ test('AGENT_PROGRAM: a wrong one stops the practice app, and the real app never 
   const w = realApp(t), env = w.env({ PRACTICE: '' }); // without PRACTICE it looks for the real Claude. There is none to find, which is checked before anything starts
   const seen = spawnSync(process.execPath, ['--input-type=module', '-e', `import { findProgram } from '${pathToFileURL(path.join(ROOT, 'base', 'agents', 'program.mjs'))}'; console.log(findProgram())`], { env: { ...process.env, ...env }, encoding: 'utf8' }); assert.equal(seen.stdout.trim(), 'null', seen.stderr);
   const app = await w.start({ PRACTICE: '' }); await w.ready(app);
-  for (const wrong of ['claude.exe', '[]', '["node"]', JSON.stringify([path.join(w.home, 'nothing.exe')]), JSON.stringify([process.execPath, 5])]) await assert.rejects(w.start({ AGENT_PROGRAM: wrong }), /stopped at once\s+AGENT_PROGRAM must be a JSON list: the full path of a program, then its first arguments\.\s*$/, wrong);
+  for (const wrong of ['', 'claude.exe', '[]', '["node"]', JSON.stringify([path.join(w.home, 'nothing.exe')]), JSON.stringify([process.execPath, 5])]) await assert.rejects(w.start({ AGENT_PROGRAM: wrong }), /stopped at once\s+AGENT_PROGRAM must be a JSON list: the full path of a program, then its first arguments\.\s*$/, wrong);
   await app.until(() => w.get(app, 'SELECT paused_why FROM agents')[0].paused_why, 'the look'); assert.deepEqual(w.get(app, 'SELECT paused_why FROM agents'), [{ paused_why: 'missing' }]); assert.deepEqual([w.runs(app), w.pids()], [[], []]);
+});
+test('a test that forgets its stand-in starts nothing, although there is a claude.exe', { timeout: 60_000 }, async (t) => {
+  const w = realApp(t); fs.writeFileSync(path.join(w.home, 'claude.exe'), 'A stand-in'); const app = await w.start({ AGENT_PROGRAM: undefined }); await w.ready(app); // a text file, and the only one this app could find
+  await app.until(() => w.runs(app).length || w.get(app, 'SELECT paused_why FROM agents')[0].paused_why, 'the look'); assert.deepEqual([w.runs(app), w.get(app, 'SELECT paused_why FROM agents')], [[], [{ paused_why: 'missing' }]]);
 });

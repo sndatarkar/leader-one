@@ -33,7 +33,7 @@ const DB_FILE     = !MAIN ? ':memory:' : process.env.DB_FILE || path.join(__dirn
 const ENV_FILE    = process.env.ENV_FILE || path.join(__dirname, '.env');
 
 // For tests of the practice app: another program in place of Claude Code. The real app never reads it, and a wrong one never falls back to the real Claude
-const AGENT_PROGRAM = MAIN && process.env.PRACTICE === '1' && process.env.AGENT_PROGRAM ? standIn(process.env.AGENT_PROGRAM) : null;
+const AGENT_PROGRAM = MAIN && process.env.PRACTICE === '1' && process.env.AGENT_PROGRAM !== undefined ? standIn(process.env.AGENT_PROGRAM) : null;
 function standIn(text) {
   let list; try { list = JSON.parse(text); } catch { /* said below */ }
   if (Array.isArray(list) && list.every(x => typeof x === 'string') && list.length && path.isAbsolute(list[0]) && fs.existsSync(list[0])) return list;

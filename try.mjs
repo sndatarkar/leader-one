@@ -380,7 +380,7 @@ function leaderScores(db) {
 }
 
 const AGENTS = process.env.TRY_AGENTS === '1';
-const app = await startApp({ seed: fill, port: PORT, env: { PRACTICE: '1', ...(AGENTS && { AGENTS_OFF: '' }) } }).catch(e => { console.error(/already running/.test(e.message) ? `Port ${PORT} is taken. Is the practice app open already?` : e.message); process.exit(1); });
+const app = await startApp({ seed: fill, port: PORT, env: { PRACTICE: '1', ...(AGENTS && { AGENTS_OFF: '', NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT ?? '' }) } }).catch(e => { console.error(/already running/.test(e.message) ? `Port ${PORT} is taken. Is the practice app open already?` : e.message); process.exit(1); });
 await app.owner(); app.open(fillRest);
 if (AGENTS) app.open(db => db.prepare(`INSERT INTO agents (tool,on_at,paid_off_at,resumed_at) VALUES ('caller',?,?,?)`).run(now, now, now)); // last, so it starts when the calls are there
 fs.mkdirSync(path.join(app.dir, 'lists', 'demo'), { recursive: true });

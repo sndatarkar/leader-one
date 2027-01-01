@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findProgram, start, whyFailed } from '../base/agents/program.mjs';
 import { makeBase } from '../base/base.mjs';
 import { codeVersion } from '../base/version.mjs';
@@ -134,4 +134,23 @@ test('the program is found in three places, and is never a .cmd', () => {
   const local = 'C:\\Users\\sample\\.local\\bin\\claude.exe', npm = 'C:\\Users\\sample\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe';
   assert.equal(find('C:\\two dirs\\claude.exe', local, npm), 'C:\\two dirs\\claude.exe'); assert.equal(find(local, npm), local); assert.equal(find(npm), npm); assert.equal(find('C:\\one\\claude.cmd', 'relative\\claude.exe'), null);
   assert.ok(looked.every(f => path.isAbsolute(f) && f.endsWith('\\claude.exe'))); assert.equal(findProgram({}, () => true), null);
+});
+
+// ---------- no test can start the real Claude ----------
+test('with AGENTS_OFF=1, or inside node --test, there is no Claude Code to find', () => {
+  const env = { PATH: 'C:\\one' }, yes = () => true; assert.equal(findProgram({ ...env, AGENTS_OFF: '', NODE_TEST_CONTEXT: '' }, yes), 'C:\\one\\claude.exe'); for (const more of [{ AGENTS_OFF: '1' }, { NODE_TEST_CONTEXT: 'child-v8' }]) assert.equal(findProgram({ ...env, ...more }, yes), null);
+});
+// The only claude.exe that anything here can find is a text file, so nothing could start, also if the safeguard were gone
+test('a test finds no Claude Code, and neither does the app it starts. Another program does', { timeout: 60_000 }, () => {
+  const dir = fs.mkdtempSync(path.join(TEMP, 'guard ')), exe = path.join(dir, 'claude.exe'), out = path.join(dir, 'out.json'), probe = path.join(dir, 'probe.mjs'), url = (...p) => pathToFileURL(path.join(ROOT, ...p)).href; fs.writeFileSync(exe, 'A stand-in');
+  fs.writeFileSync(probe, `import fs from 'node:fs'; import { findProgram } from '${url('base', 'agents', 'program.mjs')}'; if (process.argv[1]?.endsWith('server.mjs')) fs.writeFileSync(process.env.PROBE, String(findProgram()));`);
+  const code = `import fs from 'node:fs'; import { spawnSync } from 'node:child_process'; import { findProgram } from '${url('base', 'agents', 'program.mjs')}'; import { startApp } from '${url('test', 'helpers', 'server.mjs')}';
+    const own = findProgram(), child = spawnSync(process.execPath, ['-p', 'process.env.NODE_TEST_CONTEXT ?? ""'], { encoding: 'utf8' }).stdout.trim(), saw = process.env.PROBE;
+    const app = await startApp({ env: { PRACTICE: '1', AGENTS_OFF: '', NODE_OPTIONS: '--import=${pathToFileURL(probe).href}' } }); await app.stop(); fs.writeFileSync(${JSON.stringify(out)}, JSON.stringify({ own, child, app: fs.readFileSync(saw, 'utf8') }));`;
+  for (const name of ['sample.test.mjs', 'sample.mjs']) fs.writeFileSync(path.join(dir, name), code);
+  const env = { ...process.env, PROBE: path.join(dir, 'probe.txt') }; for (const k of Object.keys(env)) if (/^(node_test_context|agents_off|agent_program)$/i.test(k)) delete env[k]; else if (/^(path|userprofile|appdata)$/i.test(k)) env[k] = dir;
+  const ask = (...args) => { fs.rmSync(out, { force: true }); const r = spawnSync(process.execPath, args.map(a => (a.startsWith('--') ? a : path.join(dir, a))), { env, encoding: 'utf8' }); assert.ok(fs.existsSync(out), r.stdout + r.stderr); return JSON.parse(fs.readFileSync(out, 'utf8')); };
+  const runner = ask('--test', 'sample.test.mjs'); assert.ok(runner.child, 'this version of Node no longer tells a program that it was started by a test, so findProgram() needs another sign'); assert.deepEqual([runner.own, runner.app], [null, 'null'], 'node --test');
+  const direct = ask('sample.test.mjs'); assert.deepEqual([direct.own, direct.app], [null, 'null'], 'node x.test.mjs');
+  assert.equal(ask('sample.mjs').own, exe, 'no test');
 });
