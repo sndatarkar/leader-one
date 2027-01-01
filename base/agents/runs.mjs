@@ -28,7 +28,7 @@ export const saved = (b, runId, ref) => run(b, `UPDATE agent_work SET state='sav
 export function refused(b, runId, ref, why) { run(b, `UPDATE agent_work SET note=? WHERE run_id=? AND ref=? AND state='taken' AND ${GOING}`, why, runId, ref, oldest(b)); }
 
 // false: it was over already, such as stopped by a person. What it became then stays.
-// back: Claude never got to the work, or a person ended the run, so that doesn't count as left
+// back: the run failed, or a person or the closing app ended it. That says nothing about the work, so it doesn't count as left
 export function end(b, runId, { state, error = null, said = null, turns = null, tokens = null, back = false }) {
   return b.together(() => {
     const now = b.now();
@@ -42,7 +42,7 @@ export function stopLost(b, { all: every = false } = {}) {
 }
 
 const today = (b) => { const day = startOfIndiaDay(b.now()); return [day, day + DAY]; }; // with an end, for when the clock was put back
-// However the run ended: a thing that was left twice today waits for a person
+// By runs that were done, took too long or were lost: a thing that was left twice today waits for a person
 export const leftToday = (b, tool) => setOf(all(b, `SELECT ref FROM agent_work WHERE tool=? AND state='left' AND at>=? AND at<? GROUP BY ref HAVING COUNT(*)>=2`, tool, ...today(b)));
 // The number of the run decides between two that ended in the same moment. Stopped runs say nothing about the agent, so they don't count and don't reset.
 // What is later than now is from before the clock was put back. It would hide failures until then, so it doesn't count

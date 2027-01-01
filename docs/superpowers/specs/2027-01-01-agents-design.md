@@ -171,7 +171,7 @@ The settings of each agent are in the table `agents`. Its hours are in the kind 
    `-p --restricted --strict-mcp-config --mcp-config <ours> --tools "" --allowedTools <this kind's actions> --permission-mode dontAsk --disable-slash-commands --no-session-persistence --model <model> --system-prompt <short role> --output-format stream-json --verbose`, and the task on stdin.
 4. The connection is `claude-connector.mjs` with `AGENT_RUN=<id>`. With that it **offers only this kind's actions, lists only this run's things, and refuses any other id.** It checks at every call that the run is still going, so a run that was stopped can't save.
 5. When something is saved, its row becomes `saved` in the same step.
-6. At the end, what is still `taken` becomes `left`, with the last refusal as the reason. It becomes `back` when the end says nothing about the work: a person or the closing app ended the run, the plan's limit was reached, or Claude Code was signed out, missing or used a key.
+6. At the end, what is still `taken` becomes `left`, with the last refusal as the reason. It becomes `back` when the end says nothing about the work: the run failed, the plan's limit was reached, or a person or the closing app ended it.
 
 - **Time:** 15 minutes at most, then it is ended **(my call)**. Stop ends it at once. What was saved stays.
 - **A start after a crash:** a run still marked `running` becomes `stopped`, and its work is free again.

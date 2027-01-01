@@ -89,6 +89,13 @@ test('three failed runs pause it with the reason, a good one in between starts t
   assert.equal(w.state().state, 'paused'); assert.match(w.state().why, /^3 runs failed in a row\. The last one: It broke, call \[phone\]/); await w.works(5); assert.equal(w.runs().length, 6);
   w.a.lookAgain(w.owner); assert.equal(w.state().state, 'paused', 'Look again is not for this'); w.a.resume('caller', w.owner); w.program.result = bad(); await w.look(SECOND); assert.equal(w.state().state, 'nothing to do', 'the count starts anew');
 });
+test('it fails whatever the calls are: three runs, then the pause with its reason, and after Resume the same calls are done', async () => {
+  const w = office({ result: bad('broken', 'API Error: overloaded') }); w.waiting.caller = calls(1, 2, 3); await w.look(); await w.look(2 * MINUTE); await w.works(30);
+  assert.deepEqual(w.runs().map(r => r.state), ['failed', 'failed', 'failed']); for (const run of [1, 2, 3]) assert.deepEqual(w.refs(run), calls(1, 2, 3)); assert.ok(w.things().every(x => x.endsWith(' back')), w.things().join());
+  const why = '3 runs failed in a row. The last one: API Error: overloaded'; assert.deepEqual([w.state().state, w.state().why], ['paused', why]); assert.deepEqual(w.a.health(), { ok: false, why: 'failed', tools: ['Caller'], error: why });
+  w.program.result = null; w.a.resume('caller', w.owner); await w.look(SECOND); await w.look(2 * MINUTE); assert.deepEqual(w.refs(4), calls(1, 2, 3)); for (const ref of calls(1, 2, 3)) assert.equal(saved(w.b, 4, ref), true); w.waiting.caller = [];
+  w.program.started.at(-1).finish(GOOD); await settle(); assert.equal(w.runs()[3].state, 'done'); assert.deepEqual(w.a.health(), { ok: true, why: null, tools: ['Caller'], error: null });
+});
 test('signed out, no program or a key pauses every agent, and Look again lets them go on', async () => {
   for (const why of ['signed-out', 'key', 'missing']) {
     const w = office({ turnOn: ['caller', 'mailer'], result: bad(why) }); if (why === 'missing') w.program.file = null;
