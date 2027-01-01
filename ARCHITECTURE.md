@@ -33,6 +33,7 @@ base/
   text.mjs  site.mjs    plain text helpers, and reading a website as text
   look.mjs              Google and website checks for one customer
   site-checks.mjs       who may get a first email, and who waits because their website could not be read
+  x.mjs                 the connection to X: signing in, asking X, and what it costs
   browser.mjs           pictures and PDFs, made with the Chrome or Edge on the PC
   words.mjs             what Claude may write to a customer, checked by code: no made-up number, hurry or boasting
   health.mjs            what works and what doesn't
@@ -203,6 +204,11 @@ export default {
 | `base.next.add({ tool, type, ref, customerId, brandId, dueAt, when, line, note, fill, user })` | A next step for a tool. **`call` is refused without a reason in `fill` when we never talked,** whichever tool asks. It is also refused for a customer whose status for that brand is Lost. If the same one is open, nothing is doubled: the note is added, and the earlier day is kept. **A promised time is changed only by `move`** |
 | `base.next.done(id, how, user)`, `.move(id, dueAt, when, user)`, `.get(id, user)`, `.open({ tool, user })` | Close, move, read, list. A step that comes back is a new one, so each result belongs to exactly one step |
 | `base.outside` | What the app itself holds: the keys, X's callback address, and `finishX`, which Poster sets so `/x-callback` can hand it the sign-in |
+| `base.x.read(brandId, path, { tool, atMost })` | Posts of other people from X: `{ posts, usd }`, or `{ error, usd }` with the reason in words. Only a search of the last 7 days and the mentions of the brand's own account (`:me` in the path). It never touches the switch for sending posts. The tool keeps its own switch for reading |
+| `base.x.whyNot(brandId, { tool, atMost })` | The same reason without asking X, or null |
+| `base.x.keep(tool, usd)` | `usd()` says how many dollars that tool still needs until the end date of the budget. Nobody else can spend them. Poster keeps its most posts a day for both accounts, times the days left, times $0.02. A tool that is switched off keeps nothing |
+| `base.x.money()`, `.name(brandId)`, `.connected(brandId)` | Budget, used, end date and rupees for a dollar. The name of the brand's account, and whether it is signed in |
+| `base.x.link` | The connection itself, for Poster only |
 | `base.brands.own(id)`, `.setPosts(id, { facts, rules, posts }, user)` | What Poster needs of the brand, and saving it (owner) |
 | `base.customers.clients(user)` | Everyone who is a client now, for each brand, and since when. Null for a client from before the history |
 | `base.brands.prices(id)`, `.setPrice(id, item, user)` | The price list of a brand, in whole paise before GST, and changing it (owner). An item is switched off, never deleted. What is sold keeps its own copy of the name and the price |
@@ -383,6 +389,9 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - **Pictures and PDFs are in `data/`, beside the database file,** so the practice app never sees real ones. Git ignores them and the backup leaves them out. Each file's name is a random id made with it, never the row's id, and the row keeps the name and a fingerprint.
   The sender refuses a file that doesn't match. So after a restore, nobody gets another customer's file. A missing one is made again from the saved words and numbers, or asked from Papertrail again with the same `ref`. What a customer got is in the mailbox's Sent folder.
 - Keys stay in `.env`, not in the database. X's sign-in changes every two hours, so it is in the database, locked with a key from `.env`.
+- **The sign-ins with X, the budget and the costs belong to the base, and stay under Poster's old names:** the settings `poster_x` and `poster_money`, and the table `poster_costs`. So going back a version needs no new sign-in and forgets no cost.
+- **Two switches for X:** sending posts (Poster) and reading posts (Listener). Turning one off doesn't touch the other. A restore turns sending off.
+- **What reading costs is saved before X is asked,** at the most it can be, and put right when the answer is there. A lost answer counts as paid.
 
 ## Safety
 

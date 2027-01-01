@@ -2,7 +2,7 @@
 import http from 'node:http';
 
 export function fakeX() {
-  const x = { posts: [], calls: [], who: 'sndatarkar', next: null, no: null, people: [], down: false, tokens: new Map(), codes: new Map(), n: 0 };
+  const x = { posts: [], calls: [], who: 'sndatarkar', next: null, no: null, people: [], feed: null, mentions: [], down: false, tokens: new Map(), codes: new Map(), n: 0 };
   const IDS = { sndatarkar: '11', meeticulous: '22' };
   const reply = (status, body, headers = {}) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers });
   const issue = (who) => { const access = `access-${++x.n}`, refresh = `refresh-${x.n}`; x.tokens.set(access, who); x.codes.set(refresh, who); return { token_type: 'bearer', expires_in: 7200, access_token: access, refresh_token: refresh, scope: 'tweet.write users.read tweet.read offline.access' }; };
@@ -33,6 +33,14 @@ export function fakeX() {
     }
     const mine = u.pathname.match(/^\/2\/users\/(\d+)\/tweets$/);
     if (mine) return reply(200, { data: x.posts.filter(p => IDS[p.who] === mine[1]).map(({ id, text, created_at }) => ({ id, created_at, text: text.replace(/&/g, '&amp;') })).reverse() });
+    // what Listener reads. feed(query): the posts { id, text, author_id, created_at } of one search, newest first. X gives no fewer than 10 for a search, and 5 for mentions
+    const asked = u.pathname.match(/^\/2\/users\/(\d+)\/mentions$/);
+    if (asked || (x.feed && at === 'GET /2/tweets/search/recent')) {
+      if (x.broken) { const code = x.broken; x.broken = null; throw Object.assign(new TypeError('fetch failed'), { cause: { code } }); }
+      if (x.no) { const no = x.no; x.no = null; return reply(no.status, no.body ?? {}); }
+      const max = Number(u.searchParams.get('max_results')), q = u.searchParams.get('query'); if (max < (asked ? 5 : 10) || (!asked && (!q || q.length > 512)) || (asked && asked[1] !== IDS[who])) return reply(400, { title: 'Invalid Request' });
+      const page = (asked ? x.mentions : x.feed(q)).slice(0, max); return reply(200, { ...(page.length && { data: page }), meta: { result_count: page.length } });
+    }
     // people: { id, username, name, bio, link, last, followers, posts, since, shared }. link is what X shows as the profile's address, shared is the id of a post of the last 7 days with it
     if (at === 'GET /2/users/search' || at === 'GET /2/tweets/search/recent') {
       if (x.no) { const no = x.no; x.no = null; return reply(no.status, no.body ?? {}); }

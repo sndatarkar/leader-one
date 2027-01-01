@@ -1,4 +1,5 @@
 // Poster: plans and writes posts for X. What the parts of a tool are: ARCHITECTURE.md, "A tool describes itself".
+import { forPosts } from './budget.mjs';
 import { makePosterTools } from './claude.mjs';
 import { community, makeCommunity } from './community.mjs';
 import { changes } from './db.mjs';
@@ -12,8 +13,8 @@ export default {
   id: 'poster', name: 'Poster', group: 'find', job: 'Plans and writes posts', access: 'team', needs: ['x'], takes: ['idea'], changes, restored,
   start(base) {
     const { now, outside } = base;
-    // one of each, because a sign-in with X that has begun is remembered in here
-    const x = makeX({ O: base, secret: outside.secrets, callback: outside.callback, base: outside.xApi, now }), sender = makeCommunity({ O: base, secret: () => outside.secrets().communityKey, now });
+    const x = makeX({ O: base, link: base.x.link, now }), sender = makeCommunity({ O: base, secret: () => outside.secrets().communityKey, now });
+    base.x.keep('poster', () => forPosts(base, now())); // so reading for Listener never takes what posts need
     outside.finishX = x.finishConnect; // X sends the browser back to an address of the app itself
     const claude = makePosterTools({ O: base, get: outside.get, now }), keepingUp = (run) => async () => { try { await run(); } finally { keepUp(base); } };
     return {
