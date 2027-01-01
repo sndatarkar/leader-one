@@ -11,7 +11,7 @@ import { NAME } from './base/name.mjs';
 import { initOutreach } from './outreach/db.mjs';
 import { startApp } from './test/helpers/server.mjs';
 
-const calls = Number(process.argv[2] ?? 2), MINUTES = 15, MOST = 10; // calls_to_prepare lists 10 at most
+const calls = Number(process.argv[2] ?? 2), MINUTES = 15, MOST = 5; // calls in one run, as the engine will do
 if (!Number.isInteger(calls) || calls < 1 || calls > 50) { console.error('How many calls? A number from 1 to 50.'); process.exit(1); }
 
 // ---------- invented calls ----------
@@ -65,7 +65,7 @@ async function run(program, dbFile, count) {
     });
     const code = await closed, builtIn = (init?.tools ?? []).filter(t => !t.startsWith(PREFIX));
     // is_error counts, not subtype: a failed sign-in says "success" there
-    why ??= end?.is_error ? 'Claude said so' : code !== 0 ? `exit code ${code}` : !end ? 'it ended without a result' : builtIn.length ? `it was offered built-in tools: ${builtIn.join(', ')}` : null;
+    why ??= end?.is_error ? 'Claude said so' : code !== 0 ? `exit code ${code}` : !init ? 'it never said which sign-in it uses' : !end ? 'it ended without a result' : builtIn.length ? `it was offered built-in tools: ${builtIn.join(', ')}` : null;
     const saves = refused.filter(r => r.startsWith(`${PREFIX}save_call_notes:`)), others = refused.filter(r => !saves.includes(r)), list = (a) => a.length + a.map(r => `\n    ${r.slice(0, 300)}`).join('');
     console.log(`\nExit code:     ${code}\nSeconds:       ${((Date.now() - began) / 1000).toFixed(1)}\napiKeySource:  ${init?.apiKeySource ?? '(no init line)'}\nModel:         ${init?.model ?? '-'}\nConnection:    ${init?.mcp_servers?.map(s => `${s.name} ${s.status}`).join(', ') || '-'}\nTools offered: ${init?.tools?.join(', ') || 'none'}\nTurns:         ${end?.num_turns ?? '-'}\nRefused saves: ${list(saves)}\nOther refusals: ${list(others)}\nNot allowed:   ${end?.permission_denials?.map(d => d.tool_name).join(', ') || 'none'}\nEvent types:   ${[...types].join(', ') || 'none'}`);
     const text = end?.result || said.join('\n'); console.log(`Claude said:   ${text || '(nothing)'}`);
@@ -82,10 +82,11 @@ try {
   await app.owner(); app.open(addCalls);
   const notes = () => app.open(db => db.prepare('SELECT c.name, n.* FROM call_notes n JOIN customers c ON c.id=n.customer_id ORDER BY n.written_at, n.customer_id').all());
   console.log(`${calls} invented calls. Starting ${program}`);
-  for (let saved = 0; saved < calls && !why;) {
+  for (let saved = 0; saved < calls && !why && !interrupted;) {
     why = await run(program, app.file, Math.min(MOST, calls - saved)); const now = notes().length;
-    if (interrupted) why = 'stopped by you'; else if (!why && now === saved) why = 'it saved nothing'; saved = now;
+    if (!why && now === saved) why = 'it saved nothing'; saved = now;
   }
+  if (interrupted) why = 'stopped by you';
   const rows = notes();
   for (const r of rows) console.log(`\n--- ${r.name}\nMarathi:  ${r.say_mr}\nHindi:    ${r.say_hi}\nEnglish:  ${r.say_en}\nWhatsApp (${r.language}): ${r.whatsapp}\nFacts used: ${JSON.parse(r.facts_used).join(' ') || 'none'}`);
   console.log(`\nSaved ${rows.length} of ${calls}.${why ? ` FAILED: ${why}.` : ''}`);
