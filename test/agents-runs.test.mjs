@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { claim, counts, end, forget, isRunning, leftToday, refsOf, refused, saved, stopLost, takenRefs } from '../base/agents/runs.mjs';
+import { OFFLINE, claim, counts, end, forget, isRunning, leftToday, refsOf, refused, saved, stopLost, takenRefs } from '../base/agents/runs.mjs';
 import { openDb, pending, runChanges } from '../base/changes.mjs';
 import { together } from '../base/together.mjs';
 import { allTools } from '../base/tools.mjs';
@@ -108,6 +108,9 @@ test('the day counts every run, and failures count since the last good one or Re
   db.prepare(`INSERT INTO agents (tool,resumed_at) VALUES ('caller',?)`).run(clock.t); assert.equal(failed(), 0); ended('failed'); assert.equal(failed(), 1); assert.equal(counts(b, 'mailer').failedInARow, 1, "another agent's Resume");
   ended('done'); assert.equal(failed(), 0); ended('failed'); assert.equal(failed(), 1);
   clock.t = Date.parse('2027-01-04T18:30:00Z'); assert.deepEqual(counts(b, 'caller'), { agent: 0, all: 0, failedInARow: 1 }, 'a new day in India, and the failures stay');
+});
+test('a run without a connection counts for nothing', () => {
+  const { b, db } = office(), { id } = claim(b, { tool: 'caller', kind: 'call', refs: ['call:1'] }); end(b, id, { state: 'stopped', error: OFFLINE, back: true }); assert.deepEqual({ ...counts(b, 'caller') }, { agent: 0, all: 0, failedInARow: 0 }); assert.equal(db.prepare('SELECT state FROM agent_work').get().state, 'back');
 });
 test('a failure and a good run in the same moment are kept in their order', () => {
   const { b, take } = office(); end(b, take().id, { state: 'failed' }); end(b, take().id, { state: 'done' }); assert.equal(counts(b, 'caller').failedInARow, 0);

@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 // The only names it gets from our environment. No key, and nothing of a Claude session the app may run in
 const ENV = ['PATH', 'SystemRoot', 'SystemDrive', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'ProgramFiles', 'ProgramData'];
 export const PREFIX = 'mcp__socket__'; // how Claude names the actions of the one server it gets
-const LINE = 1_000_000, ERROR = 300, SAID = 2000, GRACE = 1000; // letters, and the milliseconds its output may stay open after its end
+const LINE = 1_000_000, TRIES = 5, ERROR = 300, SAID = 2000, GRACE = 1000; // letters, tries without an answer (about 20 seconds) before it is ended, and the milliseconds its output may stay open after its end
 
 // No test may start the real Claude, also not one that forgets its stand-in. This is the one place that sees to it: for a test, and with AGENTS_OFF=1, there is none.
 // node --test sets NODE_TEST_CONTEXT, and what a test starts gets it too. startApp() in the tests sets it when it is missing, for a test started with node alone
@@ -41,9 +41,9 @@ function readLines(stream, each) {
 
 // program: [file, ...first arguments]. connector: { command, args, env }. actions: names without prefix. onLine(line, message or null): sees all it prints, for trying by hand.
 // Returns { done, stop() }. done never rejects, and comes after the program is gone:
-// { ok, state: 'done' | 'failed' | 'stopped', why: null | 'signed-out' | 'limit' | 'key' | 'missing' | 'time' | 'broken', error, said, turns, tokens }
+// { ok, state: 'done' | 'failed' | 'stopped', why: null | 'signed-out' | 'limit' | 'offline' | 'key' | 'missing' | 'time' | 'broken', error, said, turns, tokens }
 export function start({ program, model, actions, system, prompt, connector, minutes = 15, onLine }) {
-  let child, over = false, halted = null, fault = null, checked = false, rejected = false, end = null, words = null, stderr = '';
+  let child, over = false, halted = null, fault = null, checked = false, rejected = false, tries = 0, end = null, words = null, stderr = '';
   // Its connector ends by itself when its input closes, which a test proves with the real one
   const kill = () => { if (!over) child?.kill('SIGKILL'); };
   const stop = (why) => { if (over) return; halted ??= { state: 'stopped', why }; kill(); }; // too late once it has ended
@@ -54,9 +54,15 @@ export function start({ program, model, actions, system, prompt, connector, minu
     if (m.type === 'system' && m.subtype === 'init') {
       if (m.apiKeySource === 'none') checked = true; else { halted = { state: 'failed', why: 'key', error: `It would not use the plan's sign-in (apiKeySource: ${m.apiKeySource})`.slice(0, ERROR) }; kill(); } // whenever it is read: the last lines can come after its end
     }
+    // It tries again by itself, for minutes. Without an answer, or with a fault on their side, Claude can't be reached. What it prints at the end is not known, so only these lines count
+    if (m.type === 'system' && m.subtype === 'api_retry') {
+      const status = m.error_status; tries = status === null || status >= 500 ? tries + 1 : 0; if (status === 429) rejected = true;
+      if (tries >= TRIES && !halted) { halted = { state: 'failed', why: 'offline', error: "Claude couldn't be reached" }; kill(); }
+    }
     if (m.type === 'rate_limit_event' && m.rate_limit_info?.status === 'rejected') rejected = true;
     if (m.type === 'result') end = m;
     if (m.type === 'assistant' && m.message?.model !== '<synthetic>' && Array.isArray(m.message?.content)) { // synthetic: an error that Claude Code writes as if Claude said it
+      tries = 0;
       const said = m.message.content.filter(c => c?.type === 'text' && isText(c.text)).map(c => c.text).join('\n'); if (said) words = said;
     }
   }
@@ -71,7 +77,7 @@ export function start({ program, model, actions, system, prompt, connector, minu
     // Claude's last words can be the result of a run that failed. They may be about a customer, so they say nothing about why,
     // except the one text that a real failed sign-in was seen to begin with
     const own = end && end.result === words && !words?.startsWith('Failed to authenticate') ? { ...end, result: null } : end, why = whyFailed({ end: own, text: stderr });
-    return failed(why === 'broken' && rejected ? 'limit' : why, errorOf(own) || stderr.trim() || (end ? `It failed without saying why${end.subtype && end.subtype !== 'success' ? ` (${end.subtype})` : ''}` : `It ended without a result (exit code ${code})`));
+    return failed(end && tries ? 'offline' : why === 'broken' && rejected ? 'limit' : why, errorOf(own) || stderr.trim() || (end ? `It failed without saying why${end.subtype && end.subtype !== 'success' ? ` (${end.subtype})` : ''}` : `It ended without a result (exit code ${code})`));
   }
 
   async function run() {

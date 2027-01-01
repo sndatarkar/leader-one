@@ -14,6 +14,8 @@ const init = (d = {}) => print({ type: 'system', subtype: 'init', apiKeySource: 
 const result = (d) => print({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, permission_denials: [], usage: { input_tokens: 1, cache_creation_input_tokens: 2, cache_read_input_tokens: 3, output_tokens: 4 }, ...d });
 const words = (text, model = 'claude-fake') => print({ type: 'assistant', message: { model, role: 'assistant', content: [{ type: 'text', text }] } });
 const failed = async (text) => { await words(text, '<synthetic>'); await result({ is_error: true, result: text }); process.exitCode = 1; };
+// As the real one prints it while it can't reach Claude. status: null without an answer, else what Claude's side said
+const retry = (attempt, status = null) => print({ type: 'system', subtype: 'api_retry', attempt, max_retries: 10, retry_delay_ms: 587 * attempt, error_status: status, error: status === 529 ? 'overloaded' : 'unknown' });
 const forever = () => new Promise(() => { setInterval(() => {}, 1000); });
 
 async function withConnector() {
@@ -43,6 +45,8 @@ const SCENES = {
   'signed-out': async () => { await init(); await failed(SIGNED_OUT); },
   limit: async () => { await init(); await print({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour' } }); await failed(LIMIT); },
   key: async () => { await init({ apiKeySource: 'ANTHROPIC_API_KEY' }); await forever(); }, // it would go on, so it has to be stopped
+  offline: async () => { await init(); for (let i = 1; i <= 8; i++) await retry(i); await forever(); }, // it goes on for minutes, so it has to be stopped
+  overloaded: async () => { await init(); await retry(1, 529); await retry(2, 529); await failed('API Error: Repeated 529 Overloaded errors'); },
   garbage: () => print('Welcome!\n{"type": "res'),
   silent: () => init(),
   env: async () => { await init(); await result({ result: JSON.stringify({ env: Object.keys(process.env), args: given }) }); },

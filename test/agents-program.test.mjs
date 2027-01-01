@@ -53,6 +53,16 @@ test('a whole run through the real connector, and a refused save does not fail i
 for (const [scene, why] of [['signed-out', 'signed-out'], ['limit', 'limit'], ['key', 'key'], ['garbage', 'broken'], ['silent', 'broken']]) test(`${scene}: the run failed, and says why`, { timeout: 15_000 }, async () => {
   const began = Date.now(), r = await begin(scene).done; assert.deepEqual([r.ok, r.state, r.why], [false, 'failed', why]); assert.ok(r.error); assert.ok(Date.now() - began < 5000); assert.deepEqual(left(), []);
 });
+test('no connection: it is ended at the fifth try, and says offline', { timeout: 15_000 }, async () => {
+  let tries = 0; const r = await begin('offline', { onLine: (line, m) => { if (m?.subtype === 'api_retry') tries++; } }).done; assert.deepEqual([r.ok, r.state, r.why], [false, 'failed', 'offline']); assert.ok(tries >= 5); assert.deepEqual(left(), []);
+  const busy = await begin('overloaded').done; assert.deepEqual([busy.state, busy.why, busy.error], ['failed', 'offline', 'API Error: Repeated 529 Overloaded errors']);
+});
+test('which tries mean no connection: no answer, or a fault on their side, and nothing good since', async () => {
+  const retry = (error_status) => ({ type: 'system', subtype: 'api_retry', attempt: 1, error_status }), bad = (result) => ({ ...GOOD, is_error: true, result }), word = { type: 'assistant', message: { model: 'claude-fake', content: [{ type: 'text', text: 'Hello' }] } };
+  const why = async (...lines) => (await says(INIT, ...lines).done).why;
+  assert.equal(await why(retry(null), bad('Anything')), 'offline'); assert.equal(await why(retry(500), bad('Anything')), 'offline'); assert.equal(await why(retry(null), word, bad('Anything')), 'broken', 'it was reached again'); assert.equal(await why(...Array(4).fill(retry(null)), word, retry(null), GOOD), null);
+  assert.equal(await why(...Array(6).fill(retry(401)), bad('Failed to authenticate: OAuth token revoked')), 'signed-out'); assert.equal(await why(retry(null), retry(403), bad('Anything')), 'broken'); assert.equal(await why(...Array(6).fill(retry(429)), bad('Request rejected (429)')), 'limit'); assert.equal(await why(bad('API Error: overloaded')), 'broken', 'its words alone are never guessed at');
+});
 test('it dies after one save: failed, and the save stays', async () => {
   const d = database(), s = seen(), r = await begin('dies', { onLine: s.onLine }, d.file).done; assert.deepEqual([r.state, r.why], ['failed', 'broken']); assert.match(r.error, /exit code 1/); assert.equal(d.notes(), 1); await gone(s.pids);
 });

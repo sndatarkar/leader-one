@@ -3,6 +3,7 @@
 import { startOfIndiaDay } from '../policy.mjs';
 
 const MINUTE = 60_000, DAY = 86400_000, LONGEST = 15 * MINUTE, KEPT = 90 * DAY;
+export const OFFLINE = 'No connection'; // the error of a run that couldn't reach Claude. Such a run counts for nothing
 // Too old counts as over, before anyone wrote that down: when the PC wakes up, the connector may be quicker than the app
 const YOUNG = `state='running' AND started_at>=?`, GOING = `EXISTS (SELECT 1 FROM agent_runs WHERE id=run_id AND ${YOUNG})`, oldest = (b) => b.now() - LONGEST;
 const all = (b, sql, ...a) => b.db.prepare(sql).all(...a), run = (b, sql, ...a) => Number(b.db.prepare(sql).run(...a).changes), setOf = (rows) => new Set(rows.map(r => r.ref));
@@ -47,8 +48,8 @@ export const leftToday = (b, tool) => setOf(all(b, `SELECT ref FROM agent_work W
 // The number of the run decides between two that ended in the same moment. Stopped runs say nothing about the agent, so they don't count and don't reset.
 // What is later than now is from before the clock was put back. It would hide failures until then, so it doesn't count
 export function counts(b, tool) {
-  const now = b.now(), [day, next] = today(b), good = b.db.prepare(`SELECT ended_at at, id FROM agent_runs WHERE tool=? AND state='done' AND ended_at<=? ORDER BY ended_at DESC, id DESC LIMIT 1`).get(tool, now) ?? { at: 0, id: 0 };
-  return { ...b.db.prepare(`SELECT (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND started_at<:next AND tool=:tool) agent, (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND started_at<:next) "all",
+  const REAL = `NOT (state='stopped' AND COALESCE(error,'')='${OFFLINE}')`, now = b.now(), [day, next] = today(b), good = b.db.prepare(`SELECT ended_at at, id FROM agent_runs WHERE tool=? AND state='done' AND ended_at<=? ORDER BY ended_at DESC, id DESC LIMIT 1`).get(tool, now) ?? { at: 0, id: 0 };
+  return { ...b.db.prepare(`SELECT (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND started_at<:next AND tool=:tool AND ${REAL}) agent, (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND started_at<:next AND ${REAL}) "all",
     (SELECT COUNT(*) FROM agent_runs WHERE tool=:tool AND state='failed' AND ended_at<=:now AND ended_at>COALESCE((SELECT resumed_at FROM agents WHERE tool=:tool AND resumed_at<=:now),0) AND (ended_at,id)>(:at,:id)) failedInARow`).get({ day, next, now, tool, ...good }) };
 }
 export function forget(b) { run(b, `DELETE FROM agent_runs WHERE started_at<? AND state<>'running'`, b.now() - KEPT); } // its work goes with it

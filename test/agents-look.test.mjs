@@ -114,6 +114,20 @@ test('the plan is used up: no failed run is counted, nothing starts for an hour,
   await w.look(HOUR - 1); assert.equal(w.runs().length, 1); await w.look(1); await w.look(2 * MINUTE); assert.equal(w.runs().length, 2, 'the second time it is reached');
   w.program.result = GOOD; await w.look(HOUR); assert.deepEqual(w.runs().map(r => r.state), ['stopped', 'stopped', 'done'], 'twice at the limit does not block the call for the day'); assert.deepEqual(w.things(), ['call:1 back', 'call:1 back', 'call:1 left']);
 });
+test('no connection: nothing is counted, and it tries again after 5 minutes, 15, then every hour, until one works', async () => {
+  const w = office({ result: bad('offline', 'No answer') }); w.a.settings('caller', { runs: 3 }, w.owner); w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE);
+  for (const [i, rest] of [5, 15, 60, 60, 60].entries()) {
+    const s = w.state(); assert.deepEqual([w.runs().length, s.state, s.why, s.until, s.runs], [i + 1, 'resting', 'offline', w.clock.t + rest * MINUTE, 0]); assert.equal(w.a.health().why, 'offline');
+    for (let m = 1; m < rest; m++) await w.look(MINUTE); assert.equal(w.runs().length, i + 1, 'not before'); await w.look(MINUTE);
+  }
+  assert.ok(w.runs().every(r => r.state === 'stopped' && r.error === 'No connection')); assert.ok(w.things().every(x => x === 'call:1 back')); assert.equal(w.state().state, 'resting');
+  w.program.result = GOOD; assert.equal(w.a.runNow('caller', w.owner).said, 'Started', 'a person need not wait'); await settle(); assert.equal(w.state().state, 'nothing to do'); assert.equal(w.a.health().ok, true);
+  w.program.result = bad('offline'); w.waiting.caller = calls(2); w.a.runNow('caller', w.owner); await settle(); assert.equal(w.state().until, w.clock.t + 5 * MINUTE, 'from the start again'); w.clock.t -= 3 * HOUR; assert.ok(w.state().until <= w.clock.t + HOUR, 'the clock was put back');
+});
+test('once a day the runs older than 90 days go', async () => {
+  const w = office(), old = () => w.db.prepare(`INSERT INTO agent_runs (lane,tool,kind,state,started_at,ended_at) VALUES ('work','caller','call','done',?,?)`).run(w.clock.t - 91 * 24 * HOUR, w.clock.t - 91 * 24 * HOUR);
+  old(); await w.look(); assert.equal(w.runs().length, 0); old(); await w.look(HOUR); assert.equal(w.runs().length, 1); await w.look(12 * HOUR); assert.equal(w.runs().length, 0);
+});
 test('the code on the disk is newer than the app: nothing starts, and the list says to restart', async () => {
   const w = office(); w.disk.version = 'v2'; w.waiting.caller = calls(1); await w.look(); await w.look(2 * MINUTE); assert.equal(w.runs().length, 0); assert.equal(w.state().state, 'restart needed'); assert.match(w.a.runNow('caller', w.owner).error, /updated/); assert.equal(w.a.health().why, 'restart');
 });
