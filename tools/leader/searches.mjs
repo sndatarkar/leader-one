@@ -36,9 +36,10 @@ function run(b, id) {
   s.running.set(id, { at: b.now(), from: job.done_cells }); s.stop.delete(id); s.aside.delete(id);
   const end = b.busy('search', () => runJob(q, id, { runCell: googleOf(b).runCell, enrichDeps: webOf(b), broadcast: (x) => tell(b, x), shouldStop: () => s.stop.has(id) || s.aside.has(id) || isOff(b), scored: (keys) => scoreSome(b, keys),
     ready: async () => { const up = await googleOf(b).ready(); s.docker = { up, at: b.now() }; return up; }, wait: () => wait(b, id) })) // busy: waits if other heavy work is going on
-    .then(() => { if (s.aside.has(id) && !s.stop.has(id) && !isOff(b) && q.getJob.get(id).status === 'stopped') b.together(() => { q.setJobStatus.run({ id, status: 'queued', completed_at: null }); wait(b, id); }); }) // it only stepped aside
+    .then(() => { if (!s.stop.has(id) && ofPlan(b, id) && q.getJob.get(id).status === 'stopped') b.together(() => { q.setJobStatus.run({ id, status: 'queued', completed_at: null }); wait(b, id); }); }) // no person stopped this one of a plan: it stepped aside, or Leader was switched off. It goes on later
     .catch((e) => { console.error('Search:', e.message); q.setJobStatus.run({ id, status: 'error', completed_at: b.now() }); tell(b, { type: 'gmaps_error', job_id: id, error: String(e).slice(0, 200) }); })
     .finally(() => { s.running.delete(id); s.stop.delete(id); s.aside.delete(id); });
+  if (!ofPlan(b, id) && b.busy.running().waiting.includes('search')) makeRoom(b); // other heavy work is before it, and that waits for the plan's
   s.end = end; // for tests
 }
 
@@ -113,10 +114,10 @@ export function read(b, id) {
     cover: { areas: c.areas_searched, kinds: c.queries, businesses: c.unique_businesses, phone: c.with_phone, website: c.with_website, email: c.with_email, booking: c.with_booking, whatsapp: c.with_whatsapp, social: c.with_social } };
 }
 export function form(b) {
-  const { q } = stateOf(b), jobs = q.listJobs.all(), p = jobs.length ? params(jobs[0]) : {};
+  const { q } = stateOf(b), jobs = q.listJobs.all(), last = jobs.find(j => !ofPlan(b, j.id)), p = last ? params(last) : {}; // the last search of a person
   // how long a step took lately: the middle one of the pauses between steps that were done
   const at = (jobs.map(j => q.allSearches.all(j.id).filter(x => x.status === 'ok').map(x => x.ts).sort((x, y) => x - y)).find(x => x.length > 3) ?? []).slice(-30), gaps = at.slice(1).map((t, i) => t - at[i]).sort((x, y) => x - y);
-  return { ...(scoresOn(b) && { scores: true }), city: jobs[0]?.city || b.brands.get(RAJMUDRA)?.city || '', areas: p.areas ?? [], kinds: p.queries ?? [], most: p.cap ?? 30, seconds: gaps.length ? Math.max(1, Math.round(gaps[gaps.length >> 1] / 1000)) : null };
+  return { ...(scoresOn(b) && { scores: true }), city: last?.city || b.brands.get(RAJMUDRA)?.city || '', areas: p.areas ?? [], kinds: p.queries ?? [], most: p.cap ?? 30, seconds: gaps.length ? Math.max(1, Math.round(gaps[gaps.length >> 1] / 1000)) : null };
 }
 
 // ---------- repeats ----------

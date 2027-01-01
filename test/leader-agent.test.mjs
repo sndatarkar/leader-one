@@ -8,7 +8,7 @@ import { TOOLS } from '../base/old-tools.mjs';
 import { startOfIndiaDay } from '../base/policy.mjs';
 import { changes, stateOf } from '../tools/leader/db.mjs';
 import { nextSearch, results, searchForPlan } from '../tools/leader/plan.mjs';
-import { addRepeat, carryOn, find, list, read, runDue, start, stop } from '../tools/leader/searches.mjs';
+import { addRepeat, carryOn, find, form, list, read, runDue, start, stop } from '../tools/leader/searches.mjs';
 import { makeOffice, MEET, RAJ } from './helpers/base.mjs';
 
 const DAY = 86400_000, GYM = 'Fitness / Sports', DENTAL = 'Dental / Ortho';
@@ -78,6 +78,10 @@ test('an area whose search failed comes again after the areas this plan has not 
   const w = office(), plan = planOf(line({ searches: 9 })); await searchForPlan(w.b, plan); await w.answer(new Error('Google is busy')); await w.answer(); await w.idle();
   const r = await searchForPlan(w.b, plan); assert.equal(r.area, 'Demo Park'); await w.finish(); w.clock.add(DAY); const again = nextSearch(w.b, plan); assert.deepEqual([again.area, again.kinds], ['Sample Nagar', ['Gym']]);
 });
+test('of the areas whose search failed, the one tried longest ago comes first', async () => {
+  const w = office(), plan = planOf(line({ searches: 9 })), fail = async () => { const r = await searchForPlan(w.b, plan); await w.answer(new Error('Google is busy')); await w.answer(new Error('Google is busy')); await w.idle(); return r.area; };
+  const areas = [await fail(), await fail()]; w.clock.add(DAY); areas.push(await fail(), await fail()); assert.deepEqual(areas, ['Sample Nagar', 'Demo Park', 'Sample Nagar', 'Demo Park']);
+});
 
 test('when nothing is left it says so, and saves nothing', async () => {
   const w = office(), before = () => JSON.stringify(w.saved()), empty = before();
@@ -119,8 +123,30 @@ test('Stop while it steps aside, or while it waits after that, is final. Startin
   }
   const w = office(), p = await searchForPlan(w.b, planOf()); await w.until(() => w.asked.length === 1); await w.go(['A']); await w.go(['B']); await start(w.b, p.id); assert.equal(stateOf(w.b).aside.size, 0); await w.answer(); await w.until(() => w.asked.includes('Yoga in Sample Nagar'));
 });
-test('switched off while it steps aside: it stops, as today', async () => {
-  const w = office(), p = await searchForPlan(w.b, planOf()); await w.until(() => w.asked.length === 1); await w.go(['A']); await w.go(['B']); w.b.setSetting('toolsOff', ['leader']); await w.answer(); await w.until(() => !stateOf(w.b).running.has(p.id)); assert.equal(await w.state(p.id), 'stopped');
+test('other heavy work that waits does not make a person wait for the whole search of a plan', async () => {
+  const w = office(), p = await searchForPlan(w.b, planOf()); await w.until(() => w.asked.length === 1); w.b.busy('website', async () => {}); await w.go(['A']);
+  await w.answer(); await w.until(() => w.asked.length === 2); assert.equal(w.asked[1], 'Spa in A'); assert.equal(await w.state(p.id), 'waiting'); await w.finish(); await carryOn(w.b); await w.finish(); assert.deepEqual(w.asked.slice(2), ['Yoga in Sample Nagar']); assert.equal(await w.state(p.id), 'done');
+});
+test('Leader switched off: nothing starts, and a search of the plan that was cut short goes on once it is on again', async () => {
+  const off = office(), before = off.saved(), no = async () => { const r = await searchForPlan(off.b, planOf()); assert.equal(r.why, 'off'); assert.match(r.said, /switched off/); assert.deepEqual(off.saved(), before); };
+  off.b.setSetting('toolsOff', ['leader']); await no(); off.b.setSetting('toolsOff', []); Object.defineProperty(off.docker, 'up', { get() { off.b.setSetting('toolsOff', ['leader']); return true; } }); await no(); // switched off while it asks for Docker
+  for (const aside of [false, true]) {
+    const w = office(), p = await searchForPlan(w.b, planOf()); await w.until(() => w.asked.length === 1); let person; if (aside) { person = await w.go(['A'], ['Spa', 'Salon']); await w.go(['B']); }
+    w.b.setSetting('toolsOff', ['leader']); await w.answer(); if (aside) await w.answer(); await w.idle(); assert.equal(await w.state(p.id), 'waiting'); if (aside) assert.equal(await w.state(person.id), 'stopped', 'a search of a person stops, as before');
+    w.b.setSetting('toolsOff', []); await carryOn(w.b); await w.finish(); await carryOn(w.b); await w.finish(); assert.deepEqual([read(w.b, p.id).state, read(w.b, p.id).done], ['done', 2]); assert.equal(w.asked.filter(x => x === 'Gym in Sample Nagar').length, 1);
+  }
+});
+test('the app closes in the middle of the search of a plan: it goes on, after the one of a person, and no step is done twice', async () => {
+  for (const both of [false, true]) {
+    const w = office(), cut = (id, area, ...kinds) => { w.db.prepare(`INSERT INTO jobs (id,city,params_json,status,total_cells,done_cells) VALUES (?,'Sample City',?,'running',2,1)`).run(id, JSON.stringify({ areas: [area], queries: kinds, cap: 5 })); kinds.forEach((k, i) => w.db.prepare('INSERT INTO searches (job_id,area,query,status,ts) VALUES (?,?,?,?,?)').run(id, area, k, i ? 'pending' : 'ok', w.clock.t)); };
+    if (both) cut(4, 'A', 'Spa', 'Salon'); cut(5, 'Sample Nagar', 'Gym', 'Yoga'); w.plansRow({ job: 5 }); assert.equal(nextSearch(w.b, planOf()).why, 'busy');
+    await carryOn(w.b); await w.until(() => w.asked.length === 1); if (both) { assert.deepEqual([await w.state(4), await w.state(5)], ['running', 'waiting']); await w.finish(); await carryOn(w.b); }
+    await w.finish(); assert.deepEqual(w.asked, [...(both ? ['Salon in A'] : []), 'Yoga in Sample Nagar']); assert.deepEqual([read(w.b, 5).state, read(w.b, 5).done], ['done', 2]); assert.deepEqual(w.b.getSetting('resumeJobs'), []);
+  }
+});
+test('the form for a new search is filled from the last search of a person, not of a plan', async () => {
+  const w = office(), filled = () => { const { city, areas, kinds, most } = form(w.b); return { city, areas, kinds, most }; }, empty = filled(); await searchForPlan(w.b, planOf()); await w.finish(); assert.deepEqual(filled(), empty);
+  await find(w.b, { city: 'Demo City', areas: ['Sadar'], kinds: ['Spa'], most: 12 }, w.gita); await w.finish(); await searchForPlan(w.b, planOf()); await w.finish(); assert.deepEqual(filled(), { city: 'Demo City', areas: ['Sadar'], kinds: ['Spa'], most: 12 });
 });
 
 test('a person is first in the queue, and a repeat is not held up by a plan that waits', async () => {
@@ -132,6 +158,10 @@ test('a person is first in the queue, and a repeat is not held up by a plan that
 test('an area that a person stopped is not started again for this plan', async () => {
   const w = office(), plan = planOf(line({ searches: 9 })), p = await searchForPlan(w.b, plan); stop(w.b, p.id); await w.answer(); await w.idle(); assert.equal(await w.state(p.id), 'stopped');
   const r = await searchForPlan(w.b, plan); assert.equal(r.area, 'Demo Park'); await w.finish(); w.clock.add(DAY); assert.equal(nextSearch(w.b, plan).why, 'left'); assert.deepEqual(nextSearch(w.b, { ...plan, id: 8 }).kinds, ['Yoga'], 'another plan may');
+});
+test('nor through another line with the same group and city', async () => {
+  const w = office(), plan = planOf(line({ areas: ['Sample Nagar'] }), line({ city: 'sample  CITY', areas: ['SAMPLE nagar', 'Demo Park'] })), p = await searchForPlan(w.b, plan); stop(w.b, p.id); await w.answer(); await w.idle();
+  const r = nextSearch(w.b, plan); assert.deepEqual([r.line, r.area], [1, 'Demo Park']); assert.equal(nextSearch(w.b, planOf(line({ areas: ['Sample Nagar'] }), line({ group: DENTAL, areas: ['Sample Nagar'] }))).line, 1, 'another group may');
 });
 
 test('without Docker nothing starts and nothing waits. Closed in the middle: it waits and goes on', async () => {
