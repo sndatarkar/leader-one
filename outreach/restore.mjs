@@ -30,6 +30,7 @@ function makeSafe(O, day, now, tools) {
   try {
     let drafts = allBack(O, `${from} Read it again before it goes.`);
     for (const t of tools) { const r = t.restored?.(db, { from, now, getSetting: O.getSetting, setSetting: O.setSetting }); if (typeof r?.then === 'function') { r.then(null, () => {}); throw new Error(`${t.name}: restored() must finish at once`); } drafts += Number(r) || 0; } // each tool in tools/ knows its own approvals and switches
+    run('UPDATE agents SET on_at=NULL'); run(`UPDATE agent_runs SET state='stopped', ended_at=? WHERE state='running'`, now); run(`UPDATE agent_work SET state='left', at=? WHERE state='taken'`, now); // no agent starts by itself on old work
     run('DELETE FROM sessions'); // someone switched off since then would be signed in again
     const paused = { paused: true, pausedReason: `${from} Anything sent after it is not known here. Compare with the Sent folder before you resume.`, pausedAt: now };
     for (const key of ['sending', 'prospectSending']) O.setSetting(key, { ...O.getSetting(key, {}), ...paused });
