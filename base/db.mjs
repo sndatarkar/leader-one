@@ -1,4 +1,5 @@
 // The base's own tables. They come after Mailer's, which still holds the people, the settings and the do-not-contact list.
+import { up as agentTables } from './agents/tables.mjs';
 import { addColumns, refuseBlocked } from './changes.mjs';
 
 export const changes = [{ n: 1, name: 'who may open a tool, and when its jobs ran', up(db) {
@@ -227,3 +228,4 @@ changes.push({ n: 8, name: 'the agents, their runs and what they hold', up(db) {
     CREATE TABLE agent_work (run_id INTEGER NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE, tool TEXT NOT NULL, ref TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'taken', note TEXT, at INTEGER NOT NULL, PRIMARY KEY (run_id, ref));
     CREATE UNIQUE INDEX agent_work_once ON agent_work(tool, ref) WHERE state='taken';`);
 } });
+changes.push({ n: 9, name: 'what the agents propose, learn, ask and may do', up: agentTables });
