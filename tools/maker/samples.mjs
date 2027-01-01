@@ -9,6 +9,7 @@ import { tidy } from '../../base/text.mjs';
 import { settings } from './db.mjs';
 import { page } from './looks/looks.mjs';
 import { ASK, BODY, FIELDS, fillIn, HEADING, kindLine, LANGUAGES, LIMITS, lookFor, LOOKS, ratingLine, SERVICES, SUBJECT } from './rules.mjs';
+import { before, byClaude, decide, decisionOf, draftOf, earlier, fieldsOf, same, TOOL } from './written.mjs';
 
 const GONE = { error: "Can't find that sample." }, LEFT = { error: 'Too late. This sample has already left.' }, NEVER = { error: 'This customer is on the Never contact list.' };
 export const TEAM = { id: -1, role: 'gtm_engineer', active: 1 }; // the whole team sees a sample, so it rests only on what all of them may see
@@ -64,9 +65,15 @@ export function show(b, s, user) {
   const c = b.customers.get(s.customer_id, user), step = b.next.get(s.action_id, user), brand = b.brands.own(s.brand_id), at = whereIs(b, s), words = wordsOf(s), contacts = openEmails(b, c).filter(x => !x.wrong_at).map(({ id, value, person }) => ({ id, value, person }));
   const why = !brand.mailbox ? `${brand.name} has no mailbox here, so you send the pictures yourself.` : !contacts.length ? 'There is no email address, so you send the pictures yourself.' : null;
   return { id: s.id, state: at.state, how: s.how, error: at.error, look: s.look, words, subject: s.subject, body: s.body, by: words.by, made: s.made_from, step: { id: s.action_id, line: step?.line ?? null, note: step?.note ?? null }, customer: { id: c.id, name: c.name, kind: c.kind, area: c.area }, brand: { id: brand.id, name: brand.name },
-    contacts, byHand: !!why, why, test: !b.email.live(s.brand_id) };
+    contacts, byHand: !!why, why, test: !b.email.live(s.brand_id), ...(at.state === 'draft' && agentsPart(b, s, words)) };
 }
-export function job(b, stepId, user) { const r = open(b, stepId, user); return r.error ? r : show(b, r.s, user); }
+// What the page shows of the agents: who wrote it, what the checker said about exactly these words, and what a person asked to be different
+function agentsPart(b, s, words) {
+  const comments = b.agents.comments(TOOL, draftOf(s)), ours = words.by === 'claude' && s.agent, all = Object.values(fieldsOf(s)).join('\n'), v = ours ? b.agents.verdict({ tool: TOOL, draft: draftOf(s), words: fieldsOf(s) }) : undefined; // undefined: nobody checks it
+  const no = b.hidePeople(all) === all ? null : 'These words hold a phone number or an email address, which the agent never gets. Change them by hand.';
+  return { version: s.version, agent: ours ? s.agent : null, check: v && { holds: v.holds, why: v.wrong.map(w => `"${w.quote}". ${w.why}`).join(' ') }, asked: { comments, why: comments[0]?.state === 'waits' ? no ?? b.agents.waits(TOOL, draftOf(s)) : null, no } };
+}
+export function job(b, stepId, user) { const r = open(b, stepId, user); if (r.error) return r; if (whereIs(b, r.s).state === 'draft') b.agents.opened(decisionOf(b, r.s), user); return show(b, r.s, user); } // a person has it in front of them
 
 // What waits for a person
 export function jobs(b, user) {
@@ -148,17 +155,36 @@ function put(b, s, x) {
   b.db.prepare(`UPDATE samples SET ${CLEAR}, look=?, words_json=?, subject=?, body=?, made_from=? WHERE id=?`).run(x.look, json, w.subject, w.body, same ? s.made_from : null, s.id); return rowOf(b, s.id);
 }
 // Any change clears the approval. One that waits to leave is taken back first
+// x.version: of the words that the person had in front of them. So words typed into an old text never go over a new one
+const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' }, NEWER = { error: 'These words were written again meanwhile. Choose which ones you want.', newer: true }, busy = (b, s) => b.agents.comments(TOOL, draftOf(s))[0]?.state === 'working';
+// A person has worked on what an agent wrote: from now on it never goes back to the agent by itself
+const touch = (b, s) => { if (s.agent) b.db.prepare('UPDATE samples SET touched_at=COALESCE(touched_at,?), back_why=NULL WHERE id=?').run(b.now(), s.id); };
 export function save(b, id, x, user) {
   const s = mine(b, id, user); if (!s) return GONE; const at = whereIs(b, s); if (at.state === 'skipped') return { error: 'This sample was skipped.' }; if (!['draft', 'approved', 'waiting'].includes(at.state)) return LEFT;
-  if (b.next.get(s.action_id, user)?.doneAt) return { error: 'This job was closed meanwhile. Say whether you sent the pictures, or skip it.' };
+  if (b.next.get(s.action_id, user)?.doneAt) return { error: 'This job was closed meanwhile. Say whether you sent the pictures, or skip it.' }; if (busy(b, s)) return BUSY; if (x.version != null && x.version !== s.version) return NEWER;
   const w = changedWords(s, x, 'person', () => `Typed by ${user.name ?? 'a person'}, ${day(b.now())}`); if (w.error) return w;
   if (at.out) { const r = b.email.takeBack(at.out.id); if (r.error) return LEFT; }
-  return show(b, put(b, s, w), user);
+  put(b, s, w); touch(b, s); return show(b, rowOf(b, s.id), user);
 }
+const OWN = ['heading', 'line', 'services', 'subject', 'body'], mark = (b, id, d) => b.db.prepare(`UPDATE samples SET ${Object.keys(d).map(k => `${k}=?`)} WHERE id=?`).run(...Object.values(d), id);
 // What Claude wrote. Never over a person's words, and never over a yes
-export function write(b, stepId, x) {
+export function write(b, stepId, x, task) {
   const r = open(b, stepId, TEAM); if (r.error) return r; if (whereIs(b, r.s).state !== 'draft' || wordsOf(r.s).by === 'person') return { error: 'A person is working on this sample already. Leave it out.' };
-  const w = changedWords(r.s, x, 'claude', x.source); if (w.error) return w; w.words.by = 'claude'; w.words.kept = [...Object.keys(FIELDS).slice(0, 3), 'subject', 'body']; put(b, r.s, w); return { ok: true };
+  const w = changedWords(r.s, x, 'claude', x.source); if (w.error) return w; w.words.by = 'claude'; w.words.kept = OWN; mark(b, r.s.id, byClaude(r.s, fieldsOf(put(b, r.s, w)), task, false)); return { ok: true };
+}
+// Written again because a person asked for something different, also over their own words. f: the fields by name
+export function writeAgain(b, s, f, task) {
+  const w = changedWords(s, { words: { heading: f.heading, line: f.line, services: f.services.split('\n') }, subject: f.subject, body: f.email }, 'claude', () => 'Claude, after a comment'); if (w.error) return w;
+  w.words.by = 'claude'; w.words.kept = [...new Set([...w.words.kept, ...OWN])]; mark(b, s.id, { ...byClaude(s, fieldsOf(put(b, s, w)), task, true), touched_at: s.touched_at ?? b.now() }); return { ok: true };
+}
+// The words from before come back with their sources and their writer. Taken back, the new ones do
+export function earlierWords(b, s, f) {
+  const old = before(s); if (!old || !same(old.fields, f)) return { error: 'The earlier words are not there any more.' };
+  put(b, s, { words: { ...wordsOf(s), ...old.words }, look: s.look, subject: f.subject, body: f.email }); mark(b, s.id, { ...earlier(s), touched_at: s.touched_at ?? b.now(), back_why: null }); return { ok: true };
+}
+// A sample that a person may still change, by its id: { s, c, step }, or null. It only reads
+export function openSample(b, id) {
+  const s = mine(b, id, TEAM), step = s && b.next.get(s.action_id, TEAM), c = s && b.customers.get(s.customer_id, TEAM); return c && !c.never && step && !step.doneAt && whereIs(b, s).state === 'draft' ? { s, c, step } : null;
 }
 
 // ---------- the yes, and leaving ----------
@@ -175,7 +201,7 @@ function undoable(b, user, id, work, back = () => null) {
 }
 // made, subject, body: what the person saw. Anything else is looked at again first
 export function approve(b, id, { made, contactId, byHand, subject, body }, user) {
-  let s = mine(b, id, user); if (!s) return GONE; const { state } = whereIs(b, s); if (state !== 'draft') return { error: `This sample was ${state === 'skipped' ? 'skipped' : 'approved'} already.` }; s = sync(b, s);
+  let s = mine(b, id, user); if (!s) return GONE; const { state } = whereIs(b, s); if (state !== 'draft') return { error: `This sample was ${state === 'skipped' ? 'skipped' : 'approved'} already.` }; if (busy(b, s)) return BUSY; s = sync(b, s);
   const c = b.customers.get(s.customer_id, user); if (c.never) return NEVER;
   const step = b.next.get(s.action_id, user); if (!step || step.doneAt) return { error: 'This was already done.' };
   // the same customer can have two jobs, after two entries were joined
@@ -184,17 +210,18 @@ export function approve(b, id, { made, contactId, byHand, subject, body }, user)
   }
   if (!s.made_from || made !== s.made_from || hash(pageOf(b, s)) !== made) return { error: 'Something was changed since these pictures were made. Look at the new ones first.' };
   if (!byHand && (subject !== s.subject || body !== s.body)) return { error: 'The email was changed since. Read it again first.' };
-  const files = JSON.parse(s.files_json); if (Object.keys(SIZES).some(k => !fileOf(b, s, k))) return { error: 'A picture is missing. Load this page again.' }; let sent;
+  const files = JSON.parse(s.files_json); if (Object.keys(SIZES).some(k => !fileOf(b, s, k))) return { error: 'A picture is missing. Load this page again.' }; let sent; touch(b, s); // also after Undo: a person has read it
   return undoable(b, user, s.id, () => {
     if (!byHand) { sent = b.email.queue({ tool: 'maker', ref: `sample-${s.id}`, customerId: s.customer_id, contactId, brandId: s.brand_id, subject: s.subject, body: s.body, files: Object.keys(SIZES).map(k => ({ name: files[k].name, as: `Sample, ${k}.png` })), approvedBy: user }); if (sent.error) return sent; }
     b.db.prepare(`UPDATE samples SET state='approved', approved_by=?, approved_at=?, approved_for=made_from, email_id=?, how=? WHERE id=?`).run(user.id, b.now(), sent?.id ?? null, byHand ? 'by hand' : 'email', s.id);
     if (byHand) b.log({ userId: user.id, action: 'approved', detail: { list: 'samples', sample: s.id } }); // the email writes its own line
+    const d = decide(b, decisionOf(b, s), { result: 'approved' }, user); if (d.error) return d;
     return { said: byHand ? 'Approved. Now send the two pictures' : 'Approved. It leaves soon' };
   }, () => (sent ? b.email.takeBack(sent.id) : null));
 }
 export function skip(b, id, reason, user) {
   const s = mine(b, id, user); if (!s) return GONE; const why = tidy(reason) || 'other'; if (!['draft', 'approved'].includes(whereIs(b, s).state)) return LEFT;
-  return undoable(b, user, s.id, () => { b.db.prepare(`UPDATE samples SET state='skipped' WHERE id=?`).run(s.id); const step = b.next.get(s.action_id, user); if (step && !step.doneAt) b.next.done(step.id, `skipped: ${why}`, user); return { said: 'Skipped' }; });
+  return undoable(b, user, s.id, () => { const d = decide(b, decisionOf(b, s), { result: 'skipped', reason: 'customer' }, user); if (d.error) return d; b.db.prepare(`UPDATE samples SET state='skipped' WHERE id=?`).run(s.id); const step = b.next.get(s.action_id, user); if (step && !step.doneAt) b.next.done(step.id, `skipped: ${why}`, user); return { said: 'Skipped' }; });
 }
 export function sentByHand(b, id, user) {
   const s = mine(b, id, user); if (!s) return GONE; if (s.state !== 'approved' || s.email_id) return { error: s.state === 'sent' ? 'This was saved as sent already.' : 'Approve the pictures first.' };

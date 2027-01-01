@@ -89,7 +89,7 @@ const mail = (more = {}) => ({ id: 7, subject: 'Your quote', body: 'Did you look
 const asks = (m, st = {}) => workHtml(sample({ kind: 'quote_answer', state: 'sent', number: 'S1', totalPaise: 590000, sentAt: NOW, chosen: null, mail: mail(m) }), st, { parts: P, now: NOW });
 const said = (state, more = {}) => ({ comments: [{ id: 3, text: 'Make it shorter', state, before: null, putBack: false, ...more }], why: null, no: null });
 
-test("the quote names Quoter's agent when a run chose the items", () => assert.match(html({ chosenBy: 'quoter' }), /Chosen by Quoter's agent<\/b>/));
+test("the quote names Quoter's agent when a run chose the items", () => assert.match(html({ chosenBy: 'quoter' }), /Chosen by Quoter&#39;s agent<\/b>/));
 test('the email says who wrote it, whether it was checked, and offers Ask for changes', () => {
   assert.match(asks(), /Written by Quoter[\s\S]*Not checked yet[\s\S]*Approve and send[\s\S]*Ask for changes/);
   assert.match(asks({ check: { holds: false, why: '<b>' } }), /Wrong: &lt;b&gt;/);

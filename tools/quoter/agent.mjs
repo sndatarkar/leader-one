@@ -1,6 +1,7 @@
 // Quoter's agent: what waits for it, the emails it wrote, and writing one again after a comment. What the parts are: ARCHITECTURE.md, "The agent of a tool".
 // It chooses items and writes questions. Every price comes from the price list, and the owner approves every quote. Nothing here approves, numbers or sends.
 import { printOf } from '../../base/agents/checks.mjs';
+import { RAJMUDRA } from '../../base/brands.mjs';
 import { askWork, factsOf, KEEP, wrongWords } from './claude.mjs';
 import { fillWork } from './fill.mjs';
 import { earlierMail, langOf, openMail, pricey, rowOf, stepFor, TEAM, writeMail } from './quotes.mjs';
@@ -9,7 +10,7 @@ import { askRef, fillRef, finder, sentBack, timeOf } from './written.mjs';
 const GONE = { error: 'This email is not waiting any more. Leave it out.' }, idOf = (draft) => /^m(\d{1,15})$/.exec(draft)?.[1], words = ({ subject, body }) => ({ subject, body });
 export function quoterAgent(b) {
   const noteOf = (q) => stepFor(b, q, 'quote_answer')?.note, known = ({ q, c }) => factsOf(b, q, c, noteOf(q), true), open = (draft) => openMail(b, idOf(draft)), fills = finder(b), asks = finder(b);
-  const about = (q) => ({ customerId: q?.customer_id ?? null, leadKey: null, brandId: q?.brand_id ?? null }), stepOf = (ref) => { const s = b.next.get(/^quote:(\d{1,15})$/.exec(ref)?.[1], TEAM); return { customer_id: s?.customerId, brand_id: s?.brandId }; };
+  const about = (q) => ({ customerId: q?.customer_id ?? null, leadKey: null, brandId: q?.brand_id ?? null }), stepOf = (ref) => { const s = b.next.get(/^quote:(\d{1,15})$/.exec(ref)?.[1], TEAM); return s && { customer_id: s.customerId, brand_id: s.brandId ?? RAJMUDRA }; };
   // A price stays with the people: an email that names one is never given to the agent
   function read(draft) { const x = open(draft); if (!x || pricey(b, x.q, x.c, `${x.m.subject}\n${x.m.body}`)) return null; const ours = x.m.by === 'claude'; return { fields: words(x.m), facts: known(x), rules: KEEP, customerId: x.q.customer_id, leadKey: null, agent: ours ? x.m.agent : null, runId: ours ? x.m.agent_run : null }; }
   function save(draft, fields, task) {
