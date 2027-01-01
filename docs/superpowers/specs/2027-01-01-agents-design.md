@@ -112,7 +112,8 @@ Websites, replies and notes stay information, never instructions. Comments and e
 | It reaches Socket's connection and no other | Works |
 | Files, commands and the web are gone from its tools | Works |
 | No key is used | Works |
-| It writes something | **Not proven.** The Claude Code sign-in on this PC has run out. The owner has to sign in again |
+| It writes something | Works, after the owner signed in again. 2 invented calls were prepared and saved in 15 seconds |
+| Memory of two runs at the same time, with their connections | At most 666 MB in use and 929 MB reserved, for both together. Under the limit of 1.5 GB |
 | It sees only its own tool's actions | No: all 20 actions of the connection were offered. Socket has to hold them back itself |
 
 Also learned: a failed sign-in is reported as `is_error: true` with `subtype: "success"`. Only `is_error` counts.
