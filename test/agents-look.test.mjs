@@ -345,7 +345,7 @@ test('a kind may be called start: a fault while starting is still logged once', 
 // ---------- the real app ----------
 // It looks every ten seconds, as always. Only the work itself is different: this folder holds the real Caller, whose calls are prepared at any hour and without gathering
 function realApp(t) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agents-app-')), folder = path.join(home, 'tools', 'caller'), pidFile = path.join(home, 'pids'), apps = [], mine = []; fs.mkdirSync(folder, { recursive: true });
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agents-app-')), folder = path.join(home, 'tools', 'caller'), pidFile = path.join(home, 'pids'), apps = [], mine = []; let over = false; fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(folder, 'tool.mjs'), `import caller from '${pathToFileURL(path.join(ROOT, 'tools', 'caller', 'tool.mjs'))}';
     export default { ...caller, start(b) { const p = caller.start(b); return { ...p, agent: { ...p.agent, kinds: p.agent.kinds.map(k => ({ ...k, hours: 'always', gather: false })) } }; } };`);
   const pids = () => (fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8').split(/\s+/).filter(Boolean).map(Number) : [])
@@ -357,11 +357,11 @@ function realApp(t) {
   t.after(async () => {
     clearInterval(watch); const gone = mine.map(c => c.exitCode !== null || c.signalCode || new Promise(r => c.once('exit', r))); for (const c of mine) c.kill('SIGKILL'); // first: they hold the database open. These are ours by their handle, not by their number
     for (const pid of pids()) if (alive(pid)) process.kill(pid, 'SIGKILL');
-    for (const a of apps.reverse()) await a.stop(); // the one that was started again before the one it came from, because they share a folder
+    over = true; for (const a of apps.reverse()) await a.stop(); // the one that was started again before the one it came from, because they share a folder
     for (let i = 0; i < 200 && pids().some(alive); i++) await new Promise(r => setTimeout(r, 50)); assert.deepEqual(pids().filter(alive), [], 'no process is left behind'); await Promise.all(gone);
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
-  const start = async (more, again) => { const a = await startApp({ env: env(more), again }); apps.push(a); return a; };
+  const start = async (more, again) => { const a = await startApp({ env: env(more), again }); if (over) { await a.stop(); throw new Error('the test is over'); } apps.push(a); return a; }; // one that was still starting when the test ran out of time would keep this file open for ever
   // One call without lines, and Caller's agent turned on. Gives back the number of the call
   const ready = async (a) => { await a.owner(); return a.open((db) => {
     const b = makeBase(initOutreach(db)), user = { id: 1, role: 'owner', active: 1 }, { id } = b.customers.add({ name: 'Sample Clinic', phone: '90000 20001', email: 'hello@sample1.example.com', tool: 'caller', brandId: 1, user });
