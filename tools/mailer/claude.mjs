@@ -102,7 +102,7 @@ const NOTE_WORDS = [8, 32];
 const OFFER = /\bthree (\w+ ){0,2}(things|notes|changes|points|ideas)\b/i;
 const APP_LINE = 'Leave out the line about three changes. The app adds it after the pointers.';
 const count = (t, re) => (t.match(re) || []).length;
-const OFFERS = /\b(mock-?ups?|audits?|prototypes?|(free|rough|quick|sample) (sample|picture|design|page|demo|draft|report|review)|sample of|picture of (how|your|that|the))\b/i;
+export const OFFERS = /\b(mock-?ups?|audits?|prototypes?|(free|rough|quick|sample) (sample|picture|design|page|demo|draft|report|review)|sample of|picture of (how|your|that|the))\b/i;
 const STUDIED = /\byour (web)?(site|page|listing)\b|\bi (saw|noticed|read|looked|found|see)\b|\breading your\b/i;
 const sentences = (b) => flat(b).split(/(?<=[.?])\s+/).filter(x => x.split(' ').length >= 7 && !OFFER.test(x)); // there are only so many ways to offer the notes
 
