@@ -50,3 +50,6 @@ __pycache__/
 
 # trimmed public feeds used by the Poster tests
 !test/fixtures/poster/*.json
+
+# what Claude Code prints in a good run, with every text taken out, for the agent tests
+!test/fixtures/agents/good.ndjson

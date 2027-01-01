@@ -44,6 +44,18 @@ export function prepared(b, c, brandId, history) {
   const since = Math.max(lastSaid(history)?.at ?? 0, lastTalk(history)?.at ?? 0); return n.written_at >= since ? n : null;
 }
 
+// Which of the open calls wait for lines: nobody in the customer's group is blocked, and prepared() would say null. Asked for all at once, because opening hundreds of customers holds up the app
+export function unprepared(b, steps, user) {
+  const who = b.customers.many(steps.map(s => s.customerId), user), brands = new Set(b.brands.all().map(x => x.id)), open = steps.filter(s => who.has(s.customerId) && !who.get(s.customerId).never && brands.has(s.brandId)), idsOf = (s) => who.get(s.customerId).ids;
+  const notes = new Map(b.db.prepare('SELECT customer_id id, brand_id brand, written_at at FROM call_notes WHERE customer_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(open.flatMap(idsOf))).map(n => [`${n.id} ${n.brand}`, n.at]));
+  const written = new Map(); for (const s of open) { const all = idsOf(s).map(id => notes.get(`${id} ${s.brandId}`)).filter(at => at !== undefined); if (all.length) written.set(s.id, Math.max(...all)); } if (!written.size) return open;
+  const from = Math.min(...written.values()), since = b.history.latest(open.filter(s => written.has(s.id)).map(s => s.customerId), from, user), wrote = b.history.replies(from, user); // also to the older tools, whose lines aren't in the history. It may count an empty one, so those few are opened
+  return open.filter(s => {
+    const at = written.get(s.id), id = s.customerId; if (at === undefined) return true; const after = since.get(id)?.filter(h => h.at > at) ?? [];
+    return !!(lastSaid(after) || lastTalk(after)) || (wrote.get(id) > at && !prepared(b, b.customers.get(id, user), s.brandId, b.history.of(id, user)));
+  });
+}
+
 const GONE = { error: "Can't find that call." };
 // The step, its customer and brand, or why not. A call that is done says what was saved
 function find(b, id, user) {

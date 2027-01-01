@@ -12,14 +12,16 @@ import { TOOLS } from '../../base/old-tools.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
-export async function startApp({ make = (db) => runChanges(db, TOOLS.slice(0, 1)), seed = () => {}, env = {}, port: want } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leader-app-')), file = path.join(dir, 'leads.db'), port = want ?? await freePort();
-  const db = new DatabaseSync(file); make(db); seed(db); db.close(); // make: only Leader's tables, so each start also upgrades
-  const child = spawn(process.execPath, ['server.mjs'], { cwd: root, env: { ...process.env, MAIL_OFF: '1', CHECKS_OFF: '1', ENV_FILE: path.join(dir, '.env'), ...env, PORT: String(port), DB_FILE: file } });
+export async function startApp({ make = (db) => runChanges(db, TOOLS.slice(0, 1)), seed = () => {}, env = {}, port: want, again } = {}) { // again: an app that was killed, to start anew on its file
+  const dir = again?.dir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'leader-app-')), file = path.join(dir, 'leads.db'), port = want ?? await freePort();
+  if (!again) { const db = new DatabaseSync(file); make(db); seed(db); db.close(); } // make: only Leader's tables, so each start also upgrades
+  // NODE_TEST_CONTEXT: this app never finds the real Claude. Only the practice app takes that away
+  const child = spawn(process.execPath, ['server.mjs'], { cwd: root, env: { ...process.env, NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT || 'startApp', MAIL_OFF: '1', CHECKS_OFF: '1', AGENTS_OFF: '1', ENV_FILE: path.join(dir, '.env'), ...env, PORT: String(port), DB_FILE: file } });
   let out = ''; child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
   const base = `http://127.0.0.1:${port}`;
   const app = { dir, file, port, base, output: () => out,
     exited: () => child.exitCode !== null || child.signalCode ? Promise.resolve() : new Promise(r => child.once('exit', r)),
+    async crash() { child.kill('SIGKILL'); await app.exited(); }, // without a chance to write anything
     interrupt: () => child.kill('SIGINT'), // what Ctrl + C does
     async stop() { const done = app.exited(); child.kill(); await done; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); },
     async until(fn, what = 'condition') { for (let i = 0; i < 600; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 50)); } throw new Error(`timed out waiting for ${what}\n${out}`); },

@@ -9,7 +9,7 @@ const { all: TOOLS } = await allTools();
 // a database with every table, and one from before the changes had numbers, whose old tools are changed again
 export const makeDb = (file = ':memory:') => { const db = openDb(file); runChanges(db, TOOLS); return db; };
 // (what came after Mailer's first change wasn't there then either)
-export const upgrade = (db) => { db.exec(`DROP TRIGGER IF EXISTS messages_one_first; DROP TABLE emails_out; DROP TABLE mailer_drafts; DROP TABLE samples; DROP TABLE reports; DROP TABLE report_clients; DROP TABLE quote_lines; DROP TABLE quote_mails; DROP TABLE quotes; DROP TABLE reminder_messages; DROP TABLE reminder_faults; DROP TABLE listener_replies; DROP TABLE listener_questions; DROP TABLE listener_problems; DROP TABLE listener_places; DELETE FROM changes_done WHERE tool<>'base' OR n>=5`); return runChanges(db, TOOLS); };
+export const upgrade = (db) => { db.exec(`DROP TRIGGER IF EXISTS messages_one_first; DROP TABLE agent_work; DROP TABLE agent_runs; DROP TABLE agents; DROP TABLE emails_out; DROP TABLE mailer_drafts; DROP TABLE samples; DROP TABLE reports; DROP TABLE report_clients; DROP TABLE quote_lines; DROP TABLE quote_mails; DROP TABLE quotes; DROP TABLE reminder_messages; DROP TABLE reminder_faults; DROP TABLE listener_replies; DROP TABLE listener_questions; DROP TABLE listener_problems; DROP TABLE listener_places; DELETE FROM changes_done WHERE tool<>'base' OR n>=5`); return runChanges(db, TOOLS); };
 
 export function makeWorld({ now = Date.parse('2026-12-23T06:00:00Z') } = {}) {
   const clock = { t: now, now: () => clock.t, add: (ms) => { clock.t += ms; } };

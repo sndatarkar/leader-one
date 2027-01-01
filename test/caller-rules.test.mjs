@@ -35,6 +35,7 @@ test('each language is in its own letters', () => {
 });
 test('the words we suggest pass the same checks, and names are filled in without touching anything else', () => {
   for (const k of ['say', 'message']) for (const l of LANGUAGES) { const t = STANDARD[k][l], own = fillIn(t, { name: ' ', brand: ' ' }); assert.equal(pushy(own), null, t); assert.equal(madeUpNumber(own, []), null, t); assert.ok(inScript(own, l), t); assert.ok(countWords(t) < 40); assert.match(t, /\{name\}/); assert.match(t, /\{brand\}/); }
+  assert.match(STANDARD.say.hi, /^नमस्ते, हम \{brand\} से बोल रहे हैं।\n/);
   assert.equal(fillIn('{name} and {brand} and {other}', { name: '$& {brand}', brand: 'Demo' }), '$& {brand} and Demo and {other}'); assert.equal(fillIn(null, { name: 'a', brand: 'b' }), '');
 });
 test('a number becomes a link only when it is surely a phone number', () => {

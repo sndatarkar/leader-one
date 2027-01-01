@@ -12,6 +12,7 @@ This file says what each agent does in its tool. The company design says how the
 ```js
 agent: {
   job: 'Prepares your calls. You make them',
+  runs: 25,                                             // optional, 1 to 30: how many runs a day it starts with. Without it 12
   kinds: [{
     id: 'call', says: ['call to prepare', 'calls to prepare'],
     most: 5,                                            // things in one run
@@ -23,7 +24,7 @@ agent: {
     lane: 'work',                                       // or 'talk': the owner waits for it
     hours: null,                                        // null: the usual ones. { days, from, to } in minutes, or 'always'
     gather: true,                                       // false: start at once
-    limit: 'write',                                     // whose daily number it uses: 'write' 12, 'check' 12, 'comment' 12, 'talk' 30
+    limit: 'write',                                     // whose daily number it uses: 'write' 12 or `runs`, 'check' 12, 'comment' 12, 'talk' 30
     work() { return [{ ref: 'call:12' }]; },            // what waits, first things first
   }],
   drafts: {                                             // optional: for the second agent. A draft is 'm12', not the ref of its work

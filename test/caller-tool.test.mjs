@@ -98,6 +98,11 @@ test('settings are the owner\'s, and every address refuses a stranger', async ()
   for (const [d, re] of [[{ target: 0 }, /1 to 30/], [{ target: '30' }, /1 to 30/], [{ start: 19, end: 10 }, /end after/], [{ days: [] }, /one day/], [{ days: [7] }, /one day/], [{ brands: [] }, /missing/], [{ brands: null }, /missing/], [{ brands: [{ ...s.brands[0], say: { mr: ' ', hi: 'x', en: 'x' } }] }, /opening/], [{ brands: [{ ...s.brands[0], message: { mr: 'x'.repeat(1001), hi: 'x', en: 'x' } }] }, /too long/]]) { const [code, r] = await w.ask(w.owner, 'POST', '/settings', { ...s, ...d }); assert.equal(code, 400, JSON.stringify(d)); assert.match(r.error, re); }
   const own = { ...s, days: [6, 1], brands: [{ ...s.brands[0], say: { ...s.brands[0].say, en: 'Hello {name}' } }] }; assert.equal((await w.ask(w.owner, 'POST', '/settings', own))[0], 200); const [, now] = await w.ask(w.owner, 'GET', '/settings'); assert.deepEqual(now.days, [1, 6]); assert.equal((await w.ask(w.gita, 'GET', `/jobs/${id}`))[1].say.en, 'Hello Sample Clinic 1');
 });
+test('the opening the owner typed in Settings is used as it is, in place of the standard one', async () => {
+  const w = office(), [, s] = await w.ask(w.owner, 'GET', '/settings'), id = w.call(w.person()), hi = 'नमस्ते, {brand} से बात कर रहे हैं। {name}?'; assert.equal(s.brands[0].say.hi, STANDARD.say.hi);
+  assert.equal((await w.ask(w.owner, 'POST', '/settings', { ...s, brands: [{ ...s.brands[0], say: { ...s.brands[0].say, hi } }] }))[0], 200);
+  assert.equal((await w.ask(w.owner, 'GET', '/settings'))[1].brands[0].say.hi, hi); assert.match((await w.ask(w.gita, 'GET', `/jobs/${id}`))[1].say.hi, /से बात कर रहे हैं। Sample Clinic 1\?$/);
+});
 test('the counts: today, this week, last week, without what was undone', async () => {
   const w = office(); w.clock.t = at('2026-12-18T12:00'); await w.save(w.call(w.person()), { result: 'later' }); w.clock.t = at('2026-12-21T12:00'); await w.save(w.call(w.person()), { result: 'no_answer' }); w.clock.t = at('2026-12-23T12:00');
   const id = w.person(); await w.save(w.call(id), { result: 'interested', next: 'sample', note: 'Good' }); const [, r] = await w.save(w.call(w.person()), { result: 'no' }); w.b.undo.back(r.undo, w.gita);

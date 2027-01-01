@@ -218,3 +218,12 @@ changes.push({ n: 7, name: 'what each brand sells', up(db) {
     const r = db.prepare('SELECT profile_json p FROM brands WHERE id=?').get(id); if (r) db.prepare('UPDATE brands SET profile_json=? WHERE id=?').run(JSON.stringify({ ...more, ...JSON.parse(r.p) }), id);
   }
 } });
+// The agents: their switches, each run of Claude, and what a run holds. The app and the connector are two programs, so the two indexes decide:
+// one run at a time in a lane, and one claim on a thing
+changes.push({ n: 8, name: 'the agents, their runs and what they hold', up(db) {
+  db.exec(`CREATE TABLE agents (tool TEXT PRIMARY KEY, on_at INTEGER, paid_off_at INTEGER, paused_at INTEGER, paused_why TEXT, resumed_at INTEGER, runs_a_day INTEGER NOT NULL DEFAULT 12, model TEXT NOT NULL DEFAULT 'sonnet', rules TEXT NOT NULL DEFAULT '');
+    CREATE TABLE agent_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, lane TEXT NOT NULL, tool TEXT NOT NULL, kind TEXT NOT NULL, why TEXT, user_id INTEGER, state TEXT NOT NULL DEFAULT 'running', started_at INTEGER NOT NULL, ended_at INTEGER, turns INTEGER, tokens INTEGER, error TEXT, said TEXT);
+    CREATE UNIQUE INDEX agent_runs_one ON agent_runs(lane) WHERE state='running';
+    CREATE TABLE agent_work (run_id INTEGER NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE, tool TEXT NOT NULL, ref TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'taken', note TEXT, at INTEGER NOT NULL, PRIMARY KEY (run_id, ref));
+    CREATE UNIQUE INDEX agent_work_once ON agent_work(tool, ref) WHERE state='taken';`);
+} });

@@ -112,7 +112,8 @@ Websites, replies and notes stay information, never instructions. Comments and e
 | It reaches Socket's connection and no other | Works |
 | Files, commands and the web are gone from its tools | Works |
 | No key is used | Works |
-| It writes something | **Not proven.** The Claude Code sign-in on this PC has run out. The owner has to sign in again |
+| It writes something | Works, after the owner signed in again. 2 invented calls were prepared and saved in 15 seconds |
+| Memory of two runs at the same time, with their connections | At most 666 MB in use and 929 MB reserved, for both together. Under the limit of 1.5 GB |
 | It sees only its own tool's actions | No: all 20 actions of the connection were offered. Socket has to hold them back itself |
 
 Also learned: a failed sign-in is reported as `is_error: true` with `subtype: "success"`. Only `is_error` counts.
@@ -141,18 +142,12 @@ Two tools need it, so it is in the base: `base/agents/`. Names below are **(my c
 
 ### A tool describes its agent
 
-`tool.mjs` gets one more optional part:
+`start(base)` returns one more optional part, because `work()` needs the base.
 
-```js
-agent: {
-  job: 'Writes follow-ups, first emails and suggested answers',
-  kinds: [{ id: 'followup', says: 'Follow-ups due', actions: ['followups_to_write', 'save_followup'], most: 5, counts: true,
-            work() { return [{ ref: 'f:<lead key>:2', dueAt }]; } }],   // what waits now, first things first. Only reads
-}
-```
+The built form, with every field, is in [ARCHITECTURE.md](../../../ARCHITECTURE.md), "A tool describes itself".
 
 - `work()` leaves out what is blocked, stopped, edited by a person or already written. It uses the functions that fill Claude's lists today, not new ones.
-- A kind with `counts: true` counts towards the day's drafts.
+- Counting towards the day's drafts is not built yet.
 - A `ref` holds ids only, never a name, a number or an address.
 - A tool without `agent` works as before. A tool that is off has no agent.
 
@@ -160,22 +155,23 @@ agent: {
 
 | Table | Columns | Guard in the database |
 |---|---|---|
-| `agent_runs` | tool, kind, why, user, state (`running`, `done`, `failed`, `stopped`), started_at, ended_at, turns, tokens, error, said | One `running` row in all |
-| `agent_work` | run, tool, kind, ref, state (`taken`, `saved`, `left`), note, at | One `taken` row for each tool and ref |
+| `agents` | tool, on_at, paid_off_at, paused_at, paused_why, resumed_at, runs_a_day, model, rules | One row for each tool |
+| `agent_runs` | lane, tool, kind, why, user, state (`running`, `done`, `failed`, `stopped`), started_at, ended_at, turns, tokens, error, said | One `running` row in each lane. There is one lane, `work` |
+| `agent_work` | run, tool, ref, state (`taken`, `saved`, `left`, or `back` when the end of the run says nothing about the work), note, at | One `taken` row for each tool and ref |
 | `agent_comments` | tool, ref, customer, lead key, text, user, at, run, done_at, before_json | One open comment for each tool and ref. Adding a second adds to it |
 | `mailer_suggestions` (Mailer's) | reply, customer, lead key, text, english, language, next, run, at | One for each reply. It goes when the reply goes |
 
-The settings of each agent are in the setting `agents`: on, hours, runs a day, drafts a day, model, extra rules, paused since and why.
+The settings of each agent are in the table `agents`. Its hours are in the kind of work, and drafts a day are not built yet.
 
 ### One run
 
-1. The base looks every 10 seconds, and at once after a comment. It asks: agents on, not paused, in hours, under the limit, no run going, code of the app the same as on disk.
+1. The base looks every 10 seconds, and at once after a comment. It asks: agents on, not paused, in hours, under the limit, no run going, code of the app the same as on disk. It asks each tool for work at most once a minute, and once more right before a run starts.
 2. In one step it writes the run and its `taken` rows. Whoever comes second is refused by the database.
 3. It starts `claude.exe` itself, never through a shell, in an empty folder, with a short list of environment variables and without any key:
    `-p --restricted --strict-mcp-config --mcp-config <ours> --tools "" --allowedTools <this kind's actions> --permission-mode dontAsk --disable-slash-commands --no-session-persistence --model <model> --system-prompt <short role> --output-format stream-json --verbose`, and the task on stdin.
 4. The connection is `claude-connector.mjs` with `AGENT_RUN=<id>`. With that it **offers only this kind's actions, lists only this run's things, and refuses any other id.** It checks at every call that the run is still going, so a run that was stopped can't save.
 5. When something is saved, its row becomes `saved` in the same step.
-6. At the end, what is still `taken` becomes `left`, with the last refusal as the reason.
+6. At the end, what is still `taken` becomes `left`, with the last refusal as the reason. It becomes `back` when the end says nothing about the work: the run failed, the plan's limit was reached, or a person or the closing app ended it.
 
 - **Time:** 15 minutes at most, then it is ended **(my call)**. Stop ends it at once. What was saved stays.
 - **A start after a crash:** a run still marked `running` becomes `stopped`, and its work is free again.
