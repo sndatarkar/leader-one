@@ -44,7 +44,7 @@ export function get(b, id, user) {
   for (const c of contactsOf(b, ids, closedTo(b.db, user))) { const key = `${c.kind} ${c.same}`; if (!contacts.has(key)) contacts.set(key, { id: c.id, kind: c.kind, value: c.value, person: c.person, wrong: !!c.wrong_at, tool: c.tool }); }
   return { id: main.id, ids, name: main.name, kind: pick('kind'), area: pick('area'), address: pick('address'), city: pick('city'), state: pick('state'), website: pick('website'), language: pick('language'), gstin: pick('gstin'), billingAddress: pick('billing_address'), placeKey: pick('place_key'),
     tool: main.tool, addedAt: main.added_at, never: rows.some(r => r.never_at), notes: notesOf(b, ids), facts: Object.assign(oldFacts(b, ids), ...rows.map(r => JSON.parse(r.facts_json))), contacts: [...contacts.values()],
-    brands: Object.fromEntries(brandsOf(b).map(({ id: brand }) => { const status = statusOf(b, ids, brand), old = oldTalk(b, ids, brand); return [brand, { status, emailsStopped: emailsStopped(b, ids, brand),
+    brands: Object.fromEntries(ask(b, 'SELECT id FROM brands ORDER BY id').all().map(({ id: brand }) => { const status = statusOf(b, ids, brand), old = oldTalk(b, ids, brand); return [brand, { status, emailsStopped: emailsStopped(b, ids, brand),
       talked: old.talked || ['replied', 'interested', 'client'].includes(status) || said(b, ids, brand, `(what IN ('reply','interested','quote_yes','quote_no','paid','client') OR said IS NOT NULL OR ${REACHED})`), wrote: old.wrote || said(b, ids, brand, `what='email_sent'`) }]; })) };
 }
 const said = (b, ids, brand, what) => !!ask(b, `SELECT 1 FROM history WHERE customer_id IN ${IN} AND brand_id=? AND test=0 AND undone_at IS NULL AND ${what} LIMIT 1`).get(json(ids), brand);

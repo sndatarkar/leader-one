@@ -13,9 +13,11 @@ import { findTools, makeTools } from '../base/tools.mjs';
 import { codeVersion } from '../base/version.mjs';
 import { initOutreach } from '../outreach/db.mjs';
 import { callerAgent, callerTools } from '../tools/caller/claude.mjs';
+import { prepared } from '../tools/caller/calls.mjs';
 import { makeDb } from './helpers/outreach.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..'), FAKE = path.join(ROOT, 'test', 'helpers', 'fake-claude.mjs'), TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'caller-agent-')), found = (await findTools()).filter(f => f.id === 'caller');
+const LIMIT = 300; // ms, for 300 calls: many times what it takes, so a busy PC doesn't fail it
 const MINUTE = 60_000, DAY = 86_400_000, RAJ = 1;
 // The next Monday, 12:00 in India. Never before now: the connection is another program with the real clock, and to it an older run is over
 const NOON = (() => { let t = Math.ceil(Date.now() / DAY) * DAY + 6.5 * 60 * MINUTE; while (new Date(t).getUTCDay() !== 1) t += DAY; return t; })();
@@ -126,4 +128,32 @@ test('a name in Devanagari is not in the note either, and Claude still hears wha
     [{ say_hi: 'नमस्ते जोशी जी, मैं राजमुद्रा से बोल रहे हैं।' }, /^Hindi: "मैं" doesn't go/, /^Hindi: "मैं"/], [{ say_mr: 'नमस्कार जोशी, आम्ही राजमुद्रा कडून बोलत आहे.' }, /^Marathi: "आम्ही" doesn't go/, /^Marathi: "आम्ही"/], [{ say_en: 'Hello जोशी पाटील क्लिनिक आणि सर्व लोक नमस्कार' }, /^English: write it in English/, /write it in English/]]) {
     const { error } = await c.save(step, d); assert.match(error ?? 'saved', run); const [{ note }] = w.things(1); assert.equal(note, error); assert.doesNotMatch(note.replace(ours, ''), /[\u0900-\u097f]|Joshi|Patil|24/); assert.match(app(d).error ?? 'saved', before, 'the Claude app hears it as before'); }
   assert.deepEqual(w.notes(), []);
+});
+
+// The rule itself, one customer at a time, as the work side opens them. What is asked for all at once must say the same
+const TEAM = { id: -1, role: 'gtm_engineer', active: 1 };
+const byRule = (b) => b.next.open({ tool: 'caller', user: TEAM }).filter(s => { const c = b.customers.get(s.customerId, TEAM); return c && !c.never && !prepared(b, c, s.brandId, b.history.of(c.id, TEAM)); }).map(s => `call:${s.id}`);
+test('what waits is what the rule says for each customer, and what the list says', async (t) => {
+  const w = office(t), { b, db, owner } = w, T = w.clock.t, name = new Map(); let k = 0;
+  const put = (words, { ready = true, at = T } = {}) => { const c = w.call(); name.set(c.step, words); if (ready) db.prepare(`INSERT INTO call_notes (customer_id,brand_id,say_mr,say_hi,say_en,whatsapp,language,written_at) VALUES (?,1,'x','x','x','x','mr',?)`).run(c.id, at); return c; };
+  const line = (c, d, at = T + MINUTE) => b.history.add({ customerId: c.id, brandId: RAJ, tool: 'caller', what: 'call', text: 'Call back', user: owner, at, ...d }).id, other = (d = {}) => b.customers.add({ name: `Sample Other ${++k}`, phone: `90000 4${1000 + k}`, tool: 'caller', brandId: RAJ, user: owner, ...d }).id;
+  const old = (c, d = {}) => { const key = `lead-${c.id}`, r = { body: 'Yes please', label: 'later', test: 0, at: T + MINUTE, ...d }; db.prepare(`INSERT INTO gmaps_leads (key,name,outreach_status) VALUES (?,'Sample Lead','new')`).run(key); db.prepare(`INSERT INTO customer_sources (tool,ref,customer_id,seen) VALUES ('leader',?,?,'new')`).run(key, c.id); db.prepare(`INSERT INTO replies (lead_key,message_id,from_email,body,received_at,label,test) VALUES (?,?,'x@demo.example',?,?,?,?)`).run(key, `<${key}@demo>`, r.body, r.at, r.label, r.test); };
+  put('no lines', { ready: false }); put('has lines'); b.dnc.block(put('blocked', { ready: false }).id, 'no', owner); b.next.done(put('done', { ready: false }).step, 'x', owner);
+  line(put('no answer since'), { text: 'No answer. Rang long' }); line(put('wrong number since'), { text: 'Wrong number' }); line(put('no answer, in small letters'), { text: 'no answer, they said' }); line(put('talked since'), {}); line(put('a call without words since'), { text: null }); line(put('talked at that moment'), {}, T); line(put('talked before'), {}, T - 1);
+  line(put('wrote since'), { what: 'reply', said: 'An app' }); line(put('wrote nothing'), { what: 'reply', said: '' }); line(put('said on a note'), { what: 'note', said: 'An app' }); line(put('a note since'), { what: 'note' }); line(put('no answer, but they said'), { text: 'No answer', said: 'Later' }); line(put('a test'), { what: 'reply', said: 'x', test: true }); line(put('an email since'), { what: 'email_sent' });
+  db.prepare('UPDATE history SET undone_at=? WHERE id=?').run(T, line(put('taken back'), {})); line(put('a private word'), { tool: 'prospector', what: 'reply', said: 'x' });
+  old(put('wrote to Mailer')); old(put('wrote to Mailer before'), { at: T - 1 }); old(put('an empty one'), { body: '' }); old(put('an automatic one'), { label: 'auto' }); old(put('a test in Mailer'), { test: 1 });
+  const join = (c, id) => assert.equal(b.customers.join(c.id, id, owner).ok, true); let c = put('lines on the joined one', { ready: false }), id = other(); db.prepare('UPDATE call_notes SET customer_id=? WHERE customer_id=?').run(id, put('moved').id); join(c, id);
+  c = put('the joined one wrote'); id = other(); join(c, id); line({ id }, { what: 'reply', said: 'x' }); c = put('the joined one has newer lines', { at: T - DAY }); id = other(); line(c, {}, T - MINUTE); db.prepare(`INSERT INTO call_notes VALUES (?,1,'x','x','x','x','mr','[]',?)`).run(id, T); join(c, id);
+  c = put('the joined one is blocked', { ready: false }); id = other(); join(c, id); db.prepare('UPDATE customers SET never_at=? WHERE id=?').run(T, id); c = put('the step is on the joined one', { ready: false }); id = other(); b.customers.join(id, c.id, owner); c = put('the same, with lines on the main one', { ready: false }); id = other(); db.prepare(`INSERT INTO call_notes VALUES (?,1,'x','x','x','x','mr','[]',?)`).run(id, T); b.customers.join(id, c.id, owner);
+  const secret = (c, d = {}) => { const id = Number(db.prepare(`INSERT INTO customers (name,tool,added_at,joined_to,never_at) VALUES ('Sample Private','prospector',?,?,?)`).run(T, c.id, d.never ?? null).lastInsertRowid); return id; };
+  secret(put('a private one is blocked', { ready: false }), { never: T }); line({ id: secret(put('a private one wrote')) }, { what: 'reply', said: 'x' }); db.prepare(`INSERT INTO next_actions (tool,type,customer_id,brand_id,due_at,"when",made_at) VALUES ('caller','call',?,1,?,'day',?)`).run(secret(put('a step of a private one')), T, T);
+  db.prepare(`INSERT INTO call_notes VALUES (?,2,'x','x','x','x','mr','[]',?)`).run(put('lines for the other brand', { ready: false }).id, T);
+  const say = (refs) => refs.map(r => name.get(Number(r.slice(5))) ?? r), work = w.work(); assert.deepEqual(say(work), say(byRule(b))); assert.deepEqual(say(callerTools(b)[0].run({}, { refs: new Set(byRule(b).concat([...name.keys()].map(s => `call:${s}`))) }).calls.map(x => `call:${x.id}`)), say(work));
+  for (const yes of ['no lines', 'talked since', 'no answer, in small letters', 'wrote since', 'said on a note', 'wrote to Mailer', 'the joined one wrote', 'the step is on the joined one', 'lines for the other brand']) assert.ok(say(work).includes(yes), yes);
+  for (const no of ['has lines', 'blocked', 'done', 'no answer since', 'talked at that moment', 'an automatic one', 'taken back', 'a private word', 'lines on the joined one', 'the joined one is blocked', 'a private one wrote']) assert.ok(!say(work).includes(no), no);
+});
+test('asking what waits is fast, also with hundreds of calls', (t) => {
+  const w = office(t), calls = []; w.b.together(() => { for (let i = 0; i < 300; i++) calls.push(w.call()); for (const [i, c] of calls.entries()) { w.wrote(c.id, 'We want a website', NOON - DAY); if (i % 3) w.db.prepare(`INSERT INTO call_notes VALUES (?,1,'x','x','x','x','mr','[]',?)`).run(c.id, i % 3 === 1 ? NOON : NOON - 2 * DAY); } });
+  assert.equal(w.work().length, 200); const took = [1, 2, 3].map(() => { const s = performance.now(); w.work(); return performance.now() - s; }).sort((x, y) => x - y)[1]; assert.ok(took < LIMIT, `it took ${Math.round(took)} ms`);
 });

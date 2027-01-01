@@ -1,6 +1,6 @@
 // What the Claude app may do in Caller: read which calls have no words yet, and save two opening lines and a WhatsApp message.
 // It never sees a number or an address, and can't add people, save results or send anything. A person reads every line first.
-import { facts, lastSaid, lastTalk, prepared } from './calls.mjs';
+import { facts, lastSaid, lastTalk, unprepared } from './calls.mjs';
 import { countWords, inScript, LINK, madeUpNumber, plain, pushy } from '../../base/words.mjs';
 import { LANGUAGE, LANGUAGES } from './rules.mjs';
 
@@ -34,17 +34,17 @@ export const RULES = `You prepare phone calls. A person reads your lines, calls 
 
 const text = (description) => ({ type: 'string', description });
 const refOf = ({ id }) => `call:${id}`; // how the app names one call in the work of an agent
-// The calls, and what may be known of each. Claude's list, its saves and the work of the agent all look here, so they never disagree
+// The calls, and what may be known of each. Claude's list and the work of the agent both ask waiting(), so they never disagree
 function reader(b) {
   const hide = (s) => (s == null ? null : b.hidePeople(s));
   const open = () => b.next.open({ tool: 'caller', user: TEAM }).filter(s => s.type === 'call');
   function look(s) {
     const c = b.customers.get(s.customerId, TEAM), brand = b.brands.get(s.brandId); if (!c || c.never || !brand) return null;
     const history = b.history.of(c.id, TEAM), said = lastSaid(history), talk = lastTalk(history), about = [brand.services, brand.facts].filter(Boolean).join('\n');
-    return { c, brand, done: !!prepared(b, c, brand.id, history),
+    return { c, brand,
       shown: { id: s.id, name: hide(c.name), kind: hide(c.kind), area: hide(c.area), language: LANGUAGE[c.language] ?? null, why: hide(s.fill.why ?? s.line), note: hide(s.note), what_they_last_said: hide(said?.said), our_last_call: hide(talk?.text), facts: facts(c).map(hide), we_are: hide(brand.name), about_us: hide(about) || null } };
   }
-  return { hide, open, look, waiting: () => open().map(look).filter(x => x && !x.done) };
+  return { hide, open, look, waiting: () => unprepared(b, open(), TEAM) };
 }
 export function callerTools(b) {
   const { hide, open, look, waiting } = reader(b);
@@ -73,8 +73,8 @@ export function callerTools(b) {
       inputSchema: { type: 'object', properties: { count: { type: 'integer', minimum: 1, maximum: 10, description: `How many. Default ${COUNT}.` } } },
       // In a run: all of its own calls. Otherwise those that no agent has taken
       run({ count } = {}, { refs, taken } = {}) {
-        const all = waiting().map(x => x.shown), mine = all.filter(c => (refs ? refs.has(refOf(c)) : !taken?.has(refOf(c)))), n = refs ? mine.length : Number.isInteger(count) ? Math.min(10, Math.max(1, count)) : COUNT;
-        return mine.length ? { rules: RULES, calls: mine.slice(0, n), more: Math.max(0, mine.length - n) } : { calls: [], more: 0, say: all.length ? 'No call needs lines from you now.' : 'Every call on the list has its lines already, or the list is empty.' };
+        const all = waiting(), mine = all.filter(c => (refs ? refs.has(refOf(c)) : !taken?.has(refOf(c)))), n = refs ? mine.length : Number.isInteger(count) ? Math.min(10, Math.max(1, count)) : COUNT, calls = mine.slice(0, n).map(look).filter(Boolean).map(x => x.shown); // only what is shown is opened. Blocked or gone in this very moment: left out
+        return calls.length ? { rules: RULES, calls, more: Math.max(0, mine.length - n) } : { calls: [], more: 0, say: all.length ? 'No call needs lines from you now.' : 'Every call on the list has its lines already, or the list is empty.' };
       } },
     { name: 'save_call_notes', title: 'Save what to say', annotations: { readOnlyHint: false, destructiveHint: false }, description: 'Saves the opening lines and the WhatsApp message for one call, for a person to read. Nobody is called and nothing is sent. If it is refused, fix what it says and try again.',
       inputSchema: { type: 'object', required: ['id', 'say_mr', 'say_hi', 'say_en', 'whatsapp', 'language', 'facts_used'], properties: { id: { type: 'integer', description: 'The id from calls_to_prepare.' }, say_mr: text('Two opening lines in Marathi, in Devanagari.'), say_hi: text('The same in Hindi, in Devanagari.'), say_en: text('The same in English.'),
@@ -94,5 +94,5 @@ export function callerTools(b) {
 // The agent that prepares calls by itself. What the parts are: ARCHITECTURE.md, "A tool describes itself"
 export function callerAgent(b) {
   const { waiting } = reader(b);
-  return { job: 'Prepares your calls. You make them', kinds: [{ id: 'call', says: ['call to prepare', 'calls to prepare'], most: 5, list: 'calls_to_prepare', uses: {}, saves: { save_call_notes: refOf }, work: () => waiting().map(x => ({ ref: refOf(x.shown) })) }] };
+  return { job: 'Prepares your calls. You make them', kinds: [{ id: 'call', says: ['call to prepare', 'calls to prepare'], most: 5, list: 'calls_to_prepare', uses: {}, saves: { save_call_notes: refOf }, work: () => waiting().map(s => ({ ref: refOf(s) })) }] };
 }
