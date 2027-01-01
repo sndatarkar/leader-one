@@ -8,12 +8,12 @@ import { startOfIndiaDay } from '../../base/policy.mjs';
 import { tidy } from '../../base/text.mjs';
 import { ask } from '../../base/together.mjs';
 import { isOff, stateOf } from './db.mjs';
-import { dockerUp, find } from './searches.mjs';
+import { dockerUp, find, goingFor, onlyFor } from './searches.mjs';
 
 const DAY = 86400_000, KNOWN = 60 * DAY, A_DAY = 2, MOST = 30;
-const no = (why, said) => ({ why, said }), same = (...words) => words.map(samePlace).join('\n');
+const no = (why, said, next = null) => ({ why, said, ...(next && { next }) }), same = (...words) => words.map(samePlace).join('\n');
 
-// The next search: { line, group, city, area, kinds }, or { why, said }. Looks only, and waits for nothing
+// The next search: { line, group, city, area, kinds }, or { why, said, next: the one that comes after that }. Looks only, and waits for nothing
 export function nextSearch(b, plan) {
   if (!plan) return no('plan', 'There is no plan to search for.');
   const now = b.now(), tried = ask(b, 'SELECT p.line, p.grp, p.city, p.area, j.status FROM leader_plan_searches p LEFT JOIN jobs j ON j.id=p.job_id WHERE p.plan_id=? ORDER BY p.job_id').all(plan.id ?? null);
@@ -24,8 +24,8 @@ export function nextSearch(b, plan) {
   const had = new Set(ask(b, `SELECT DISTINCT j.city, s.area, s.query FROM searches s JOIN jobs j ON j.id=s.job_id WHERE s.status='ok' AND s.ts>?`).all(now - KNOWN).map(s => same(s.city, s.area, s.query)));
   const next = todo.map(l => areaFor(l, had, tried)).find(Boolean); if (!next) return no('left', todo.map(nothing).join(' '));
   const today = startOfIndiaDay(now);
-  if (ask(b, 'SELECT COUNT(*) n FROM leader_plan_searches WHERE at>=? AND at<?').get(today, today + DAY).n >= A_DAY) return no('day', `${A_DAY} searches for the plan started today. The next one can start tomorrow.`);
-  return isBusy(b) ? no('busy', 'Another search runs or waits. The plan goes on after it.') : next;
+  if (ask(b, 'SELECT COUNT(*) n FROM leader_plan_searches WHERE at>=? AND at<?').get(today, today + DAY).n >= A_DAY) return no('day', `${A_DAY} searches for the plan started today. The next one can start tomorrow.`, next);
+  return isBusy(b) ? no('busy', 'Another search runs or waits. The plan goes on after it.', next) : next;
 }
 const wordsOf = (group) => (Object.hasOwn(SEARCH_WORDS, group) ? SEARCH_WORDS[group] : []); // a group that is unknown or never searched has none
 // The first area with words we did not have. Last come the ones this plan tried already, whose search failed, the one tried longest ago first.
@@ -45,14 +45,31 @@ function isBusy(b) {
 }
 
 // Starts it: { ok, id, line, area, kinds }, or { why, said }. Asking for Docker takes a moment, so it looks again after that.
-// From there to the saved search nothing waits, so two calls at once can't both start one
-export async function searchForPlan(b, plan) {
-  const look = () => (isOff(b) ? no('off', 'Leader is switched off. Switch it on, and the plan can go on.') : nextSearch(b, plan)), first = look(); if (first.why) return first; if (!await dockerUp(b)) return no('docker', "Docker isn't open. Open it, and the plan can go on.");
+// From there to the saved search nothing waits, so two calls at once can't both start one. may(): is this still the plan in force, and may the agent work?
+export async function searchForPlan(b, plan, may = () => true) {
+  const look = () => (isOff(b) ? no('off', 'Leader is switched off. Switch it on, and the plan can go on.') : !may() ? no('held', HELD) : nextSearch(b, plan)), first = look(); if (first.why) return first; if (!await dockerUp(b)) return no('docker', "Docker isn't open. Open it, and the plan can go on.");
   const next = look(), owner = b.owner.person(); if (next.why) return next; if (!owner) return no('owner', 'A search needs an active owner, and there is none.');
   const { line, group, city, area, kinds } = next;
   const r = await find(b, { city, areas: [area], kinds, most: MOST }, owner, { why: 'From the plan', saved: (id) => ask(b, 'INSERT INTO leader_plan_searches (job_id,plan_id,line,grp,city,area,at) VALUES (?,?,?,?,?,?,?)').run(id, plan.id, line, group, city, area, b.now()) });
   return { ok: true, id: r.id, line, area, kinds };
 }
+
+const HELD = "Leader's agent is off, paused or outside its hours.", mayFor = (b, id) => b.agents.mayWork('leader') && b.agents.planNow(RAJMUDRA)?.id === id;
+// Leader's agent, once a minute. What was put in force, ended or changed can be undone for a moment, so a plan counts once it was there at the last look too
+export async function work(b) {
+  const s = stateOf(b), plan = b.agents.planNow(RAJMUDRA), id = plan?.id ?? null, known = s.plan?.id === id; s.plan = { id }; if (!known) return;
+  onlyFor(b, id); if (plan && mayFor(b, id)) { const { why } = await searchForPlan(b, plan, () => mayFor(b, id)); s.plan = { id, why }; }
+}
+
+// For the owner: what goes on for the plan, or why nothing does, and what comes next: { why, said, next, started, of }. Goes by what Docker said last
+export function planState(b) {
+  const plan = b.agents.planNow(RAJMUDRA); if (!plan) return no('plan', 'No plan is in force. Leader searches by itself once there is one.');
+  const mine = goingFor(b, plan.id), found = mine ? null : nextSearch(b, plan), of = plan.lines.reduce((n, l) => n + l.searches, 0), started = ask(b, 'SELECT COUNT(*) n FROM leader_plan_searches WHERE plan_id=?').get(plan.id).n;
+  const next = mine ? ofJob(b, mine.id) : found.why ? found.next ?? null : found, it = next && `${next.kinds.join(' and ')} in ${next.area}, ${next.city}`, up = stateOf(b).docker?.up !== false, is = (why, said) => ({ why, said, next, started, of });
+  return !next ? is(found.why, found.said) : mine?.running ? is('working', `Searching for the plan: ${it}.`) : !b.agents.mayWork('leader') ? is('held', `${HELD} Next: ${it}.`) : found?.why === 'day' ? is('day', `${found.said} Next: ${it}.`)
+    : !up ? is('docker', `Docker is closed. Open it, and this starts by itself: ${it}.`) : mine || found.why ? is('busy', `Another search goes first. Next: ${it}.`) : is('soon', `Starts in a minute or two: ${it}.`);
+}
+const ofJob = (b, id) => { const p = ask(b, 'SELECT p.line, p.grp, p.city, p.area, j.params_json FROM leader_plan_searches p JOIN jobs j ON j.id=p.job_id WHERE p.job_id=?').get(id); return { line: p.line, group: p.grp, city: p.city, area: p.area, kinds: JSON.parse(p.params_json).queries }; };
 
 // What was found from..to, for each group and area searched. fits: for Mailer's brand, and null while the new scores are off. Only numbers, nothing about a business.
 // fits goes by the brand's own label limit and by the labels a person chose, not by the plan's lowest score

@@ -18,6 +18,7 @@ const planOf = (...lines) => ({ id: 7, brandId: RAJ, from: 0, to: 1, lowestScore
 const office = ({ up = true } = {}) => {
   const w = makeOffice(), docker = { up }, asked = [], open = [];
   const b = makeBase(w.O, w.clock.now, { web: { fetchText: async () => null, fetchStatus: async () => 0 }, google: { ready: async () => docker.up, runCell: (cell) => new Promise((ok, no) => { asked.push(`${cell.query} in ${cell.area}`); open.push({ ok, no }); }) } });
+  Object.assign(b.agents, { mayWork: () => true, planNow: () => ({ id: 7 }) }); // the plan of planOf() is in force, and the agent is on. test/leader-agent-work.test.mjs has the real ones
   const until = async (fn) => { for (let i = 0; i < 500; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 2)); } throw new Error('timed out'); };
   const answer = async (leads = []) => { await until(() => open.length); const o = open.shift(); leads instanceof Error ? o.no(leads) : o.ok(leads); await new Promise(r => setTimeout(r, 5)); };
   const idle = () => until(() => !stateOf(b).running.size), finish = async () => { while (stateOf(b).running.size) { await until(() => open.length || !stateOf(b).running.size); if (open.length) await answer(); } };

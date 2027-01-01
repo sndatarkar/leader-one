@@ -20,8 +20,18 @@ const waiting = (b) => b.getSetting('resumeJobs', []);
 const wait = (b, id) => { if (!waiting(b).includes(id)) b.setSetting('resumeJobs', [...waiting(b), id]); };
 const unwait = (b, id) => { if (waiting(b).includes(id)) b.setSetting('resumeJobs', waiting(b).filter(x => x !== id)); };
 
-// A search of a plan runs only when nothing else does, and steps aside after its current step when a person's search finds no place
-const ofPlan = (b, id) => !!ask(b, 'SELECT 1 FROM leader_plan_searches WHERE job_id=?').get(id);
+// A search of a plan runs only when nothing else does, and steps aside after its current step when a person's search finds no place.
+// One that a person started again is that person's from then on. ponytail: in memory, so after a restart of the app it is the plan's again
+const planOf = (b, id) => (stateOf(b).byHand.has(id) ? null : ask(b, 'SELECT plan_id FROM leader_plan_searches WHERE job_id=?').get(id)?.plan_id ?? null), ofPlan = (b, id) => planOf(b, id) !== null;
+// It goes on only while its plan is in force and Leader's agent is on, not paused and in its hours. Otherwise it stops after its current step, and waits
+const held = (b, id) => { const plan = planOf(b, id); return plan !== null && !(b.agents.mayWork('leader') && b.agents.planNow(RAJMUDRA)?.id === plan); };
+// What still waits for another plan is let go, or it would hold up this one for ever. A person can carry it on. What was let go, or lost in a crash, waits again once its plan is in force
+export function onlyFor(b, planId) {
+  for (const id of waiting(b)) if (!stateOf(b).running.has(id) && ofPlan(b, id) && planOf(b, id) !== planId) unwait(b, id);
+  for (const { id } of ask(b, `SELECT p.job_id id FROM leader_plan_searches p JOIN jobs j ON j.id=p.job_id WHERE p.plan_id=? AND j.status='queued'`).all(planId)) if (!stateOf(b).running.has(id)) wait(b, id);
+}
+// The search of this plan that runs or waits now: { id, running }, or null
+export function goingFor(b, planId) { const s = stateOf(b), id = [...s.running.keys(), ...waiting(b)].find(x => planOf(b, x) === planId); return id === undefined ? null : { id, running: s.running.has(id) }; }
 const makeRoom = (b) => { const s = stateOf(b); for (const id of s.running.keys()) if (ofPlan(b, id)) s.aside.add(id); };
 
 // Asking takes a moment, and an open page asks every few seconds
@@ -34,9 +44,9 @@ export async function dockerUp(b) {
 function run(b, id) {
   const s = stateOf(b), { q } = s, job = q.getJob.get(id); q.setJobStatus.run({ id, status: 'running', completed_at: null }); unwait(b, id); // in this order: if the app stops now, the search is carried on
   s.running.set(id, { at: b.now(), from: job.done_cells }); s.stop.delete(id); s.aside.delete(id);
-  const end = b.busy('search', () => runJob(q, id, { runCell: googleOf(b).runCell, enrichDeps: webOf(b), broadcast: (x) => tell(b, x), shouldStop: () => s.stop.has(id) || s.aside.has(id) || isOff(b), scored: (keys) => scoreSome(b, keys),
+  const end = b.busy('search', () => runJob(q, id, { runCell: googleOf(b).runCell, enrichDeps: webOf(b), broadcast: (x) => tell(b, x), shouldStop: () => s.stop.has(id) || s.aside.has(id) || isOff(b) || held(b, id), scored: (keys) => scoreSome(b, keys),
     ready: async () => { const up = await googleOf(b).ready(); s.docker = { up, at: b.now() }; return up; }, wait: () => wait(b, id) })) // busy: waits if other heavy work is going on
-    .then(() => { if (!s.stop.has(id) && ofPlan(b, id) && q.getJob.get(id).status === 'stopped') b.together(() => { q.setJobStatus.run({ id, status: 'queued', completed_at: null }); wait(b, id); }); }) // no person stopped this one of a plan: it stepped aside, or Leader was switched off. It goes on later
+    .then(() => { if (!s.stop.has(id) && ofPlan(b, id) && q.getJob.get(id).status === 'stopped') b.together(() => { q.setJobStatus.run({ id, status: 'queued', completed_at: null }); wait(b, id); }); }) // no person stopped this one of a plan: it stepped aside, or Leader or its agent was held back. It goes on later
     .catch((e) => { console.error('Search:', e.message); q.setJobStatus.run({ id, status: 'error', completed_at: b.now() }); tell(b, { type: 'gmaps_error', job_id: id, error: String(e).slice(0, 200) }); })
     .finally(() => { s.running.delete(id); s.stop.delete(id); s.aside.delete(id); });
   if (!ofPlan(b, id) && b.busy.running().waiting.includes('search')) makeRoom(b); // other heavy work is before it, and that waits for the plan's
@@ -57,7 +67,7 @@ export async function launch(b, id) {
 export async function carryOn(b, up = null) {
   const s = stateOf(b), { q } = s;
   if (!s.looked) { s.looked = true; for (const j of q.listJobs.all()) if (j.status === 'running' && !s.running.has(j.id)) { q.setJobStatus.run({ id: j.id, status: 'queued', completed_at: null }); wait(b, j.id); } }
-  const next = () => waiting(b).filter(id => !s.running.has(id)); if (!next().length) return;
+  const next = () => waiting(b).filter(id => !s.running.has(id) && !held(b, id)); if (!next().length) return;
   if (!(up ?? await dockerUp(b))) { if (!s.told) console.error('Waiting for Docker before carrying on with searches.'); s.told = true; return; }
   s.told = false;
   const plans = new Set(next().filter(id => ofPlan(b, id)));
@@ -79,6 +89,7 @@ export async function find(b, body, user, plan = null) {
 export async function start(b, id) {
   const job = stateOf(b).q.getJob.get(Number(id) || 0); if (!job) return GONE;
   if (!stateOf(b).q.pendingSearches.all(job.id).length) return { error: 'Every step of this search was done. Start a new one.' };
+  stateOf(b).byHand.add(job.id);
   const { started, why } = await launch(b, job.id); return { ok: true, said: started ? 'Search started' : why };
 }
 export function stop(b, id) {
@@ -91,20 +102,20 @@ export function stop(b, id) {
 // ---------- reading ----------
 function shape(b, j) {
   const s = stateOf(b), on = s.running.get(j.id), p = params(j), now = b.now(), state = on ? (s.stop.has(j.id) ? 'stopping' : 'running')
-    : j.status === 'running' || (j.status === 'queued' && waiting(b).includes(j.id)) ? (s.docker?.up === false ? 'docker' : 'waiting') : { done: 'done', error: 'failed' }[j.status] ?? 'stopped';
+    : j.status === 'running' || (j.status === 'queued' && waiting(b).includes(j.id)) ? (held(b, j.id) ? 'held' : s.docker?.up === false ? 'docker' : 'waiting') : { done: 'done', error: 'failed' }[j.status] ?? 'stopped';
   const did = on ? j.done_cells - on.from : 0, step = on && s.q.pendingSearches.get(j.id);
   return { id: j.id, name: p.queries?.[0] ?? 'Search', city: j.city, state, done: j.done_cells, total: j.total_cells, found: j.raw_results, fresh: j.unique_leads, twice: j.duplicates, errors: j.errors, startedAt: j.started_at, endedAt: j.completed_at,
-    left: did ? Math.round((now - on.at) / did * (j.total_cells - j.done_cells)) : null, now: step ? `${step.query} in ${step.area}` : null, most: p.cap ?? null, kinds: p.queries ?? [], places: p.areas ?? [] };
+    left: did ? Math.round((now - on.at) / did * (j.total_cells - j.done_cells)) : null, now: step ? `${step.query} in ${step.area}` : null, most: p.cap ?? null, kinds: p.queries ?? [], places: p.areas ?? [], plan: !!ask(b, 'SELECT 1 FROM leader_plan_searches WHERE job_id=?').get(j.id) };
 }
 export async function list(b) { const docker = await dockerUp(b); return { rows: stateOf(b).q.listJobs.all().slice(0, 200).map(j => shape(b, j)), docker }; }
 // For "Running now" on Today: what goes on, and the last three that were cut short and have steps left. It never asks for Docker: what waits asks every 15 seconds
 export function running(b) {
   const s = stateOf(b), all = s.q.listJobs.all().slice(0, 200).map(j => shape(b, j)), on = all.filter(x => busyState(x.state)), due = s.docker?.up === false && !!s.q.dueSchedules.get({ now: b.now() });
-  const cut = all.filter(x => ['stopped', 'failed'].includes(x.state) && b.now() - (x.endedAt ?? x.startedAt ?? 0) < 48 * HOUR && s.q.pendingSearches.get(x.id)).slice(0, 3), WAITS = { waiting: 'Waits for its turn', docker: 'Waits for Docker' };
+  const cut = all.filter(x => ['stopped', 'failed'].includes(x.state) && b.now() - (x.endedAt ?? x.startedAt ?? 0) < 48 * HOUR && s.q.pendingSearches.get(x.id)).slice(0, 3), WAITS = { waiting: 'Waits for its turn', docker: 'Waits for Docker', held: "Waits for the plan and Leader's agent" };
   const first = (list) => list[0] + (list.length > 1 ? ` and ${list.length - 1} more` : ''), name = (x) => `${x.kinds.length ? first(x.kinds) : x.name} in ${x.places.length ? first(x.places) + ', ' : ''}${x.city}`; // one city is often searched area by area
-  const row = (x, line, button) => ({ name: name(x), line, ...(button && { button: { label: button === 'stop' ? 'Stop' : 'Carry on', path: `/searches/${x.id}/${button}` } }) });
+  const row = (x, line, button) => ({ name: name(x), line: x.plan ? `From the plan. ${line}` : line, ...(button && { button: { label: button === 'stop' ? 'Stop' : 'Carry on', path: `/searches/${x.id}/${button}` } }) });
   return [...on.map(x => (x.state === 'stopping' ? row(x, stateWord(x.state)) : row(x, WAITS[x.state] ?? searchLine({ ...x, now: null }), 'stop'))), ...cut.map(x => row(x, `${stateWord(x.state)}. ${searchLine(x)}`, 'start')),
-    ...(due || on.some(x => x.state === 'docker') ? [{ name: 'Docker', line: 'Not open. Open it, and the searches start by themselves' }] : [])];
+    ...(due || s.plan?.why === 'docker' || on.some(x => x.state === 'docker') ? [{ name: 'Docker', line: 'Not open. Open it, and the searches start by themselves' }] : [])];
 }
 export function read(b, id) {
   const { q } = stateOf(b), job = q.getJob.get(Number(id) || 0); if (!job) return GONE;
