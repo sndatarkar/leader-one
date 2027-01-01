@@ -103,7 +103,7 @@ test('guilt and false urgency are refused, whoever wrote them', () => {
 test('a discount, a gift or a guarantee is refused, unless it stood there', () => {
   for (const l of ['There is a discount for you.', 'I do it free of charge.', 'I guarantee more calls.', 'तुम्हाला सवलत मिळेल.', 'यह मुफ़्त है।']) { refused(/^Take out "/, l); assert.equal(say(l, stood(l)), null, l); }
 });
-test('a sign-off is refused, because Socket adds it', () => {
+test('a sign-off is refused, because the app adds it', () => {
   for (const end of ['Regards,\nAsha', 'Thanks', 'Asha', '- Asha', '— Asha, Sample Media', 'Sample Media', 'Asha Demo', 'Websites that work', 'Team Sample Media', 'asha.']) assert.match(check({ body: `${OPENING}\n\n${end}` }) || 'PASSED', /sign-off/, end);
   assert.equal(check({ body: 'Hello,\n\nDo you open on Sunday? This is Asha from Sample Media, based in Nagpur.' }), null); assert.match(check({ body: 'Do you open on Sunday?\nAsha' }), /sign-off/);
 });
