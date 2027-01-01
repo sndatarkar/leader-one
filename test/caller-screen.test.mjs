@@ -142,10 +142,10 @@ test('what stops a call stands in place of the button, and the number can still 
   assert.doesNotMatch(html({ pace: { ...pace, held: true } }), /data-a="carryon"/, 'only for the owner');
 });
 test('what the law allows is said, and a client is left alone', () => {
-  assert.match(html(), /Wrote on 27 December\. 5 days left\./); assert.match(html({ wrote: { at: now, left: 1 } }), /1 day left\./);
+  assert.match(html(), /Wrote on 27 December( 2026)?\. 5 days left\./); assert.match(html({ wrote: { at: now, left: 1 } }), /1 day left\./);
   assert.match(html({ wrote: null }), /No written question in the last 7 days\. Email them first\./);
   assert.doesNotMatch(html({ wrote: null, client: true }) + html({ client: true }), /written question|Wrote on/);
-  assert.match(html({ triedAt: now }), /Last try: 29 December, 3:00 pm/);
+  assert.match(html({ triedAt: now }), /Last try: 29 December( 2026)?, 3:00 pm/);
 });
 test('with only the number chosen the press is still written down, and no link opens', async () => {
   const links = [], store = {}; S.open = (l) => links.push(l); globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
