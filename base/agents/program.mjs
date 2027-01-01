@@ -8,6 +8,7 @@ import { hidePeople } from '../text.mjs';
 
 // The only names it gets from our environment. No key, and nothing of a Claude session the app may run in
 const ENV = ['PATH', 'SystemRoot', 'SystemDrive', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'ProgramFiles', 'ProgramData'];
+const WEB = ['WebSearch', 'WebFetch']; // the only tools of Claude Code itself that a run can ever get, and only with web: true
 export const PREFIX = 'mcp__socket__'; // how Claude names the actions of the one server it gets
 const LINE = 1_000_000, TRIES = 5, ERROR = 300, SAID = 2000, GRACE = 1000; // letters, tries without an answer (about 20 seconds) before it is ended, and the milliseconds its output may stay open after its end
 
@@ -42,10 +43,10 @@ function readLines(stream, each) {
   }).on('end', done);
 }
 
-// program: [file, ...first arguments]. connector: { command, args, env }. actions: names without prefix. onLine(line, message or null): sees all it prints, for trying by hand.
+// program: [file, ...first arguments]. connector: { command, args, env }. actions: names without prefix. onLine(line, message or null): sees all it prints, for trying by hand. web: it may search the web and open pages.
 // Returns { done, stop() }. done never rejects, and comes after the program is gone:
 // { ok, state: 'done' | 'failed' | 'stopped', why: null | 'signed-out' | 'limit' | 'offline' | 'key' | 'missing' | 'time' | 'broken', error, said, turns, tokens }
-export function start({ program, model, actions, system, prompt, connector, minutes = 15, onLine }) {
+export function start({ program, model, actions, system, prompt, connector, web = false, minutes = 15, onLine }) {
   let child, over = false, halted = null, fault = null, checked = false, rejected = false, tries = 0, end = null, words = null, stderr = '';
   // Its connector ends by itself when its input closes, which a test proves with the real one
   const kill = () => { if (!over) child?.kill('SIGKILL'); };
@@ -88,7 +89,7 @@ export function start({ program, model, actions, system, prompt, connector, minu
     try {
       cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'socket-agent-'));
       const server = { command: connector.command, args: connector.args, env: connector.env };
-      child = spawn(program[0], [...program.slice(1), '-p', '--restricted', '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { socket: server } }), '--tools', '', '--allowedTools', actions.map(a => PREFIX + a).join(),
+      child = spawn(program[0], [...program.slice(1), '-p', '--restricted', '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { socket: server } }), '--tools', web === true ? WEB.join() : '', '--allowedTools', [...actions.map(a => PREFIX + a), ...(web === true ? WEB : [])].join(),
         '--permission-mode', 'dontAsk', '--disable-slash-commands', '--no-session-persistence', '--model', model, '--system-prompt', system, '--output-format', 'stream-json', '--verbose'],
       { cwd, windowsHide: true, env: Object.fromEntries(ENV.filter(n => process.env[n] !== undefined).map(n => [n, process.env[n]])) });
       gone = new Promise((yes) => {

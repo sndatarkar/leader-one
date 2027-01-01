@@ -18,7 +18,7 @@ const DIR = fileURLToPath(new URL('./fixtures/tools', import.meta.url)), ROOT = 
 const BOSS = { id: 1, role: 'owner', active: true, name: 'Olive' }, ENG = { id: 2, role: 'gtm_engineer', active: true, name: 'Gita' };
 async function world(found) {
   const w = makeWorld(), said = [], log = (...a) => said.push(a.map(x => typeof x === 'string' ? x : inspect(x)).join(' ')); w.db.exec(`INSERT INTO users (id,username,name,pass_hash,role) VALUES (1,'asha','Olive','x','owner'),(2,'gita','Gita','x','gtm_engineer')`);
-  found ??= await findTools(DIR); changeTools(w.db, found, { log }); const tools = makeTools({ O: w.O, found, now: w.clock.now, log });
+  found ??= (await findTools(DIR)).filter(f => f.id !== 'writer'); changeTools(w.db, found, { log }); const tools = makeTools({ O: w.O, found, now: w.clock.now, log });
   const ask = async (user, method, p, body) => { const r = await tools.answer(user, method, new URL(p, 'http://localhost'), async () => typeof body === 'string' ? body : JSON.stringify(body ?? {})); return r && [r.code, r.data]; };
   return { ...w, tools, ask, said, found };
 }
@@ -139,7 +139,7 @@ test('in the real app: it answers, a broken one stops nothing, and nobody gets i
 test("in the real connection: the older tools' actions keep their names, new ones come after them, and off means gone", async (t) => {
   const c = spawn(process.execPath, ['claude-connector.mjs'], { cwd: ROOT, env: { ...process.env, DB_FILE: app.file, TOOLS_DIR: DIR, POSTER_OFFLINE: '1' } }), gone = new Promise(r => c.once('exit', r)); let out = ''; c.stdout.on('data', d => { out += d; }); c.stderr.resume(); t.after(async () => { c.kill(); await gone; });
   let id = 0; const ask = async (method, params) => { const me = ++id; c.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: me, method, params }) + '\n'); for (let i = 0; i < 400; i++) { const hit = out.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === me); if (hit) return hit; await new Promise(r => setTimeout(r, 25)); } throw new Error('no answer'); };
-  const names = async () => (await ask('tools/list')).result.tools.map(x => x.name); assert.deepEqual((await names()).sort(), ['numbers_to_forget', 'numbers_to_read'].sort()); assert.equal((await ask('initialize', {})).result.serverInfo.name, 'leader-one');
+  const names = async () => (await ask('tools/list')).result.tools.map(x => x.name).filter(n => /^numbers/.test(n)); assert.deepEqual((await names()).sort(), ['numbers_to_forget', 'numbers_to_read'].sort()); assert.equal((await ask('initialize', {})).result.serverInfo.name, 'leader-one');
   const r = (await ask('tools/call', { name: 'numbers_to_read', arguments: {} })).result; assert.ok(!r.isError); assert.ok(JSON.parse(r.content[0].text).total >= 40); assert.equal((await ask('tools/call', { name: 'nothing', arguments: {} })).error.message, 'Unknown tool');
   assert.ok(!(await ask('tools/call', { name: 'numbers_to_forget', arguments: {} })).result.isError); assert.equal((await names()).length, 2, 'and a forgotten await does not end it');
   app.open(db => db.prepare(`INSERT INTO settings VALUES ('toolsOff','["adder"]')`).run()); assert.deepEqual((await names()).sort(), []); assert.equal((await ask('tools/call', { name: 'numbers_to_read', arguments: {} })).error.message, 'Unknown tool'); assert.equal((await get('/api/adder/numbers', owner))[0], 404);

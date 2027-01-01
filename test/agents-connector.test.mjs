@@ -105,8 +105,8 @@ test('a run older than 15 minutes is over, before anyone wrote that down', async
 });
 test('a run number that does not exist gives no actions, and never the open connection', async (t) => {
   const w = await office(t); w.take([1]); // run 1 is going
-  for (const run of [999, 'x', '1.5', '-1', '0', ' ', '1 ', '01', '1e0', '9'.repeat(30)]) { const c = w.connect(run); assert.deepEqual(await c.names(), [], `"${run}"`); assert.deepEqual(await c.call('save_parcel', { id: 1 }), { error: ENDED }, `"${run}"`); assert.deepEqual(await c.call('plain_save'), { error: ENDED }); }
-  assert.ok((await w.connect('').names()).includes('plain_save'), 'an empty one is no run'); assert.deepEqual(w.notes(), []);
+  for (const run of ['', 999, 'x', '1.5', '-1', '0', ' ', '1 ', '01', '1e0', '9'.repeat(30)]) { const c = w.connect(run); assert.deepEqual(await c.names(), [], `"${run}"`); assert.deepEqual(await c.call('save_parcel', { id: 1 }), { error: ENDED }, `"${run}"`); assert.deepEqual(await c.call('plain_save'), { error: ENDED }); }
+  assert.deepEqual(w.notes(), []);
 });
 test('a kind or a tool that is gone, or switched off, gives no actions', async (t) => {
   const w = await office(t), run = w.take([1], { kind: 'gone' }); let c = w.connect(run); assert.deepEqual(await c.names(), []); assert.equal(await c.call('save_parcel', { id: 1 }), 'Unknown tool'); end(w.b, run, { state: 'stopped' });
@@ -120,7 +120,7 @@ test('saved and marked as saved together', async (t) => {
   w.db.exec('DROP TRIGGER no_mark'); assert.match((await c.call('save_parcel', { id: 1, words: 'throws' })).error, /had a problem/); assert.deepEqual(w.notes(), []); assert.equal((await c.call('save_parcel', { id: 1 })).ok, true); assert.deepEqual(w.notes(), ['1 Sample words']);
 });
 test('a refused save keeps nothing but its reason, without numbers and not too long', async (t) => {
-  const w = await office(t), run = w.take([1]), c = w.connect(run); assert.match((await c.call('save_parcel', { id: 1, words: 'wrong' })).error, /^Leave out 90000 12345/); assert.deepEqual(w.notes(), []);
+  const w = await office(t), run = w.take([1]), c = w.connect(run); assert.match((await c.call('save_parcel', { id: 1, words: 'wrong' })).error, /^Leave out \[phone\]/); assert.deepEqual(w.notes(), []);
   const [x] = w.things(run); assert.equal(x.state, 'taken'); assert.match(x.note, /^Leave out \[phone\]\. x+$/); assert.equal(x.note.length, 300); assert.equal((await c.call('save_parcel', { id: 1 })).ok, true, 'it may try again');
 });
 test('Never contact in the middle: refused, and the next one is saved', async (t) => {

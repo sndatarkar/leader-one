@@ -22,7 +22,7 @@ const jobsNow = (b, user) => waits(b, user).map(j => ({ type: j.type, group: j.g
 const mended = (b, rows) => b.db.prepare(`SELECT id, name FROM reminder_faults WHERE fixed_told_on IS NULL AND (id LIKE 'tool-%' OR id LIKE 'sending-%')`).all().filter(f => { const tool = f.id.slice(f.id.indexOf('-') + 1); return !rows.some(h => [f.id, `tool-${tool}`, `${tool}-health`].includes(h.id)) && !(f.id.startsWith('sending-') && sendingState(boxOf(b, tool)).paused) && !b.getSetting('toolsOff', []).includes(tool); }).map(f => ({ ...f, state: 'works', since: null, why: null, fix: null }));
 const watched = (b, rows) => { const { quiet } = settings(b); return [...rows, ...mended(b, rows)].filter(h => !quiet.includes(h.id)); };
 const toldOf = (b) => b.db.prepare('SELECT id FROM reminder_faults WHERE fixed_told_on IS NULL').all().map(r => r.id);
-const build = (b, health) => evening({ jobs: jobsNow(b, b.owner.person()), health: watched(b, health), told: toldOf(b), now: b.now(), name: NAME });
+const build = (b, health) => evening({ jobs: jobsNow(b, b.owner.person()), health: watched(b, health), told: toldOf(b), now: b.now(), name: NAME, team: b.evening(b.owner.person()) });
 const has = (b, day, kind) => !!b.db.prepare('SELECT 1 FROM reminder_messages WHERE day=? AND kind=?').get(day, kind);
 
 // Written down together with the email, so it can't go twice. If the answer of the mailbox is lost, the base doesn't try again

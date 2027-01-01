@@ -1,5 +1,5 @@
 // The addresses of the pages: /mailer/sent. The page and server.mjs both use these rules, so nothing here may touch the page or the disk
-export const TOOL_IDS = ['leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder'];
+export const TOOL_IDS = ['manager', 'leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder'];
 export const PAGES = ['today', 'customers', 'settings', 'setup'];
 
 // The addresses from before Socket: /#leads

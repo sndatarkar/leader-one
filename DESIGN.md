@@ -41,6 +41,7 @@ from the others at 24 px. The owner approves it.
 | Tool | Logo `--mailer` | Words, light `--mailer-w` | Words, dark | Filled ground `--mailer-b` | Words on it `--mailer-i` |
 |---|---|---|---|---|---|
 | Socket | `#7fe5a8` | `#0d7a3d` | `#7fe5a8` | `#7fe5a8` | `#0c2b22` |
+| Manager | `#b0457f`, dark `#d778a8` | `#93316a` | `#e79ac2` | `#98366d` | `#ffffff` |
 | Leader | `#2f6bff`, dark `#6f9bff` | `#2860d6` | `#8fb2ff` | `#2a5fe6` | `#ffffff` |
 | Prospector | `#00b3c4` | `#017785` | `#00b3c4` | `#00b3c4` | `#0c2b22` |
 | Poster | `#a071ff`, dark `#b190ff` | `#7a45e6` | `#b190ff` | `#a884ff` | `#0c2b22` |

@@ -21,7 +21,7 @@ export function stateLine(a, now) {
     case 'paused': return a.why === 'Paused by hand.' ? ['Lock', 'Paused. Nothing starts until you resume it.'] : ['Warning', `Paused. ${a.why} Press Resume to try again.`, 'late'];
     case 'restart needed': return ['Warning', 'The app was updated. Close its window and start it again.', 'warn'];
     case 'resting': return ['Time', a.why === 'offline' ? `No connection. Tries again at ${at(a.until)}` : a.why === 'plan-limit' ? `The limit of your Claude plan is reached. Looks again at ${at(a.until)}`
-      : a.why === 'agent-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} runs` : a.why === 'day-limit' ? `Resting until tomorrow: all agents together had their ${a.of} runs` : `Resting until ${at(a.until)}`];
+      : a.why === 'agent-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} runs` : a.why === 'day-limit' ? `Resting until tomorrow: all agents together had their ${a.of} runs` : a.why === 'draft-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} drafts` : `Resting until ${at(a.until)}`];
     default: return a.waiting ? ['Time', `Starts soon: ${a.waiting} ${a.waiting === 1 ? 'thing waits' : 'things wait'}`] : ['Done', 'Nothing to do'];
   }
 }
@@ -87,7 +87,7 @@ export async function show(box, ctx) {
     const b = e.target.closest('[data-a]'), a = b && data?.agents.find(x => x.tool === b.dataset.v); if (!b || b.disabled) return; const act = b.dataset.a;
     if (act === 'again') return look(true);
     if (act === 'switch') { if (!a) return; if (a.state === 'off') { e.preventDefault(); return turnOn(a); } b.disabled = true; const r = await send(`${a.tool}/on`, { on: false }, `${a.name}'s agent is off`); if (r.error) b.checked = true; b.disabled = false; return; }
-    b.disabled = true; try { await send(['stop', 'pause-all', 'look-again'].includes(act) ? act : `${a.tool}/${act}`, {}); } finally { b.disabled = false; if (document.activeElement === document.body) (b.isConnected ? b : b.dataset.v ? box.querySelector(`[data-top="${b.dataset.v}"] h3`) : box.closest('.work')?.querySelector('h2'))?.focus({ preventScroll: true }); }
+    b.disabled = true; try { await send(['pause-all', 'look-again'].includes(act) ? act : `${a.tool}/${act}`, {}); } finally { b.disabled = false; if (document.activeElement === document.body) (b.isConnected ? b : b.dataset.v ? box.querySelector(`[data-top="${b.dataset.v}"] h3`) : box.closest('.work')?.querySelector('h2'))?.focus({ preventScroll: true }); }
   };
   box.onsubmit = async (e) => {
     e.preventDefault(); const form = e.target, tool = form.dataset.form, go = form.querySelector('[type=submit]'), at = (x) => form.querySelector(`[id="${x}-${tool}"]`); if (go.disabled) return;

@@ -10,9 +10,10 @@ const KEYS = `(SELECT ref FROM customer_sources WHERE tool='leader' AND customer
 const TABLES = {
   dnc: null, never_sites: 'customer_id=?', customers: 'id=?', customer_contacts: 'customer_id=?', customer_brands: 'customer_id=?', customer_sources: 'customer_id=?', customer_apart: '?1 IN (a,b)', customer_numbers: 'customer_id=?',
   next_actions: 'customer_id=?', gmaps_leads: `key IN ${KEYS}`, messages: `lead_key IN ${KEYS}`, prospects: null, history: 'customer_id=?',
+  agent_comments: null, agent_decisions: null, agent_questions: null, agent_plans: null, agent_notes: null, // noted one by one, with noteRow
 };
 const COLUMNS = { gmaps_leads: 'key,name,category,locality,address,phone,whatsapp,email,website,has_website,has_phone,has_email,outreach_status,contacted_at', messages: 'status,skip_reason,approved_by,approved_at', prospects: 'bounced_at' };
-const CHILDREN = ['customer_contacts', 'customer_brands', 'customer_sources', 'customer_numbers', 'next_actions', 'history'];
+const CHILDREN = ['customer_contacts', 'customer_brands', 'customer_sources', 'customer_numbers', 'next_actions', 'history', 'agent_comments', 'agent_questions', 'agent_proposals'];
 const read = (b, t, where, ...a) => b.db.prepare(`SELECT rowid AS r, ${COLUMNS[t] ?? '*'} FROM ${t} WHERE ${where}`).all(...a), row = (b, t, r) => read(b, t, 'rowid=?', r)[0] ?? null;
 const blocked = (b, id) => !!b.db.prepare('SELECT 1 FROM customers WHERE id=? AND never_at IS NOT NULL').get(id);
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
@@ -57,6 +58,7 @@ export function around(b, user, fn, putBack) {
   return { ...r, undo: token };
 }
 
+const TAKEN = [1555, 2067]; // SQLite's words for "there is one already": another one took its place since
 const LATER = { error: "This can't be undone, because it was changed again since." };
 export function back(b, token, user) {
   const { tokens } = storeOf(b), t = tokens.get(String(token)); if (!t || b.now() > t.until) return { error: 'It is too late to undo this.' };
@@ -73,7 +75,7 @@ export function back(b, token, user) {
       if (t.rows.some(c => c.t === 'customers' && c.is?.never_at && c.was && !c.was.never_at)) { const still = blocker(b); if (t.rows.some(c => c.t === 'customers' && c.was && !c.was.never_at && still(c.was))) { r = LATER; throw NO; } } // a real no came in meanwhile
       r = t.putBack?.(); if (r?.error) throw NO;
     });
-  } catch (e) { if (e !== NO) throw e; return r; }
+  } catch (e) { if (TAKEN.includes(e.errcode)) return LATER; if (e !== NO) throw e; return r; }
   tokens.delete(String(token)); return { ok: true, said: 'Undone' };
 }
 function putRow(b, { t, r, was, is }) {

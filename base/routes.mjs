@@ -1,6 +1,9 @@
 // The base's own addresses, /api/base/...: Today, Customers, Search, Settings. Each says who may use it, and base/tools.mjs
 // checks that, as it does for a tool. What each one takes and gives is in docs/superpowers/plans/2026-12-29-step-5-new-frame.md
 import { closedTo } from './access.mjs';
+import { readDraft } from './agents/actions.mjs';
+import { printOf } from './agents/checks.mjs';
+import { briefing } from './briefing.mjs';
 import { STATUSES } from './customers.mjs';
 import { listDnc } from './dnc.mjs';
 import { list, page } from './list.mjs';
@@ -12,7 +15,8 @@ import { stands } from './undo.mjs';
 
 const DAY = 86_400_000, bad = (error) => ({ error }), DETAILS = ['name', 'kind', 'area', 'address', 'city', 'state', 'website', 'language', 'gstin', 'billingAddress', 'phone', 'whatsapp', 'email', 'person'];
 
-// tools: { menu(user), able(id), today(user), notes(user), running(user), switchTool(user, id, on), agents: see makeAgents }
+// tools: { menu(user), able(id), today(user), notes(user), running(user), switchTool(user, id, on), agents: see makeAgents,
+// about(run, ref): who a thing of a run is about, agentOf(tool): the agent part of a tool that is on, or null, opens(user, tool): may this person open it }
 export function baseRoutes(b, tools) {
   const brandOk = (id) => id == null || (['number', 'string'].includes(typeof id) && !!ask(b, 'SELECT 1 FROM brands WHERE id=?').get(Number(id) || 0)), odd = (body) => DETAILS.some(k => body[k] != null && typeof body[k] !== 'string'), text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const undoable = (user, said, work) => { const r = b.undo.around(user, () => { const x = work(); return x?.error ? x : { ok: true, said, ...x }; }); return r.error ? r : { ...r, said }; };
@@ -20,7 +24,25 @@ export function baseRoutes(b, tools) {
   const step = (id, user) => { const s = b.next.get(id, user); return s ? null : bad("Can't find that step."); };
   const team = (method, path, run) => ({ method, path, who: 'team', run }), owner = (method, path, run) => ({ method, path, who: 'owner', run });
   // What a run held. The name is looked up now, by the step the work is about, and only what this person may see
-  const held = ({ ref, ...x }, user) => { const [, type, id] = ref.match(/^([a-z_]+):(\d+)$/) ?? [], s = id && Object.hasOwn(KINDS, type) ? b.next.get(id, user) : null, c = s?.customerId ? b.customers.get(s.customerId, user) : null; return { ...x, name: c?.name ?? null, customerId: c?.id ?? null }; }, { agents } = tools;
+  const held = (run, { ref, ...x }, user) => { const { customerId } = tools.about(run, ref), c = customerId ? b.customers.get(customerId, user) : null; return { ...x, name: c?.name ?? null, customerId: c?.id ?? null }; }, { agents } = tools;
+
+  // ---------- comments, questions and proposals ----------
+  // The draft a person wants changed, or { error }. The tool says who it is about, never the page that asks
+  const closed = bad("You can't do this."), rewriteOf = (tool, user) => (!tools.opens(user, tool) ? closed : tools.agentOf(tool)?.rewrite ?? bad("The agent can't write this again."));
+  function draftOf(tool, ref, user) {
+    const w = rewriteOf(tool, user); if (w.error) return w; if (typeof ref !== 'string' || !ref) return bad('Choose a draft.'); const d = readDraft(w, ref); return d.error || (d.customerId && !b.customers.get(d.customerId, user)) ? bad(d.error ?? "Can't find that draft. Load this page again.") : { ...d, rewrite: w };
+  }
+  // What only some may know stays hidden in comments and questions too. Without a customer the right to open the tool decides
+  const sees = (customerId, user) => customerId == null || !!b.customers.get(customerId, user);
+  const commentRow = (id, user) => { const c = ask(b, 'SELECT id, tool, ref, before_json, customer_id FROM agent_comments WHERE id=?').get(Number(id) || 0); return c && sees(c.customer_id, user) ? c : null; }, noComment = bad("Can't find that comment. Load this page again.");
+  // why: why nobody answers it soon, or null
+  const saidOf = (tool, ref) => { const list = b.agents.comments(tool, ref); return { comments: list, why: list[0]?.state === 'waits' ? b.agents.waits(tool, ref) : null }; };
+  function earlier(c, user) {
+    const d = draftOf(c.tool, c.ref, user); if (d.error) return d; const old = JSON.parse(c.before_json ?? 'null'), put = (fields, who) => d.rewrite.save(c.ref, fields, { runId: null, agent: null, ...who, refs: null, taken: new Set(), earlier: true });
+    return b.agents.putBack(c.id, user, { now: d.fields, write: () => put(old), undo: () => (printOf(d.rewrite.read(c.ref)?.fields) === printOf(old) ? put(d.fields, { runId: d.runId ?? null, agent: d.agent ?? null }) : bad("This can't be undone, because it was changed again since.")) });
+  }
+  const named = ({ customerId, leadKey, ...x }, user) => { const c = customerId ? b.customers.get(customerId, user) : null; return { ...x, toolName: tools.nameOf(x.tool), name: c?.name ?? null, customerId: c?.id ?? null }; }; // Leader's key stays here
+  const questionsOf = (user) => b.agents.questions(user).filter(q => tools.opens(user, q.tool) && sees(q.customerId, user)).map(q => named(q, user)), proposalsOf = (user) => b.agents.proposals().filter(p => tools.opens(user, p.tool)).map(p => named(p, user));
   return [
     team('GET', '/start', ({ user }) => {
       const all = list(b, user), count = (id) => all.filter(c => c.brands[id]).length;
@@ -86,15 +108,29 @@ export function baseRoutes(b, tools) {
       return r.error ? r : { ok: true, said: `${tools.nameOf(params.id)} is ${body.on ? 'on' : 'off'}` };
     }),
     owner('GET', '/agents', ({ user }) => agents.list(user)),
-    owner('GET', '/agents/runs/:id', ({ user, params }) => { const r = agents.run(params.id, user); return r.error ? r : { ...r, things: r.things.map(x => held(x, user)) }; }),
+    owner('GET', '/agents/runs/:id', ({ user, params }) => { const r = agents.run(params.id, user); return r.error ? r : { ...r, things: r.things.map(x => held(Number(params.id), x, user)) }; }),
     owner('POST', '/agents/stop', ({ user }) => agents.stop(user)),
     owner('POST', '/agents/pause-all', ({ user }) => agents.pauseAll(user)),
     owner('POST', '/agents/look-again', ({ user }) => agents.lookAgain(user)),
     owner('POST', '/agents/:tool/on', ({ user, params, body }) => (typeof body.on === 'boolean' ? agents.turn(params.tool, body, user) : bad('Say on or off.'))),
     owner('POST', '/agents/:tool/settings', ({ user, params, body }) => agents.settings(params.tool, body, user)),
     owner('POST', '/agents/:tool/run', ({ user, params }) => agents.runNow(params.tool, user)),
+    owner('POST', '/agents/:tool/stop', ({ user, params }) => agents.stop(user, params.tool)),
     owner('POST', '/agents/:tool/pause', ({ user, params }) => agents.pause(params.tool, user)),
     owner('POST', '/agents/:tool/resume', ({ user, params }) => agents.resume(params.tool, user)),
+    // tool and ref: the draft, as the tool names it
+    team('GET', '/agents/comments', ({ user, query }) => { const w = rewriteOf(query.tool, user); if (w.error) return w; const ref = String(query.ref ?? ''); return ask(b, 'SELECT DISTINCT customer_id c FROM agent_comments WHERE tool=? AND ref=?').all(query.tool, ref).every(x => sees(x.c, user)) ? saidOf(query.tool, ref) : closed; }),
+    team('POST', '/agents/comments', ({ user, body: { tool, ref, text: words } }) => {
+      const d = draftOf(tool, ref, user); if (d.error) return d; const r = b.agents.comment({ tool, ref, text: words, customerId: d.customerId, leadKey: d.leadKey }, user); if (r.error) return r; agents.wake(tool, 'comment'); return { ...r, ...saidOf(tool, ref) };
+    }),
+    team('POST', '/agents/comments/:id/back', ({ user, params }) => { const c = commentRow(params.id, user); return !c ? noComment : !tools.opens(user, c.tool) ? closed : b.agents.takeBack(c.id, user); }),
+    team('POST', '/agents/comments/:id/earlier', ({ user, params }) => { const c = commentRow(params.id, user); return !c ? noComment : earlier(c, user); }),
+    team('GET', '/agents/questions', ({ user }) => ({ questions: questionsOf(user) })),
+    team('POST', '/agents/questions/:id/answer', ({ user, params, body }) => (questionsOf(user).some(q => q.id === Number(params.id)) ? b.agents.answerQuestion(params.id, body.text, user) : bad("Can't find that question. It may be answered already."))),
+    owner('GET', '/agents/proposals', ({ user }) => ({ proposals: proposalsOf(user) })),
+    owner('POST', '/agents/proposals/:id/answer', ({ user, params, body }) => { const p = b.agents.proposal(params.id); return !p || !tools.opens(user, p.tool) ? bad("Can't find that proposal.") : b.agents.answer(p.id, body.yes, user); }),
+    owner('GET', '/briefing', ({ user }) => ({ now: b.now(), ...briefing({ jobs: tools.today(user), questions: questionsOf(user), proposals: proposalsOf(user), now: b.now() }) })),
+
     owner('GET', '/never', ({ user }) => {
       const hidden = closedTo(b.db, user).includes('prospector'), why = ask(b, `SELECT h.text, h.at FROM history h WHERE h.what='never' AND h.undone_at IS NULL AND (?2=0 OR h.tool<>'prospector') AND h.customer_id IN (SELECT id FROM customers WHERE id=?1 OR joined_to=?1) ORDER BY h.at DESC LIMIT 1`);
       const customers = list(b, user).filter(c => c.never).map(c => { const h = why.get(c.id, hidden ? 1 : 0); return { id: c.id, name: c.name, area: c.area, at: h?.at ?? ask(b, 'SELECT never_at t FROM customers WHERE id=?').get(c.id).t, why: h?.text ?? null }; });

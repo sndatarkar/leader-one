@@ -19,7 +19,7 @@ const outside = process.env.POSTER_OFFLINE === '1' ? { get: async () => { throw 
 
 process.on('unhandledRejection', (e) => console.error('Something went wrong in the background:', e)); // a slip in one tool doesn't end the connection for all
 // An agent's Claude gets its own connection, locked to one run. Anything but a proper number is a run that is over, never an open connection
-const asked = process.env.AGENT_RUN, run = !asked ? null : /^[1-9]\d{0,14}$/.test(asked) ? Number(asked) : 0;
+const asked = process.env.AGENT_RUN, run = asked === undefined ? null : /^[1-9]\d{0,14}$/.test(asked) ? Number(asked) : 0;
 const { claude } = makeTools({ O, found: await findTools(process.env.TOOLS_DIR || TOOLS_DIR), outside, run });
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
