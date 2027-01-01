@@ -109,7 +109,8 @@ test('a sign-off is refused, because Socket adds it', () => {
 });
 
 // refused when Claude brings it, fine when it stood in the letter
-const onlyWhenItStood = (re, ...lines) => { refused(re, ...lines); for (const l of lines) assert.equal(say(l, stood(l)), null, l); };
+const onlyWhenItStood = (re, ...lines) => { refused(re, ...lines); for (const l of lines) assert.equal(say(l, stood(l)), null, l); };// refused, whoever wrote them
+const always = (re, ...lines) => { refused(re, ...lines); for (const l of lines) assert.match(say(l, stood(l)) || 'PASSED', re, l); };
 test('more made-up meetings', () => {
   onlyWhenItStood(/has to be true/, 'I was at your clinic yesterday.', 'I stopped at your clinic.', 'I sat in your waiting room.', 'My cousin is your patient.', 'A friend recommended you.', 'मी तुमच्या क्लिनिकला भेट दिली.', 'मैं आपके क्लिनिक आया था।');
   passes('मी तुमच्या वेबसाइटला भेट दिली.', 'मैं आपके क्लिनिक नहीं आया था।', 'Ask patients who liked the visit to recommend you.');
@@ -119,12 +120,12 @@ test('more that is not ready', () => {
   passes('We built a website for a clinic in Nagpur.', 'We have made websites for clinics.', 'Once the new page is ready, tell Google.', 'Record a short video of the chair.', 'Here is one idea for your page.');
 });
 test('more hurry, guilt and gifts', () => {
-  onlyWhenItStood(/^Take out "/, 'Reply by Friday.', 'Last few slots left.', 'Act fast.', 'Tell me ASAP.', 'Offer ends Sunday.', 'Do it before someone else does.', 'I am yet to hear from you.', 'I wrote to you twice already.', 'It costs nothing.', 'No charge.', 'The first page is on us.');
+  always(/^Take out "/, 'Reply by Friday.', 'Last few slots left.', 'Act fast.', 'Tell me ASAP.', 'Offer ends Sunday.', 'Do it before someone else does.', 'I am yet to hear from you.', 'I wrote to you twice already.'); onlyWhenItStood(/^Take out "/, 'It costs nothing.', 'No charge.', 'The first page is on us.');
   passes('Do you open on Sunday?', 'I wrote to you about the chair.', 'Parents may decide on us or you.', 'Callers want an answer before they leave home.');
 });
 test('more sign-offs, and an address in words', () => {
-  for (const end of ['धन्यवाद,\nआशा', 'आपला,\nआशा', 'Yours truly', 'Yours sincerely,\nA. Demo']) { const body = `${OPENING}\n\n${end}`; assert.match(check({ body }) || 'PASSED', /sign-off/, end); assert.equal(check({ body }, { before: { subject: '', body } }), null, end); }
-  onlyWhenItStood(/email address/, 'Write to asha at example dot com.'); assert.match(say('Write to ravi at example dot com.', stood('Write to asha at example dot com.')) || 'PASSED', /email address/);
+  for (const end of ['धन्यवाद,\nआशा', 'आपला,\nआशा', 'Yours truly', 'Yours sincerely,\nA. Demo']) { const body = `${OPENING}\n\n${end}`; for (const o of [{}, { before: { subject: '', body } }]) assert.match(check({ body }, o) || 'PASSED', /sign-off/, end); }
+  always(/email address/, 'Write to asha at example dot com.');
   passes('Parents look at the first page.', 'धन्यवाद, तुमची वेबसाइट छान आहे.');
 });
 test('a wording that Claude suggests may stand in quotation marks, what they say must be theirs', () => {

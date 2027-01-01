@@ -2,7 +2,7 @@
 // any length, shape or question is fine, but nothing made up, no address, no link, no guilt, no hurry and no sign-off. Pure.
 import { shortName } from './compose.mjs';
 import { OFFERS } from './claude.mjs';
-import { addressesIn, bare } from './hide.mjs';
+import { addressesIn } from './hide.mjs';
 import { isRareNumber, SIGNED } from './words.mjs';
 import { LINK, madeUpNumber, plain, pushy } from '../../base/words.mjs';
 import { flat, GUILT, SIGN_OFF } from '../../base/writing.mjs';
@@ -75,13 +75,12 @@ const blames = (sentence) => {
 };
 const HURRY = new RegExp(`(?<!\\b(?:no|in a|any) )\\bhurry\\b|(?<!\\b(?:not|nothing) )\\burgent(?:ly)?\\b(?! (?:care|cases?|repairs?|appointments?|calls?|orders?|help|visits?|patients?|work|jobs?)\\b)|\\b(?:immediately|right away|act now|last chance|today only|limited (?:time|seats?|spots?|slots?|offer)|before it(?:'s| is) too late|running out|ends soon)\\b`
   + `|(?<!\\b(?:they|people|who|someone|nobody|\\w+s) )\\b(?:don't|do not) miss\\b`); // "so that people do not miss the turning" is a reason
-// These may stay when a person wrote them
 const PRESSED = new RegExp(`\\b(?:reply|answer|respond|decide|let me know|tell me|get back)(?: \\S+){0,3} (?:by|before) (?:\\w+day|tomorrow|tonight|the end of)\\b|\\b(?:last|only a) few (?:slot|seat|spot|place)s?\\b|\\b(?:slot|seat|spot|place)s? (?:are |is )?(?:left|remaining)\\b|\\bact (?:fast|quickly|soon)\\b|\\basap\\b|\\boffer (?:ends|closes|expires)\\b`
-  + `|\\bbefore (?:someone|somebody|anyone|others?|your competitors?)(?: else)? (?:does|do|gets?|takes?)\\b|\\byet to hear\\b|\\b(?:i|we)(?:'ve| have)?(?: already)? (?:wrote|written|emailed|mailed)(?: to)? you (?:twice|thrice|already|many times|several times)\\b`, 'g');
+  + `|\\bbefore (?:someone|somebody|anyone|others?|your competitors?)(?: else)? (?:does|do|gets?|takes?)\\b|\\byet to hear\\b|\\b(?:i|we)(?:'ve| have)?(?: already)? (?:wrote|written|emailed|mailed)(?: to)? you (?:twice|thrice|already|many times|several times)\\b`);
 const GIFT = /\bcosts? (?:you )?nothing\b|\bno (?:charge|cost)\b|\b(?:is|are) on us\b|\b(?:discount|free of (?:charge|cost)|guarantee)\w*|(?<![\p{L}\p{M}])(?:सवलत|डिस्काउंट|मोफत|फुकट|छूट|मुफ्त|गारंटी|गॅरंटी|हमी)[\p{L}\p{M}]*/gu;
 
 // The sentence that says what to fix, or null. known: the website's words and our past work. before: the letter that stands there now, so what a person
-// typed into it is no invention of Claude's. who: the setting "identity"
+// typed into it is no invention of Claude's: numbers, facts, something ready and gifts may stay. Hurry, guilt, links, addresses and sign-offs never may. who: the setting "identity"
 export function wrongLetter({ subject, body }, { lead, known = '', before = { subject: '', body: '' }, booking = '', who = {} }) {
   const s = String(subject ?? '').trim(), b = String(body ?? '').replace(/\r\n?/g, '\n').trim(), l = lead ?? {};
   if (!s || !b) return 'Write a subject and a letter.';
@@ -90,7 +89,7 @@ export function wrongLetter({ subject, body }, { lead, known = '', before = { su
   const open = (t) => String(t ?? '').replace(/\[([^\][\n]{1,80})\]\((https:\/\/[^\s()]+)\)/g, (all, words, url) => (booking && url === booking ? words : all)); // our own page is the one link that may stand here
   const said = open(b), stood = open(before.body), whole = `${s}\n\n${said}`;
   if (hidePeople(whole) !== whole) return 'Take out the phone number or email address.';
-  const spelled = addressesIn(whole).find(a => !flat(bare(stood)).includes(flat(a))); if (spelled) return `Take out the email address "${spelled}".`;
+  const spelled = addressesIn(whole)[0]; if (spelled) return `Take out the email address "${spelled}".`;
   if (LINK.test(whole) || SITE.test(whole)) return 'Take out the link. Only ours to book a call may stand there, as [words](address).';
   const gap = whole.match(/\[[^\][]*\]/)?.[0]; if (gap) return `Fill in or take out ${gap}.`;
 
@@ -113,12 +112,12 @@ export function wrongLetter({ subject, body }, { lead, known = '', before = { su
   for (const x of sentences) { const m = offered(x, site, was) ?? fresh(MADE, x, was); if (m) return `Take out "${m}". We have nothing ready to show them.`; }
 
   const kept = text.replace(GIFT, m => (was.includes(m.replace(/(?:s|e?d)$/, '')) ? ' ' : m)), latin = /[a-z!#]+/g; // base/words.mjs also refuses "free" and "best", which are fine in an English letter
-  const tone = kept.match(GIFT)?.[0] ?? sentences.map(blames).find(Boolean) ?? text.match(HURRY)?.[0] ?? [...text.matchAll(PRESSED)].find(m => !was.includes(m[0]))?.[0] ?? pushy(kept.replace(latin, ' ')); if (tone) return `Take out "${tone}". No gift, no guilt and no hurry.`;
+  const tone = kept.match(GIFT)?.[0] ?? sentences.map(blames).find(Boolean) ?? text.match(HURRY)?.[0] ?? text.match(PRESSED)?.[0] ?? pushy(kept.replace(latin, ' ')); if (tone) return `Take out "${tone}". No gift, no guilt and no hurry.`;
 
   const end = plain(b.split('\n').pop()), own = [who.senderName, who.legalName, ...String(who.signature ?? '').split('\n')].map(n => plain(n).trim()).filter(n => n.length > 1).sort((x, y) => y.length - x.length);
   const signed = /\p{L}/u.test(end) && !/[\p{L}\p{N}]/u.test(without(end, own).replace(/\b(?:from|of|at|and|team|founder|owner)\b/g, ''));
-  const more = (t) => SIGNED.test(t) || /\n\s*(?:yours (?:truly|sincerely|faithfully)|with (?:best |kind |warm )?(?:regards|wishes))\b[^\n]{0,30}(?:\n[^\n]{0,60}){0,3}$/i.test(t);
-  return SIGN_OFF.test(b) || signed || (more(b) && !more(stood.trim())) ? 'Take out the sign-off. Socket adds the signature.' : null;
+  const more = SIGNED.test(b) || /\n\s*(?:yours (?:truly|sincerely|faithfully)|with (?:best |kind |warm )?(?:regards|wishes))\b[^\n]{0,30}(?:\n[^\n]{0,60}){0,3}$/i.test(b);
+  return SIGN_OFF.test(b) || signed || more ? 'Take out the sign-off. Socket adds the signature.' : null;
 }
 
 // The pointers that stand in a letter, at most three. quote: what it rests on, kept only when its words are still the same
