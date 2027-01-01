@@ -31,6 +31,9 @@ function makeSafe(O, day, now, tools) {
     let drafts = allBack(O, `${from} Read it again before it goes.`);
     for (const t of tools) { const r = t.restored?.(db, { from, now, getSetting: O.getSetting, setSetting: O.setSetting }); if (typeof r?.then === 'function') { r.then(null, () => {}); throw new Error(`${t.name}: restored() must finish at once`); } drafts += Number(r) || 0; } // each tool in tools/ knows its own approvals and switches
     run('UPDATE agents SET on_at=NULL'); run(`UPDATE agent_runs SET state='stopped', ended_at=? WHERE state='running'`, now); run(`UPDATE agent_work SET state='left', at=? WHERE state='taken'`, now); // no agent starts by itself on old work
+    // and nothing that was allowed, asked or planned then still counts
+    run('UPDATE agent_grants SET ended_at=?, why=? WHERE ended_at IS NULL', now, from); run(`UPDATE agent_tests SET ended_at=?, result='stopped', why=? WHERE ended_at IS NULL`, now, from); run('UPDATE agent_plans SET ended_at=?, ended_why=? WHERE ended_at IS NULL', now, from);
+    run(`UPDATE agent_proposals SET state='closed', answered_at=? WHERE state='open'`, now); run(`UPDATE agent_comments SET done_at=?, done_how='restored' WHERE done_at IS NULL`, now); run('UPDATE agent_questions SET closed_at=?, closed_why=? WHERE closed_at IS NULL', now, from);
     run('DELETE FROM sessions'); // someone switched off since then would be signed in again
     const paused = { paused: true, pausedReason: `${from} Anything sent after it is not known here. Compare with the Sent folder before you resume.`, pausedAt: now };
     for (const key of ['sending', 'prospectSending']) O.setSetting(key, { ...O.getSetting(key, {}), ...paused });

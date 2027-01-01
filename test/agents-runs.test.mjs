@@ -135,9 +135,9 @@ const without8 = TOOLS.map(t => (t.id === 'base' ? { ...t, changes: t.changes.fi
 test('a database from before the agents gets the tables, and keeps what was in it', () => {
   const db = openDb(':memory:'); db.exec(fs.readFileSync(new URL('./fixtures/databases/2026-12-29-before-numbers.sql', import.meta.url), 'utf8')); db.exec(`INSERT INTO gmaps_leads (key,name,phone) VALUES ('a','Sample Clinic','90000 10001')`);
   runChanges(db, without8); db.exec(`INSERT INTO customers (name,tool,added_at) VALUES ('Sample Shop','caller',1)`); const before = rows(db, 'SELECT * FROM customers');
-  assert.deepEqual(pending(db, TOOLS).map(c => [c.tool, c.n]), [['base', 8]]); runChanges(db, TOOLS); assert.equal(pending(db, TOOLS).length, 0);
+  assert.deepEqual(pending(db, TOOLS).map(c => [c.tool, c.n]), [['base', 8], ['base', 9]]); runChanges(db, TOOLS); assert.equal(pending(db, TOOLS).length, 0);
   assert.deepEqual(rows(db, 'SELECT * FROM customers'), before); assert.equal(rows(db, 'SELECT name FROM gmaps_leads')[0].name, 'Sample Clinic'); nothingKept(db);
-  db.exec(`INSERT INTO agents (tool) VALUES ('caller')`); assert.deepEqual(rows(db, 'SELECT * FROM agents'), [{ tool: 'caller', on_at: null, paid_off_at: null, paused_at: null, paused_why: null, resumed_at: null, runs_a_day: 12, model: 'sonnet', rules: '' }], 'off until the owner turns it on');
+  db.exec(`INSERT INTO agents (tool) VALUES ('caller')`); assert.deepEqual(rows(db, 'SELECT * FROM agents'), [{ tool: 'caller', on_at: null, paid_off_at: null, paused_at: null, paused_why: null, resumed_at: null, runs_a_day: 12, model: 'sonnet', rules: '', drafts_a_day: 20, hours_json: null }], 'off until the owner turns it on');
 });
 
 // A backup made with these tools, put back at NOON
