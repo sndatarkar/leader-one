@@ -35,8 +35,11 @@ const isDraft = (q) => ['draft', 'asking'].includes(q.state);
 // ---------- a draft follows what we know now: the price list, the customer's details, the terms and the day ----------
 const printOf = (q, lines) => hash(JSON.stringify([lines.map(l => [l.name, l.qty, l.price_paise, l.tax_rate, l.sac]), q.discount, q.state_name, q.gstin, q.address, q.valid_until, q.terms, q.subject, q.body]));
 export const pricesOf = (b, brandId) => b.brands.own(brandId).prices ?? [];
+// The agent filled it while two customers were joined, and they are apart again: what the other one wants may be in it
+export const parted = (q, c) => { const ids = isDraft(q) && !q.begun_at && q.chosen_json && JSON.parse(q.chosen_json).ids; return !!ids && ids.some(id => !c.ids.includes(id)); };
 export function sync(b, q) {
-  if (!isDraft(q)) return q; const c = b.customers.get(q.customer_id, TEAM), s = settings(b), prices = pricesOf(b, q.brand_id), lang = langOf(c), valid_until = dayStart(b.now()) + s.days * DAY;
+  if (!isDraft(q)) return q; const c = b.customers.get(q.customer_id, TEAM); if (parted(q, c)) b.together(() => { b.db.prepare('DELETE FROM quote_lines WHERE quote_id=?').run(q.id); set(b, 'quotes', q.id, { ...CLEAR, chosen_json: null }); q = rowOf(b, q.id); });
+  const s = settings(b), prices = pricesOf(b, q.brand_id), lang = langOf(c), valid_until = dayStart(b.now()) + s.days * DAY;
   return b.together(() => {
     for (const l of linesOf(b, q.id)) { const p = l.price_id && prices.find(x => x.id === l.price_id && x.on); if (p && (p.name !== l.name || p.pricePaise !== l.price_paise || p.taxRate !== l.tax_rate || p.sac !== l.sac)) b.db.prepare('UPDATE quote_lines SET name=?, price_paise=?, tax_rate=?, sac=? WHERE quote_id=? AND place=?').run(p.name, p.pricePaise, p.taxRate, p.sac, q.id, l.place); }
     const fill = (text) => fillIn(text, { name: c.name, validUntil: valid_until, lang });
