@@ -1,4 +1,4 @@
-// npm run try:replies [how many, default all 60]: the real Claude reads invented replies and says what each means. By hand only.
+// npm run try:replies [how many, default all 60] [how many to skip first, to go on after a run that ended early]: the real Claude reads invented replies and says what each means. By hand only.
 // It uses the owner's Claude plan (one run for five replies) and the internet, so no test starts it. The app and its database are throwaway, and everything is deleted at the end.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,7 @@ import { REPLIES } from './test/practice/replies.mjs';
 
 const MOST = 5, GOOD = 50 / 60, HARD = ['no', 'stop', 'careful'], MINUTE = 60_000;
 // Mixed, so that no run gets five of one kind: every 7th, round and round
-const mixed = REPLIES.map((_, i) => REPLIES[(i * 7) % REPLIES.length]), asked = mixed.slice(0, Number(process.argv[2] ?? mixed.length)); if (!asked.length) { console.error('How many replies? A number from 1 to 60.'); process.exit(1); }
+const mixed = REPLIES.map((_, i) => REPLIES[(i * 7) % REPLIES.length]), skip = Number(process.argv[3] ?? 0), asked = mixed.slice(skip, skip + Number(process.argv[2] ?? mixed.length)); if (!asked.length) { console.error('How many replies? A number from 1 to 60.'); process.exit(1); }
 const program = findProgram(); if (!program) { console.error("Can't find claude.exe. Install Claude Code first."); process.exit(1); }
 
 function fill(db) {
@@ -37,9 +37,9 @@ try {
   await app.owner(); app.open(fill); const saved = () => app.open(db => db.prepare(`SELECT r.body said, s.meaning, s.text, s.none_why FROM mailer_suggestions s JOIN replies r ON r.id=s.reply_id`).all());
   console.log(`${asked.length} invented replies, about ${Math.ceil(asked.length / MOST)} runs. Starting ${program}`);
   for (let had = 0; had < asked.length && !why && !stopped;) { why = await run(app.file); const now = saved().length; if (!why && now === had) why = 'it saved nothing'; had = now; }
-  const got = new Map(saved().map(r => [r.said, r])), rows = asked.map(r => ({ ...r, got: got.get(r.said)?.meaning ?? null })), right = rows.filter(r => r.got === r.meaning).length, softer = rows.filter(r => HARD.includes(r.meaning) && !HARD.includes(r.got));
-  for (const r of rows.filter(x => x.got !== x.meaning)) console.log(`\n${HARD.includes(r.meaning) && !HARD.includes(r.got) ? '!! ' : ''}[${r.lang}] ${r.said}\n   a person: ${r.meaning}. Claude: ${r.got ?? 'nothing saved'}`);
-  console.log(`\nRight: ${right} of ${rows.length}. Called something friendlier than a no, a stop or anger: ${softer.length}.${why ? ` Ended early: ${why}.` : ''}`);
-  if (right < GOOD * rows.length || softer.length) why ??= 'not good enough yet';
+  const got = new Map(saved().map(r => [r.said, r])), all = asked.map(r => ({ ...r, got: got.get(r.said)?.meaning ?? null, read: got.has(r.said) })), rows = all.filter(r => r.read), unread = all.length - rows.length, right = rows.filter(r => r.got === r.meaning).length, softer = rows.filter(r => HARD.includes(r.meaning) && !HARD.includes(r.got));
+  for (const r of rows.filter(x => x.got !== x.meaning)) console.log(`\n${HARD.includes(r.meaning) && !HARD.includes(r.got) ? '!! ' : ''}[${r.lang}] ${r.said}\n   a person: ${r.meaning}. Claude: ${r.got ?? 'saved without a meaning'}`);
+  console.log(`\nRight: ${right} of ${rows.length}. Called something friendlier than a no, a stop or anger: ${softer.length}. Not read: ${unread}.${why ? ` Ended early: ${why}.` : ''}`);
+  if (unread) why ??= 'not all were read'; if (right < GOOD * rows.length || softer.length) why ??= 'not good enough yet';
 } catch (e) { why = e.message; console.error(`FAILED: ${why}`); } finally { await app.stop(); }
 process.exitCode = why ? 1 : 0;
