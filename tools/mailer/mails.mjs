@@ -9,6 +9,7 @@ import { note } from '../../base/undo.mjs';
 import { neverContact, openDraft, readEmail, saveDraft, skipDraft } from './drafts.mjs';
 import { earlier, numberOf } from './followups.mjs';
 import { approve, canSend, settleUnsure, undoApprove } from './queue.mjs';
+import { printOf } from '../../base/agents/checks.mjs';
 import { brandOfReply, labelReply, readThread, sendReply, suggestionOf } from './replies.mjs';
 import { decisionOf, factsOf, isAgents, secretIn, TOOL, wordsOf } from './written.mjs';
 
@@ -24,7 +25,9 @@ const typeOf = (kind) => (kind === 'first' ? 'first' : kind === 'reply' ? 'reply
 // Work a person can undo. rows: Mailer's own lines it changes, as [table, id]. They are put back as they were, unless
 // somebody or the sender changed them since. The base does the same for the customer
 const KEPT = { messages: ['status', 'approved_by', 'approved_at', 'warnings_ack', 'attempts', 'next_try_at', 'error', 'skip_reason', 'sent_at', 'message_id'], replies: ['label', 'label_source', 'handled_at'], mailer_drafts: ['state', 'email_id', 'contact_id', 'subject', 'body'] };
-export function undoable(b, user, said, rows, work, back = () => null) {
+// The lock comes first, so what is read here is still so when it is changed: Claude's connection is another program
+export const undoable = (b, ...a) => b.together(() => undoing(b, ...a));
+function undoing(b, user, said, rows, work, back = () => null) {
   const read = () => rows.map(([t, id]) => one(b, t, id)); let after; const before = read();
   const r = b.undo.around(user, () => { const x = work(); after = read(); return x; }, () => {
     const now = read();
@@ -41,19 +44,23 @@ const open = (m) => ['draft', 'manual'].includes(m?.status), ofAgent = (m) => m.
 export function wasOpened(b, r, user) { const m = r.kind === 'email' && r.ref[0] === 'm' && message(b, r.ref.slice(1)); if (open(m) && ofAgent(m)) b.agents.opened(decisionOf(b, m), user); return r; }
 // What a person decided about a draft, inside undoable(). It also closes what was asked about it. One that came back after its approval was decided then, and only the first time counts
 function decide(b, m, d, user) {
-  if (!ofAgent(m)) return { ok: true }; const x = decisionOf(b, m), r = b.agents.decided({ ...x, ...d }, user); if (r.error !== 'This draft was decided already.') return r;
+  if (!ofAgent(m)) return { ok: true }; b.db.prepare('UPDATE messages SET back_why=NULL WHERE id=?').run(m.id); // it never goes back to the agent after that, also not after Undo
+  const x = decisionOf(b, m), r = b.agents.decided({ ...x, ...d }, user); if (r.error !== 'This draft was decided already.') return r;
   for (const ref of [x.draft, x.ref]) b.agents.close({ tool: TOOL, ref }); return { ok: true };
 }
 // What the screen shows of the agents: who wrote it, what the checker said about exactly these words, and what a person asked to be different
+// undefined: a person's words, which nobody checks. null: not checked yet
+function checkOf(b, m) { const v = isAgents(m, factsOf(b, m)) ? b.agents.verdict({ tool: TOOL, draft: `m${m.id}`, words: wordsOf(m) }) : undefined; return v && { holds: v.holds, why: v.wrong.map(w => `"${w.quote}". ${w.why}`).join(' ') }; }
 function agentsPart(b, m) {
-  const words = wordsOf(m), draft = `m${m.id}`, v = isAgents(m, factsOf(b, m)) ? b.agents.verdict({ tool: TOOL, draft, words }) : undefined, comments = b.agents.comments(TOOL, draft); // undefined: nobody checks it
+  const words = wordsOf(m), draft = `m${m.id}`, comments = b.agents.comments(TOOL, draft);
   const waits = comments[0]?.state === 'waits', never = 'a phone number or an email address, which the agent never gets.';
   const no = waits && secretIn(comments[0].text) ? `Your comment names ${never} Take it back and ask without it.` : secretIn(words.subject, words.body) ? `This text holds ${never} Change it by hand.` : null;
-  return { version: m.analysis_id ?? 0, agent: m.agent, check: v && { holds: v.holds, why: v.wrong.map(w => `"${w.quote}". ${w.why}`).join(' ') }, asked: { comments, why: waits ? no ?? b.agents.waits(TOOL, draft) : null, no } };
+  return { version: versionOf(m), agent: m.agent, check: checkOf(b, m), asked: { comments, why: waits ? no ?? b.agents.waits(TOOL, draft) : null, no } };
 }
-const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' }, NEWER = { error: 'This email was written again meanwhile. Choose which text you want.', newer: true };
-// version: of the text that the person had in front of them. So words typed into an old text never go over a new one
-const isOld = (m, version) => version != null && ofAgent(m) && version !== (m.analysis_id ?? 0);
+const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' }, NEWER = { error: 'This email was changed meanwhile. Choose which text you want.', newer: true };
+// version: a print of the words and the address that the person had in front of them. So an old page never goes over what Claude or a colleague wrote since. The same words are no conflict
+const versionOf = (m) => printOf({ ...wordsOf(m), to: m.to_email ?? '' });
+const isOld = (m, { version, to, subject, body }) => version != null && ofAgent(m) && version !== versionOf(m) && !(subject === m.subject && body === m.body && (to == null || to === m.to_email));
 const busy = (b, m) => ofAgent(m) && b.agents.comments(TOOL, `m${m.id}`)[0]?.state === 'working';
 
 // ---------- the customer ----------
@@ -167,20 +174,25 @@ const stepOf = (b, ref, user) => b.next.open({ tool: 'mailer', user }).find(s =>
 
 // ---------- what a person does ----------
 const line = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-export function save(b, ref, x, user) {
+// Both take the lock before they look, so nothing Claude saves can come between the look and the approval
+export const save = (b, ref, x, user) => b.together(() => { const r = keep(b, ref, x, user); return r.error ? r : withVersion(b, ref, r); });
+export const yes = (b, ref, x, user) => b.together(() => approving(b, ref, x, user));
+// The words stand there from now on, also when the approval is refused after that
+function withVersion(b, ref, r) { const [list, id] = parts(ref), m = list === 'm' && message(b, id); return m && ofAgent(m) ? { ...r, version: versionOf(m), check: checkOf(b, m) } : r; }
+function keep(b, ref, x, user) {
   if ([x.to, x.subject, x.body].some(v => v != null && typeof v !== 'string')) return { error: 'Write the email as text.' };
-  const [list, id] = parts(ref); if (list === 'm') { const m = message(b, id); return m ? busy(b, m) ? BUSY : open(m) && isOld(m, x.version) ? NEWER : saveDraft(b, id, { to: x.to ?? m.to_email, subject: x.subject ?? m.subject, body: x.body ?? m.body }, user) : GONE; }
+  const [list, id] = parts(ref); if (list === 'm') { const m = message(b, id); return m ? busy(b, m) ? BUSY : open(m) && isOld(m, x) ? NEWER : saveDraft(b, id, { to: x.to ?? m.to_email, subject: x.subject ?? m.subject, body: x.body ?? m.body }, user) : GONE; }
   const d = list === 'd' && draftOf(b, id), c = d && b.customers.get(d.customer_id, user); if (!c) return GONE; if (whereIs(b, d).state !== 'draft') return { error: 'This email is no longer a draft.' };
   const subject = line(x.subject ?? d.subject), body = String(x.body ?? d.body).replace(/\r\n?/g, '\n'), contact = usable(b, c, x.contactId ?? d.contact_id)?.id;
   if (subject.length > 300 || body.length > 10_000) return { error: 'This is too long.' }; if (!contact) return { error: 'Choose an email address first.' };
   b.db.prepare('UPDATE mailer_drafts SET subject=?, body=?, contact_id=? WHERE id=?').run(subject, body, contact, d.id); return { ok: true };
 }
 const LEAVES = 'Approved. It leaves soon';
-export function yes(b, ref, x, user) {
+function approving(b, ref, x, user) {
   const [list, id] = parts(ref); if (list === 'm' && message(b, id) && [x.subject, x.body].some(v => typeof v !== 'string')) return { error: 'Load this page again. An approval needs the text that you see.' }; // another one may stand there by now
-  const kept = save(b, ref, x, user); if (kept.error) return kept;
+  const kept = keep(b, ref, x, user); if (kept.error) return kept;
   if (list === 'm') meetLead(b, message(b, id).lead_key); // before, so Undo knows how the customer was
-  if (list === 'm') return undoable(b, user, LEAVES, [['messages', id]], () => { const r = approve(b, id, user, { warningsAck: x.warningsAck === true, wait: UNDO }); if (r.error) return r; b.db.prepare('UPDATE messages SET back_why=NULL WHERE id=?').run(id); return decide(b, message(b, id), { result: 'approved' }, user); }); // a person has read it, so it never goes back to the agent, also not after Undo
+  if (list === 'm') return withVersion(b, ref, undoable(b, user, LEAVES, [['messages', id]], () => { const r = approve(b, id, user, { warningsAck: x.warningsAck === true, wait: UNDO }); return r.error ? r : decide(b, message(b, id), { result: 'approved' }, user); }));
   const d = draftOf(b, id); let sent;
   return undoable(b, user, LEAVES, [['mailer_drafts', d.id]], () => {
     sent = b.email.queue({ tool: 'mailer', ref: String(d.id), customerId: d.customer_id, contactId: d.contact_id, brandId: d.brand_id, subject: d.subject, body: d.body, approvedBy: user }); if (sent.error) return sent;
