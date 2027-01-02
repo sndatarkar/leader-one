@@ -50,3 +50,8 @@ test('replies for one brand, up to a moment, and only who never answered before,
   for (const d of [5, 1]) w.db.prepare(`INSERT INTO replies (message_id,lead_key,from_email,subject,body,received_at,test) VALUES (?,?,'hello@demo.example','x','y',?,0)`).run(`r${d}`, key, t - d * DAY); w.b.customers.fill();
   assert.deepEqual(days(2), [-1]); assert.deepEqual(days(2, { brandId: RAJ }), [-1]); assert.deepEqual(days(2, { brandId: RAJ, first: true }), []); assert.deepEqual(days(9, { first: true }), [-5]); assert.deepEqual(days(9, { to: t - 2 * DAY }), [-5]); assert.deepEqual(days(9, { brandId: MEET }), []);
 });
+test('for counting, a joined customer wrote once, also where its main entry may not be seen', () => {
+  const w = makeOffice(), [a, b2, c] = [1, 2, 3].map(n => w.add({ name: `Sample ${n}`, phone: `90000 7000${n}` }).id), wrote = (id) => w.b.history.add({ customerId: id, brandId: RAJ, tool: 'caller', what: 'reply', user: w.owner }), count = (o) => w.b.history.replies(0, w.gita, o); for (const id of [a, b2, c]) wrote(id);
+  assert.equal(count({ first: true }).size, 3); w.b.customers.join(a, b2, w.owner); for (const o of [{ first: true }, { brandId: RAJ }, { to: w.clock.t + 1 }]) assert.deepEqual([...count(o).keys()].sort(), [w.b.customers.get(a, w.gita).id, c].sort()); assert.equal(count({}).size, 3, 'for looking somebody up, each of its entries is there');
+  w.db.prepare(`UPDATE customers SET tool='prospector' WHERE id=?`).run(w.b.customers.get(a, w.owner).id); assert.equal(count({ first: true }).size, 2);
+});

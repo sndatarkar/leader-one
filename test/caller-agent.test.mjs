@@ -29,6 +29,7 @@ after(() => fs.rmSync(TEMP, { recursive: true, force: true, maxRetries: 10, retr
 let files = 0;
 function office(t, scene = 'works') {
   const file = path.join(TEMP, `${++files}.db`), db = makeDb(file), clock = { t: NOON }, O = initOutreach(db, () => clock.t), log = [], owner = { id: 1, role: 'owner', active: 1, name: 'Sample Owner' }; let n = 0;
+  db.exec('PRAGMA journal_mode=WAL'); // as the real app does, so reading never waits for the connection's writing
   db.exec(`INSERT INTO users (id,username,name,pass_hash,role) VALUES (1,'sample','Sample Owner','x','owner')`); O.setSetting('appVersion', codeVersion());
   const connection = (run) => ({ command: process.execPath, args: [path.join(ROOT, 'claude-connector.mjs')], env: { DB_FILE: file, POSTER_OFFLINE: '1', ...(run && { AGENT_RUN: String(run) }) } });
   const tools = makeTools({ O, found: found.map(f => ({ ...f })), now: () => clock.t, log: (...x) => log.push(x.map(String).join(' ')), connector: connection, program: { find: () => [process.execPath, FAKE, scene], start } }), b = tools.base, open = [];
