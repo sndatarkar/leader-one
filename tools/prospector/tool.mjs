@@ -9,14 +9,13 @@ import { checksState, makeChecker, recheck, setChecks } from './check.mjs';
 import { makeProspectTools } from './claude.mjs';
 import { makeFinder, saveDetails } from './contacts.mjs';
 import { changes, restored, UNDO, undoable } from './db.mjs';
-import { one } from '../../base/prospector-tables.mjs';
 import * as mails from './emails.mjs';
 import { importRows, previewRows } from './import.mjs';
 import { decide, detail, forget, history, list } from './review.mjs';
 import * as send from './send.mjs';
 import { saveSender, senderOf } from './settings.mjs';
 import { countLine, jobs } from './today.mjs';
-import { approve, decide as decided, notSeen, save, wasOpened } from './written.mjs';
+import { approve, notSeen, save, startAgain, wasOpened } from './written.mjs';
 
 const said = (r, words) => (r.error ? r : { ...r, said: words });
 const WORDS = { fits: 'Saved as a fit', maybe: 'Saved as maybe', no: 'Saved as not a fit', new: 'Back in the list to look at', blocked: 'Nobody will contact them again' };
@@ -50,11 +49,7 @@ export default {
         team('POST', '/people/:id/find-email', ({ user, params }) => finder.find(params.id, user)),
         team('POST', '/people/:id/email', ({ user, params, body }) => { const r = finder.confirm(params.id, body.email, user); if (r.ok) b.customers.fill(); return said(r, 'Email address saved'); }),
         team('POST', '/people/:id/details', ({ user, params, body }) => { const r = saveDetails(b, params.id, body, user); if (r.ok) b.customers.fill(); return said(r, 'Saved'); }),
-        team('POST', '/people/:id/draft', ({ user, params, body }) => {
-          return undoable(b, user, params.id, 'Email written', () => {
-            const p = one(b, params.id), had = p && mails.mail(b, mails.sequence(b, p).open_id), no = had?.status === 'draft' && notSeen(b, had.id, body); if (no) return no;
-             const r = mails.draftEmail(b, params.id, body.template, user), d = had && r.ok ? decided(b, had, { result: 'skipped', reason: 'draft' }, user) : r; return d.error ? d : r; }); // a template in place of what stood there
-        }),
+        team('POST', '/people/:id/draft', ({ user, params, body }) => undoable(b, user, params.id, 'Email written', () => startAgain(b, params.id, body, user))),
         team('POST', '/people/:id/reply', ({ user, params, body }) => (body.said === 'no' ? said(gone(() => mails.reply(b, params.id, 'no', user)), WORDS.blocked) : undoable(b, user, params.id, body.said === 'undo' ? 'Emails can go on' : 'Saved. No more emails go to them', () => mails.reply(b, params.id, body.said, user)))),
         team('POST', '/people/:id/delete', ({ user, params, body }) => (body.sure === true ? said(gone(() => { const r = forget(b, params.id, user); if (r.ok) b.customers.fill(); return r; }), 'Deleted for good') : { error: 'Confirm that you want to delete this person.' })),
         team('POST', '/import/preview', ({ body }) => previewRows(b, body.rows)),

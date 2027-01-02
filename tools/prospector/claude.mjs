@@ -12,7 +12,7 @@ import { contactOf } from '../../base/prospects.mjs';
 import { NAME as APP } from '../../base/name.mjs';
 import { hideAll } from '../../base/agents/actions.mjs';
 import { hidePeople } from '../../base/text.mjs';
-import { isAsked, isMine, NAME, quiet, readRef, workRef } from './written.mjs';
+import { forClaude, isAsked, isMine, NAME, quiet, readRef, unnamed, workRef } from './written.mjs';
 
 const WORDS = { 1: [40, 75], 2: [30, 65], 3: [12, 45] }, PAGES = 3, LITTLE = 150, PAGE_CHARS = 5000;
 
@@ -101,8 +101,8 @@ export function* wrongs({ subject, body }, n, pitch, site, again = false) {
 
 export function makeProspectTools({ O, reader, now = O.now }) {
   const seen = new Map(); // what was read since the Claude app started, to check emails against
-  // names never leave: in anything a person wrote, the name goes back to its field
-  const mask = (text, id) => { const name = contactOf(O, id)?.first_name; return hideDetails(name ? String(text).replaceAll(name, NAME) : text); };
+  // names never leave: in anything a person or a website wrote, the name goes back to its field
+  const mask = (text, id) => hideDetails(unnamed(O, id, text));
   const mailOf = (m) => mask(`${m.subject}\n\n${m.body}`, m.prospect_id);
 
   const problem = (...v) => wrongs(...v).next().value;
@@ -118,9 +118,9 @@ export function makeProspectTools({ O, reader, now = O.now }) {
     prospects_to_write({ count: n = 5 }, task) {
       const mine = (x) => isMine(task, workRef(x.p.id, x.t.number)), people = task?.refs ? [...task.refs].map(ref => one(O, readRef(ref)?.id)).filter(Boolean).map(p => ({ p, t: turn(p, task) })) : O.db.prepare(`SELECT p.* FROM prospects p JOIN prospect_contacts c ON c.prospect_id=p.id WHERE p.decision='fits' ORDER BY p.id`).all().map(p => ({ p, t: turn(p) })), ready = people.filter(x => x.t.number && mine(x)).slice(0, task?.refs ? undefined : Math.min(10, Math.max(1, Math.trunc(n) || 5))), nameless = task?.refs ? 0 : people.filter(x => x.t.nameless).length;
       const edits = O.db.prepare(`SELECT * FROM prospect_emails WHERE claude_json IS NOT NULL AND body IS NOT NULL AND edited=1 AND status IN ('approved','sent') ORDER BY id DESC LIMIT 5`).all();
-      return { prospects: ready.map(({ p, t }) => { const f = findingsOf(O, p.id), sent = emailsOf(O, p.id).filter(m => m.status === 'sent' && m.body); return { id: p.id, website: p.website, city: p.city, email_number: t.number, pitch: pitchOf(p, f).key, why_this_pitch: pitchOf(p, f).why, found_on_website: f.map(x => `${x.kind}: ${x.value}`), reviewer_note: p.note ? mask(p.note, p.id) : '', previous_emails: sent.map(mailOf) }; }),
+      return { prospects: ready.map(({ p, t }) => { const f = findingsOf(O, p.id), sent = emailsOf(O, p.id).filter(m => m.status === 'sent' && m.body); const x = { id: p.id, website: p.website, city: p.city, email_number: t.number, pitch: pitchOf(p, f).key, why_this_pitch: pitchOf(p, f).why, found_on_website: f.map(x => unnamed(O, p.id, `${x.kind}: ${x.value}`)), reviewer_note: p.note ? mask(p.note, p.id) : '', previous_emails: sent.map(mailOf) }; return task?.refs ? forClaude(O, p.id, x) : x; }), // in a run also the address, which often is the name
         ...(nameless && { note: `${nameless} more can't be written yet, because their first name is missing. Tell the user.` }), pitches: Object.fromEntries(Object.entries(PITCHES).map(([k, v]) => [k, v.angle])), facts: FACTS, rules: RULES, writing_samples: O.getSetting('voice', '') || 'None yet. Follow the rules.',
-        learn_from_edits: edits.map(m => ({ you_wrote: (({ subject, body }) => `${subject}\n\n${body}`)(JSON.parse(m.claude_json).original), person_changed_it_to: mailOf(m) })) };
+        learn_from_edits: edits.map(m => ({ you_wrote: (({ subject, body }) => mask(`${subject}\n\n${body}`, m.prospect_id))(JSON.parse(m.claude_json).original), person_changed_it_to: mailOf(m) })) };
     },
     async read_prospect({ id }, task) {
       const p = one(O, id); if (!p) return { error: "Can't find that person. Use an id from prospects_to_write." }; const t = turn(p, task); if (t.error) return { error: t.error };
@@ -130,7 +130,7 @@ export function makeProspectTools({ O, reader, now = O.now }) {
         for (const { url } of linkedPages(pages[0], siteOf(p), ['services', 'about', 'pricing']).slice(0, PAGES)) { try { pages.push(await reader.open(url, siteOf(p))); } catch (e) { if (!(e instanceof Stop)) continue; if (['forbidden', 'slow', 'captcha', 'login'].includes(e.code)) break; } }
       } catch (e) { return { error: `${e instanceof Stop ? e.message : 'The website could not be read.'} Skip this person. Do not guess what the website says.` }; }
       let text = pages.map((x, i) => `${i ? `--- ${new URL(x.url).pathname}\n` : ''}${hideDetails(textOf(x.html)).slice(0, PAGE_CHARS)}`).join('\n\n').trim(); log(O, null, 'website read by Claude', p.id);
-      if (task?.refs) text = hidePeople(text); if (text.length < LITTLE) return { error: 'The website shows almost nothing to a program. Skip this person.' };
+      text = unnamed(O, p.id, text); if (task?.refs) text = hidePeople(text); if (text.length < LITTLE) return { error: 'The website shows almost nothing to a program. Skip this person.' };
       seen.set(p.id, text); return { id: p.id, email_number: t.number, pitch: pitchOf(p, findingsOf(O, p.id)).key, website_text: text };
     },
     save_prospect_email({ id, email_number, subject, body, insight, quotes, why, critique, other_versions }, task) {

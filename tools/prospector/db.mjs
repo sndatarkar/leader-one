@@ -4,8 +4,9 @@ import { UNDO } from '../../base/email/out.mjs';
 import { addColumns } from '../../base/changes.mjs';
 import { changes as first, one } from '../../base/prospector-tables.mjs';
 export { UNDO };
-// agent, agent_run: which agent wrote the words that stand there, and in which run. Empty: a person, a template, Claude in its own app, or nobody knows
-export const changes = [...first, { n: 2, name: 'who wrote an email', up: (db) => addColumns(db, 'prospect_emails', [['agent', 'TEXT'], ['agent_run', 'INTEGER']]) }];
+// agent, agent_run: which agent wrote the words that stand there, and in which run. Empty: a person, a template, Claude in its own app, or nobody knows.
+// old_names: first names that were corrected since, so that Claude gets none of them either. They go with the address
+export const changes = [...first, { n: 2, name: 'who wrote an email', up: (db) => { addColumns(db, 'prospect_emails', [['agent', 'TEXT'], ['agent_run', 'INTEGER']]); addColumns(db, 'prospect_contacts', [['old_names', 'TEXT']]); } }];
 export const isOff = (b) => b.getSetting('toolsOff', []).includes('prospector');
 
 // An old copy doesn't know what left since. A waiting email is still in its draft. An answer is written nowhere else, so its words stay

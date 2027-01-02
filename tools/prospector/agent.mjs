@@ -1,6 +1,5 @@
 // Prospector's agent: who it would write to, and writing an email again after a comment. What the parts are: ARCHITECTURE.md, "The agent of a tool".
 // A person decided that each of them fits, and approves every email. Nothing here approves or sends, and what it knows stays in this tool: no results, and no draft for the checker.
-import { hideAll } from '../../base/agents/actions.mjs';
 import { MEETICULOUS } from '../../base/brands.mjs';
 import { hideDetails } from '../../base/details.mjs';
 import { dncCheck } from '../../base/dnc.mjs';
@@ -10,7 +9,7 @@ import { ask } from '../../base/together.mjs';
 import { sentences, wrongs } from './claude.mjs';
 import { emailsOf, mail, MOST, sequence, stopped, WAITS } from './emails.mjs';
 import { FACTS, PITCHES, pitchOf } from './pitch.mjs';
-import { basis, customerOf, fieldsOf, named, NAME, quiet, readRef, TOOL, workRef, wrongComment } from './written.mjs';
+import { basis, customerOf, fieldsOf, forClaude, named, NAME, quiet, readRef, TOOL, workRef, wrongComment } from './written.mjs';
 
 const SPARE = 50, LOOKS = 150, KEPT = 30 * 60_000; // see ready()
 const GONE = { error: 'This email is not a draft any more. Leave it out.' };
@@ -48,10 +47,9 @@ export function prospectorAgent(b) {
   function read(draft) {
     const m = waiting(draft), p = m && one(b, m.prospect_id), customerId = m && customerOf(b, p.id); if (!customerId || stopped(b, p, b.now()) || !['draft', 'wait'].includes(sequence(b, p, b.now()).state)) return null;
     const { fields } = fieldsOf(b, m); if (!fields || wrongComment(b, m)) return null; const { insight, quotes = [] } = basis(m), { key } = pitchOf(p, findingsOf(b, p.id));
-    const facts = { email_number: m.number, pitch: key, why_this_pitch: PITCHES[key].angle, facts: FACTS, it_is_about: insight || '', website_says: quotes.length ? quotes : 'Nothing was kept.', previous_emails: emailsOf(b, p.id).filter(e => e.status === 'sent' && e.body).map(e => before(e)).filter(Boolean) };
-    return { fields, facts: hideAll(facts), rules: LETTER, customerId, leadKey: null, agent: m.agent, runId: m.agent_run };
+    const facts = { email_number: m.number, pitch: key, why_this_pitch: PITCHES[key].angle, facts: FACTS, it_is_about: insight || '', website_says: quotes.length ? quotes : 'Nothing was kept.', previous_emails: emailsOf(b, p.id).filter(e => e.status === 'sent' && e.body).map(e => hideDetails(`${e.subject}\n\n${e.body}`)) };
+    return { fields, facts: forClaude(b, p.id, facts), rules: LETTER, customerId, leadKey: null, agent: m.agent, runId: m.agent_run };
   }
-  const before = (e) => { const { fields } = fieldsOf(b, e); return fields ? hideDetails(`${fields.subject}\n\n${fields.body}`) : null; }; // one that holds a name we can't take out is not shown
   const put = (m, { subject, body }, d) => b.db.prepare(`UPDATE prospect_emails SET subject=?, body=?, claude_json=?, edited=?, agent=?, agent_run=? WHERE id=?`).run(named(b, m.prospect_id, subject), named(b, m.prospect_id, body), d.claude_json, d.edited, d.agent, d.agent_run, m.id);
 
   // A person puts the earlier text back, or takes that back. What it rests on, who wrote it and whether a person changed it come back with it

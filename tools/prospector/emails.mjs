@@ -95,7 +95,7 @@ export function saveClaudeDraft(O, p, number, { subject, body }, claude, task = 
 }
 export function claudeOf(O, m) { // for the person approving
   if (!m.claude_json) return null; const { pitch, insight, quotes, why, critique, versions } = JSON.parse(m.claude_json); if (!insight && !why) return null; // a person's own email, written again: it rests on nothing
-  return { pitch, insight, quotes, why, critique, versions: versions.map(v => ({ subject: named(O, m.prospect_id, v.subject), body: named(O, m.prospect_id, v.body) })) };
+  const say = (v) => named(O, m.prospect_id, v ?? ''); return { pitch, insight: say(insight), quotes: quotes?.map(say), why: say(why), critique: say(critique), versions: versions.map(v => ({ subject: named(O, m.prospect_id, v.subject), body: named(O, m.prospect_id, v.body) })) };
 }
 export function saveEmail(O, id, b, user) {
   const m = mail(O, id); if (!m) return GONE; if (m.status !== 'draft') return { error: 'Take the email back to drafts to change it.' };
