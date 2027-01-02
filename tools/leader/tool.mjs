@@ -2,6 +2,7 @@
 import * as backlinks from './backlinks.mjs';
 import { changes, workOf } from './db.mjs';
 import * as finds from './finds.mjs';
+import { planState, results, work } from './plan.mjs';
 import * as scores from './scores.mjs';
 import * as searches from './searches.mjs';
 import * as sites from './sites.mjs';
@@ -40,6 +41,7 @@ export default {
         team('POST', '/searches', ({ user, body }) => searches.find(b, body, user)),
         team('POST', '/searches/:id/start', ({ params }) => searches.start(b, params.id)),
         team('POST', '/searches/:id/stop', ({ params }) => searches.stop(b, params.id)),
+        owner('GET', '/plan', async () => { await searches.dockerUp(b); return planState(b); }),
         team('GET', '/repeats', () => searches.repeats(b)),
         team('POST', '/repeats', ({ body }) => searches.addRepeat(b, body)),
         team('POST', '/repeats/:id/on', ({ params, body }) => searches.switchRepeat(b, params.id, body.on === true)),
@@ -52,9 +54,10 @@ export default {
         owner('POST', '/backlinks/look', () => backlinks.lookNow(b)),
         owner('POST', '/backlinks/clear', ({ user }) => backlinks.clearAll(b, user)),
       ],
-      jobs: [{ name: 'start searches that wait', every: 15_000, run: () => searches.carryOn(b) }, { name: 'repeat searches', every: 60_000, run: () => searches.runDue(b) },
+      jobs: [{ name: 'start searches that wait', every: 15_000, run: () => searches.carryOn(b) }, { name: 'repeat searches', every: 60_000, run: () => searches.runDue(b) }, { name: 'search for the plan', every: 60_000, run: () => work(b) },
         { name: 'open the websites Mailer needs next', every: 3600_000, run: () => sites.look(b) }, { name: 'score all finds once a day', every: 3600_000, run: () => scores.nightly(b) }],
       claude: [],
+      agent: { job: 'Runs the searches of your plan. You decide what to keep', kinds: [], results: (when) => results(b, when), doing: () => { const x = planState(b); return { working: x.why === 'working', line: x.said }; } }, // only code: the job above
     };
   },
 };

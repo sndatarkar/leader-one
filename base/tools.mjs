@@ -27,7 +27,7 @@ const ORDER = ['manager', 'leader', 'prospector', 'poster', 'listener', 'mailer'
 const GROUPS = ['lead', 'find', 'talk', 'sell', 'keep'], ACCESS = ['team', 'owner', 'named'], NEEDS = ['mailbox', 'docker', 'chrome', 'papertrail', 'x'], METHODS = ['GET', 'POST', 'DELETE'];
 const TAKEN = ['base', 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset', CHECKER]; // ids in use, and addresses that server.mjs answers
 const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'off', 'start'], PARTS = ['today', 'note', 'running', 'history', 'health', 'evening', 'routes', 'jobs', 'claude', 'agent'];
-const AGENT = ['job', 'kinds', 'runs', 'drafts', 'results', 'rewrite', 'rehearse', 'earn'], KIND = ['id', 'says', 'most', 'list', 'uses', 'saves', 'web', 'drafts', 'lane', 'hours', 'gather', 'limit', 'asks', 'about', 'work'];
+const AGENT = ['job', 'kinds', 'runs', 'drafts', 'results', 'rewrite', 'rehearse', 'earn', 'doing'], KIND = ['id', 'says', 'most', 'list', 'uses', 'saves', 'web', 'drafts', 'lane', 'hours', 'gather', 'limit', 'asks', 'about', 'work'];
 const text = (s) => typeof s === 'string' && s.trim() !== '', fn = (f) => typeof f === 'function', words = (a) => Array.isArray(a) && a.every(text), object = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const BASE = OLD.find(t => t.id === 'base');
 const reason = (e) => { try { return String(e?.message || e || '').slice(0, 300) || 'unknown problem'; } catch { return 'unknown problem'; } }; // a tool can throw anything
@@ -77,7 +77,7 @@ function checkAgent(a, names, id) {
   if (a.runs !== undefined && !(Number.isInteger(a.runs) && a.runs >= 1 && a.runs <= 30)) return 'runs of its agent must be a whole number from 1 to 30';
   if (!Array.isArray(a.kinds)) return 'the kinds of work of its agent must be a list, empty for one that is only code';
   for (const [k, parts] of [['drafts', ['unchecked', 'read', 'wrong']], ['rewrite', ['read', 'save']]]) if (a[k] !== undefined && !(object(a[k]) && Object.keys(a[k]).every(x => parts.includes(x) || (k === 'rewrite' && (x === 'asks' ? typeof a[k].asks === 'boolean' : ['may', 'hear'].includes(x) && fn(a[k][x])))) && parts.every(x => fn(a[k][x])))) return `${k} of its agent needs the functions ${parts.join(', ')}, and nothing else`;
-  for (const k of ['results', 'rehearse']) if (a[k] !== undefined && !fn(a[k])) return `${k} of its agent must be a function`;
+  if (a.doing !== undefined && a.kinds.length) return 'doing of its agent is only for one that is only code'; for (const k of ['results', 'rehearse', 'doing']) if (a[k] !== undefined && !fn(a[k])) return `${k} of its agent must be a function`;
   if (a.earn !== undefined && !(words(a.earn) && a.earn.every(x => a.kinds.some(k => k?.id === x)))) return 'earn of its agent must be a list of ids of its kinds of work'; const actions = (o) => object(o) && Object.values(o).every(fn);
   for (const k of a.kinds) {
     if (!object(k) || !text(k.id) || !/^[a-z][a-z0-9-]*$/.test(k.id)) return 'each kind of work of its agent needs an id';
@@ -131,7 +131,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   const all = found.map(f => ({ ...f, parts: null })); for (const f of found) if (f.tool?.access === 'named') NAMED.add(f.id);
   base.today = today; base.evening = evening;
   Object.assign(base.agents, { results: (when) => results(base, agentsNow(), when), mayWork: (tool) => agents.mayWork(tool), waits: (tool, draft) => agents.commentWaits(tool, draft) });
-  base.health = () => health(base, all.map(t => ({ id: t.id, name: t.name, why: t.why, on: isOn(t.id), needs: t.tool?.needs ?? [], parts: parts(t) })), base.owner.person(), () => agents.health());
+  base.health = (user = base.owner.person()) => health(base, all.filter(t => t.tool?.access !== 'named' || (user && mayOpen(db, user, t.tool))).map(t => ({ id: t.id, name: t.name, why: t.why, on: isOn(t.id), needs: t.tool?.needs ?? [], parts: parts(t) })), user, () => agents.health(user)); // for the owner who gets the messages, or for the one who looks
   const broken = (t, why) => { t.why = why; t.parts = null; log(`${t.name} couldn't start: ${why}`); return null; };
 
   // Work a tool began in the database and never finished. Left open, everything saved after it by anyone would be lost

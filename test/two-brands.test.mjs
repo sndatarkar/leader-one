@@ -14,6 +14,7 @@ import { decide } from '../tools/prospector/review.mjs';
 import { MEET, RAJ } from './helpers/base.mjs';
 import { mailOffice, MONDAY } from './helpers/mail.mjs';
 import { makeDb } from './helpers/outreach.mjs';
+import { onPage } from './helpers/prospects.mjs';
 
 const { found } = await allTools(), MIN = 60_000, DAY = 86_400_000, WHO = 'me@sample-coach.example';
 const meetBox = () => { const m = { ready: true, domain: 'meet.example', address: 'asha@meet.example', out: [], inbox: [], async send(x) { m.out.push(x); }, async findSent(id) { return m.out.some(x => x.messageId === id); },
@@ -22,7 +23,7 @@ function office() {
   const meet = meetBox(), w = mailOffice({ only: found, outside: { meetMailer: meet, checksOff: true, reader: { read: async () => ({ ok: false }) } } });
   w.O.setSetting('prospectSending', { live: true }); w.O.setSetting('prospectInbox', { lastOkAt: MONDAY }); w.O.setSetting('prospects', { ...w.O.getSetting('prospects', {}), senderName: 'Olive', business: 'Sample Meet', address: '2 Sample Road, Nagpur', testAddress: 'owner@meet.example' });
   const ask = (tool, who) => async (p, body = {}) => { const r = await w.tools.answer(who, 'POST', new URL(`http://localhost/api/${tool}${p}`), async () => JSON.stringify(body)); return { code: r?.code ?? 404, ...r?.data }; };
-  const post = ask('prospector', w.ravi), mailer = ask('mailer', w.gita), get = async (p) => (await w.tools.answer(w.ravi, 'GET', new URL('http://localhost/api/prospector' + p), async () => '{}')).data;
+  const raw = ask('prospector', w.ravi), post = (p, body) => raw(p, { ...onPage(w.db, p), ...body }), mailer = ask('mailer', w.gita), get = async (p) => (await w.tools.answer(w.ravi, 'GET', new URL('http://localhost/api/prospector' + p), async () => '{}')).data;
   const written = async (yes) => {
     const id = w.prospect('sample-coach.example'), t = (await get('/settings')).templates.find(x => x.number === 1); await post(`/people/${id}/draft`, { template: t.id }); const e = (await get(`/people/${id}`)).sequence.open_id;
     await post(`/emails/${e}/save`, { subject: 'Your bookings', body: 'Hello Asha,\n\nI saw your page.' }); if (yes) assert.ok(!(await post(`/emails/${e}/approve`)).error); return { id, e };

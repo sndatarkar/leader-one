@@ -353,6 +353,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - **A person sees a question** in Today, in "Start the day" and in the Manager's control room, with the name and, when it is about a draft, its words as they stand. Who may open the tool of that draft and see the customer may answer, also when the checker asks. A question about words that are gone isn't shown. In `tools.today()` it is a job of the type `ask`, so Today, the briefing, the menu and Reminder count the same.
 - **A question that was asked twice** can be put away by whoever may answer it. The agent goes on leaving that thing alone until it is done.
 - **Errors go through `hidePeople` too,** whatever action gives them.
+- **Prospector's agent doesn't get the first name that a person saved.** `{{first_name}}` stands in its place. Surnames nobody saved, names in another script and the website's own address can still name them.
 - **The notebook** stands in what the run is told: the page of the brand and the agent's own, from the owner. The checker doesn't get it.
 - Without `AGENT_RUN` (an empty one is a run that is over) the connection works as before, except that lists leave out what an agent holds now, and a save for it is refused.
 - **A run ends** when Claude is done or fails, after 15 minutes, when a person stops or pauses it, when its agent or tool is switched off, or when the app closes. A run older than 15 minutes counts as over before anyone wrote that down, for when the PC slept.

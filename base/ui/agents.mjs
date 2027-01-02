@@ -16,30 +16,30 @@ export const workLine = (r, now) => `${r.things} ${r.says ?? (r.things === 1 ? '
 export function stateLine(a, now) {
   const at = (ts) => when(ts, 'at', now).replace('Tomorrow', 'tomorrow');
   switch (a.state) {
-    case 'working': return ['Edit', `Working: ${workLine(a, now)}`, 'ok'];
+    case 'working': return ['Edit', a.line ?? `Working: ${workLine(a, now)}`, 'ok'];
     case 'off': return ['Close', 'Off'];
     case 'needs you': { const [what, fix] = needs(a.why); return ['Warning', `Needs you: ${what} ${fix} Then press Look again.`, 'late']; }
     case 'paused': return a.why === 'Paused by hand.' ? ['Lock', 'Paused. Nothing starts until you resume it.'] : ['Warning', `Paused. ${a.why} Press Resume to try again.`, 'late'];
     case 'restart needed': return ['Warning', 'The app was updated. Close its window and start it again.', 'warn'];
     case 'resting': return ['Time', a.why === 'offline' ? `No connection. Tries again at ${at(a.until)}` : a.why === 'plan-limit' ? `The limit of your Claude plan is reached. Looks again at ${at(a.until)}`
       : a.why === 'agent-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} runs` : a.why === 'day-limit' ? `Resting until tomorrow: all agents together had their ${a.of} runs` : a.why === 'draft-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} drafts` : `Resting until ${at(a.until)}`];
-    default: return a.waiting ? ['Time', `Starts soon: ${a.waiting} ${a.waiting === 1 ? 'thing waits' : 'things wait'}`] : ['Done', 'Nothing to do'];
+    default: return a.line ? ['Time', a.line] : a.waiting ? ['Time', `Starts soon: ${a.waiting} ${a.waiting === 1 ? 'thing waits' : 'things wait'}`] : ['Done', 'Nothing to do'];
   }
 }
 function buttons(a) {
   const one = (text, act, kind) => btn(text, { a: act, v: a.tool, kind, more: `aria-label="${esc(`${text}: ${a.name}`)}"` }), pause = one('Pause', 'pause');
-  if (a.state === 'off') return ''; if (a.state === 'working') return one('Stop', 'stop') + pause;
+  if (a.state === 'off') return ''; if (a.code && a.state !== 'paused') return pause; if (a.state === 'working') return one('Stop', 'stop') + pause;
   if (a.state === 'needs you') return one('Look again', 'look-again', 'go'); if (a.state === 'paused') return one('Resume', 'resume', 'go');
   return (a.state === 'nothing to do' || ['hours', 'offline'].includes(a.why) ? one('Run now', 'run') : '') + pause;
 }
 export function topHtml(a, now) {
   const [pic, text, kind = ''] = stateLine(a, now);
-  return `${mod(a.tool, 32, a.state !== 'working')}<div class="g"><h3 tabindex="-1">${esc(a.name)}</h3><p class="ag-now ${kind}">${icon(pic)}<span>${esc(text)}</span></p><p class="s">${esc(a.job)}</p>${a.state === 'off' ? '' : `<p class="s n">${a.runs} of ${a.most} ${a.most === 1 ? 'run' : 'runs'} today</p>`}`
-    + `${a.state === 'working' ? '<p class="s">Stop ends this run, and what it held waits until tomorrow. Other waiting work may still start. Pause holds everything.</p>' : ''}<div class="fl">${buttons(a)}</div></div><label class="tog"><input type="checkbox" role="switch" data-a="switch" data-v="${esc(a.tool)}" aria-label="${esc(`${a.name}'s agent`)}"${a.state === 'off' ? '' : ' checked'}></label>`;
+  return `${mod(a.tool, 32, a.state !== 'working')}<div class="g"><h3 tabindex="-1">${esc(a.name)}</h3><p class="ag-now ${kind}">${icon(pic)}<span>${esc(text)}</span></p><p class="s">${esc(a.job)}</p>${a.state === 'off' || a.code ? '' : `<p class="s n">${a.runs} of ${a.most} ${a.most === 1 ? 'run' : 'runs'} today</p>`}`
+    + `${a.state === 'working' && !a.code ? '<p class="s">Stop ends this run, and what it held waits until tomorrow. Other waiting work may still start. Pause holds everything.</p>' : ''}<div class="fl">${buttons(a)}</div></div><label class="tog"><input type="checkbox" role="switch" data-a="switch" data-v="${esc(a.tool)}" aria-label="${esc(`${a.name}'s agent`)}"${a.state === 'off' ? '' : ' checked'}></label>`;
 }
 const MODELS = [['sonnet', 'Sonnet, uses less of your plan'], ['opus', 'Opus, thinks longer and uses more']];
 export const formHtml = (a) => `<form novalidate data-form="${esc(a.tool)}">${field({ id: `runs-${a.tool}`, label: 'Runs a day', type: 'number', value: a.most, help: 'From 1 to 30. One run does a few things and uses a part of your Claude plan.', more: 'min="1" max="30" step="1" inputmode="numeric"' })}${field({ id: `model-${a.tool}`, label: 'Claude model', value: a.model, options: MODELS })}${field({ id: `rules-${a.tool}`, label: 'Extra rules', type: 'textarea', value: a.rules, help: 'In your own words, such as "Be short". They are added to the rules of the tool. Phone numbers and email addresses are taken out.', more: 'maxlength="2000" rows="4"' })}<button type="submit" class="btn">Save</button></form>`;
-export const agentHtml = (a, now) => `<section class="ag" style="${own(a.tool)}"><div class="ag-top" data-top="${esc(a.tool)}">${topHtml(a, now)}</div>${a.found ? `<details class="ag-see"><summary>What it found, and what people did</summary><div data-found="${esc(a.tool)}"></div></details>` : ''}<details><summary>How it works<span class="sr">: ${esc(a.name)}</span></summary>${formHtml(a)}</details></section>`;
+export const agentHtml = (a, now) => `<section class="ag" style="${own(a.tool)}"><div class="ag-top" data-top="${esc(a.tool)}">${topHtml(a, now)}</div>${a.found ? `<details class="ag-see"><summary>What it found, and what people did</summary><div data-found="${esc(a.tool)}"></div></details>` : ''}${a.code ? '' : `<details><summary>How it works<span class="sr">: ${esc(a.name)}</span></summary>${formHtml(a)}</details>`}</section>`;
 export const mayPause = (agents) => agents.some(a => !['off', 'paused'].includes(a.state));
 const INTRO = 'They start by themselves when there is work. They write, and never call, send or approve. Pause holds an agent until you resume it.';
 
@@ -108,7 +108,7 @@ export async function show(box, ctx) {
     const draw = first || !same(r); data = r; if (draw) box.innerHTML = cards(); update();
   }
   async function send(path, body, said) { const r = await ctx.api(`agents/${path}`, body); toast(r.error || said || r.said); if (!r.error) await look(); return r; }
-  const turnOn = (a) => ask({ title: `Turn on ${a.name}'s agent?`, yes: 'Turn on',
+  const turnOn = async (a) => a.code ? send(`${a.tool}/on`, { on: true }, `${a.name}'s agent is on`) : ask({ title: `Turn on ${a.name}'s agent?`, yes: 'Turn on',
     body: `<p>Open your Claude account and look under usage. Extra paid use must be off, or an agent could cost money.</p><p><a class="lnk" href="https://claude.ai/settings/usage" target="_blank" rel="noopener noreferrer">Open my Claude account</a></p><label class="ck"><input type="checkbox" id="paid-off"><span>Extra paid use is off</span></label>`,
     onYes: async (form) => { if (!form.querySelector('#paid-off').checked) return 'Look at your Claude account first, then tick the box.'; const r = await ctx.api(`agents/${a.tool}/on`, { on: true, paidOff: true }); if (r.error) return r.error; toast(`${a.name}'s agent is on`); form.closest('dialog')?.addEventListener('close', () => box.querySelector(`[data-a="switch"][data-v="${a.tool}"]`)?.focus(), { once: true }); await look(); } }); // the switch was drawn again meanwhile, so the closing window can't give the focus back to it
   box.onclick = async (e) => {

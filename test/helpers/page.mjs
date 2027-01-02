@@ -33,11 +33,11 @@ export async function openPage(url, { cookie, width = 1366, height = 768, moving
     // the value of an expression in the page
     async run(js) { const r = await send('Runtime.evaluate', { expression: js, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; },
     async until(js, what = js) { for (let i = 0; i < 400; i++) { if (await page.run(js).catch(() => false)) return; await new Promise(r => setTimeout(r, 25)); } throw new Error(`never came: ${what}\n${await page.run('location.pathname + "\\n" + document.body.innerText.slice(0, 600)').catch(() => '')}\n${errors.join('\n')}`); },
-    // a real click in the middle of the first one that shows
-    async click(css) {
+    // a real click in the middle of the first one that shows. hold: what is waited for between press and release
+    async click(css, hold) {
       const at = await page.run(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(css)})].find(x => x.checkVisibility({ visibilityProperty: true })); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       if (!at) throw new Error(`nothing to click: ${css}`);
-      for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 });
+      for (const type of ['mousePressed', 'mouseReleased']) { await send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 }); if (type === 'mousePressed') await hold?.(); }
     },
     // Enter with its text, which presses the button the keyboard is on
     async enter() { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r' }) }); },

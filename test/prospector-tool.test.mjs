@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { allTools } from '../base/tools.mjs';
 import tool from '../tools/prospector/tool.mjs';
 import { mailOffice, MONDAY } from './helpers/mail.mjs';
+import { onPage } from './helpers/prospects.mjs';
 
 const { found } = await allTools(), MIN = 60_000, TABLES = ['prospects', 'prospect_emails', 'prospect_replies', 'prospect_outbox', 'prospect_contacts', 'customers', 'customer_brands', 'customer_contacts', 'next_actions'];
 const meetBox = () => { const m = { ready: true, domain: 'meet.example', address: 'asha@meet.example', out: [], errors: [], inbox: [], async send(x) { const e = m.errors.shift(); if (e) throw Object.assign(new Error('x'), e); m.out.push(x); }, async findSent(id) { return m.out.some(x => x.messageId === id); },
@@ -12,7 +13,7 @@ function office({ live = true, only = found } = {}) {
   const meet = meetBox(), w = mailOffice({ only, outside: { meetMailer: meet, checksOff: true, reader: { read: async () => ({ ok: false }) } } });
   w.O.setSetting('prospectSending', { live }); w.O.setSetting('prospectInbox', { lastOkAt: MONDAY }); w.O.setSetting('prospects', { ...w.O.getSetting('prospects', {}), senderName: 'Olive', business: 'Sample Meet', address: '2 Sample Road, Nagpur', testAddress: 'owner@meet.example' });
   const ask = async (as, method, p, body = {}) => { const r = await w.tools.answer(as, method, new URL('http://localhost/api/prospector' + p), async () => JSON.stringify(body)); return { code: r?.code ?? 404, ...r?.data }; };
-  const get = (p, as = w.ravi) => ask(as, 'GET', p), post = (p, body, as = w.ravi) => ask(as, 'POST', p, body), all = () => JSON.stringify(TABLES.map(t => w.db.prepare(`SELECT * FROM ${t}`).all()));
+  const get = (p, as = w.ravi) => ask(as, 'GET', p), post = (p, body, as = w.ravi) => ask(as, 'POST', p, { ...onPage(w.db, p), ...body }), all = () => JSON.stringify(TABLES.map(t => w.db.prepare(`SELECT * FROM ${t}`).all()));
   // a person who fits, with a written email in the state asked for
   const written = async (site = 'sample-coach.example', upTo = 'draft') => {
     const id = w.prospect(site), t = (await get('/settings')).templates.find(x => x.number === 1), d = await post(`/people/${id}/draft`, { template: t.id }); if (d.error) throw new Error(d.error); const e = (await get(`/people/${id}`)).sequence.open_id;

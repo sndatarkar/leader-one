@@ -156,3 +156,14 @@ test('a draft being typed is saved before the next thing happens', async () => {
   assert.equal(S.typed[7].mail, undefined);
   assert.equal(d.emails[0].subject, 'Sample new');
 });
+
+test('in "Start the day" nothing takes the person away: not an approval, a template, sending or "sent". Elsewhere an approval opens the person, to send it', async () => {
+  const open = async (here, d, press1) => {
+    const sent = [], gone = [], box = fakeEl({ '#pr-tpl': { value: '1' } }), el = { ...fakeEl(), children: [{}, box] }, ctx = { ...fakeCtx(d, sent), here: () => here, go: at => gone.push(at), instead: at => { gone.push(at); return () => {}; } }, api = ctx.api;
+    ctx.api = async (path, body) => (path.endsWith('emails?tab=now') ? { rows: [{ id: 7, state: 'draft' }] } : api(path, body)); S.stay = null; S.step = {}; await work(el, { id: 'drafts', title: '1 email to read' }, ctx); await press(box, press1); box.isConnected = false; return { sent: sent.filter(x => x[0].startsWith('/api/prospector/') && !/preview$/.test(x[0])).map(x => x[0].split('/').pop()), gone };
+  };
+  const day = { page: 'today', sub: 'start/drafts' }, ready = fits(email({ status: 'approved' })), copied = fits(email({ status: 'approved', copied_at: 1 }));
+  for (const here of [day, { page: 'today', sub: 'start' }]) { assert.deepEqual(await open(here, fits(email()), 'approve'), { sent: ['approve'], gone: [] }); assert.equal(S.stay, null); }
+  for (const [d, a] of [[fits(email()), 'draft'], [ready, 'send'], [copied, 'sent'], [ready, 'back']]) assert.deepEqual(await open(day, d, a), { sent: [a], gone: [] }, a);
+  for (const here of [{ page: 'today', sub: 'drafts' }, { page: 'prospector', sub: 'drafts' }, { page: 'today', sub: 'started' }]) assert.deepEqual((await open(here, fits(email()), 'approve')).gone, ['/prospector/site-7']); S.stay = null;
+});

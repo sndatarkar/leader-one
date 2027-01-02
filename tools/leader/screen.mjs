@@ -358,6 +358,13 @@ async function findPage(el, ctx) {
 }
 
 // ---------- searches and repeats ----------
+// What Leader's agent does for the plan, or why nothing goes on. agent: its state as /api/base/agents gives it, asked only when it may not work
+const PLAN = { plan: 'No plan', done: 'The plan had all its searches', left: 'All areas of the plan were searched', docker: 'Docker is closed', day: 'Enough for the plan today', busy: 'The plan waits for another search', working: 'Searching for the plan', soon: 'The next search of the plan starts soon', practice: 'This is the practice app' };
+export function planHtml(P, x, agent, now, manager = true) {
+  const rests = agent?.why === 'hours' && agent.until, title = x.why !== 'held' ? PLAN[x.why] ?? 'The plan' : agent?.state === 'off' ? "Leader's agent is off" : agent?.state === 'paused' ? "Leader's agent is paused" : rests ? `Leader's agent rests until ${P.when(agent.until, 'at', now).replace('Tomorrow', 'tomorrow')}` : "Leader's agent doesn't work now";
+  const said = x.why === 'held' && x.next ? `Next: ${x.next.kinds.join(' and ')} in ${x.next.area}, ${x.next.city}.` : x.said.replace(/^Docker is closed\. /, ''), button = x.why === 'held' && !rests ? P.btn('Open Agents', { href: '/settings/agents' }) : manager && ['plan', 'done', 'left'].includes(x.why) ? P.btn('Open the plan', { href: '/manager/plan' }) : '';
+  return `<h3>From the plan</h3>${P.msg(x.why === 'docker' ? 'warn' : '', title, said, button)}${x.of ? `<p class="s" style="margin-top:8px">${num(x.started)} of ${num(x.of)} searches of this plan started. What they find stands under New to check. You decide what to keep.</p>` : ''}<h3>All searches</h3>`;
+}
 export function searchesHtml(P, rows, open) {
   const { esc, btn } = P;
   if (!rows.length) return '<p class="s">No searches yet.</p>';
@@ -365,7 +372,7 @@ export function searchesHtml(P, rows, open) {
     const name = [s.name, s.city].filter(Boolean).join(', '), about = w => `aria-label="${esc(w)} ${esc(name)}"`, go = !busyState(s.state) && s.done < s.total;
     const acts = [busyState(s.state) && s.state !== 'stopping' ? btn('Stop', { a: 'stop', v: s.id, more: about('Stop') }) : '', go ? btn(s.done ? 'Carry on' : 'Start', { a: 'start', v: s.id, more: about(s.done ? 'Carry on' : 'Start') }) : '',
       btn(open?.id === s.id ? 'Close' : 'Open', { a: 'search', v: s.id, more: `${about(open?.id === s.id ? 'Close' : 'Open')} aria-expanded="${open?.id === s.id}"` }), btn('Show its finds', { a: 'finds', v: s.id, more: about('Show the finds of') })].join('');
-    return `<div class="paper" style="margin-bottom:10px;max-width:none"><p><b>${esc(name)}</b></p><p>${P.chip(stateWord(s.state), s.state === 'done' ? 'ok' : s.state === 'failed' ? 'late' : s.state === 'docker' ? 'warn' : '')}</p><progress max="${Number(s.total) || 1}" value="${Number(s.done) || 0}" aria-label="${esc(name)}: searches done"></progress><p>${esc(searchLine(s))}</p><p class="s">${esc(foundLine(s))}${s.startedAt ? `. Started ${when(P, s.startedAt)}` : ''}</p><div class="fl" style="margin-top:8px">${acts}</div>${open?.id === s.id ? searchHtml(P, open) : ''}</div>`;
+    return `<div class="paper" style="margin-bottom:10px;max-width:none"><p><b>${esc(name)}</b></p><p>${s.plan ? `${P.chip('From the plan', '', 'Date')} ` : ''}${P.chip(stateWord(s.state), s.state === 'done' ? 'ok' : s.state === 'failed' ? 'late' : s.state === 'docker' ? 'warn' : '')}</p><progress max="${Number(s.total) || 1}" value="${Number(s.done) || 0}" aria-label="${esc(name)}: searches done"></progress><p>${esc(searchLine(s))}</p><p class="s">${esc(foundLine(s))}${s.startedAt ? `. Started ${when(P, s.startedAt)}` : ''}</p><div class="fl" style="margin-top:8px">${acts}</div>${open?.id === s.id ? searchHtml(P, open) : ''}</div>`;
   }).join('');
 }
 export function searchHtml(P, s) {
@@ -383,7 +390,7 @@ export function repeatsHtml(P, rows) {
 
 async function searchesPage(el, ctx) {
   const P = ctx.parts, { btn, field } = P, k = S.contacts;
-  el.innerHTML = `<div class="po ld"><div id="ld-docker" role="status"></div><div id="ld-list"></div>
+  el.innerHTML = `<div class="po ld"><div id="ld-docker" role="status"></div>${ctx.owner ? '<div id="ld-plan" class="po" role="status"></div>' : ''}<div id="ld-list"></div>
 <h3>Look for missing contact details</h3><p class="s">Visits the websites of finds with no email yet and checks again.</p>
 <form novalidate data-f="contacts"><div class="fr">${field({ id: 'ld-c-grade', label: 'Grade', value: k.grade ?? '', options: [['', 'Any'], ...GRADES.map(g => [g, g])] })}${field({ id: 'ld-c-priority', label: 'Priority', value: k.priority ?? '', options: any('Any', PRIO) })}${field({ id: 'ld-c-limit', label: 'How many, up to 500', type: 'number', value: k.limit ?? 100, more: 'min="1" max="500"' })}</div><div class="fl">${btn('Find contact details')}</div></form><p role="status" id="ld-work"></p>
 <h3>Repeats</h3><p class="s">A repeat runs while the app is running.</p><div id="ld-repeats"></div><details data-d="add"><summary>Add a repeat</summary><div id="ld-add"></div></details></div>`;
@@ -391,11 +398,13 @@ async function searchesPage(el, ctx) {
   let rows = [], open = null, repeats = [];
 
   const load = poll(el, async () => {
-    const [s, w, one] = await Promise.all([ctx.api(API + 'searches'), ctx.api(API + 'work'), S.search ? ctx.api(`${API}searches/${encodeURIComponent(S.search)}`) : null]);
+    const [s, w, one, plan] = await Promise.all([ctx.api(API + 'searches'), ctx.api(API + 'work'), S.search ? ctx.api(`${API}searches/${encodeURIComponent(S.search)}`) : null, ctx.owner ? ctx.api(API + 'plan') : null]);
+    const agent = plan?.why === 'held' ? (await ctx.api('/api/base/agents')).agents?.find(a => a.tool === 'leader') : null;
     if (!el.isConnected) return false;
     if (s.error) { swap(q('#ld-list'), P.wrong(s.error)); return false; }
     rows = s.rows; open = one && !one.error ? one : null;
-    swap(q('#ld-docker'), s.docker === false ? P.msg('warn', 'Docker is not running.', 'Open Docker Desktop, then the search starts by itself.') : '');
+    if (plan && !plan.error) swap(q('#ld-plan'), planHtml(P, plan, agent, Date.now(), ctx.tools.some(t => t.id === 'manager' && t.on)));
+    swap(q('#ld-docker'), s.docker === false && plan?.why !== 'docker' ? P.msg('warn', 'Docker is not running.', 'Open Docker Desktop, then the search starts by itself.') : '');
     swap(q('#ld-list'), searchesHtml(P, rows, open));
     q('#ld-work').textContent = workLine('contacts', w.contacts);
     return rows.some(x => busyState(x.state)) || !!w.contacts?.on;

@@ -84,7 +84,7 @@ function menu() {
   app.classList.toggle('fold', folded);
   app.classList.toggle('menu', open);
   const key = keyOf(document.activeElement), top = nav.querySelector('.mid')?.scrollTop ?? 0;
-  flip(nav, () => { nav.innerHTML = menuHtml(s); });
+  const html = menuHtml(s); if (nav.was !== html) flip(nav, () => { nav.innerHTML = nav.was = html; }); // the same menu drawn again would swallow a click that has just begun
   $('#bar').innerHTML = barHtml(s);
   nav.querySelector('.mid').scrollTop = top;
   if (key && document.activeElement === document.body) app.querySelector(`#menu ${key}, #bar ${key}`)?.focus({ preventScroll: true });

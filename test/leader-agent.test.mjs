@@ -18,6 +18,7 @@ const planOf = (...lines) => ({ id: 7, brandId: RAJ, from: 0, to: 1, lowestScore
 const office = ({ up = true } = {}) => {
   const w = makeOffice(), docker = { up }, asked = [], open = [];
   const b = makeBase(w.O, w.clock.now, { web: { fetchText: async () => null, fetchStatus: async () => 0 }, google: { ready: async () => docker.up, runCell: (cell) => new Promise((ok, no) => { asked.push(`${cell.query} in ${cell.area}`); open.push({ ok, no }); }) } });
+  Object.assign(b.agents, { mayWork: () => true, planNow: () => ({ id: 7 }) }); // the plan of planOf() is in force, and the agent is on. test/leader-agent-work.test.mjs has the real ones
   const until = async (fn) => { for (let i = 0; i < 500; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 2)); } throw new Error('timed out'); };
   const answer = async (leads = []) => { await until(() => open.length); const o = open.shift(); leads instanceof Error ? o.no(leads) : o.ok(leads); await new Promise(r => setTimeout(r, 5)); };
   const idle = () => until(() => !stateOf(b).running.size), finish = async () => { while (stateOf(b).running.size) { await until(() => open.length || !stateOf(b).running.size); if (open.length) await answer(); } };
@@ -158,7 +159,7 @@ test('a person is first in the queue, and a repeat is not held up by a plan that
 
 test('an area that a person stopped is not started again for this plan', async () => {
   const w = office(), plan = planOf(line({ searches: 9 })), p = await searchForPlan(w.b, plan); stop(w.b, p.id); await w.answer(); await w.idle(); assert.equal(await w.state(p.id), 'stopped');
-  const r = await searchForPlan(w.b, plan); assert.equal(r.area, 'Demo Park'); await w.finish(); w.clock.add(DAY); assert.equal(nextSearch(w.b, plan).why, 'left'); assert.deepEqual(nextSearch(w.b, { ...plan, id: 8 }).kinds, ['Yoga'], 'another plan may');
+  const r = await searchForPlan(w.b, plan); assert.equal(r.area, 'Demo Park'); await w.finish(); w.clock.add(DAY); assert.equal(nextSearch(w.b, plan).why, 'left'); assert.equal(nextSearch(w.b, { ...plan, id: 8 }).why, 'left', 'nor for the next plan'); w.clock.add(60 * DAY); assert.equal(nextSearch(w.b, { ...plan, id: 8 }).area, 'Sample Nagar', 'after 60 days it may');
 });
 test('nor through another line with the same group and city', async () => {
   const w = office(), plan = planOf(line({ areas: ['Sample Nagar'] }), line({ city: 'sample  CITY', areas: ['SAMPLE nagar', 'Demo Park'] })), p = await searchForPlan(w.b, plan); stop(w.b, p.id); await w.answer(); await w.idle();
