@@ -1,9 +1,11 @@
 // Prospector's tables stand in base/prospector-tables.mjs, because the base follows them too. Here is what happens to its
 // approvals when an old backup is put back, and Undo for one person.
 import { UNDO } from '../../base/email/out.mjs';
-import { one } from '../../base/prospector-tables.mjs';
-export { changes } from '../../base/prospector-tables.mjs';
+import { addColumns } from '../../base/changes.mjs';
+import { changes as first, one } from '../../base/prospector-tables.mjs';
 export { UNDO };
+// agent, agent_run: which agent wrote the words that stand there, and in which run. Empty: a person, a template, Claude in its own app, or nobody knows
+export const changes = [...first, { n: 2, name: 'who wrote an email', up: (db) => addColumns(db, 'prospect_emails', [['agent', 'TEXT'], ['agent_run', 'INTEGER']]) }];
 export const isOff = (b) => b.getSetting('toolsOff', []).includes('prospector');
 
 // An old copy doesn't know what left since. A waiting email is still in its draft. An answer is written nowhere else, so its words stay
@@ -27,7 +29,9 @@ const LATE = { error: "This can't be undone, because it was changed again since,
 // again. The base does the same for the customer. Never for work that deletes someone's details: that is asked about before
 export function undoable(b, user, id, said, work) {
   const p = one(b, id), before = p ? rowsOf(b, p.id) : new Map(); let after;
-  const r = b.undo.around(user, () => { const x = work(); b.customers.fill(); after = p ? rowsOf(b, p.id) : before; return x; }, () => {
+  const r = b.undo.around(user, () => { const x = work(); b.customers.fill(); after = p ? rowsOf(b, p.id) : before;
+    if (!x.error) for (const [k, { t, r }] of before) if (t === 'prospect_emails' && r.status === 'draft' && !after.has(k)) b.agents.close({ tool: 'prospector', ref: `e${r.id}` }); // the email is gone, and so is what was asked about it
+    return x; }, () => {
     const now = rowsOf(b, p.id), diff = (x, y) => Object.keys(x).filter(c => x[c] !== y[c]);
     for (const [k, { r }] of after) if (!before.has(k) ? !now.has(k) || diff(r, now.get(k).r).length : !now.has(k) || diff(before.get(k).r, r).some(c => now.get(k).r[c] !== r[c])) return LATE;
     for (const k of before.keys()) if (!after.has(k) && now.has(k)) return LATE;

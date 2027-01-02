@@ -8,6 +8,7 @@ import { importRows, previewRows } from '../tools/prospector/import.mjs';
 import { decide, detail, forget, history, list } from '../tools/prospector/review.mjs';
 import { mailChecklist, mailState, pauseMail, queueAnswer, queueEmail, resumeMail, settleSend, takeBack, turnLive, turnTest } from '../tools/prospector/send.mjs';
 import { saveSender, senderOf } from '../tools/prospector/settings.mjs';
+import { notNow } from '../tools/prospector/written.mjs';
 
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); return true; };
 
@@ -38,7 +39,7 @@ export function makeProspectRoutes({ b: O, readBody, reader, mailNow }) {
     const queued = (r) => { if (r.ok) mailNow(); return r; };
     const [, kind, id, what] = p.match(/^\/(?:(templates|emails|outbox|replies)\/)?(\d+)\/([a-z-]+)$/) || [];
     const doing = { templates: { save: () => saveTemplate(O, id, b, user), delete: () => deleteTemplate(O, id, user) },
-      emails: { save: () => saveEmail(O, id, b, user), approve: () => approveEmail(O, id, user, t), back: () => backToDraft(O, id, user), copy: () => copyEmail(O, id, user, t), sent: () => markSent(O, id, user, t), send: () => queued(queueEmail(O, id, user, t, b.live)), preview: () => ({ html: letter(O, b.body).html }) },
+      emails: { save: () => notNow(O, id, b.version) ?? saveEmail(O, id, b, user), approve: () => notNow(O, id, b.version, true) ?? approveEmail(O, id, user, t), back: () => backToDraft(O, id, user), copy: () => copyEmail(O, id, user, t), sent: () => markSent(O, id, user, t), send: () => queued(queueEmail(O, id, user, t, b.live)), preview: () => ({ html: letter(O, b.body).html }) },
       outbox: { cancel: () => takeBack(O, id, user), settle: () => (typeof b.sent === 'boolean' ? settleSend(O, id, b.sent, user) : { error: 'Say whether it was sent.' }) }, replies: { label: () => labelReply(O, id, b.label, user, t), answer: () => queued(queueAnswer(O, id, b.body, user, t)) },
       one: { decide: () => decide(O, id, b, user, t), recheck: () => { return recheck(O, id, user, t); }, 'find-email': () => finder.find(id, user), email: () => finder.confirm(id, b.email, user), details: () => saveDetails(O, id, b, user),
         draft: () => draftEmail(O, id, b.template, user, t), reply: () => reply(O, id, b.said, user, t), delete: () => (b.sure === true ? forget(O, id, user, t) : { error: 'Confirm that you want to delete this person.' }) } }[kind || 'one'];
