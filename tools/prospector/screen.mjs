@@ -482,8 +482,8 @@ async function queue(el, job, ctx) {
     S.step[job.id] = { id: rows[n].id, i: n };
     queue(el, job, ctx);
   };
-  // sending is a step of its own, so the person stays open after the approval
-  await openPerson(box, id, ctx, { approved: d => { S.stay = { id: 'site-' + d.id, tool: 'prospector', title: d.website, line: 'Approved' }; ctx.go('/prospector/site-' + d.id); } });
+  // sending is a step of its own, so the person stays open after the approval. Not in "Start the day", where the next thing comes by itself
+  await openPerson(box, id, ctx, { approved: d => { const at = ctx.here(); if (at.page === 'today' && /^start(\/|$)/.test(at.sub)) return; S.stay = { id: 'site-' + d.id, tool: 'prospector', title: d.website, line: 'Approved' }; ctx.go('/prospector/site-' + d.id); } });
 }
 
 export async function work(el, job, ctx) {
