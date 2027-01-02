@@ -41,7 +41,8 @@ function steps(path) {
   for (const s of plain.split(/[\\/]+/)) if (s === '..') out.pop(); else if (s && s !== '.') out.push(s); return out;
 }
 const within = (path, part) => steps(part).every((s, i) => path[i] === s);
-const isFile = (name = '') => /\.(?=\d*[a-z])[a-z\d]{1,5}$/.test(name) && !/\.(?:html?|php|aspx?)$/.test(name);
+// Real endings of files only, because a page may be called /vs/cal.com or /asha.rao. A script has to stay out, so /blog/next.js does too
+const isFile = (name = '') => /\.(?:pdf|jpe?g|png|gif|webp|svg|avif|ico|bmp|tiff?|heic|mp[34]|m4[av]|webm|mov|avi|mkv|wav|og[gv]|aac|flac|woff2?|ttf|otf|eot|zip|rar|7z|t?gz|tar|dmg|exe|msi|apk|css|m?js|map|json|xml|txt|csv|ics|vcf|docx?|xlsx?|pptx?|od[tsp]|rtf|epub|rss|atom|wasm|webmanifest)$/.test(name);
 // The address of a page this brand looks after, without what stands behind ? and #, or null. row: what about(b, brandId) gives. href: a whole address, from anywhere.
 // It is always on the brand's own website, whatever was asked: an address of another brand can't come out of it
 export function pageOf({ website, only, leave }, href) {
@@ -52,20 +53,24 @@ export function pageOf({ website, only, leave }, href) {
 }
 
 // ---------- our own phone and email ----------
-// Digits in Hindi and Marathi too. What may stand between two of them: spaces of every kind, dashes, dots, brackets, and the same as written in a link (%20)
-const digits = (s) => s.replace(/[०-९]/g, d => d.charCodeAt(0) - 0x966).replace(/\D/g, ''), D = '[\\d०-९]', each = (n) => [...n].map(d => `[${d}${String.fromCharCode(0x966 + Number(d))}]`);
-const GAP = '(?:[\\s\\u00ad\\u200b-\\u200f\\u2010-\\u2015\\u202a-\\u202e\\u2060\\u2212()+./-]|%[\\da-f]{2}){0,4}', CODE = '(?<=%[\\da-f]{2})';
+// Digits in Hindi and Marathi, and wide ones (９), count too
+const digits = (s) => s.replace(/[०-९０-９]/g, d => d.charCodeAt(0) - (d < '０' ? 0x966 : 0xff10)).replace(/\D/g, ''), D = '[\\d०-९０-９]', each = (n) => [...n].map(d => `[${d}${String.fromCharCode(0x966 + Number(d), 0xff10 + Number(d))}]`);
+// Between two digits of ours anything but letters, digits, money and a mark may stand, because all ten must follow. In front, where 0 or 91 may belong to something else, only what parts a number. %20: as written in a link
+const GAP = '(?:[^\\p{L}\\p{N}\\p{Sc}\\[\\]@%]|%[\\da-f]{2}){0,40}', SHORT = '(?:[\\s\\p{Cf}\\p{Pd}\\u2212()+＋./]|%[\\da-f]{2}){0,4}', CODE = '(?<=%[\\da-f]{2})';
 // A number without 0, 91 or +91 in front: the form two of them are compared in
-const core = (p) => { const n = digits(p).replace(/^00/, ''); return (n.length >= 12 ? n.replace(/^91/, '') : n).replace(/^0/, ''); };
-const ownPhone = (p) => new RegExp(`(?:(?<!${D})|${CODE})(?:\\((?=[^()]{1,8}\\)))?(?:\\+[( ]{0,2})?${['00', '91', '0'].map(n => `(?:${each(n).join('')}${GAP})?`).join('')}${each(core(p)).join(GAP)}(?!${D}|[\\w.+-]{0,60}@)`, 'gi');
-const ownEmail = (e) => { const [name, host] = sameEmail(e).split('@').map(x => x.replace(/[.+]/g, '\\$&')); return new RegExp(`(?:(?<![\\w.+-])|${CODE})${name}\\s?(?:@|\\[at\\]|\\(at\\)|%40)\\s?${host}(?!\\.?[\\w-])`, 'gi'); };
+const core = (p) => { const n = digits(p).replace(/^0+/, ''); return n.length >= 12 ? n.replace(/^910?/, '') : n; };
+// An address as people write it to hide it from programs: hello [at] one [dot] example, also with spaces and letters nobody sees
+const AIR = '[\\s\\p{Cf}]{0,5}', said = (word) => `[\\[({]\\s?${word}\\s?[\\])}]`, AT = `${AIR}(?:[@＠]|%40|${said('at')})${AIR}`, DOT = `(?:\\p{Cf}?\\.\\p{Cf}?|${AIR}${said('dot')}${AIR})`;
+const address = (e) => sameEmail(e).split('@').map(x => x.replaceAll('+', '\\+').replaceAll('.', DOT)).join(AT) + `(?!${DOT}?[\\w-])`, ownEmail = (e) => new RegExp(`(?:(?<![\\w.+-])|${CODE})${address(e)}`, 'giu');
+// Not when it is the beginning of an email address, unless that one is ours and only stands right behind it. So phones come first
+const ownPhone = (p, emails) => new RegExp(`(?:(?<!${D})|${CODE})(?:\\((?=[^()]{1,8}\\)))?(?:[+＋][( ]{0,2})?${[`${each('0')}{1,2}`, each('91').join(''), each('0')].map(n => `(?:${n}${SHORT})?`).join('')}${each(core(p)).join(GAP)}(?:(?<=\\(${D}{1,8})\\))?(?!${D}|${emails.length ? `(?!${emails.map(address).join('|')})` : ''}[\\w.+-]{0,60}@)`, 'giu');
 const mark = (what, i) => `[our ${what}${i ? ` ${i + 1}` : ''}]`, MARK = /(\[(?:our (?:phone|email)(?: \d{1,2})?|phone|email)\])/;
 // A number of 7 or 8 digits right behind ours, as in "90000 12345 / 2234567". hidePeople knew it by what stood before it. Two years are not one, and two prices behind a space aren't either
 const SEEN = '\\[our phone(?: \\d{1,2})?\\]', SPACE = '[ \\t\\u00a0]', BESIDE = new RegExp(`(${SEEN}${SPACE}*[(/\\u2013-]${SPACE}*)(?!(?:19|20)\\d\\d[ -](?:19|20)\\d\\d)(?:${D}{7,8}|${D}{3,4}[ -]${D}{4})(?!${D})|(${SEEN}${SPACE}+)${D}{7,8}(?!${D})`, 'g');
 // Our own phone and email as marks: [our phone], the second [our phone 2]. Everybody else's are hidden. about: the part "about" of what about() gives, with phones and emails.
 // Marks that are there stay, and what stands between them is looked at piece by piece, because hidePeople takes the word "phone" in a mark for the one before a number
 export function mask(words, own) {
-  const { phones, emails } = own, was = String(words ?? ''); let s = was; emails.forEach((e, i) => { s = s.replace(ownEmail(e), mark('email', i)); }); phones.forEach((p, i) => { s = s.replace(ownPhone(p), mark('phone', i)); });
+  const { phones, emails } = own, was = String(words ?? ''); let s = was; phones.forEach((p, i) => { s = s.replace(ownPhone(p, emails), mark('phone', i)); }); emails.forEach((e, i) => { s = s.replace(ownEmail(e), mark('email', i)); });
   s = s.replace(BESIDE, '$1$2[phone]').split(MARK).map(x => hidePeople(x)).join(''); return s === was ? s : mask(s, own); // until nothing changes, so doing it once more later doesn't either
 }
 // The real ones in place of the marks, as they were typed. A mark we have nothing for stays
@@ -94,17 +99,17 @@ export function saveAbout(b, brandId, body, user) {
     const no = (box, error) => ({ error, box }), typed = isObject(body) ? body.about ?? {} : null; if (!isObject(typed)) return { error: 'Something is missing. Load this page again.' };
     const next = { website: now.website, only: now.only, leave: now.leave, about: { ...now.about } };
     if (body.website != null) { const o = body.website === '' ? { website: '' } : origin(typeof body.website === 'string' ? body.website.trim() : ''); if (o.error) return no('website', o.error); next.website = o.website; }
-    const same = taken(b, now.brandId, next.website); if (same) return same;
+    const moved = next.website !== now.website, same = moved && taken(b, now.brandId, next.website); if (same) return same;
     for (const k of ['only', 'leave']) if (body[k] != null) {
       const list = listOf(body[k]); if (!list || list.some(p => p.length > MOST.part || !/^\/[^\s?#*\\]*$/.test(p))) return no(k, "Write each part as it stands behind the website's address, such as /app."); if (list.length > MOST.parts) return no(k, `Keep to ${MOST.parts} parts.`); next[k] = [...new Set(list)];
     }
     if ((next.only.length ? next.only : ['/']).every(p => next.leave.some(l => within(steps(p), l)))) return no('leave', 'This leaves nothing of the website to look after.');
     for (const [k, name] of Object.entries(TEXTS)) if (typed[k] != null) { if (typeof typed[k] !== 'string') return no(k, `Write ${name} as words.`); next.about[k] = text(typed[k]); if (next.about[k].length > MOST.text) return no(k, 'Use at most 5,000 letters.'); }
     const aims = next.about.aims.split('\n').map(x => x.trim()).filter(Boolean); if (aims.length > MOST.aims) return no('aims', 'Write at most three aims, one on each line.'); next.about.aims = aims.join('\n');
-    for (const [k, name, fits, key] of [['phones', 'phone number', (p) => /^[+\d०-९\s\u2010-\u2015().\/-]+$/.test(p) && digits(p).length <= 15 && /^\d{10,13}$/.test(core(p)), core], ['emails', 'email address', (e) => e.length <= 200 && /^[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+$/.test(e), sameEmail]]) if (typed[k] != null) {
+    for (const [k, name, fits, key] of [['phones', 'phone number', (p) => /^[+＋\d०-९０-９\s\u2010-\u2015().\/-]+$/.test(p) && digits(p).length <= 15 && /^\d{10,13}$/.test(core(p)), core], ['emails', 'email address', (e) => e.length <= 200 && /^[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+$/.test(e), sameEmail]]) if (typed[k] != null) {
       const list = listOf(typed[k]), bad = list?.find(x => !fits(x)); if (!list || bad) return no(k, bad ? `"${bad.slice(0, 40)}" is not one whole ${name}.` : `Write each ${name} on its own line.`); next.about[k] = once(list, key); if (next.about[k].length > MOST.own) return no(k, `Keep to ${MOST.own}.`);
     }
-    const moved = next.website !== now.website, stops = moved || !next.website || NEEDED.some(k => !next.about[k]), held = row?.right_at || row?.on_at;
+    const stops = moved || !next.website || NEEDED.some(k => !next.about[k]), held = row?.right_at || row?.on_at;
     put(b, now, user, 'about the brand saved', { ...columns(next), ...(moved && { sitemap_at: null }), ...(stops && { right_at: null, right_by: null, on_at: null }) }); return { ok: true, said: stops && held ? `Saved. ${AGAIN}` : 'Saved' };
   });
 }
@@ -131,6 +136,7 @@ export function saveShift(b, brandId, body, user) {
     const { days, from, to, runs, checks } = body ?? {}, shift = { days, from, to, runs, checks }; if (!Array.isArray(days) || !days.length || days.some(d => !Number.isInteger(d) || d < 0 || d > 6)) return { error: 'Choose at least one day.', box: 'days' };
     shift.days = [...new Set(days)].sort(); const why = wrongShifts([{ brandId: now.brandId, ...shift }]); if (why) { const [, box, error] = WRONG.find(([re]) => re.test(why)); return { error, box }; }
     if (meets(b, now.brandId, shift)) return { ...TOGETHER, box: 'from' };
-    put(b, now, user, 'hours saved', { ...hours(shift), ...(now.on && { on_at: b.now() }) }); return { ok: true, said: 'Saved' }; // the new hours count from now: nothing was missed under them before
+    const moved = ['days', 'from', 'to'].some(k => String(shift[k]) !== String(now.shift?.[k])); // new hours count from now: nothing was missed under them before
+    put(b, now, user, 'hours saved', { ...hours(shift), ...(now.on && moved && { on_at: b.now() }) }); return { ok: true, said: 'Saved' };
   });
 }

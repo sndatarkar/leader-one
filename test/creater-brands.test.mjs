@@ -73,6 +73,10 @@ test('a website that became the same later is refused when the owner says "This 
   const w = office(); ok(w.fill(1, 'one')); w.db.prepare(`UPDATE brands SET profile_json=json_set(profile_json,'$.posts.site','www.one.example') WHERE id=2`).run(); const { website, ...rest } = ABOUT('two');
   w.db.prepare(`INSERT INTO creater_brands (brand_id,about_json) VALUES (2,?)`).run(JSON.stringify(rest.about)); assert.deepEqual(about(w.b, 2).missing, []); no(sayRight(w.b, 2, w.owner), /Another brand/, 'website'); assert.equal(about(w.b, 2).rightAt, null);
 });
+test('the other words can be changed while another brand has the same website', () => {
+  const w = office(); ok(w.fill(1, 'one')); w.db.prepare(`UPDATE brands SET profile_json=json_set(profile_json,'$.posts.site','one.example') WHERE id=2`).run(); ok(w.words(2, { voice: 'Short' })); ok(w.save(2, { website: 'https://one.example', about: { voice: 'Plain' } })); assert.equal(about(w.b, 2).about.voice, 'Plain');
+  no(w.save(2, { website: 'https://www.one.example' }), /Another brand/, 'website'); ok(w.words(2, { who: 'x', sells: 'x' })); no(sayRight(w.b, 2, w.owner), /Another brand/, 'website');
+});
 test('parts of a website are paths, and something is left to look after', () => {
   const w = office(); for (const k of ['only', 'leave']) { for (const x of ['app', 'https://one.example/app', '/app/*', '/a b', '/app?x=1', '/app#x', '\\app', '/' + 'a'.repeat(300)]) no(w.save(1, { [k]: [x] }), /such as \/app/, k); no(w.save(1, { [k]: Array.from({ length: 51 }, (_, i) => '/a' + i) }), /50/, k); }
   for (const d of [{ leave: ['/'] }, { leave: ['/a/..'] }, { only: ['/blog/old', '/app'], leave: ['/blog', '/app'] }]) no(w.save(1, d), /nothing/, 'leave'); ok(w.save(1, { only: ['/blog'], leave: ['/blog/old', ' '] })); assert.deepEqual(about(w.b, 1).leave, ['/blog/old']);
@@ -120,6 +124,8 @@ test('hours that are wrong are refused in plain words', () => {
 });
 test('new hours count from now, so no shift of an earlier day was missed', () => {
   const w = studio(); ok(saveShift(w.b, 2, { ...MORNING, from: 540 }, w.owner)); assert.deepEqual(w.all('SELECT brand_id b, on_at t FROM creater_brands ORDER BY brand_id'), [{ b: 1, t: Date.parse('2027-01-05T12:00+05:30') }, { b: 2, t: w.clock.t }]); assert.ok(about(w.b, 2).rightAt);
+  const since = w.clock.t, on = () => w.one('SELECT on_at t FROM creater_brands WHERE brand_id=2').t; w.clock.add(60_000); for (const d of [{}, { days: [6, 5, 4, 3, 0] }, { runs: 5 }, { runs: 5, checks: 1 }]) { ok(saveShift(w.b, 2, { ...MORNING, from: 540, ...d }, w.owner)); assert.equal(on(), since, 'the same hours'); } assert.equal(about(w.b, 2).shift.checks, 1);
+  for (const d of [{ days: [3] }, { from: 570, days: [3] }, { from: 570, to: 780, days: [3] }]) { w.clock.add(60_000); ok(saveShift(w.b, 2, { ...MORNING, from: 540, ...d }, w.owner)); assert.equal(on(), w.clock.t); }
   ok(switchBrand(w.b, 1, false, w.owner)); ok(saveShift(w.b, 1, AFTERNOON, w.owner)); assert.equal(about(w.b, 1).on, false, 'new hours switch nothing on');
 });
 test('a third brand has no shift until it gets hours, and moves nobody', () => {
@@ -143,7 +149,7 @@ test('only the owner, and only a brand that is there', () => {
 const ROW = { website: 'https://one.example', only: [], leave: ['/app', '/u/'] };
 test('pageOf: an address of this brand, in the form of its website', () => {
   for (const [x, is] of [['https://www.one.example/a?x=1#y', '/a'], ['https://one.example', '/'], ['http://one.example/a/', '/a/'], ['HTTPS://ONE.Example/A', '/A'], ['https://one.example./a', '/a'], ['https://one.example:443/a', '/a'], ['https://one.example/a/../b', '/b'], ['https://one.example/apple', '/apple'], ['https://one.example/a/app', '/a/app'], ['https://one.example/users', '/users'],
-    ['https://one.example/ब्लॉग', '/%E0%A4%AC%E0%A5%8D%E0%A4%B2%E0%A5%89%E0%A4%97'], ['https://one.example/caf%E9', '/caf%E9'], ['https://one.example/100%', '/100%'], ['https://one.example/a.html', '/a.html'], ['https://one.example/A.PHP', '/A.PHP'], ['https://one.example/a.htm', '/a.htm'], ['https://one.example/a.asp', '/a.asp'], ['https://one.example/a.aspx?b=c.pdf', '/a.aspx'], ['https://one.example/v1.2', '/v1.2'], ['https://one.example/b.pdf/about', '/b.pdf/about']])
+    ['https://one.example/ब्लॉग', '/%E0%A4%AC%E0%A5%8D%E0%A4%B2%E0%A5%89%E0%A4%97'], ['https://one.example/caf%E9', '/caf%E9'], ['https://one.example/100%', '/100%'], ['https://one.example/a.html', '/a.html'], ['https://one.example/A.PHP', '/A.PHP'], ['https://one.example/a.htm', '/a.htm'], ['https://one.example/a.asp', '/a.asp'], ['https://one.example/a.aspx?b=c.pdf', '/a.aspx'], ['https://one.example/v1.2', '/v1.2'], ['https://one.example/b.pdf/about', '/b.pdf/about'], ['https://one.example/vs/cal.com', '/vs/cal.com'], ['https://one.example/asha.rao', '/asha.rao'], ['https://one.example/vs/sample.ai', '/vs/sample.ai']])
     assert.equal(pageOf(ROW, x), `https://one.example${is}`, x);
   assert.equal(pageOf({ ...ROW, website: 'https://www.one.example' }, 'http://one.example/a'), 'https://www.one.example/a'); assert.equal(pageOf(ROW, new URL('https://one.example/a')), 'https://one.example/a');
 });
@@ -151,7 +157,7 @@ test('pageOf: another website, a part left alone, a file, and whatever else a pa
   for (const x of ['https://two.example/a', '//two.example/a', '//one.example/a', '/a', 'a', '', ' ', '#', '?', 'mailto:hello@one.example', 'tel:+919000012345', 'javascript:alert(1)', 'data:text/html,x', 'ftp://one.example/a', 'https://one.example@two.example/', 'https://asha@one.example/a', 'https://:x@one.example/a', 'https://one.example:8443/a', 'http://one.example:443/a', 'https://blog.one.example/a', 'https://www.www.one.example/', 'https://one.example.two.example/', 'https://notone.example/', 'https://one.example%2F@two.example/', 'https://two.example\\@one.example/', 'https://', 'http:///', 'https://[', `https://one.example/${'a'.repeat(3000)}`,
     null, undefined, 7, {}, [],
     'https://one.example/app', 'https://one.example/app/', 'https://one.example/app/x', 'https://one.example/app?x', 'https://one.example/APP/x', 'https://one.example/a/../app/x', 'https://one.example/a/%2e%2e/app/x', 'https://one.example/%61pp/x', 'https://one.example/app%2Fx', 'https://one.example/a%2F..%2Fapp/x', 'https://one.example//app/x', 'https://one.example/.//app', 'https://one.example/\\app/x', 'https://one.example/%5Capp', 'https://www.one.example/app', 'https://one.example/u', 'https://one.example/u/asha', 'https://one.example/app/%E9',
-    'https://one.example/file.pdf', 'https://one.example/a/FILE.PDF?x=1', 'https://one.example/a.jpg#x', 'https://one.example/file%2Epdf', 'https://one.example/sitemap.xml', 'https://one.example/a.mp4', 'https://one.example/a.webp', 'https://one.example/a.js'])
+    'https://one.example/file.pdf', 'https://one.example/a/FILE.PDF?x=1', 'https://one.example/a.jpg#x', 'https://one.example/file%2Epdf', 'https://one.example/sitemap.xml', 'https://one.example/a.mp4', 'https://one.example/a.webp', 'https://one.example/a.js', 'https://one.example/blog/next.js', ...'jpeg png gif svg avif ico mp3 webm woff2 zip 7z css json txt csv docx xlsx pptx rss atom ics webmanifest'.split(' ').map(e => `https://one.example/a.${e}`)])
     assert.equal(pageOf(ROW, x), null, String(x));
   assert.equal(pageOf({ ...ROW, website: '' }, 'https://one.example/a'), null, 'no website yet');
 });
@@ -169,6 +175,17 @@ test('our own phone and email become marks, other people are hidden', () => {
   }
   for (const x of ['hello@one.example', 'HELLO@One.Example', 'hello @ one.example', 'hello[at]one.example', 'hello(at)one.example', 'hello%40one.example']) assert.equal(mask(`Write to ${x}.`, OWN), 'Write to [our email].', x);
   assert.equal(mask('<a href="tel:+919000012345">, https://wa.me/919000012345?text=Hi, mailto:hello@one.example?subject=x', OWN), '<a href="tel:[our phone]">, https://wa.me/[our phone]?text=Hi, mailto:[our email]?subject=x');
+});
+test('our own are hidden however they are written', () => {
+  for (const x of ['90000 • 12345', '90000 · 12345', '90000,12345', '90000|12345', '90000_12345', '90000  –  12345', '90000\n      12345', '90000\r\n\t\t\t\t12345', '９００００ １２３４５', '＋９１ ９００００－１２３４５', '90000 * 12345', '90000 ~ 12345', '+91 90000, 12345', '091 90000 12345', '(+91)-(90000)-(12345)', '(90000)(12345)', '90000%20-%2012345']) assert.equal(mask(`Call ${x} now`, OWN), 'Call [our phone] now', JSON.stringify(x));
+  for (const x of ['hello [at] one [dot] example', 'hello(at)one(dot)example', 'hello [ at ] one.example', 'hello{at}one{dot}example', 'HELLO (AT) ONE (DOT) EXAMPLE', 'hello  @  one.example', 'hello\u200b@one.example', 'hello\u00a0\u200b @\u2060one.example', 'hello＠one.example', 'hello@one\u200b.example']) assert.equal(mask(`Write to ${x} now`, OWN), 'Write to [our email] now', JSON.stringify(x));
+  assert.equal(mask('asha [dot] rao [at] mail [dot] one [dot] example', { phones: [], emails: ['asha.rao@mail.one.example'] }), '[our email]');
+  for (const x of ['90000 12345hello@one.example', '90000-12345hello(at)one(dot)example']) assert.equal(mask(x, OWN), '[our phone][our email]', x); assert.equal(mask('hello@one.example90000 12345', OWN), '[our email][our phone]');
+  assert.equal(mask('9000012345@one.example, 90000 12345', { phones: OWN.phones, emails: ['9000012345@one.example'] }), '[our email], [our phone]'); assert.equal(mask('Call 90000 12345', { phones: ['091 90000 12345'], emails: [] }), 'Call [our phone]'); assert.equal(mask('90000 12345', { phones: ['９００００ １２３４５'], emails: [] }), '[our phone]');
+});
+test('ordinary numbers stay as they were', () => {
+  for (const x of ['₹90,000 – ₹12,345', '₹1,500 to ₹2,000, GST 18%', '1998, 2026–27', '10:00–12:30, 15:00–17:30', 'Nagpur 440022', 'Order Q-2026-0012', '12-01-2026', 'Room 91, floor 0', '9, 0, 0, 0, 0 | 1, 2, 3, 4', '90000 and 12345', '90000 [12345]', 'hello at one dot example', 'one.example', '91 | 0 | 90000', '4.8 (120)']) assert.equal(mask(x, OWN), x);
+  assert.equal(mask('Marks 0 | 90000 12345 | 91', OWN), 'Marks 0 | [our phone] | 91'); assert.equal(mask('hello(at)one(dot)example(dot)in', OWN), 'hello(at)one(dot)example(dot)in', 'a longer address is another one');
 });
 test('a number or address that only looks like ours is not ours', () => {
   for (const [x, is] of [['190000 12345', '[phone]'], ['90000 123456', '[phone]'], ['90000 12346', '[phone]'], ['xhello@one.example', '[email]'], ['hello@one.example.in', '[email]'], ['a.hello@one.example', '[email]'], ['hello@one.examples', '[email]'], ['9000012345@two.example', '[email]'], ['asha9000012345@two.example', '[email]']]) assert.equal(mask(x, OWN), is, x);
@@ -188,7 +205,7 @@ test('several of our own have numbers, and come back exactly as typed', () => {
 test('a second mask changes nothing', () => {
   const two = { phones: ['+91 90000 12345', '0712 223 4567'], emails: ['hello@one.example', 'b@one.example'] };
   for (const x of ['Call 90000 12345 or 0712-2234567, b@one.example', '[our phone] [our phone 2] [our email] [our email 2] [phone] [email]', 'Asha 90000 99999, 12-01-2026', '90000 99999 (12-01-2026)', 'Call 90000 12345 / 2234567 / 2234568', 'Ph: 2234567, 90000 12345, 2012-2026', '90000 12345\n90000 99999\n2024 2025', 'asha@two.example 10-18 200 300', '[our phone 2] 90000 12345', '10:00–18:3000712-2234567Call 12-01-2026']) { const once = mask(x, two); assert.equal(mask(once, two), once, x); assert.doesNotMatch(once, /90000|@/); }
-  for (const x of ['a'.repeat(200_000), '9'.repeat(200_000), '9 '.repeat(100_000), '(+91 '.repeat(50_000), '[our phone] / '.repeat(20_000), 'hello@'.repeat(40_000), '%20'.repeat(60_000), '90000 1234 '.repeat(20_000)]) { const t = performance.now(); mask(x, two); assert.ok(performance.now() - t < 5000, x.slice(0, 12)); }
+  for (const x of ['a'.repeat(200_000), '9'.repeat(200_000), '9 '.repeat(100_000), '(+91 '.repeat(50_000), '[our phone] / '.repeat(20_000), 'hello@'.repeat(40_000), '%20'.repeat(60_000), '90000 1234 '.repeat(20_000), `9${' '.repeat(39)}`.repeat(5000), `90000 1234${' '.repeat(38)}`.repeat(4000), 'hello [at] one '.repeat(13_000), `hello${' '.repeat(6)}`.repeat(18_000), '9000012345a'.repeat(18_000), '90000 12345hello'.repeat(12_000)]) { const t = performance.now(); mask(x, two); assert.ok(performance.now() - t < 5000, x.slice(0, 12)); }
 });
 
 // ---------- the helper of these tests ----------
