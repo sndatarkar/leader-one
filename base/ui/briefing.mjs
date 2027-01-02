@@ -3,9 +3,10 @@
 import { STEP, band, btn, esc, icon, mod, own, row, socket, when, wrong } from './parts.mjs';
 import { address } from './address.mjs';
 import { stateLine } from './agents.mjs';
+import { leave } from './ask.mjs';
 import { brandJobs, dateOf, doneHtml, drawWork, timeOf, toolName, total } from './today.mjs';
 
-const MINUTE = 60_000, LONG = 3 * MINUTE, CALM = 800, MORNINGS = 7;
+const MINUTE = 60_000, LONG = 3 * MINUTE, CALM = 800, MORNINGS = 7; // CALM: milliseconds
 const PARTS = { answers: 'Customers who wait', quotes: 'Quotes and invoices', today: 'Late, or with a time', questions: 'Questions for you', proposals: 'Proposals', drafts: 'Drafts to approve', rest: 'Also for today' };
 const at = (id) => address('today', 'start', id);
 
@@ -13,10 +14,12 @@ const at = (id) => address('today', 'start', id);
 // One stop for each item of the server: a job of Today, or a proposal, which the Manager's screen draws
 export const stopOf = (x) => ({ part: x.part, ...(x.job ?? { id: `proposal-${x.proposal.id}`, tool: 'manager', type: 'proposal', brandId: x.proposal.brandId, customerId: x.proposal.customerId, title: 'A proposal', proposal: x.proposal }) });
 // was: the place from before, or nothing. want: the id in the address. { st, cur }: the place now, and the stop to show, or null at the end.
-// st: { on: the day, done: { id: part }, left: [id], open: { id, part, i: its place }, at, ms }. What was open and is gone was dealt with, and what Undo brought back was not
-export function walk(was, { on, stops, want = '', now }) {
-  const st = was?.on === on ? { ...was, done: { ...was.done } } : { on, done: {}, left: [], open: null, at: 0, ms: 0 }, here = new Set(stops.map(x => x.id));
-  if (st.open && !here.has(st.open.id)) st.done[st.open.id] = st.open.part;
+// did: was something done here, in this tab. leave: the id of the one that was just left, also when a new day began meanwhile.
+// st: { on: the day, done: { id: part }, left: [id], open: { id, part, i: its place }, at, ms }. What was open and is gone after something was done here was dealt with. Gone without that, somebody else did it, and it isn't counted, and what Undo brought back was not
+export function walk(was, { on, stops, want = '', now, did = true, leave: off }) {
+  const st = was?.on === on ? { ...was, done: { ...was.done } } : { on, done: {}, left: [], open: off ? was?.open ?? null : null, at: 0, ms: 0 }, here = new Set(stops.map(x => x.id));
+  if (off) st.left = [...new Set([...st.left, off])];
+  if (did && st.open && !here.has(st.open.id)) st.done[st.open.id] = st.open.part;
   for (const id of Object.keys(st.done)) if (here.has(id)) delete st.done[id];
   st.left = st.left.filter(id => here.has(id));
   if (st.at) st.ms += Math.min(Math.max(0, now - st.at), LONG); // longer than that they did something else
@@ -40,6 +43,8 @@ export function comeBack(jobs, now) {
 // ---------- kept in this browser ----------
 // ponytail: another browser starts the day anew. That loses nothing, because what was dealt with is known to the app
 const memory = new Map(), read = (key) => { try { return JSON.parse(localStorage.getItem(key)) ?? memory.get(key); } catch { return memory.get(key); } }, write = (key, v) => { memory.set(key, v); try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* no storage */ } };
+// What is open belongs to the tab: two tabs go their own ways, and share what was done and left
+const tabOf = (ctx) => { try { return JSON.parse(sessionStorage.getItem(`open-${ctx.user.id}`)) ?? memory.get('open') ?? {}; } catch { return memory.get('open') ?? {}; } }, setTab = (ctx, v) => { memory.set('open', v); try { sessionStorage.setItem(`open-${ctx.user.id}`, JSON.stringify(v)); } catch { /* no storage */ } };
 const dayKey = (ctx) => `day-${ctx.user.id}`, pastKey = (ctx) => `mornings-${ctx.user.id}`, past = (ctx) => { const list = read(pastKey(ctx)); return Array.isArray(list) ? list.filter(m => m?.n > 0 && m.ms > 0) : []; };
 // For the band of Today: the words of its button, and how long it may take
 export function invite(ctx, n, now) { const st = read(dayKey(ctx)), begun = st?.on === dateOf(now) && (Object.keys(st.done).length || st.left.length); return { button: btn(begun ? 'Go on with the day' : 'Start the day', { href: '/today/start' }), line: takes(past(ctx), n) }; }
@@ -57,7 +62,7 @@ export function wayHtml(stops, st, cur) {
 export function shellHtml({ stops, st, cur, more, name, now }) {
   const done = Object.keys(st.done).length, left = total(stops), far = `${done ? `${num(done)} done, ` : ''}${num(left)} left`; // the same number as on Today
   return `<section class="pane br" style="${own('socket')}" data-job="${esc(at(cur.id))}" aria-label="Start the day"><header class="hd"><span class="mod">${socket(34, 'hello')}</span><div class="g"><h1 tabindex="-1">Start the day</h1><span class="s n">${far}</span></div>${btn('Leave it for now', { a: 'br-leave' })}${btn('Stop here', { href: '/today' })}</header>`
-    + `<span class="br-bar" aria-hidden="true"><i style="width:${Math.round(100 * done / (done + left + more))}%"></i></span><div class="br-in"><div class="work" style="${own(cur.face ?? cur.tool)}"></div><nav class="br-way" aria-label="Parts of the day"><ol>${wayHtml(stops, st, cur)}</ol>${more ? `<p class="s">${num(more)} more ${more === 1 ? 'draft comes' : 'drafts come'} up after these.</p>` : ''}<ul class="br-keys s"><li><kbd>Ctrl</kbd> <kbd>Enter</kbd> green button</li><li><kbd>→</kbd> leave it for now</li><li><kbd>Esc</kbd> stop here</li></ul></nav></div></section>`
+    + `<span class="br-bar" aria-hidden="true"><i style="width:${Math.round(100 * done / (done + left + more))}%"></i></span><p class="br-say" role="status"></p><div class="br-in"><div class="work" style="${own(cur.face ?? cur.tool)}"></div><nav class="br-way" aria-label="Parts of the day"><ol>${wayHtml(stops, st, cur)}</ol>${more ? `<p class="s">${num(more)} more ${more === 1 ? 'draft comes' : 'drafts come'} up after these.</p>` : ''}<ul class="br-keys s"><li><kbd>Ctrl</kbd> <kbd>Enter</kbd> green button</li><li><kbd>→</kbd> leave it for now</li><li><kbd>Esc</kbd> stop here</li></ul></nav></div></section>`
     + `<template>${`<p class="br-who">${mod(cur.face ?? cur.tool, 24)}<b>${esc(name)}</b>${timeOf(cur, now) ? `<span class="${cur.group === 'late' ? 'lt' : 's'} n">${esc(timeOf(cur, now))}</span>` : ''}${st.left.includes(cur.id) ? '<span class="s">You left this for later</span>' : ''}</p>`}</template>`;
 }
 const many = (n) => `${num(n)} ${n === 1 ? 'thing' : 'things'}`;
@@ -67,40 +72,71 @@ export function endHtml({ stops, st, jobs, agents, done, tools, now }) {
   const team = !agents ? '' : agents.error ? '<p class="s">This did not load. Look in Settings, Agents.</p>' : on.length ? `<ul class="br-team">${on.map(a => { const [pic, text, kind = ''] = stateLine(a, now); return `<li>${mod(a.tool, 28, a.state !== 'working')}<div class="g"><b>${esc(a.name)}</b><p class="ag-now ${kind}">${icon(pic)}<span>${esc(text)}</span></p></div></li>`; }).join('')}</ul>` : `<p>No agent is on, so nothing is written by itself. Every tool works without them.</p><div class="acts">${btn('Look at the agents', { href: '/settings/agents' })}</div>`;
   return `<div class="page">${band({ tool: 'socket', name: 'Start the day', title: left ? `${many(left)} left for later` : n ? 'All done' : 'Nothing waits for you', line: n ? `You dealt with ${many(n)} today.` : left ? 'Go through them now, or come back at any time.' : 'Everything that waited is dealt with.', button: btn('Back to Today', { href: '/today' }), asleep: !left })}`
     + (left ? `<section class="card list" aria-label="Left for later"><h2>Left for later <span class="n">${num(left)}</span></h2><div class="acts">${btn('Go through them now', { a: 'br-again', kind: 'go' })}</div>${stops.map(x => row({ href: at(x.id), tool: x.face ?? x.tool, title: x.title, line: x.line || STEP[x.type] || '', time: x.dueAt ? when(x.dueAt, x.when, now) : x.time, late: x.group === 'late', current: false })).join('')}</section>` : '')
-    + `<div class="beside"><div class="side2"><section class="card pad"><h2>When to come back</h2><p>${esc(jobs ? comeBack(jobs, now) : 'The list did not load, so look in Today.')}</p></section>${team && `<section class="card pad"><h2>What your team does</h2>${team}</section>`}</div><div class="side2">${doneHtml(done, tools)}</div></div></div>`;
+    + `<div class="beside"><div class="side2"><section class="card pad"><h2>When to come back</h2><p>${esc(comeBack(jobs, now))}</p></section>${team && `<section class="card pad"><h2>What your team does</h2>${team}</section>`}</div><div class="side2">${doneHtml(done, tools)}</div></div></div>`;
 }
+
+// ---------- Ctrl + Enter ----------
+// People approve real emails here, so a press counts only for what they can have read: the green button must have stood in view, with these words, for CALM.
+// Each press and each change of the button begins that anew. What isn't clearly meant is not done, and said
+const MAY = /^(Approve|Save|Send|Answer|Ask|Make|Write|Open|Copy|Call|Add|Set|Look|Find|Keep|Put|Choose)\b/; // what the app itself does. "They said yes", "I sent it" and "Done" say what happened elsewhere, so a person presses those themselves
+let seen = { sign: '', view: '', at: 0, up: 0 }; // at: since when it stands in view like this. up: the same without scrolling, for the mouse
+const greens = pane => [...pane.querySelectorAll('.work .btn.go')].filter(b => b.checkVisibility()), words = b => b.textContent.trim(), say = (pane, text) => { pane.querySelector('.br-say').textContent = text; };
+const inView = (pane, b) => { const r = b.getBoundingClientRect(), w = pane.querySelector('.work').getBoundingClientRect(); return r.top >= w.top - 1 && r.bottom <= w.bottom + 1; };
+function look(pane) {
+  const now = performance.now(), list = document.visibilityState === 'visible' ? greens(pane) : [], sign = JSON.stringify([pane.dataset.job, ...list.map(b => [words(b), b.disabled])]), view = list.map(b => inView(pane, b)).join();
+  if (sign !== seen.sign) seen = { sign, view, at: now, up: now }; else if (view !== seen.view) Object.assign(seen, { view, at: now });
+}
+function keys(e) {
+  const pane = document.querySelector('#app .br'); if (!pane || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+  if (e.key === 'ArrowRight') { if (!(e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) && !e.target.closest?.('input, textarea, select, [contenteditable="true"], .scroll')) { e.preventDefault(); pane.querySelector('[data-a="br-leave"]')?.click(); } return; }
+  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault(); look(pane); const now = performance.now(), soon = now - seen.at < CALM; seen.at = now; if (soon || e.repeat) return; // also a second press for the one before
+  const go = greens(pane), one = go[0], box = e.target.closest?.('input, textarea, select, [contenteditable="true"]'), tab = one ? `Go to "${words(one)}" with Tab, then press Enter.` : 'Press Tab to leave the box.';
+  if (box && !box.matches('.br .work [data-leaves]')) { // data-leaves: a tool marks a box whose words are what the green button sends
+    const send = [...box.form?.querySelectorAll('button[type="submit"]') ?? []].find(b => !b.disabled && b.checkVisibility());
+    if (send) box.form.requestSubmit(send); else say(pane, `Ctrl Enter does nothing in this box. ${tab}`); return;
+  }
+  if (go.length > 1) return say(pane, `There are ${go.length} green buttons here, so Ctrl Enter does nothing. Click the one you mean, or go to it with Tab.`);
+  if (!one || one.disabled) return say(pane, 'There is no green button to press now.');
+  if (!MAY.test(words(one))) return say(pane, `"${words(one)}" says what happened outside the app, so Ctrl Enter does not press it. Click it, or go to it with Tab and press Enter.`);
+  if (!inView(pane, one)) { one.scrollIntoView({ block: 'nearest' }); look(pane); return say(pane, `The green button is "${words(one)}". Press once more to use it.`); }
+  say(pane, ''); one.click();
+}
+// The same for the mouse: a click that was meant for the one before doesn't reach this one. detail 0: not a mouse
+function clicks(e) {
+  if (!e.detail || !e.target.closest('.work .btn.go')) return; const pane = e.currentTarget; look(pane);
+  if (performance.now() - seen.up < CALM) { e.preventDefault(); e.stopImmediatePropagation(); say(pane, 'This one has just come up. Look at it, then click again.'); } else seen.at = seen.up = performance.now();
+}
+if (typeof document !== 'undefined') { document.addEventListener('keydown', keys); document.addEventListener('visibilitychange', () => { const pane = document.querySelector('#app .br'); if (pane) look(pane); }); }
 
 // ---------- doing ----------
-let drawn = { id: '', at: 0 };
-function keys(e) {
-  const pane = document.querySelector('#app .br'); if (!pane || e.defaultPrevented || e.repeat || document.querySelector('dialog[open]')) return;
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-    e.preventDefault(); if (Date.now() - drawn.at < CALM) return; // a second press was meant for the one before
-    const go = [...pane.querySelectorAll('.work .btn.go:not(:disabled)')].filter(b => b.checkVisibility()); if (go.length === 1) go[0].click();
-  } else if (e.key === 'ArrowRight' && !(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) && !e.target.closest?.('input, textarea, select, [contenteditable="true"], .scroll')) { e.preventDefault(); pane.querySelector('[data-a="br-leave"]').click(); }
-}
-
 export async function show(el, sub, ctx) {
   const plain = (html) => { el.className = ''; el.innerHTML = `<div class="page">${band({ tool: 'socket', name: 'Start the day', low: true })}<section class="card pad">${html}</section></div>`; };
   const data = await ctx.api('briefing'); if (!el.isConnected) return;
   if (data.error) { plain(wrong(data.error)); el.onclick = e => { if (e.target.closest('[data-a="again"]')) ctx.refresh(); }; return; }
-  const now = data.now, was = read(dayKey(ctx)), want = sub.slice('start/'.length), stops = brandJobs(data.items.map(stopOf), ctx.brand), { st, cur } = walk(was, { on: dateOf(now), stops, want, now }), moved = was?.open && was.open.id !== cur?.id && was.open.id === want;
-  write(dayKey(ctx), st); if (want !== (cur?.id ?? '')) history.replaceState(null, '', at(cur?.id ?? '')); // the one it named is dealt with
-  if (!cur) return theEnd(el, ctx, st, stops, now);
+  const all = data.items.map(stopOf); ctx.counted(all.filter(x => !x.proposal || ctx.tools.some(t => t.id === 'manager' && t.on)).map(x => (x.proposal ? { ...x, group: 'approve' } : x)));
+  const now = data.now, kept = read(dayKey(ctx)), tab = tabOf(ctx), was = { ...kept, open: tab.open ?? null, at: tab.at ?? 0 }, want = sub.slice('start/'.length), stops = brandJobs(all, ctx.brand), did = !!was.open && ctx.did === at(was.open.id);
+  const { st: { open, at: since, ...st }, cur } = walk(was, { on: dateOf(now), stops, want, now, did, leave: tab.leave }), moved = was.open && was.open.id !== cur?.id && was.open.id === want;
+  ctx.did = ''; write(dayKey(ctx), st); setTab(ctx, { open, at: since }); if (want !== (cur?.id ?? '')) history.replaceState(null, '', at(cur?.id ?? '')); // the one it named is dealt with
+  if (!cur) return theEnd(el, ctx, st, stops, data);
   el.className = 'open full'; el.innerHTML = shellHtml({ stops, st, cur, more: ctx.brand ? 0 : data.more ?? 0, name: cur.name ?? toolName(ctx, cur.tool), now });
-  if (drawn.id !== cur.id) drawn = { id: cur.id, at: Date.now() };
-  document.addEventListener('keydown', keys); // the same function is added once
-  el.querySelector('[data-a="br-leave"]').onclick = () => { const s = read(dayKey(ctx)); write(dayKey(ctx), { ...s, left: [...new Set([...s.left, cur.id])] }); ctx.go('/today/start'); };
-  const work = el.querySelector('.work'), head = el.querySelector('template'); work.append(head.content); head.remove(); const box = document.createElement('div'); work.append(box);
+  const pane = el.querySelector('.br'), work = el.querySelector('.work'), head = el.querySelector('template'), watch = () => { if (pane.isConnected) look(pane); };
+  new MutationObserver(watch).observe(work, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'disabled', 'hidden', 'style'] }); work.addEventListener('scroll', watch, { passive: true });
+  pane.addEventListener('click', clicks, true);
+  pane.addEventListener('click', e => {
+    const off = e.target.closest('[data-a="br-leave"]'), stop = e.target.closest('.hd a'); if (!off && !stop) return;
+    if (!leave(pane)) return e.preventDefault(); if (off) { setTab(ctx, { ...tabOf(ctx), leave: cur.id }); ctx.go('/today/start'); }
+  });
+  work.append(head.content); head.remove(); const box = document.createElement('div'); work.append(box);
   if (cur.proposal && !ctx.tools.some(t => t.id === 'manager' && t.on)) box.innerHTML = `<h2 tabindex="-1">A proposal waits</h2><p>The Manager shows proposals, and it is switched off.</p><div class="acts">${btn('Open Settings', { href: '/settings' })}</div>`;
   else await drawWork(box, cur, ctx, now, stops);
   if (moved && el.isConnected) el.querySelector('.pane h2')?.focus({ preventScroll: true });
 }
 
-async function theEnd(el, ctx, st, stops, now) {
+async function theEnd(el, ctx, st, stops, { now, later }) {
   const n = Object.keys(st.done).length, list = past(ctx); if (n) write(pastKey(ctx), [...list.filter(m => m.on !== st.on), { on: st.on, n, ms: st.ms }].slice(-30));
-  const [today, agents, done] = await Promise.all([ctx.api('today'), ctx.owner ? ctx.api('agents') : null, ctx.api('done-today' + (ctx.brand ? `?brand=${Number(ctx.brand)}` : ''))]); if (!el.isConnected) return;
-  el.className = ''; el.innerHTML = endHtml({ stops, st, jobs: today.error ? null : brandJobs(today.jobs, ctx.brand), agents, done, tools: ctx.tools, now });
+  const [agents, done] = await Promise.all([ctx.owner ? ctx.api('agents') : null, ctx.api('done-today' + (ctx.brand ? `?brand=${Number(ctx.brand)}` : ''))]); if (!el.isConnected) return;
+  el.className = ''; el.innerHTML = endHtml({ stops, st, jobs: brandJobs([...stops, ...later], ctx.brand), agents, done, tools: ctx.tools, now });
   el.onclick = e => { if (e.target.closest('[data-a="br-again"]')) { write(dayKey(ctx), { ...st, left: [] }); ctx.go('/today/start/' + encodeURIComponent(stops[0].id)); } };
   if (document.activeElement === document.body) el.querySelector('h1')?.focus({ preventScroll: true });
 }

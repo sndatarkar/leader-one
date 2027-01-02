@@ -41,7 +41,7 @@ export function jobs(b, user) {
     if (taken.has(`m${m.id}`) && m.status === 'draft') continue; const c = who(m.lead_key, m.to_email); if (!c) continue; const job = { type: 'email', ...c, dueAt: now, when: 'day', order: out.length };
     if (m.status === 'draft') {
       const n = numberOf(m.kind), from = n > 1 && first.get(m.lead_key, live ? 0 : 1)?.id;
-      out.push({ ...job, id: from ? `follow-${from}` : `email-${m.id}`, mark: nth(n), line: `${n > 1 ? `Email ${n} of 4` : 'First email'}. It goes out only if you approve`, ...(shown++ < OPEN ? { approve: true } : { approve: true, folded: 'More emails to approve' }) });
+      out.push({ ...job, id: from ? `follow-${from}` : `email-${m.id}`, draft: `m${m.id}`, mark: nth(n), line: `${n > 1 ? `Email ${n} of 4` : 'First email'}. It goes out only if you approve`, ...(shown++ < OPEN ? { approve: true } : { approve: true, folded: 'More emails to approve' }) });
     } else out.push({ ...job, id: `problem-m${m.id}`, mark: m.status === 'unsure' ? 'Check' : 'Failed', line: m.status === 'unsure' ? "Was this email sent? Please check" : `${m.kind === 'reply' ? 'Your answer' : 'This email'} did not go: ${m.error ?? 'cancelled'}`, ...(m.test && live ? { folded: 'Old tests that did not go', idle: true } : m.status === 'cancelled' && { folded: 'Emails that did not go', idle: m.kind !== 'reply' }) });
   }
   for (const o of b.email.rows(['unsure', 'failed'])) {

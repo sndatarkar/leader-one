@@ -32,9 +32,10 @@ async function request(url, body, method) {
 }
 
 function api(path, body, method) {
-  const url = path.startsWith('/api/') ? path : '/api/base/' + path;
+  const url = path.startsWith('/api/') ? path : '/api/base/' + path, from = location.pathname;
   if (body === undefined && !method) return request(url);
-  return once(`${method || 'POST'} ${url} ${JSON.stringify(body)}`, () => request(url, body, method));
+  // did: where the person last did something that counts. "Start the day" asks for it
+  return once(`${method || 'POST'} ${url} ${JSON.stringify(body)}`, async () => { const r = await request(url, body, method); if (!r.error && !/\/(open|save|preview|undo)$/.test(url)) ctx.did = from; return r; });
 }
 
 function act(path, body = {}) {
@@ -104,6 +105,7 @@ function phoneMenu(on) {
 // The details: closing them goes back to the list, and to the row they came from
 function shut() {
   const main = $('#app main');
+  if (!drafts.leave(main.querySelector('.pane'))) return;
   left = main.querySelector('.pane').dataset.job;
   out(main.querySelector('.pane'));
   closePane(main);
@@ -124,10 +126,13 @@ let known; // the replies that stood there when the app was opened, and those th
 async function counts() {
   const data = await api('today');
   if (data.error) return false;
-  jobs = data.jobs;
+  counted(data.jobs);
+  return true;
+}
+function counted(list) {
+  jobs = list;
   known ??= new Set(newReplies(jobs, new Set(), 0).map(j => address(j.tool, j.id)));
   menu();
-  return true;
 }
 
 const viewAt = (page, sub) => screens[page]?.views?.find(v => inView(v, sub))?.id ?? '';
@@ -165,7 +170,7 @@ async function draw(moved, done) {
   menu();
   title(page[0].toUpperCase() + page.slice(1));
   if (PAGES.includes(page)) el.dataset.view = page === 'today' || (page === 'customers' && /^\d+$/.test(sub)) ? '' : sub; // what is open beside a list is the same page
-  if (page !== 'setup') counts();
+  if (page !== 'setup' && !(page === 'today' && /^start(\/|$)/.test(sub))) counts(); // "Start the day" brings the list itself, so it is made once
   try {
     if (PAGES.includes(page)) await (await import(`./${page}.mjs`)).show(el, sub, ctx);
     else await toolPage(el, page, sub);
@@ -292,7 +297,7 @@ async function load() {
 
 async function boot() {
   ctx = {
-    name: document.querySelector('meta[name="app"]').content, parts: { ...parts, ...drafts, foundHtml, questionHtml, questionOn, runLine, stateLine }, api, act, go, instead, menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
+    name: document.querySelector('meta[name="app"]').content, parts: { ...parts, ...drafts, foundHtml, questionHtml, questionOn, runLine, stateLine }, api, act, go, instead, counted, menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
     reload: async () => { const s = await load(); if (s.error) return toast(s.error); await refresh(); loadScreens(); },
     setBrand(id) {
       ctx.brand = Number(id) || 0;

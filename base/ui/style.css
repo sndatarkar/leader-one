@@ -292,6 +292,7 @@ dialog{border:0;border-radius:16px;padding:26px 28px;max-width:460px;margin:auto
 /* start the day: one thing at a time, and the parts of the day beside it */
 .br .hd{gap:8px;padding:10px 14px 10px 18px}.br .hd .mod{width:34px;height:34px;margin-right:4px}.br .hd h1{font-size:19px;letter-spacing:-.02em}.br .hd .btn{background:var(--sheet);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 26%,transparent);flex:none}
 .br-bar{flex:none;height:4px;background:var(--line)}.br-bar i{display:block;height:100%;background:var(--c);transition:width .2s cubic-bezier(.23,1,.32,1)}
+.br-say{flex:none;padding:8px 18px;background:var(--info-bg);font-weight:600}.br-say:empty{display:none}
 .br-in{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 236px}.pane.br .work{min-height:0;padding:22px 32px 24px}.full .br .work>*{margin-inline:0}.br .work .acts.stay{margin-inline:-32px;padding-inline:32px}
 .br-who{display:flex;flex-wrap:wrap;gap:4px 9px;align-items:center;margin-bottom:14px}.br-who .mod{width:24px;height:24px}.br-who b{font-weight:600}
 .br-way{overflow:auto;scrollbar-width:thin;background:var(--pane);border-left:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column;gap:14px;border-radius:0 0 16px}.br-way ol{display:grid;gap:2px}.br-way li>:is(a,span){display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 12px;border-radius:10px;text-decoration:none}

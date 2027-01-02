@@ -1,4 +1,5 @@
 // Settings, Agents: what each agent does now, how to hold it back, and what came of its last runs. For the owner only.
+import { kept } from './ask.mjs';
 import { esc, icon, mod, own, btn, field, fieldError, waiting, wrong, empty, ask, toast, day, time, when } from './parts.mjs';
 
 const MINUTE = 60_000, NEEDS = {
@@ -77,11 +78,11 @@ export function questionHtml(q, near) {
 }
 // send(path, body): as ctx.act
 export function questionOn(box, q, ctx, send = ctx.act) {
-  let busy = false;
+  let busy = false; const key = `ask-${Number(q.id)}`, t = box.querySelector('#ask-answer'); if (t) { t.dataset.kept = ''; t.value = kept.get(key)?.text ?? ''; t.oninput = () => kept.put(key, t.value); }
   box.onclick = async (e) => { if (!e.target.closest('[data-a="ask-away"]') || busy) return; busy = true; try { await send(`agents/questions/${Number(q.id)}/away`, {}); } finally { busy = false; } };
   box.onsubmit = async (e) => {
     e.preventDefault(); const text = box.querySelector('#ask-answer').value.trim(); fieldError(box, 'ask-answer', text ? '' : 'Write your answer.'); if (!text || busy) return;
-    busy = true; try { const r = await send(`agents/questions/${Number(q.id)}/answer`, { text }); if (r.error) fieldError(box, 'ask-answer', r.error); } finally { busy = false; }
+    busy = true; try { const r = await send(`agents/questions/${Number(q.id)}/answer`, { text }); if (r.error) fieldError(box, 'ask-answer', r.error); else kept.mark(key, { sent: true }); } finally { busy = false; }
   };
 }
 

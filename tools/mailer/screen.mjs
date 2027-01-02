@@ -95,7 +95,7 @@ export function emailHtml(m, st, env) {
     if (m.wrong) h += P.msg('warn', 'This email came back to you', cap(m.wrong).replace(/\.?$/, '.'));
     const to = choosing(m) ? !m.contacts.length ? P.msg('warn', 'This customer has no email address', 'Add one on their page first.') : field({ id: 'ml-contact', label: 'To', value: f.contactId, options: m.contacts.map(x => [x.id, [x.person, x.value].filter(Boolean).join(', ')]) })
       : field({ id: 'ml-to', label: 'To', value: f.to, more: `maxlength="200"${shut}` });
-    h += `<form novalidate class="po">${to}${field({ id: 'ml-subj', label: 'Subject', value: f.subject, more: `maxlength="300"${shut}` })}${field({ id: 'ml-body', label: 'Message', type: 'textarea', value: f.body, more: `maxlength="10000" rows="14"${lang(f.body)}${shut}` })}</form>`;
+    h += `<form novalidate class="po">${to}${field({ id: 'ml-subj', label: 'Subject', value: f.subject, more: `maxlength="300" data-leaves${shut}` })}${field({ id: 'ml-body', label: 'Message', type: 'textarea', value: f.body, more: `maxlength="10000" rows="14" data-leaves${lang(f.body)}${shut}` })}</form>`;
     h += `<p class="s" id="ml-saved" role="status">${esc(st.unsaved ? `Not saved. ${st.unsaved}` : lock ? 'You can type again when it is done, or after Stop.' : choose ? 'Not saved yet. Choose a text above.' : 'Changes are saved as you type.')}</p>`;
     if (m.asked && !choose) h += m.asked.no && !['waiting', 'writing'].includes(askOf(m.asked).state) ? `<p class="s">${esc(m.asked.no)}</p>` : P.askHtml(askOf(m.asked));
   } else {
@@ -307,6 +307,7 @@ function email(el, m, ctx, o) {
     if (!m.asked || m.state !== 'draft') return;
     const id = m.asked.comments[0]?.id, comments = '/api/base/agents/comments';
     P.askOn(el, {
+      key: `mailer ${ref}`,
       send: async text => { const r = S.typed[ref] ? await save(m, ctx.api) : {}; return r.error ? r : ctx.act(comments, { tool: 'mailer', ref, text }); }, // it starts from the words that stand there
       back: () => ctx.act(`${comments}/${id}/back`),
       stop: () => ctx.act(`${comments}/${id}/back`), // what the run saves after this is refused

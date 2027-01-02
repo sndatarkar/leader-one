@@ -58,10 +58,10 @@ export function baseActions(b, { agentOf }) {
   const sound = (read) => { try { return read(); } catch (e) { console.error('Reading a draft:', hidePeople(String(e?.message ?? e))); return null; } };
   const answered = (tool, ref) => { const a = questions.answerFor(b, tool, ref); return a ? { a_person_answered: a } : {}; }; // beside the draft, because its ref says who wrote it
   // A question as a person sees it: { tool, asker, find, words, … }. tool: of the draft, which decides who may answer. asker: when it isn't the agent of that tool. find: the name of somebody who is no customer yet.
-  // words: the draft as it stands. When those are gone, the question is too
+  // draft: as its tool names it. words: as they stand. When those are gone, the question is too
   b.agents.shown = (q) => {
     const r = q.tool === CHECKER ? readRef(q.ref) : null, c = r ? null : commentOf(b, q.ref), d = r ? sound(() => readCheck(q.ref)) : c ? sound(() => agentOf(c.tool)?.rewrite?.read(c.ref)) : null; if ((r || c) && !d) return [];
-    return [{ ...q, ...(r && { tool: r.tool, asker: 'Checker' }), find: q.leadKey ? ask(b, 'SELECT name FROM gmaps_leads WHERE key=?').get(q.leadKey)?.name ?? null : null, ...(d && { words: d.fields }) }];
+    return [{ ...q, ...(r && { tool: r.tool, asker: 'Checker' }), find: q.leadKey ? ask(b, 'SELECT name FROM gmaps_leads WHERE key=?').get(q.leadKey)?.name ?? null : null, ...(d && { draft: r?.draft ?? c.ref, words: d.fields }) }];
   };
   const actions = [
     { name: 'drafts_to_check', description: 'Lists the drafts to check, with what each rests on and the rules. Then call save_verdict for each one.', inputSchema: obj({}),

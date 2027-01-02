@@ -139,8 +139,8 @@ function paneHtml(job, jobs, ctx, base, now) {
   return paneShell({ tool: job.face ?? job.tool, name: job.name ?? toolName(ctx, job.tool), time: timeOf(job, now), href: address(base, job.id), before, after });
 }
 
-// The draft that a question is about, among these jobs
-const draftJob = (q, jobs) => (q.words ? jobs.find(j => j.tool === q.tool && (q.customerId ? j.customerId === q.customerId : j.title === q.find)) : undefined);
+// The draft that a question is about, among these jobs: only when the tool says which draft a job is
+const draftJob = (q, jobs) => (q.draft ? jobs.find(j => j.tool === q.tool && j.draft === q.draft) : undefined);
 // One job, drawn into the details. jobs: those around it
 export async function drawWork(box, job, ctx, now, jobs = []) {
   if (job.question) { const near = draftJob(job.question, jobs); box.innerHTML = questionHtml(job.question, near && { href: address(...(ctx.here().sub.startsWith('start/') ? ['today', 'start', near.id] : ['today', near.id])), name: toolName(ctx, job.question.tool) }); return questionOn(box, job.question, ctx); }
