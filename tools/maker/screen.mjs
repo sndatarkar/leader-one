@@ -77,7 +77,8 @@ function asking(el, ctx, tool, { d, save = async () => '', renew, redraw }) {
 const lookName = id => LOOKS.find(l => l.id === id)?.name ?? id;
 const attr = l => (l === 'mr' || l === 'hi' ? ` lang="${l}"` : '');
 const langOfText = t => (/[\u0900-\u097f]/.test(t ?? '') ? ' lang="mr"' : '');
-const contactOf = (j, st) => j.contacts.find(c => c.id === st.contactId) ?? j.contacts[0];
+// A sample that answers an email goes to the address they wrote from. When that one isn't known here, a person chooses
+const contactOf = (j, st) => j.contacts.find(c => c.id === (st.contactId || j.answer?.contactId)) ?? (j.answer && j.contacts.length > 1 ? undefined : j.contacts[0]);
 const india = t => new Date(t + IST).toISOString().slice(0, 10);
 
 // The boxes of Change as they are now
@@ -142,7 +143,7 @@ function changeForm(P, j, st) {
       more: `${area ? `rows="${k === 'body' ? 8 : SERVICES}"` : ''}${langOfText(v[k]) || attr(w.lang)}${bad[k] ? ' aria-invalid="true"' : ''}` });
     return bad[k] ? html.replace(`id="mk-${k}-e" role="alert" hidden>`, `id="mk-${k}-e" role="alert">${P.icon('Warning')}${P.esc(bad[k])}`) : html;
   };
-  return `<h3>Change the sample</h3>${mustChoose(j, st) ? chooser(P, j) : ''}<form novalidate class="po" data-f="change">${KEYS.map(box).join('')}<div class="fl">${P.btn('Save', { kind: 'go' })}${P.btn('Go back', { a: 'back' })}</div></form>`;
+  return `<h3>Change the sample</h3>${mustChoose(j, st) ? chooser(P, j) : ''}<form novalidate class="po" data-f="change">${KEYS.filter(k => k !== 'subject' || !j.answer).map(box).join('')}<div class="fl">${P.btn('Save', { kind: 'go' })}${P.btn('Go back', { a: 'back' })}</div></form>`;
 }
 
 export function workHtml(j, st, pics, env) {
@@ -170,8 +171,11 @@ export function workHtml(j, st, pics, env) {
 
   h += `<h3 style="margin-top:22px">${j.byHand ? 'Words to send with them' : 'The email'}</h3>`;
   if (!j.byHand) {
-    h += j.contacts.length > 1 && draft ? P.field({ id: 'mk-to', label: 'To', value: contactOf(j, st).id, options: j.contacts.map(x => [x.id, [x.person, x.value].filter(Boolean).join(', ')]) })
-      : contactOf(j, st) ? `<p class="s">To ${esc(contactOf(j, st).value)}</p>` : '';
+    const to = contactOf(j, st);
+    if (j.answer) h += '<p class="s">It goes as the answer to their email.</p>';
+    if (draft && j.answer && !j.answer.contactId) h += P.msg('warn', 'The address they wrote from is not on their page', 'Check where the sample goes, or add their address on the customer page first.');
+    h += j.contacts.length > 1 && draft ? P.field({ id: 'mk-to', label: 'To', value: to?.id ?? '', options: [...(to ? [] : [['', 'Choose an address']]), ...j.contacts.map(x => [x.id, [x.person, x.value].filter(Boolean).join(', ')])] })
+      : to ? `<p class="s">To ${esc(to.value)}</p>` : '';
   }
   h += `<div class="paper"${lang}>${j.byHand ? '' : `<b class="big">${esc(j.subject)}</b>`}<p>${esc(j.body)}</p></div>`;
   if (draft) h += askPart(P, j.asked);
@@ -180,7 +184,7 @@ export function workHtml(j, st, pics, env) {
   if (draft) {
     h += `<div class="acts stay">${pictured(j.byHand ? 'Approve and save pictures' : 'Approve', 'approve', 'go')}${btn('Change', { a: 'change', more: lock ? 'disabled' : '' })}${btn('Skip', { a: 'skip' })}${btn('Move to later', { a: 'later' })}</div>`;
     h += st.panel === 'later' ? whenForm(P, st, env.now)
-      : `<p class="s">${j.byHand ? `${j.why ? esc(j.why) + ' ' : ''}Nothing is put online.` : `Goes to ${esc(contactOf(j, st)?.value)} as two pictures. Nothing is put online.`}</p>`;
+      : `<p class="s">${j.byHand ? `${j.why ? esc(j.why) + ' ' : ''}Nothing is put online.` : `${contactOf(j, st) ? `Goes to ${esc(contactOf(j, st).value)} as two pictures` : 'Choose an address first'}. Nothing is put online.`}</p>`;
   } else if (j.state === 'approved') {
     h += `<p style="margin-top:18px"><b>Send the two pictures yourself, for example on WhatsApp</b></p><div class="acts stay">${btn('I sent them', { a: 'sentbyhand', kind: 'go' })}${pictured('Save the pictures again', 'save')}${btn('Change', { a: 'change' })}${btn('Skip', { a: 'skip' })}</div>`;
   } else if (j.state === 'unsure') {

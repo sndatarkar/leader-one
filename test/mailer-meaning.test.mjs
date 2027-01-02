@@ -10,8 +10,8 @@ import { upgrade } from './helpers/outreach.mjs';
 
 const NONE = { answer_needed: false, reason: 'None is needed.' };
 
-test('nine meanings, each with its name and its button', () => {
-  assert.deepEqual(MEANINGS.map(m => [m.id, m.name, m.green, m.answer]), [['interested', 'Interested', null, true], ['question', 'Asks something', 'use', true], ['worry', 'Has a worry', 'use', true], ['later', 'Later', 'save', true], ['other', 'Someone else', 'use', true],
+test('ten meanings, each with its name and its button', () => {
+  assert.deepEqual(MEANINGS.map(m => [m.id, m.name, m.green, m.answer]), [['yes', 'Yes to the sample', 'sample', false], ['interested', 'Interested', null, true], ['question', 'Asks something', 'use', true], ['worry', 'Has a worry', 'use', true], ['later', 'Later', 'save', true], ['other', 'Someone else', 'use', true],
     ['booked', 'Has booked', 'done', false], ['no', 'No', 'no', false], ['stop', 'Stop', 'stop', false], ['careful', 'Read this yourself', 'none', false]]);
   assert.equal(meaningOf('later').name, 'Later'); for (const id of ['happy', 'constructor', '', null, undefined]) assert.equal(meaningOf(id), null);
 });

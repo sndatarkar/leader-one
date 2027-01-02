@@ -63,3 +63,6 @@ const call = (booking) => (booking ? `[schedule it here](${booking})` : '');
 export const withPointers = (opening, pointers, { booking = '', studied = true } = {}) => [opening, ...pointers.map((p, i) => `${i + 1}. ${p}`),
   `These are ${studied ? 'the three changes I noted' : 'three changes I would start with'}. You can do them yourself, or if you need my help, ${booking ? `we can have a quick call. You can ${call(booking)}.` : 'reply to this email.'}`].join('\n\n');
 export const withGoodbye = (body, booking) => `${body}\n\nIf you need my help later, ${booking ? `we can have a quick call. You can ${call(booking)}` : 'reply to this email'}.`;
+// The owner approved these words on 2 January 2027. A plain yes to them may start a sample, so they count only as they stand here
+export const OFFER = 'Or I can make you a sample: two pictures of what your website could look like. It costs nothing, and nothing goes online. Would you like to see it? Just reply yes.';
+export const hasOffer = (body) => String(body ?? '').replace(/\s+/g, ' ').includes(OFFER);

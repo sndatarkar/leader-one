@@ -30,6 +30,7 @@ export const LEADS = [
   ['Demo Book Shop', 'Book shop', 'Sitabuldi', 44, 'hello@books.example', 4.4, 51, '', 'replied'],
   ['Example Tailors', 'Tailor', 'Itwari', 45, 'hello@tailors.example', 4.0, 17, '', 'lost'],
   ['Sample Flower Shop', 'Florist', 'Sadar', 46, 'hello@flowers.example', 4.3, 29, '', 'new'],
+  ['Demo Cycle Shop', 'Bicycle shop', 'Sadar', 50, 'hello@cycles.example', 4.4, 36, '', 'replied'],
   // Leader, Check website: one for each reason. What Leader found is in websiteWork below
   ['Example Kids Dental', 'Dentist', 'Sadar', 47, 'hello@kidsdental.example', 4.7, 64, 'https://kidsdental.example', 'new'],
   ['Demo Boxing Room', 'Gym', 'Laxmi Nagar', 48, 'hello@boxing.example', 4.5, 21, 'https://boxing.example', 'new'],

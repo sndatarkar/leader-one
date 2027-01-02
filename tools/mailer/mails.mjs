@@ -127,6 +127,10 @@ export function read(b, ref, user) {
 }
 
 // A reply is about the brand whose email it answers. Another brand's answers leave from that brand's mailbox, through the base
+const subjectOf = (r) => 'Re: ' + (r.subject || '').replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
+const sameBox = (b, c, r) => emailsOf(b, c).find(x => x.value.toLowerCase() === r.from_email)?.id;
+// What Maker needs to send a sample as the answer to this reply: in the same talk, to the address they wrote from. contactId is null when that address isn't on their page
+export const sampleFill = (b, r, c, why) => ({ why, answers: r.message_id, subject: subjectOf(r), contactId: sameBox(b, c, r) ?? null });
 const answersTo = (b, r, ...states) => b.email.rows(states, 1000).filter(o => o.tool === 'mailer' && o.ref.startsWith(`reply-${r.id}-`));
 export function readReply(b, id, user) {
   const t = readThread(b, id); if (!t) return NO_REPLY; const r = t.reply, c = ofKey(b, r.lead_key, user), own = brandOfReply(b, r), brand = brandOf(b, own);
@@ -134,9 +138,9 @@ export function readReply(b, id, user) {
   const hint = suggestionOf(b, r), step = hint && added(b, r.id, user);
   const more = [...(c && !r.test ? b.email.rows(['sent', 'unsure'], 1000) : []).filter(o => c.ids.includes(o.customer_id) && o.brand_id === own && !o.test), ...answersTo(b, r, 'waiting', 'sending', 'failed')].map(o => ({ from: 'us', id: `o${o.id}`, at: o.sent_at ?? o.approved_at, subject: o.subject, body: o.body, status: o.state === 'waiting' ? 'approved' : o.state, error: o.error })); // the words the screen knows
   return { ...ofBrand(b, own), kind: 'reply', id: r.id, from: r.from_email, test: !!r.test, label: r.label, at: r.received_at, customer: { ...person(c, t.lead), status: c?.brands[own]?.status ?? null }, brandId: own, said: r.body ?? '', subject: r.subject ?? '', handled: !!r.handled_at,
-    items: [...t.items.filter(x => (x.from === 'us' ? RAJMUDRA : brandOfReply(b, one(b, 'replies', x.id))) === own), ...more].sort((x, y) => x.at - y.at).map(({ from, id, at, subject, body, status = null, error = null }) => ({ from, id, at, subject, body, status, error })), draft: t.draft || (answersTo(b, r, 'back', 'failed')[0]?.body ?? ''), booking: t.booking, notes: t.notes, ending: t.ending, invite: t.invite, suggestion: step ? { ...hint, step: step.type } : hint,
+    items: [...t.items.filter(x => (x.from === 'us' ? RAJMUDRA : brandOfReply(b, one(b, 'replies', x.id))) === own), ...more].sort((x, y) => x.at - y.at).map(({ from, id, at, subject, body, status = null, error = null }) => ({ from, id, at, subject, body, status, error })), draft: t.draft || (answersTo(b, r, 'back', 'failed')[0]?.body ?? ''), booking: t.booking, notes: t.notes, ending: t.ending, invite: t.invite, suggestion: step ? { ...hint, step: step.type, ...(step.fixed && { fixed: true }) } : hint,
     ...comesBack(b, r, c, own, hint, user),
-    next: r.test || r.label === 'stop' || c?.never ? [] : [brand.calls && 'call', 'sample', brand.quotes && 'quote'].filter(Boolean) };
+    next: r.test || r.label === 'stop' || c?.never ? [] : [brand.calls && 'call', step?.type !== 'sample' && 'sample', brand.quotes && 'quote'].filter(Boolean) };
 }
 
 // Their words about a later time, and the day in them. The ones Claude chose for "later" count when they name a day. Else the whole reply does, so no day in it is overlooked
@@ -280,7 +284,7 @@ function answerFor(b, r, body, user, { said, too, day }) {
   const asked = b.email.answers(r), live = b.email.live(asked.brand_id), c = b.customers.get(asked.customer_id, user); let sent; if (!c) return NO_REPLY;
   if (!!r.test === live) return { error: live ? 'This is a test, and real sending is on. Switch back to test mode to answer it.' : 'This is a real person, but test mode is on, so your answer would never reach them. Turn on real sending, or answer from Gmail.' };
   if (answersTo(b, r, 'waiting', 'sending').length) return { error: 'Your last answer is still leaving. Wait a minute, or take it back to change it.' };
-  const to = emailsOf(b, c).find(x => x.value.toLowerCase() === r.from_email)?.id ?? asked.contact_id, now = b.now(), subject = 'Re: ' + (r.subject || '').replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
+  const to = sameBox(b, c, r) ?? asked.contact_id, now = b.now(), subject = subjectOf(r);
   return undoable(b, user, said, [['replies', r.id], ...(day ? opened(b, r, user) : [])], () => {
     sent = b.email.queue({ tool: 'mailer', ref: `reply-${r.id}-${now}`, customerId: c.id, contactId: to, brandId: asked.brand_id, subject, body, inReplyTo: r.message_id, approvedBy: user }); if (sent.error) return sent;
     b.db.prepare('UPDATE replies SET handled_at=? WHERE id=?').run(now, r.id); return too({ ok: true });
@@ -316,22 +320,36 @@ function comeBack(b, r, day, user) {
   if (planned) b.db.prepare('UPDATE mailer_drafts SET subject=?, body=? WHERE action_id=? AND body=?').run(text.subject, text.body, planned.id, START); // opened, but nobody wrote in it
   return labelReply(b, r.id, 'later', user, b.now());
 }
-// The call that the agent added from this reply, as long as it is on the list and nobody has changed it: one with another time, note or line is a person's by now
+// The step that the agent added from this reply, as long as it is on the list and nobody has changed it: one with another time, note or line is a person's by now.
+// A sample still shows then, because the reply waits for it. fixed: there is nothing to take back, also when its email is leaving
 function added(b, id, user) {
   const a = b.db.prepare('SELECT action_id a FROM mailer_suggestions WHERE reply_id=?').get(Number(id) || 0)?.a, s = a && b.next.get(a, user); if (!s || s.doneAt) return null;
-  return s.line === 'Added by Mailer' && s.when === 'day' && Math.abs(s.dueAt - s.madeAt) < 1000 && /^They wrote: "[^\n]*"$/.test(s.note ?? '') && Object.keys(s.fill).join() === 'why' ? s : null;
+  if (s.type === 'sample') return { ...s, fixed: !untouched(s) || b.email.rows(['waiting', 'sending', 'unsure'], 1000).some(o => o.tool === 'maker' && o.in_reply_to === s.fill.answers) };
+  return untouched(s) ? s : null;
+}
+function untouched(s) {
+  return s.line === 'Added by Mailer' && s.when === 'day' && Math.abs(s.dueAt - s.madeAt) < 1000 && /^They wrote: "[^\n]*"$/.test(s.note ?? '') && Object.keys(s.fill).join() === (s.type === 'sample' ? 'why,answers,subject,contactId' : 'why');
+}
+// A yes is answered once the sample has left. Each once: a person may open the reply again. Skipped or taken back, it waits for them
+export function closeAnswered(b) {
+  b.together(() => {
+    for (const { id } of b.db.prepare(`SELECT s.reply_id id FROM mailer_suggestions s JOIN next_actions n ON n.id=s.action_id WHERE n.type='sample' AND n.done_how='sample sent'`).all()) {
+      b.db.prepare('UPDATE replies SET handled_at=COALESCE(handled_at,?) WHERE id=?').run(b.now(), id); b.db.prepare('UPDATE mailer_suggestions SET action_id=NULL WHERE reply_id=?').run(id);
+    }
+  });
 }
 export function stepBack(b, id, user) {
   const step = added(b, id, user); if (!step) return { error: 'This step is not on the list any more.' };
+  if (step.fixed) return { error: 'The sample is leaving, or somebody changed it. Open it in Maker.' };
   return undoable(b, user, 'Taken back', [], () => b.next.done(step.id, 'taken back', user));
 }
 const DONE = { call: 'On the call list', sample: 'Sample asked for', quote: 'Quote asked for' };
 export function next(b, id, { type, dueAt, when, note: words }, user) {
   const r = one(b, 'replies', id), now = b.now(); if (!r) return NO_REPLY; if (!readReply(b, id, user).next.includes(type)) return { error: "This can't follow from this reply." };
   if (type === 'call' && (!Number.isFinite(dueAt) || !['at', 'day'].includes(when) || dueAt < now - 86_400_000 || dueAt > now + 366 * 86_400_000)) return { error: 'Choose a day and a time.' };
-  const c = ofLead(b, r.lead_key);
+  const c = ofLead(b, r.lead_key), why = 'They answered our email';
   return undoable(b, user, DONE[type], [['replies', r.id]], () => {
-    const x = b.next.add({ type, customerId: c, brandId: brandOfReply(b, r), dueAt: type === 'call' ? dueAt : now, when: type === 'call' ? when : 'day', line: 'Answered your email', note: line(words).slice(0, 1000) || null, fill: { why: 'They answered our email' }, user }); if (x.error) return x;
+    const x = b.next.add({ type, customerId: c, brandId: brandOfReply(b, r), dueAt: type === 'call' ? dueAt : now, when: type === 'call' ? when : 'day', line: 'Answered your email', note: line(words).slice(0, 1000) || null, fill: type === 'sample' ? sampleFill(b, r, b.customers.get(c, user), why) : { why }, user }); if (x.error) return x;
     b.db.prepare('UPDATE replies SET handled_at=COALESCE(handled_at,?) WHERE id=?').run(now, r.id); return { ok: true };
   });
 }

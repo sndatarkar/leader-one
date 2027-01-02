@@ -230,3 +230,12 @@ test('in the browser: ask by keyboard, see it written again, and put the earlier
   await p.until(`/^Saved/.test(document.querySelector('#ml-saved').innerText) && (${value}).split('My own words').length === 3`); assert.equal(stored().split('My own words').length, 3);
   assert.deepEqual(p.errors, []);
 });
+
+test('a yes to the sample: Maker has it, with Take back and nothing green', () => {
+  const yes = (more) => ({ none: 'The sample is the answer.', agent: 'mailer', meaning: 'yes', meaningWords: 'हो पाठवा', language: 'mr', step: 'sample', ...more }), maker = { ...env, tools: [...env.tools, { id: 'maker', on: true }] }, at = (suggestion, more, st = {}) => replyHtml(talk({ suggestion, next: ['call', 'quote'], ...more }), st, maker);
+  const h = at(yes()); assert.match(h, /Reads like<\/h3><p><b>Yes to the sample<\/b>/); assert.match(h, /Maker has it\. You look at it before it leaves\./); assert.match(h, /data-a="stepback"/); assert.match(h, /href="\/maker"/); assert.equal(greens(h), 0); assert.doesNotMatch(h, /No answer needed|because they ask for it/);
+  assert.equal(greens(at(yes(), {}, { body: 'Hello' })), 1, 'Send answer, once something is written'); assert.match(at(yes(), { label: 'interested' }), /Maker has it/);
+  const fixed = at(yes({ fixed: true })); assert.match(fixed, /Maker has it\./); assert.doesNotMatch(fixed, /stepback/);
+  assert.match(replyHtml(talk({ suggestion: yes() }), {}, env), /Maker is off, so this stands in Today as a reminder\./);
+  const open = at(yes({ step: undefined }), { next: ['call', 'sample', 'quote'] }); assert.match(open, /class="btn go"[^>]*data-v="sample"|data-v="sample"[^>]*class="btn go"/); assert.equal(greens(open), 1); assert.doesNotMatch(open, /Maker has it|stepback/);
+});

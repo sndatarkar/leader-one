@@ -330,6 +330,8 @@ Replies show in **Today** and in **Mailer** within 5 minutes.
 2. Under **What did they mean?**, say whether they are interested. Anyone who asks to stop is blocked at once. *Not interested* also takes away calls and emails that were planned for them.
 3. Under **What happens next?**, choose a call, a sample or a quote. It goes on the list of the tool that does it.
 
+**Yes to the sample.** When your email offered a sample and they answer with a plain "yes" or "हो, पाठवा", Mailer's agent puts the sample on **Maker**'s list by itself. The reply then says **Maker has it**. **Take back** removes it again. Nothing leaves before you look at the two pictures and click **Approve**. They go as the answer to their email, and only then the reply is closed. With a question, a "but" or a day in it, nothing is added: you decide. *Not interested* takes the sample away too.
+
 **Reads like.** When Mailer's agent is on, it says what a reply probably means and shows the words it goes by. The button that fits is green. Nothing happens until you press one, and what you choose always wins. A reply that sounds angry, or speaks of the law, stands above the other replies of its group and says **Read this yourself**.
 
 **Later.** Click it when they write something like "not now" or "ask me in March". Socket fills in the day it finds in their words, in English, Hindi or Marathi. If it finds none, it says so and takes 30 days. Change the day if you like, and click **Save**. If you also write an answer, **Send answer** sends it and saves the day. On that day they are back in **Today**, with a short text that you read and approve. If an email to them was planned already, it moves to the new day. A promised call stays.
@@ -521,6 +523,8 @@ Maker shows a business what its website could look like, as two pictures: one on
 **Let Claude write the words.** In a new Claude chat, ask: *Write my samples in Socket.* Claude can't choose who gets one, approve or send. Without Claude, you get your own standard words.
 
 **It never** puts a page online, states a price, award or review, or leaves out "Sample by (your brand). Not the official website." on the pictures. In test mode, the email comes to you and not to the customer.
+
+**A sample that answers an email** keeps the subject of that talk and goes to the address they wrote from. If that address is not on their page, Maker says so and you check where it goes.
 
 **Samples** lists what you made. Once a business is your client, **Save the page** gives you the page to start the real website from. The words of the email are in **Settings > Maker**.
 

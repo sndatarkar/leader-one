@@ -1,9 +1,11 @@
 // The sixty replies that npm run try:replies lets the real Claude read: that they are a fair mix, and that each could be saved. No Claude here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MEANINGS } from '../tools/mailer/rules.mjs';
+import { MEANINGS as ALL } from '../tools/mailer/rules.mjs';
 import { wrongMeaning } from '../tools/mailer/words.mjs';
 import { REPLIES } from './practice/replies.mjs';
+
+const MEANINGS = ALL.filter(m => m.id !== 'yes'); // that one needs an email with the offer before it, and these have none
 
 test('sixty different replies, twenty in each language, with every meaning in all of them', () => {
   const of = (f) => REPLIES.filter(f).length; assert.deepEqual([REPLIES.length, new Set(REPLIES.map(r => r.said)).size, ...['en', 'hi', 'mr'].map(l => of(r => r.lang === l))], [60, 60, 20, 20, 20]);

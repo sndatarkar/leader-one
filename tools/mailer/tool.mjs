@@ -7,7 +7,7 @@ import { makeClaudeTools } from './claude.mjs';
 import { changes, restored, saveSettings, showSettings } from './db.mjs';
 import { openDraft } from './drafts.mjs';
 import { checklist, goLive, goTest } from './golive.mjs';
-import { answer, back, closeSteps, label, later, never, next, preview, read, reopenReplies, save, settle, skip, stepBack, wasOpened, yes } from './mails.mjs';
+import { answer, back, closeAnswered, closeSteps, label, later, never, next, preview, read, reopenReplies, save, settle, skip, stepBack, wasOpened, yes } from './mails.mjs';
 import { pause, resume, sendList } from './queue.mjs';
 import { results } from './replies.mjs';
 import { mailRows } from '../../base/email/limits.mjs';
@@ -54,7 +54,7 @@ export default {
         owner('POST', '/live', async ({ user, body }) => said(await goLive(b, user, body, box), 'Real sending is on')),
         owner('POST', '/test-mode', ({ user }) => said(goTest(b, user), 'Test mode is on')),
       ],
-      jobs: [{ name: 'close steps whose email has left', every: 60_000, run: () => { closeSteps(b); reopenReplies(b); } }],
+      jobs: [{ name: 'close steps whose email has left', every: 60_000, run: () => { closeSteps(b); reopenReplies(b); closeAnswered(b); } }],
       claude: claude.list.map(t => ({ ...t, run: (args, task) => claude.call(t.name, args, task) })),
       agent: mailerAgent(b, claude),
     };

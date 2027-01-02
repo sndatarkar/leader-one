@@ -7,10 +7,10 @@ import { MAY, MONTHS } from './day.mjs';
 const words = (list) => list.trim().split(/\s*\|\s*/).map(w => plain(w)).sort((a, b) => b.length - a.length).join('|');
 const L = '[\\p{L}\\p{M}\\p{N}]', whole = (s) => `(?<!${L})(?:${s})(?!${L})`;
 // One of these anywhere in the reply, also far away from the asking, and nothing is added
-const NO = new RegExp(`n't(?!${L})|(?<!${L})(?:नको|नका|नाही|नहीं|नही|नये|बंद|टाळ|nahi|nahee|nako|naka|unsubscri)|${whole(words(`no|not|never|none|nobody|nothing|stop|stopped|avoid|dont|cant|wont|didnt|doesnt|shouldnt|hate|unwelcome|already|without|unless|if|instead|useless|refuse|remove|cancel|wrong number|report|complain|complaint|police|spam|scam|fraud|legal|lawyer|court|harass|harassment
+export const NO = new RegExp(`n't(?!${L})|(?<!${L})(?:नको|नका|नाही|नहीं|नही|नये|बंद|टाळ|nahi|nahee|nako|naka|unsubscri)|${whole(words(`no|not|never|none|nobody|nothing|stop|stopped|avoid|dont|cant|wont|didnt|doesnt|shouldnt|hate|unwelcome|already|without|unless|if|instead|useless|refuse|remove|cancel|wrong number|report|complain|complaint|police|spam|scam|fraud|legal|lawyer|court|harass|harassment
   |न|ना|मत|बिना|बिल्कुल|अगर|यदि|जर|na|nai|nahin|nhi|nhin|nay|naye|nka|nko|mat|mut|band|bandh|bina|agar|jar|tala`))}`, 'u');
 // A day that is not today or tomorrow, anywhere in the reply: a month, next week, in ten days. "May" is a month only beside a day, or after "in" and the like
-const LATER = new RegExp(`${whole(words(MONTHS.flat().join('|')))}|${MAY}
+export const LATER = new RegExp(`${whole(words(MONTHS.flat().join('|')))}|${MAY}
   |(?<!${L})next (?:week|month|year|quarter)|(?<!${L})(?:after|in|within) (?:\\S+ ){1,3}(?:day|week|month|year)s?(?!${L})|(?<!${L})(?:day|week|month|year)s? (?:later|after|from now)(?!${L})
   |(?<!${L})(?:अगले|अगली|अगला|पुढच्या|पुढील|पुढचा|agle|agli|agla|pudhchya|pudhil) |(?:दिन|दिनों|हफ्ते|हफ्तों|महीने|महीनों|साल|din|dino|hafte|mahine|saal) (?:के |ke )?(?:बाद|baad|bad)(?!${L})|(?:दिवसांनी|दिवसांनंतर|आठवड्यांनी|आठवड्यानंतर|आठवड्याने|महिन्यांनी|महिन्यानंतर|महिन्याने|divsani|mahinyani)`.replace(/\n\s*/g, ''), 'u');
 // "on this no. 90000 10001" names a number

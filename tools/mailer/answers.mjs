@@ -1,25 +1,29 @@
 // What Claude may do with the replies that wait: read them, and suggest an answer. A person sees it above the answer box in
-// Mailer and may copy it. Nothing here sends, sets a label or marks a reply as handled. Mailer's agent may put a call in Today when they ask for one.
+// Mailer and may copy it. Nothing here sends, sets a label or marks a reply as handled. Mailer's agent may put a call in Today when they ask for one,
+// and a sample on Maker's list when they say a plain yes to the one that our email offered.
 import { get as brandOf, RAJMUDRA } from '../../base/brands.mjs';
 import { bySource, get as customerOf, group } from '../../base/customers.mjs';
 import { findOf, findsOf, ofLead, TO_RAJMUDRA } from '../../base/old-work.mjs';
 import { together } from '../../base/together.mjs';
 import { asksForCall } from './asking.mjs';
+import { hasOffer } from './compose.mjs';
 import { flat, obj } from '../../base/writing.mjs';
 import { bare, hide } from './hide.mjs';
-import { readReply } from './mails.mjs';
+import { readReply, sampleFill } from './mails.mjs';
 import { OPEN, reachable } from './replies.mjs';
 import { MEANINGS } from './rules.mjs';
 import { LANGUAGES, wrongAnswer, wrongMeaning } from './words.mjs';
 import { isMine, replyRef } from './written.mjs';
+import { isPlainYes } from './yes.mjs';
 
 // The whole team reads the suggestion, so it rests only on what the whole team may see. Nothing of Prospector's
 const TEAM = { id: -1, role: 'gtm_engineer', active: 1 };
-const COUNT = 5, TALK = 8, LONG = 3000, SAID = 5000;
+const DAY = 86_400_000, COUNT = 5, TALK = 8, LONG = 3000, SAID = 5000;
 const GONE = { error: 'This reply is not waiting for a suggestion any more. Leave it out.' };
 
 const ADDING = `
-- add_step puts a call on the person's list for today. Set it only with next_step "call", and only when they plainly ask to be called. Copy the words in which they ask into their_words. When in doubt, leave it out: next_step alone is enough.`;
+- add_step puts a call on the person's list for today. Set it only with next_step "call", and only when they plainly ask to be called. Copy the words in which they ask into their_words. When in doubt, leave it out: next_step alone is enough.
+- add_step puts a sample on the list too, when our last email offered one and they only say yes to it. Set answer_needed to false, meaning to yes, next_step to "sample", and copy their yes into their_words. The sample is the answer. If they also ask, doubt or want something, it isn't a yes: answer that instead.`;
 const MEANING = `- Say in "meaning" what they mean, and copy the words that show it into meaning_words.
   ${MEANINGS.map(m => `${m.id}: ${m.says}.`).join(' ')}
   In doubt between no and stop, choose stop. In doubt between anything and careful, choose careful.
@@ -60,7 +64,7 @@ const TOOLS = [
       text: text('The answer, 3 to 90 words. No sign-off.'), english: text('For Hindi and Marathi: what the answer says, in English.'), language: { type: 'string', enum: LANGUAGES, description: 'The language of the answer.' },
       must_check: { type: 'boolean', description: 'true when they ask about a number, price, date, time, discount or promise.' }, next_step: text('One of next_steps_allowed, or empty.'),
       meaning: { type: 'string', enum: MEANINGS.map(m => m.id), description: 'What they mean. See the rules.' }, meaning_words: text('With meaning: the words that show it, copied exactly from they_said, at most 300 letters.'),
-      add_step: { type: 'boolean', description: "Only for Mailer's own agent, and only with next_step call: true puts a call on the person's list, when they ask to be called." }, their_words: text('With add_step: the words in which they ask for it, copied exactly from they_said.') }, ['id', 'answer_needed']) },
+      add_step: { type: 'boolean', description: "Only for Mailer's own agent, and only with next_step call or sample: true puts it on the person's list, when they ask to be called, or say yes to the sample we offered." }, their_words: text('With add_step: the words in which they ask for it, copied exactly from they_said.') }, ['id', 'answer_needed']) },
 ];
 
 export function answerTools(b) {
@@ -70,15 +74,25 @@ export function answerTools(b) {
     return { id: r.id, name: hide(c.name), type: hide(c.kind), area: hide(c.area), language: hide(c.id && customerOf(b, c.id, TEAM)?.language), subject: hide(r.subject), they_said: hide(r.said).slice(0, SAID),
       the_talk: talk.map(x => ({ from: x.from, text: (hide(x.body) ?? '').slice(0, LONG) })), next_steps_allowed: r.next }; // hidden first: half a phone number isn't found
   }
-  // The call they ask for, from today on: { id }, { error }, or null when there is none to add or it stands on the list already. A sample or a quote stays a hint: a person adds those
-  function addCall(r, { add_step: wanted, their_words: theirs }, type) {
-    if (!wanted) return null; if (type !== 'call') return { error: 'Only a call can be added. Leave out add_step.' };
+  // What they said yes to has to be the last thing we wrote before it, and the email they answer where we know that one
+  function offered(r) {
+    const last = readReply(b, r.id, TEAM).items.filter(x => x.from === 'us' && x.at <= r.received_at && !['failed', 'cancelled'].includes(x.status)).at(-1), answered = b.db.prepare('SELECT body FROM messages WHERE message_id=?').get(r.in_reply_to ?? '');
+    return hasOffer(last?.body) && (!answered || hasOffer(answered.body));
+  }
+  // The call they ask for, or the sample they said yes to, from today on: { id }, { error }, or null when there is none to add or it stands on the list already. A quote stays a hint: a person adds that
+  function addStep(r, { add_step: wanted, their_words: theirs, answer_needed: answer }, type) {
+    if (!wanted) return null; if (!['call', 'sample'].includes(type)) return { error: 'Only a call or a sample can be added. Leave out add_step.' };
+    if (type === 'sample' && answer) return { error: 'The sample is the answer, so nothing is written: set answer_needed to false. Or leave out add_step.' };
     const said = hide(r.body), words = typeof theirs === 'string' ? hide(theirs).replace(/\s+/g, ' ').trim() : '';
     if (words.length < 3 || words.length > 300 || !flat(said).includes(flat(words))) return { error: 'Copy their_words exactly from they_said, in 3 to 300 letters, or leave out add_step.' };
-    if (!asksForCall(said, words)) return { error: 'They did not plainly ask to be called. Leave out add_step.' };
+    if (type === 'call' && !asksForCall(said, words)) return { error: 'They did not plainly ask to be called. Leave out add_step.' };
+    if (type === 'sample' && !isPlainYes(r.body)) return { error: 'They did not plainly say yes, and nothing else. Leave out add_step.' };
+    if (type === 'sample' && !offered(r)) return { error: 'Our last email did not offer a sample, so a person decides. Leave out add_step.' };
     const c = r.lead_key && ofLead(b, r.lead_key), ids = c ? group(b, c).map(x => x.id) : []; if (!c) return { error: 'There is nobody to add a step for. Leave out add_step.' };
+    const sample = type === 'sample' ? customerOf(b, c, TEAM) : null; if (sample?.brands[RAJMUDRA].status === 'lost') return { error: 'They said no before, so a person decides. Leave out add_step.' };
     if (b.next.open({ user: null }).some(s => s.type === type && s.brandId === RAJMUDRA && ids.includes(s.customerId))) return null;
-    return b.next.add({ type, customerId: c, brandId: RAJMUDRA, dueAt: b.now(), when: 'day', line: 'Added by Mailer', note: `They wrote: "${words}"`, fill: { why: 'They asked for it in an email' }, user: null });
+    if (sample && b.history.of(c, TEAM).some(h => h.what === 'sample_sent' && h.at > b.now() - 30 * DAY)) return null;
+    return b.next.add({ type, customerId: c, brandId: RAJMUDRA, dueAt: b.now(), when: 'day', line: 'Added by Mailer', note: `They wrote: "${words}"`, fill: sample ? sampleFill(b, r, sample, 'They said yes to the sample in our email') : { why: 'They asked for it in an email' }, user: null });
   }
   const set = (k) => hide(b.getSetting(k, ''));
   const given = (inRun) => ({ rules: RULES(brandOf(b, RAJMUDRA)?.city) + (inRun ? ADDING : ''), writing_samples: set('voice') || 'None yet.', we_are: hide(b.getSetting('identity', {}).legalName ?? ''), our_services: set('services') || 'Websites', our_past_work: set('proof') || 'None written down.' });
@@ -100,14 +114,15 @@ export function answerTools(b) {
       if (a.meaning == null && a.meaning_words != null) return { error: 'Send meaning together with meaning_words.' };
       const off = a.meaning == null ? null : wrongMeaning({ meaning: a.meaning, meaningWords: a.meaning_words, answerNeeded: a.answer_needed }, r.body); if (off) return { error: off };
       if (!a.answer_needed) {
+        const added = (none) => { const step = task?.refs && a.next_step !== 'call' ? addStep(r, a, a.next_step || null) : null; return step?.error ? step : save({ none, step: step?.id, language: a.meaning && LANGUAGES.includes(a.language) ? a.language : null }); };
         const none = typeof a.reason === 'string' ? a.reason.trim() : '';
-        return none.length < 3 || none.length > 300 || hide(none) !== bare(none) ? { error: 'Say in reason why no answer is needed, in 3 to 300 letters, without a phone number or email address.' } : save({ none, language: a.meaning && LANGUAGES.includes(a.language) ? a.language : null });
+        return none.length < 3 || none.length > 300 || hide(none) !== bare(none) ? { error: 'Say in reason why no answer is needed, in 3 to 300 letters, without a phone number or email address.' } : added(none);
       }
       for (const k of ['must_check', 'add_step']) if (a[k] != null && typeof a[k] !== 'boolean') return { error: `${k} must be true or false.` };
       const clean = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim(), { language } = a, words = clean(a.text), english = clean(a.english);
       const wrong = wrongAnswer({ text: words, english, language }, r.body); if (wrong) return { error: wrong };
       const next = a.next_step || null, { next: allowed } = readReply(b, r.id, TEAM); if (next && !allowed.includes(next)) return { error: `next_step is one of: ${allowed.join(', ')}. Or leave it out.` };
-      const step = task?.refs ? addCall(r, a, next) : null; if (step?.error) return step;
+      const step = task?.refs ? addStep(r, a, next) : null; if (step?.error) return step;
       return save({ text: words, english: language === 'en' ? null : english, language, check: a.must_check, next, step: step?.id });
     }),
   };

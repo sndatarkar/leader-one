@@ -69,7 +69,7 @@ Engine design, and here only what reading the code added.
 - A suggested answer isn't checked by a second agent: a person reads it before sending, and code refuses numbers and promises **(my call)**.
 - **Fits the plan:** `fitsPlan` from the base. This filter stands after `toWrite`, never inside it, because Leader's website checks use that list too. It needs Leader's new scores. With the old ones the plan asks to switch them on.
 - **A suggestion has its own table.** Kept as a draft answer it would be deleted by today's `sendReply`, or look as if a person wrote it.
-- **Adding a next step** from a reply uses the allowed steps the reply already has. It never marks the reply as handled. A call is added only if they asked to be called, for today.
+- **Adding a next step** from a reply uses the allowed steps the reply already has. It never marks the reply as handled. A call is added only if they asked to be called, for today. A sample is added only if the last email offered it word for word and the reply is a plain yes ([design](2027-01-02-reply-to-sale-design.md), part 3). The reply closes when the sample has left.
 - **What a reply means** comes in the same save, with the customer's own words ([design](2027-01-02-reply-to-sale-design.md)). It sorts and prepares, and sets no label.
 - **Rewriting** (`rewrite`) works on the whole letter without signature. Afterwards the three pointers are read from the new text again, or emptied, because follow-ups use them to avoid saying a thing twice. Only `messages`, not emails to known customers.
 - The saves are wrapped as async today for no reason. They become plain functions. Only `read_business` waits for the internet.

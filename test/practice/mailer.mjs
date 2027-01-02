@@ -1,5 +1,6 @@
 // npm run try: Mailer's invented data
 import { printOf } from '../../base/agents/checks.mjs';
+import { OFFER } from '../../tools/mailer/compose.mjs';
 import { DAY, LEADS, customerOf, keyOf, now } from './shared.mjs';
 // What was sent and answered before. This comes before the other tools' data
 export function mailerMail(db) {
@@ -83,6 +84,11 @@ export function mailerWork(db) {
   means('Sample Strength Gym', "Please don't send me such emails", "Please don't send me such emails any more, thank you very much.", 'stop');
   means('Demo Hair Lounge', 'I booked a time for Thursday', 'I booked a time for Thursday. See you then.', 'booked');
   means('Example Garden Nursery', 'Do you also make pages for plants?', 'Do you also make pages for plants?', 'question', { text: 'Yes, we can make a page for your plants. Which ones do people ask for most?', language: 'en' });
+  // a yes to the sample that our email offered: it stands on Maker's list
+  email('Demo Cycle Shop', 'sent', { ...left(3), body: `Hello,\n\nThis is an invented email to Demo Cycle Shop.\n\n${OFFER}`, message_id: '<cycles@studio.example>' });
+  const cycles = customerOf(db, keyOf('Demo Cycle Shop')), fill = { why: 'They said yes to the sample in our email', answers: '<cycles-1@cycles.example>', subject: 'Re: Demo Cycle Shop online', contactId: db.prepare(`SELECT id FROM customer_contacts WHERE customer_id=? AND kind='email'`).get(cycles).id };
+  const sample = put('next_actions', { tool: 'maker', type: 'sample', customer_id: cycles, brand_id: 1, line: 'Added by Mailer', note: 'They wrote: "हो, पाठवा"', fill_json: JSON.stringify(fill), due_at: now, '"when"': 'day', made_at: now });
+  suggest(reply('Demo Cycle Shop', fill.answers, '<cycles@studio.example>', 'हो, पाठवा', 1, 'unsure', false), 'Demo Cycle Shop', { none_why: 'The sample is the answer.', action_id: sample, meaning: 'yes', meaning_words: 'हो, पाठवा', language: 'mr' });
   email('Example Tailors', 'sent', { ...left(14), message_id: '<tailors@studio.example>', analysis_id: based('Example Tailors', 'question') });
   reply('Example Tailors', '<tailors-1@tailors.example>', '<tailors@studio.example>', 'Stop', 13, 'stop', true);
   put('messages', { lead_key: keyOf('Sample Flower Shop'), kind: 'first', to_email: 'hello@flowers.example', subject: 'A test', body: 'This one went to the owner.', status: 'sent', test: 1, approved_by: 1, ...left(28) }); // and it can still be written to

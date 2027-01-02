@@ -243,3 +243,12 @@ test('what Claude wrote is shown with what it rests on, before the yes', async (
   assert.match(el.innerHTML, /What Claude wrote, and from what[\s\S]*Morning yoga<br><span class="s">Asked about morning yoga &lt;b&gt;/);
   assert.doesNotMatch((await open()).el.innerHTML, /What Claude wrote/);
 });
+
+test('a sample that answers their email says so, keeps the subject of that talk, and asks for the address when theirs is not known', () => {
+  const two = [{ id: 7, value: 'hello@fitness.example', person: null }, { id: 8, value: 'asha@fitness.example', person: 'Asha' }], known = { subject: 'Re: Hi', answer: { contactId: 8 }, contacts: two }, other = { ...known, answer: { contactId: null } };
+  const out = html(known); assert.match(out, /It goes as the answer to their email\./); assert.match(out, /<option value="8" selected>/); assert.match(out, /Goes to asha@fitness\.example/); assert.doesNotMatch(out, /is not on their page/); assert.deepEqual(approveBody(sample(known), {}, 'm1'), { made: 'm1', contactId: 8, subject: 'Re: Hi', body: 'Hello' });
+  assert.equal(approveBody(sample(known), { contactId: 7 }, 'm1').contactId, 7); assert.match(html({ ...known, state: 'waiting' }), /To asha@fitness\.example/);
+  const ask = html(other); assert.match(ask, /The address they wrote from is not on their page/); assert.match(ask, /<option value="" selected>Choose an address</); assert.match(ask, /Choose an address first\. Nothing is put online\./); assert.equal(approveBody(sample(other), {}, 'm1').contactId, undefined);
+  const one = html({ ...other, contacts: two.slice(0, 1) }); assert.match(one, /is not on their page/); assert.match(one, /Goes to hello@fitness\.example/);
+  const edit = html(known, { panel: 'edit' }); assert.doesNotMatch(edit, /mk-subject/); assert.match(edit, /mk-body/); assert.match(html({}, { panel: 'edit' }), /mk-subject/); assert.doesNotMatch(html(), /answer to their email/);
+});

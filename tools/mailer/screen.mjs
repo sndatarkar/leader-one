@@ -157,7 +157,7 @@ const dayOpen = (j, st) => !!j.later && (st.later ?? meant(j)?.id === 'later');
 export function greenOne(j, st) {
   if (st.call) return 'save';
   if (dayOpen(j, st)) return String(st.body ?? j.draft ?? '').trim() ? 'send' : 'save'; // Send answer saves the day too
-  const fits = { none: '', save: null, use: j.suggestion?.text ? 'use' : null }, m = meant(j)?.green, green = m && m in fits ? fits[m] : m ?? null;
+  const fits = { none: '', save: null, use: j.suggestion?.text ? 'use' : null, sample: j.next.includes('sample') ? 'sample' : '' }, m = meant(j)?.green, green = m && m in fits ? fits[m] : m ?? null;
   if (green !== null && !String(st.body ?? j.draft ?? '').trim()) return green;
   const open = j.label !== 'stop', step = (open && [j.suggestion?.next, 'call'].find(t => j.next.includes(t))) || '';
   if (open && !going(j) && (!step || String(st.body ?? j.draft ?? '').trim())) return 'send';
@@ -165,8 +165,9 @@ export function greenOne(j, st) {
 }
 
 // What Claude suggests. It only stands here: a person puts it into the box, and sends it
-function suggested(P, s, green, meaning) {
+function suggested(P, s, green, meaning, tools) {
   if (!s || (s.none && ['later', 'careful'].includes(meaning))) return '';
+  if (s.step === 'sample') return `<div class="po"><p>${tools.some(t => t.id === 'maker' && t.on) ? 'Maker has it. You look at it before it leaves.</p><p><a class="lnk" href="/maker">Open Maker</a>' : 'Maker is off, so this stands in Today as a reminder.'}</p>${s.fixed ? '' : `<div class="fl">${P.btn('Take back', { a: 'stepback' })}</div>`}</div>`;
   const by = s.agent ? cap(s.agent) : 'Claude', step = s.step ? P.STEP[s.step] ?? s.step : '';
   if (s.none) return `<div class="po">${P.msg('info', 'No answer needed', s.none)}<p class="s">${by} thinks so. You decide below.</p></div>`;
   const theirs = s.language === 'mr' || s.language === 'hi';
@@ -204,7 +205,7 @@ export function replyHtml(j, st, env) {
   if (stopped) h += P.msg('late', 'They asked us to stop', 'Nobody can email them from here.');
   else if (onWay) h += `<p>Your answer is on its way.</p>${onWay.status === 'approved' ? `<div class="acts">${btn('Take back', { a: 'back' })}</div>` : ''}`;
   else {
-    h += `<form novalidate class="po" data-f="answer">${suggested(P, j.suggestion, green, m?.id)}${field({ id: 'ml-answer', label: 'Your answer', type: 'textarea', value: body, help: 'Your signature is added at the end.', more: `maxlength="10000" rows="8" placeholder="Hello,"${lang(body)}` })}<div class="fl">${btn('Send answer', { a: 'send', kind: green === 'send' ? 'go' : '' })}${web(j.booking) ? btn('Offer a call', { a: 'book' }) : ''}${j.notes?.length && j.ending !== 'three_pointers' ? btn('Put in the three notes', { a: 'notes' }) : ''}</div></form>`;
+    h += `<form novalidate class="po" data-f="answer">${suggested(P, j.suggestion, green, m?.id, env.tools)}${field({ id: 'ml-answer', label: 'Your answer', type: 'textarea', value: body, help: 'Your signature is added at the end.', more: `maxlength="10000" rows="8" placeholder="Hello,"${lang(body)}` })}<div class="fl">${btn('Send answer', { a: 'send', kind: green === 'send' ? 'go' : '' })}${web(j.booking) ? btn('Offer a call', { a: 'book' }) : ''}${j.notes?.length && j.ending !== 'three_pointers' ? btn('Put in the three notes', { a: 'notes' }) : ''}</div></form>`;
     if (j.notes?.length && j.ending === 'offer_notes') h += '<p class="s">Your email offered them three notes. Check them against the website before you send.</p>';
   }
   h += `<h3>What did they mean?</h3><div class="fl" role="group" aria-label="What did they mean">${LABELS.map(([v, t]) => btn(t, { a: 'label', v, kind: green === v ? 'go' : '', more: v === 'done' ? '' : `aria-pressed="${j.label === v}"` })).join('')}</div>${m?.id === 'later' ? '' : day}`;

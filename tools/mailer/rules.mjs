@@ -1,6 +1,7 @@
 // What a reply can mean. Mailer's agent chooses one, and it only sorts and prepares: a person presses the button. Pure, and the browser loads this file too.
 // green: the button that fits. null: as without a meaning. answer: whether Claude may write one. says: what Claude is told
 export const MEANINGS = [
+  { id: 'yes', name: 'Yes to the sample', green: 'sample', answer: false, says: 'accepts the free sample that our last email offered, and nothing else' },
   { id: 'interested', name: 'Interested', green: null, answer: true, says: 'wants to know more, or to talk' },
   { id: 'question', name: 'Asks something', green: 'use', answer: true, says: 'asks something' },
   { id: 'worry', name: 'Has a worry', green: 'use', answer: true, says: 'a doubt about price, trust or need, or has somebody already' },
