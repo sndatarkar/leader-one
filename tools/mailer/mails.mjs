@@ -333,7 +333,8 @@ function untouched(s) {
 // A yes is answered once the sample has left. Each once: a person may open the reply again. Skipped or taken back, it waits for them
 export function closeAnswered(b) {
   b.together(() => {
-    for (const { id } of b.db.prepare(`SELECT s.reply_id id FROM mailer_suggestions s JOIN next_actions n ON n.id=s.action_id WHERE n.type='sample' AND n.done_how='sample sent'`).all()) {
+    for (const { id, step } of b.db.prepare('SELECT reply_id id, action_id step FROM mailer_suggestions WHERE action_id IS NOT NULL').all()) {
+      const s = b.next.get(step, null); if (s?.type !== 'sample' || s.how !== 'sample sent') continue;
       b.db.prepare('UPDATE replies SET handled_at=COALESCE(handled_at,?) WHERE id=?').run(b.now(), id); b.db.prepare('UPDATE mailer_suggestions SET action_id=NULL WHERE reply_id=?').run(id);
     }
   });

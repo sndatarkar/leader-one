@@ -237,5 +237,5 @@ test('a yes to the sample: Maker has it, with Take back and nothing green', () =
   assert.equal(greens(at(yes(), {}, { body: 'Hello' })), 1, 'Send answer, once something is written'); assert.match(at(yes(), { label: 'interested' }), /Maker has it/);
   const fixed = at(yes({ fixed: true })); assert.match(fixed, /Maker has it\./); assert.doesNotMatch(fixed, /stepback/);
   assert.match(replyHtml(talk({ suggestion: yes() }), {}, env), /Maker is off, so this stands in Today as a reminder\./);
-  const open = at(yes({ step: undefined }), { next: ['call', 'sample', 'quote'] }); assert.match(open, /class="btn go"[^>]*data-v="sample"|data-v="sample"[^>]*class="btn go"/); assert.equal(greens(open), 1); assert.doesNotMatch(open, /Maker has it|stepback/);
+  const open = at(yes({ step: undefined }), { next: ['call', 'sample', 'quote'] }); assert.match(open, /class="btn go"[^>]*data-v="sample"|data-v="sample"[^>]*class="btn go"/); assert.equal(greens(open), 1); assert.doesNotMatch(open, /Maker has it|stepback|No answer needed/, 'taken back, so nothing answers them yet');
 });
