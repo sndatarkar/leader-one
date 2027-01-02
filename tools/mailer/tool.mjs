@@ -7,7 +7,7 @@ import { makeClaudeTools } from './claude.mjs';
 import { changes, restored, saveSettings, showSettings } from './db.mjs';
 import { openDraft } from './drafts.mjs';
 import { checklist, goLive, goTest } from './golive.mjs';
-import { answer, back, closeSteps, label, never, next, preview, read, reopenReplies, save, settle, skip, stepBack, wasOpened, yes } from './mails.mjs';
+import { answer, back, closeSteps, label, later, never, next, preview, read, reopenReplies, save, settle, skip, stepBack, wasOpened, yes } from './mails.mjs';
 import { pause, resume, sendList } from './queue.mjs';
 import { results } from './replies.mjs';
 import { mailRows } from '../../base/email/limits.mjs';
@@ -36,8 +36,9 @@ export default {
         team('POST', '/emails/:ref/skip', ({ user, params, body }) => skip(b, params.ref, body.reason, user)),
         team('POST', '/emails/:ref/never', ({ user, params }) => never(b, params.ref, user)),
         team('POST', '/emails/:ref/settle', ({ user, params, body }) => settle(b, params.ref, body.sent, user)),
-        team('POST', '/replies/:id/send', ({ user, params, body }) => answer(b, params.id, body.body, user)),
+        team('POST', '/replies/:id/send', ({ user, params, body }) => answer(b, params.id, body, user)),
         team('POST', '/replies/:id/label', ({ user, params, body }) => label(b, params.id, body.label, user)),
+        team('POST', '/replies/:id/later', ({ user, params, body }) => later(b, params.id, body, user)),
         team('POST', '/replies/:id/next', ({ user, params, body }) => next(b, params.id, body, user)),
         team('POST', '/replies/:id/step-back', ({ user, params }) => stepBack(b, params.id, user)),
         team('GET', '/lists/:name', ({ user, params, query }) => list(b, params.name, query.q, user)),

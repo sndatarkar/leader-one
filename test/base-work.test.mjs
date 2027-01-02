@@ -22,6 +22,10 @@ test('counting leaves out tests, what was undone, and the other brand', () => {
 });
 
 // ---------- next steps ----------
+test('a no closes planned emails of that brand, wherever it was said, and Undo opens them', () => {
+  const w = makeOffice(), { id } = w.add({ name: 'Demo Studio', email: 'hi@demo.example' }), add = (type, brandId) => w.b.next.add({ type, customerId: id, brandId, fill: { why: 'They asked' }, user: w.gita }).id, mail = add('email', RAJ), call = add('call', RAJ), other = add('email', MEET), sample = add('sample', RAJ), how = () => [mail, call, other, sample].map(s => { const x = w.b.next.get(s, w.gita); return x.doneAt ? x.how : 'open'; });
+  const r = w.b.undo.around(w.gita, () => w.b.customers.setStatus(id, RAJ, 'lost', w.gita)); assert.deepEqual(how(), ['lost', 'lost', 'open', 'open']); assert.equal(w.b.undo.back(r.undo, w.gita).error, undefined); assert.deepEqual(how(), ['open', 'open', 'open', 'open']);
+});
 test('the same step twice is one step: the note is added, the earlier day kept, and a promised time stays', () => {
   const w = makeOffice(), { id } = w.add(), t = w.clock.t, add = (d) => w.b.next.add({ type: 'call', customerId: id, brandId: RAJ, fill: { why: 'They asked' }, user: w.owner, dueAt: t + 5 * DAY, ...d }), a = add({ note: 'One' }); assert.equal(a.existed, false);
   assert.deepEqual(add({ note: 'Two', dueAt: t + DAY }), { id: a.id, existed: true }); add({ note: 'Two', dueAt: t + 9 * DAY }); let s = w.b.next.get(a.id, w.owner); assert.deepEqual([s.note, s.dueAt, s.tool], ['One\nTwo', t + DAY, 'caller']);

@@ -41,7 +41,8 @@ export function suggestionOf(O, r) {
   const s = O.db.prepare('SELECT * FROM mailer_suggestions WHERE reply_id=?').get(r.id); if (!s) return null;
   const may = reachable(O, null, r.lead_key); if (!may(r.lead_key, r.from_email, findOf(O, r.lead_key))) return null;
   const whole = (text, language) => (text && s.must_check ? withCheck(text, language) : text);
-  return s.none_why ? { none: s.none_why, ...(s.run && { agent: 'mailer' }) } : { ...(s.run && { agent: 'mailer' }), text: whole(s.text, s.language), english: whole(s.english, 'en'), language: s.language, next: s.must_check && s.next === 'sample' ? null : s.next }; // first the answer they wait for
+  const about = { ...(s.run && { agent: 'mailer' }), ...(s.meaning && { meaning: s.meaning, meaningWords: s.meaning_words, language: s.language }) };
+  return s.none_why ? { none: s.none_why, ...about } : { ...about, text: whole(s.text, s.language), english: whole(s.english, 'en'), language: s.language, next: s.must_check && s.next === 'sample' ? null : s.next }; // first the answer they wait for
 }
 
 // Everything said between us and one business. Test conversations are kept apart from real ones.

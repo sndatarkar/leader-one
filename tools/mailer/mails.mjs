@@ -6,6 +6,10 @@ import { alike } from '../../base/dnc.mjs';
 import { UNDO } from '../../base/email/out.mjs';
 import { findKey, findKeys, findOf, leaderRow, meetLead, ofLead } from '../../base/old-work.mjs';
 import { note } from '../../base/undo.mjs';
+import { startOfIndiaDay } from '../../base/policy.mjs';
+import { inScript } from '../../base/words.mjs';
+import { AGAIN } from './again.mjs';
+import { dayFrom, isLater, noSunday } from './day.mjs';
 import { neverContact, openDraft, readEmail, saveDraft, skipDraft } from './drafts.mjs';
 import { earlier, numberOf } from './followups.mjs';
 import { approve, canSend, settleUnsure, undoApprove } from './queue.mjs';
@@ -103,7 +107,7 @@ function fromOut(b, o, c, more = {}) {
 }
 function fromDraft(b, d, user) {
   const c = b.customers.get(d.customer_id, user); if (!c) return null;
-  const step = b.next.get(d.action_id, user), at = whereIs(b, d), own = { ref: `d${d.id}`, line: step?.line ?? null, note: step?.note ?? null, earlier: before(b, c) };
+  const step = b.next.get(d.action_id, user), at = whereIs(b, d), own = { ref: `d${d.id}`, line: step?.line ?? null, note: step?.note ?? null, earlier: before(b, c), due: step?.dueAt ?? null }; // due: the day that the page shows. An approval is for that day
   if (at.out) return fromOut(b, at.out, c, own);
   const contacts = emailsOf(b, c), to = usable(b, c, d.contact_id);
   return { ...own, kind: 'email', type: 'mail', number: 1, state: at.state, test: false, customer: person(c, findOf(b, findKey(b, c.id))), to: to?.value ?? '', contacts, contactId: to?.id ?? null, subject: d.subject, body: d.body, wrong: at.error ?? null, holds: null, sentAt: null, dueAt: null, claude: null };
@@ -131,7 +135,20 @@ export function readReply(b, id, user) {
   const more = [...(c && !r.test ? b.email.rows(['sent', 'unsure'], 1000) : []).filter(o => c.ids.includes(o.customer_id) && o.brand_id === own && !o.test), ...answersTo(b, r, 'waiting', 'sending', 'failed')].map(o => ({ from: 'us', id: `o${o.id}`, at: o.sent_at ?? o.approved_at, subject: o.subject, body: o.body, status: o.state === 'waiting' ? 'approved' : o.state, error: o.error })); // the words the screen knows
   return { ...ofBrand(b, own), kind: 'reply', id: r.id, from: r.from_email, test: !!r.test, label: r.label, at: r.received_at, customer: { ...person(c, t.lead), status: c?.brands[own]?.status ?? null }, brandId: own, said: r.body ?? '', subject: r.subject ?? '', handled: !!r.handled_at,
     items: [...t.items.filter(x => (x.from === 'us' ? RAJMUDRA : brandOfReply(b, one(b, 'replies', x.id))) === own), ...more].sort((x, y) => x.at - y.at).map(({ from, id, at, subject, body, status = null, error = null }) => ({ from, id, at, subject, body, status, error })), draft: t.draft || (answersTo(b, r, 'back', 'failed')[0]?.body ?? ''), booking: t.booking, notes: t.notes, ending: t.ending, invite: t.invite, suggestion: step ? { ...hint, step: step.type } : hint,
+    ...comesBack(b, r, c, own, hint, user),
     next: r.test || r.label === 'stop' || c?.never ? [] : [brand.calls && 'call', 'sample', brand.quotes && 'quote'].filter(Boolean) };
+}
+
+// Their words about a later time, and the day in them. The ones Claude chose for "later" count when they name a day. Else the whole reply does, so no day in it is overlooked
+function timeIn(b, r, hint) {
+  const find = (words) => ({ words, ...dayFrom(words, { at: r.received_at, now: b.now() }) }), own = hint?.meaning === 'later' && hint.meaningWords ? find(hint.meaningWords) : null, all = own?.found ? null : find(r.body);
+  return own && !all?.found ? own : all;
+}
+// "Later": the day for the box on the page, and the promised call that stays where it is
+function comesBack(b, r, c, brandId, hint, user) {
+  const steps = c ? b.next.open({ user }).filter(s => s.type === 'call' && s.when === 'at' && s.brandId === brandId && c.ids.includes(s.customerId)) : [];
+  const { dueAt, found } = timeIn(b, r, hint);
+  return { later: r.test || r.label === 'stop' || !c || c.never ? null : { dueAt, found }, call: steps[0]?.dueAt ?? null };
 }
 
 // ---------- a step: somebody we know is to get an email ----------
@@ -193,6 +210,10 @@ const LEAVES = 'Approved. It leaves soon';
 function approving(b, ref, x, user) {
   const [list, id] = parts(ref), seen = list === 'd' ? [x.subject, x.body] : [x.to, x.subject, x.body]; if (((list === 'm' && message(b, id)) || (list === 'd' && draftOf(b, id))) && (seen.some(v => typeof v !== 'string') || (list === 'd' && x.contactId === undefined))) return { error: 'Load this page again. An approval needs the text and the address that you see.' }; // another one may stand there by now
   if (list === 'd' && x.contactId === null) return { error: 'Choose an email address first.' };
+  if (list === 'd' && draftOf(b, id)) { // another person may have closed or moved the step since this page was opened: after a no, or to the day they asked for
+    const s = b.next.get(draftOf(b, id).action_id, user); if (!s || s.doneAt) return { error: 'This was already done, so nothing was sent.' };
+    if (x.due !== undefined && x.due !== s.dueAt) return { error: 'This email was moved to another day. Open it again to see which.' };
+  }
   const kept = keep(b, ref, x, user); if (kept.error) return kept;
   if (list === 'm') meetLead(b, message(b, id).lead_key); // before, so Undo knows how the customer was
   if (list === 'm') return withVersion(b, ref, undoable(b, user, LEAVES, [['messages', id]], () => { const r = approve(b, id, user, { warningsAck: x.warningsAck === true, wait: UNDO }); return r.error ? r : decide(b, message(b, id), { result: 'approved' }, user); }));
@@ -247,25 +268,53 @@ export function settle(b, ref, wasSent, user) {
 
 // ---------- replies ----------
 const theirs = (b, r) => b.db.prepare('SELECT id FROM replies WHERE lead_key IS ? AND test=?').all(r.lead_key, r.test).map(x => ['replies', x.id]);
-export function answer(b, id, body, user) {
-  const r = one(b, 'replies', id); if (!r) return NO_REPLY; let sent; if (brandOfReply(b, r) !== RAJMUDRA) return answerFor(b, r, body, user);
-  return undoable(b, user, 'Your answer leaves soon', theirs(b, r), () => { const x = sendReply(b, r.id, body, user, b.now(), UNDO); sent = x.id; return x; }, () => undoApprove(b, sent, user));
+const LEAVING = 'Your answer leaves soon';
+// back: the day they come back on, when they said "later" and get an answer too
+export function answer(b, id, { body, back: dueAt }, user) {
+  const r = one(b, 'replies', id); if (!r) return NO_REPLY; let sent; if (dueAt !== undefined && !isLater(dueAt, b.now())) return { error: NO_DAY };
+  const day = dueAt === undefined || r.test ? null : dayOf(dueAt), said = day ? `${LEAVING}. ${backOn(day)}` : LEAVING, too = (x) => (x.error || !day ? x : comeBack(b, r, day, user));
+  if (brandOfReply(b, r) !== RAJMUDRA) return answerFor(b, r, body, user, { said, too, day });
+  return undoable(b, user, said, [...theirs(b, r), ...(day ? opened(b, r, user) : [])], () => { const x = sendReply(b, r.id, body, user, b.now(), UNDO); sent = x.id; return too(x); }, () => undoApprove(b, sent, user));
 }
-function answerFor(b, r, body, user) {
+function answerFor(b, r, body, user, { said, too, day }) {
   const asked = b.email.answers(r), live = b.email.live(asked.brand_id), c = b.customers.get(asked.customer_id, user); let sent; if (!c) return NO_REPLY;
   if (!!r.test === live) return { error: live ? 'This is a test, and real sending is on. Switch back to test mode to answer it.' : 'This is a real person, but test mode is on, so your answer would never reach them. Turn on real sending, or answer from Gmail.' };
   if (answersTo(b, r, 'waiting', 'sending').length) return { error: 'Your last answer is still leaving. Wait a minute, or take it back to change it.' };
   const to = emailsOf(b, c).find(x => x.value.toLowerCase() === r.from_email)?.id ?? asked.contact_id, now = b.now(), subject = 'Re: ' + (r.subject || '').replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
-  return undoable(b, user, 'Your answer leaves soon', [['replies', r.id]], () => {
+  return undoable(b, user, said, [['replies', r.id], ...(day ? opened(b, r, user) : [])], () => {
     sent = b.email.queue({ tool: 'mailer', ref: `reply-${r.id}-${now}`, customerId: c.id, contactId: to, brandId: asked.brand_id, subject, body, inReplyTo: r.message_id, approvedBy: user }); if (sent.error) return sent;
-    b.db.prepare('UPDATE replies SET handled_at=? WHERE id=?').run(now, r.id); return { ok: true };
+    b.db.prepare('UPDATE replies SET handled_at=? WHERE id=?').run(now, r.id); return too({ ok: true });
   }, () => b.email.takeBack(sent.id));
 }
 const SAID = { interested: 'Interested saved', later: 'Saved for later', no: 'Not interested saved', stop: 'Nobody will contact them again', done: 'Moved to Answered' };
 export function label(b, id, word, user) {
   const r = one(b, 'replies', id); if (!r) return NO_REPLY; if (!Object.hasOwn(SAID, word)) return { error: 'No such label.' };
+  if (word === 'later') { const day = readReply(b, r.id, user).later; if (day) return later(b, r.id, day, user); } // an old page sends no day
   const c = r.test ? null : ofLead(b, r.lead_key); // before, so Undo knows how the customer was
   return undoable(b, user, SAID[word], [['replies', r.id]], () => { if (c && word === 'stop') note(b, alike(b, [c])); return labelReply(b, r.id, word, user, b.now()); });
+}
+// Not now: the reply is put away, and the customer comes back on a day with a text ready. One email is planned at most, so one that is there already moves, sooner or later
+const LATER_IN = (b, r, c, hint) => hint?.language ?? (!inScript(r.body, 'mr') ? 'en' : ['mr', 'hi'].includes(c.language) ? c.language : 'mr');
+const SHOWN = [{ weekday: 'long' }, { day: 'numeric', month: 'long' }].map(x => new Intl.DateTimeFormat('en-GB', { ...x, timeZone: 'Asia/Kolkata' }));
+export function later(b, id, { dueAt }, user) {
+  const r = one(b, 'replies', id); if (!r) return NO_REPLY; if (r.label === 'later' && r.handled_at) return { error: 'This was saved for later already.' };
+  if (!isLater(dueAt, b.now())) return { error: NO_DAY }; const day = dayOf(dueAt);
+  if (r.test) return undoable(b, user, SAID.later, [['replies', r.id]], () => labelReply(b, r.id, 'later', user, b.now()));
+  return undoable(b, user, backOn(day), [['replies', r.id], ...opened(b, r, user)], () => comeBack(b, r, day, user));
+}
+const NO_DAY = 'Choose a day from tomorrow on, at most a year away.', dayOf = (ts) => noSunday(startOfIndiaDay(ts)), backOn = (day) => `Back on ${SHOWN.map(f => f.format(day)).join(' ')}`;
+const plannedFor = (b, r, c, user) => b.next.open({ tool: 'mailer', user }).find(s => s.type === 'email' && !s.ref && s.brandId === brandOfReply(b, r) && c.ids.includes(s.customerId));
+// The draft of that email, when somebody opened it. Undo needs it
+function opened(b, r, user) { const id = ofLead(b, r.lead_key), c = id && b.customers.get(id, user), s = c && plannedFor(b, r, c, user), d = s && b.db.prepare('SELECT id FROM mailer_drafts WHERE action_id=?').get(s.id); return d ? [['mailer_drafts', d.id]] : []; }
+function comeBack(b, r, day, user) {
+  const customerId = ofLead(b, r.lead_key), c = customerId && b.customers.get(customerId, user), brandId = brandOfReply(b, r), hint = suggestionOf(b, r); if (!c) return NO_REPLY;
+  const planned = plannedFor(b, r, c, user), mail = planned && mailOf(b, planned), text = AGAIN[LATER_IN(b, r, c, hint)];
+  if (['failed', 'unsure'].includes(mail?.state)) return { error: 'An email to them may not have left. Look at it in Today first.' };
+  if (mail && mail.state !== 'draft') return { error: 'An email to them is on its way. Take it back first, or wait until it has left.' };
+  const x = b.next.add({ type: 'email', customerId: c.id, brandId, dueAt: day, when: 'day', line: 'Write to them again', note: `They wrote: "${line(timeIn(b, r, hint).words).slice(0, 200)}"`, fill: text, user }); if (x.error) return x;
+  if (x.existed) { const m = b.next.move(x.id, day, 'day', user); if (m.error) return m; } // adding alone keeps the sooner day
+  if (planned) b.db.prepare('UPDATE mailer_drafts SET subject=?, body=? WHERE action_id=? AND body=?').run(text.subject, text.body, planned.id, START); // opened, but nobody wrote in it
+  return labelReply(b, r.id, 'later', user, b.now());
 }
 // The call that the agent added from this reply, as long as it is on the list and nobody has changed it: one with another time, note or line is a person's by now
 function added(b, id, user) {

@@ -2,6 +2,7 @@
 // It knows a few plain ways to ask, in English, Hindi and Marathi, also in English letters, with nothing behind them but a number or a time today or tomorrow.
 // Everything else is no: a person reads the reply anyway, and a call to someone who said "don't", or who meant their own customers, can't be taken back.
 import { plain } from '../../base/words.mjs';
+import { MAY, MONTHS } from './day.mjs';
 
 const words = (list) => list.trim().split(/\s*\|\s*/).map(w => plain(w)).sort((a, b) => b.length - a.length).join('|');
 const L = '[\\p{L}\\p{M}\\p{N}]', whole = (s) => `(?<!${L})(?:${s})(?!${L})`;
@@ -9,8 +10,7 @@ const L = '[\\p{L}\\p{M}\\p{N}]', whole = (s) => `(?<!${L})(?:${s})(?!${L})`;
 const NO = new RegExp(`n't(?!${L})|(?<!${L})(?:नको|नका|नाही|नहीं|नही|नये|बंद|टाळ|nahi|nahee|nako|naka|unsubscri)|${whole(words(`no|not|never|none|nobody|nothing|stop|stopped|avoid|dont|cant|wont|didnt|doesnt|shouldnt|hate|unwelcome|already|without|unless|if|instead|useless|refuse|remove|cancel|wrong number|report|complain|complaint|police|spam|scam|fraud|legal|lawyer|court|harass|harassment
   |न|ना|मत|बिना|बिल्कुल|अगर|यदि|जर|na|nai|nahin|nhi|nhin|nay|naye|nka|nko|mat|mut|band|bandh|bina|agar|jar|tala`))}`, 'u');
 // A day that is not today or tomorrow, anywhere in the reply: a month, next week, in ten days. "May" is a month only beside a day, or after "in" and the like
-const LATER = new RegExp(`${whole(words(`january|february|march|april|june|july|august|september|october|november|december|jan|feb|apr|jun|jul|aug|sep|sept|oct|nov|dec|janvari|farvari|aprail|sitambar|aktubar|navambar|disambar
-  |जनवरी|जानेवारी|फरवरी|फेब्रुवारी|मार्च|अप्रैल|एप्रिल|मई|जून|जुलाई|जुलै|अगस्त|ऑगस्ट|सितंबर|सितम्बर|सप्टेंबर|अक्टूबर|अक्तूबर|ऑक्टोबर|नवंबर|नवम्बर|नोव्हेंबर|दिसंबर|दिसम्बर|डिसेंबर`))}|(?<!${L})(?:in|on|by|from|of|till|until|after|before|since|mid) may(?!${L})|(?<!${L})may \\d|\\d(?:st|nd|rd|th)? may(?!${L})
+const LATER = new RegExp(`${whole(words(MONTHS.flat().join('|')))}|${MAY}
   |(?<!${L})next (?:week|month|year|quarter)|(?<!${L})(?:after|in|within) (?:\\S+ ){1,3}(?:day|week|month|year)s?(?!${L})|(?<!${L})(?:day|week|month|year)s? (?:later|after|from now)(?!${L})
   |(?<!${L})(?:अगले|अगली|अगला|पुढच्या|पुढील|पुढचा|agle|agli|agla|pudhchya|pudhil) |(?:दिन|दिनों|हफ्ते|हफ्तों|महीने|महीनों|साल|din|dino|hafte|mahine|saal) (?:के |ke )?(?:बाद|baad|bad)(?!${L})|(?:दिवसांनी|दिवसांनंतर|आठवड्यांनी|आठवड्यानंतर|आठवड्याने|महिन्यांनी|महिन्यानंतर|महिन्याने|divsani|mahinyani)`.replace(/\n\s*/g, ''), 'u');
 // "on this no. 90000 10001" names a number

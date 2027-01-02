@@ -1,7 +1,9 @@
 // What may stand in an answer that Claude suggests to a customer's reply. When in doubt it is refused: a person can still write it. Pure.
 import { plain, madeUpNumber, pushy, LINK, inScript, countWords } from '../../base/words.mjs';
-import { GUILT, SIGN_OFF, noise } from '../../base/writing.mjs';
+import { flat, GUILT, SIGN_OFF, noise } from '../../base/writing.mjs';
 import { hidePeople } from '../../base/text.mjs';
+import { hide } from './hide.mjs';
+import { meaningOf, MEANINGS } from './rules.mjs';
 
 // The owner approved these three sentences on 1 January 2027. Change one only with their yes
 export const CHECK = { en: 'I will check this and write to you.', hi: 'हम यह देखकर आपको लिखेंगे।', mr: 'आम्ही हे तपासून तुम्हाला लिहू.' }; // "we" in Hindi and Marathi, because "I" would say whether a man or a woman writes
@@ -102,4 +104,12 @@ export function wrongAnswer({ text, english, language }, theySaid) {
   if (wrong || language === 'en') return wrong;
   const wrongMeaning = letters(meaning, 'en') ? wrongText(meaning) : 'Say in English, in English letters, what the answer says.';
   return wrongMeaning && `English meaning: ${wrongMeaning}`;
+}
+
+// The same for what a reply means: one of ours, and shown by words that stand in the reply. Claude saw it with the numbers hidden, so it is compared like that
+export function wrongMeaning({ meaning, meaningWords, answerNeeded }, theySaid) {
+  const m = meaningOf(meaning), words = typeof meaningWords === 'string' ? flat(hide(meaningWords)) : '';
+  if (!m) return `meaning is one of: ${MEANINGS.map(x => x.id).join(', ')}.`;
+  if (!words || meaningWords.length > 300 || !flat(hide(theySaid)).includes(words)) return 'Copy meaning_words exactly from they_said, in at most 300 letters.';
+  return answerNeeded && !m.answer ? `For "${m.id}" nothing is written: answer_needed must be false, with the reason.` : null;
 }

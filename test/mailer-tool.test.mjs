@@ -51,6 +51,7 @@ test('Undo puts back exactly what was there', async () => {
     'never contact from a step': async (w) => { const who = w.person(); w.talked(who); const d = await w.post(`/jobs/step-${w.step(who)}/open`); return () => w.post(`/emails/${d.ref}/never`); },
     'answer': async (w) => { const r = reply(w); return () => w.post(`/replies/${r.id}/send`, { body: 'From 9,000.' }); },
     ...Object.fromEntries(['interested', 'later', 'no', 'stop', 'done'].map(label => [`mark ${label}`, async (w) => { const r = reply(w); return () => w.post(`/replies/${r.id}/label`, { label }); }])),
+    'later with a day': async (w) => { const r = reply(w); return () => w.post(`/replies/${r.id}/later`, { dueAt: w.clock.t + 40 * DAY }); },
     'a call after a reply': async (w) => { const r = reply(w); return () => w.post(`/replies/${r.id}/next`, { type: 'call', dueAt: w.clock.t + DAY, when: 'day', note: 'Ask for Asha' }); },
     'a sample after a reply': async (w) => { const r = reply(w); return () => w.post(`/replies/${r.id}/next`, { type: 'sample' }); },
   };

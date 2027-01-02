@@ -9,7 +9,8 @@ import { flat, obj } from '../../base/writing.mjs';
 import { bare, hide } from './hide.mjs';
 import { readReply } from './mails.mjs';
 import { OPEN, reachable } from './replies.mjs';
-import { LANGUAGES, wrongAnswer } from './words.mjs';
+import { MEANINGS } from './rules.mjs';
+import { LANGUAGES, wrongAnswer, wrongMeaning } from './words.mjs';
 import { isMine, replyRef } from './written.mjs';
 
 // The whole team reads the suggestion, so it rests only on what the whole team may see. Nothing of Prospector's
@@ -19,6 +20,10 @@ const GONE = { error: 'This reply is not waiting for a suggestion any more. Leav
 
 const ADDING = `
 - add_step puts a call on the person's list for today. Set it only with next_step "call", and only when they plainly ask to be called. Copy the words in which they ask into their_words. When in doubt, leave it out: next_step alone is enough.`;
+const MEANING = `- Say in "meaning" what they mean, and copy the words that show it into meaning_words.
+  ${MEANINGS.map(m => `${m.id}: ${m.says}.`).join(' ')}
+  In doubt between no and stop, choose stop. In doubt between anything and careful, choose careful.
+- For ${MEANINGS.filter(m => !m.answer).map(m => m.id).join(', ')} write nothing: set answer_needed to false. For later an answer is only needed when they ask something too.`;
 const RULES = (city) => `You suggest answers to people who replied to an email from a small company${city ? ` in ${city}` : ''}. A person reads your answer, changes it and sends it, or writes their own. You only write.
 
 - Use only replies_to_answer and save_answer. No web search and no other tools.
@@ -32,6 +37,7 @@ const RULES = (city) => `You suggest answers to people who replied to an email f
 - Don't say what we will do.
 - Only facts that stand here. Never make up a service, a customer, a result or anything about them.
 - No link, phone number, email address, street address or sign-off.
+${MEANING}
 - If no answer is needed, such as after a plain "no" or "thanks", set answer_needed to false and say why in "reason".
 - next_step is only a hint for the person, who decides about it. Take it from next_steps_allowed, or leave it out.
 - If something is missing, leave it out. Don't ask the person who reads this anything. When a save is refused, fix what it says and save again.`;
@@ -53,6 +59,7 @@ const TOOLS = [
     inputSchema: obj({ id: { type: 'integer', description: 'The id from replies_to_answer.' }, answer_needed: { type: 'boolean', description: 'false when no answer is needed, such as after a plain "no" or "thanks".' }, reason: text('Only when no answer is needed: why, in one short sentence.'),
       text: text('The answer, 3 to 90 words. No sign-off.'), english: text('For Hindi and Marathi: what the answer says, in English.'), language: { type: 'string', enum: LANGUAGES, description: 'The language of the answer.' },
       must_check: { type: 'boolean', description: 'true when they ask about a number, price, date, time, discount or promise.' }, next_step: text('One of next_steps_allowed, or empty.'),
+      meaning: { type: 'string', enum: MEANINGS.map(m => m.id), description: 'What they mean. See the rules.' }, meaning_words: text('With meaning: the words that show it, copied exactly from they_said, at most 300 letters.'),
       add_step: { type: 'boolean', description: "Only for Mailer's own agent, and only with next_step call: true puts a call on the person's list, when they ask to be called." }, their_words: text('With add_step: the words in which they ask for it, copied exactly from they_said.') }, ['id', 'answer_needed']) },
 ];
 
@@ -84,15 +91,17 @@ export function answerTools(b) {
     save_answer: (a, task) => together(b, () => {
       const r = waitingReplies(b).find(x => x.id === a.id); if (!r) return GONE;
       const save = (s) => {
-        b.db.prepare('INSERT INTO mailer_suggestions (reply_id,customer_id,lead_key,text,english,language,must_check,next,none_why,run,action_id,at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(r.id, bySource(b, 'leader', r.lead_key), findOf(b, r.lead_key)?.key ?? null, s.text ?? null, s.english ?? null, s.language ?? null, s.check ? 1 : 0, s.next ?? null, s.none ?? null, task?.runId ?? null, s.step ?? null, b.now());
+        b.db.prepare('INSERT INTO mailer_suggestions (reply_id,customer_id,lead_key,text,english,language,must_check,next,none_why,run,action_id,meaning,meaning_words,at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .run(r.id, bySource(b, 'leader', r.lead_key), findOf(b, r.lead_key)?.key ?? null, s.text ?? null, s.english ?? null, s.language ?? null, s.check ? 1 : 0, s.next ?? null, s.none ?? null, task?.runId ?? null, s.step ?? null, a.meaning ?? null, a.meaning ? hide(a.meaning_words).replace(/\s+/g, ' ').trim() : null, b.now());
         b.log({ action: 'answer suggested by Claude', leadKey: r.lead_key, detail: { reply: r.id } });
         return { saved: true, note: 'It stands above the answer box in Mailer. Nothing is sent before a person presses Send.' + (s.step ? ' The next step was added.' : a.add_step === true && !task?.refs ? ' No step was added: a person does that.' : '') };
       };
       if (typeof a.answer_needed !== 'boolean') return { error: 'answer_needed must be true or false.' };
+      if (a.meaning == null && a.meaning_words != null) return { error: 'Send meaning together with meaning_words.' };
+      const off = a.meaning == null ? null : wrongMeaning({ meaning: a.meaning, meaningWords: a.meaning_words, answerNeeded: a.answer_needed }, r.body); if (off) return { error: off };
       if (!a.answer_needed) {
         const none = typeof a.reason === 'string' ? a.reason.trim() : '';
-        return none.length < 3 || none.length > 300 || hide(none) !== bare(none) ? { error: 'Say in reason why no answer is needed, in 3 to 300 letters, without a phone number or email address.' } : save({ none });
+        return none.length < 3 || none.length > 300 || hide(none) !== bare(none) ? { error: 'Say in reason why no answer is needed, in 3 to 300 letters, without a phone number or email address.' } : save({ none, language: a.meaning && LANGUAGES.includes(a.language) ? a.language : null });
       }
       for (const k of ['must_check', 'add_step']) if (a[k] != null && typeof a[k] !== 'boolean') return { error: `${k} must be true or false.` };
       const clean = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim(), { language } = a, words = clean(a.text), english = clean(a.english);
