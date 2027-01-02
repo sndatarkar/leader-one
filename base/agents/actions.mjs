@@ -75,10 +75,10 @@ export function baseActions(b, { agentOf }) {
         judged(b, { tool, draft, print, holds, agent: agentOf(tool), task }); review(b); return r;
       } },
     { name: 'comments_to_answer', description: 'Lists the drafts that a person wants to be different, what they ask for, and the rules. Then call save_rewrite for each one.', inputSchema: obj({}),
-      run(_, { runId }) {
+      run(_, { runId, refs }) {
         const list = inOrder(b, runId).flatMap((ref, i) => {
           const c = commentOf(b, ref), rewrite = c && agentOf(c.tool)?.rewrite, d = (rewrite && sound(() => readDraft(rewrite, c.ref))) || GONE; if (d.error) { refused(b, runId, ref, GONE.error); return []; }
-          const [mine] = comments.take(b, runId, [c.ref]); if (!mine) return []; shown.set(ref, printOf(d.fields));
+          if (!refs.has(ref)) return []; const [mine] = comments.take(b, runId, [c.ref]); if (!mine) return []; shown.set(ref, printOf(d.fields));
           return [{ id: i + 1, a_person_says: rewrite.hear ? rewrite.hear(mine.text, c.ref) : mine.text, fields: d.fields, facts: hideAll(d.facts ?? null), rules: hideAll(d.rules ?? null), ...answered(c.tool, ref) }];
         }); return nothing('drafts', list, REWRITING);
       } },

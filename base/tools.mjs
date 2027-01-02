@@ -262,13 +262,21 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
 
   // The lock: whatever Claude is talked into, in a run only the actions of its kind exist, and they reach only the things of that run.
   // It stands here and not in the tools, so that no tool can forget it
-  const over = () => runId !== null && !isRunning(base, runId);
+  // An agent that works in shifts has one more: it reads and saves only things of the brand whose shift is open, to the minute. All of this asks the database each time, because the app is another program
+  // The run of such an agent as { t, kind }, or null. It is asked inside a save too, so it starts no tool: a failed start undoes what is open
+  function shiftRun() {
+    const r = runId === null ? null : db.prepare('SELECT tool, kind FROM agent_runs WHERE id=?').get(runId), t = all.find(x => x.id === r?.tool), agent = t?.parts?.agent; if (!agent?.shifts) return null;
+    return { t: { id: t.id, name: t.name, agent }, kind: r.kind === COMMENT ? agent.rewrite && commentKind(base, t.id, t.name, agent.rewrite, fault) : agent.kinds.find(k => k.id === r.kind) };
+  }
+  // The things of this run that it may touch now
+  function refsNow() { const refs = refsOf(base, runId), r = shiftRun(); return r ? new Set([...refs].filter(ref => agents.inShift(r.t, r.kind, ref))) : refs; }
+  const shiftOver = () => shiftRun() !== null && !refsNow().size, over = () => runId !== null && (!isRunning(base, runId) || shiftOver());
   function actions() { // { t, c, kind }
     if (runId === null) return all.flatMap(forClaude).filter(x => !x.c.onlyInRun); // what only an agent needs never lengthens the list of the Claude app
     if (over()) return [];
     const r = db.prepare('SELECT tool, kind FROM agent_runs WHERE id=?').get(runId), mine = agentsNow().find(x => x.id === r?.tool), kind = mine?.agent.kinds.find(k => k.id === r.kind); if (!kind) return [];
     const t = all.find(x => x.id === mine.id), names = [kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves)], own = (c) => ({ t: mine, c, kind });
-    return [...(t ? forClaude(t).filter(x => names.includes(x.c.name)).map(x => ({ ...x, kind })) : []), ...ours.actions.filter(c => names.includes(c.name)).map(own), ...(!kind.asks ? [] : [own(ours.asking(OURS.includes(kind.list) ? [] : [...refsOf(base, runId)]))])];
+    return [...(t ? forClaude(t).filter(x => names.includes(x.c.name)).map(x => ({ ...x, kind })) : []), ...ours.actions.filter(c => names.includes(c.name)).map(own), ...(!kind.asks ? [] : [own(ours.asking(OURS.includes(kind.list) ? [] : [...refsNow()]))])];
   }
   // For a person in the Claude app. What an agent holds can't be saved here meanwhile, and no agent can take it between that question and the save
   function byHand({ t, c }, args) {
@@ -276,8 +284,8 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     let r; base.together(() => { task.taken = takenRefs(base, t.id); const refs = kinds.map(k => refBy(k.saves, c.name, args)); r = refs.some(x => task.taken.has(x)) ? HELD : c.run(args, task); if (!waits(r) && !r?.error) for (const ref of new Set(refs.filter(text))) questions.close(base, { tool: t.id, ref }); }); return r; // a promise goes on after this, as before
   }
   async function inRun({ t, c, kind }, args) {
-    const task = { runId, refs: refsOf(base, runId), taken: new Set(), agent: specialists.writer(base, runId, t.id) }, saves = Object.hasOwn(kind.saves, c.name); if (c.name === 'ask_person') return askInRun(t, kind, args, task.refs);
-    if (!saves && !Object.hasOwn(kind.uses, c.name)) { const r = await c.run(args, task), said = kind.asks && object(r) && !r.error ? answersFor(base, t.id, task.refs) : []; return said.length ? { ...r, a_person_answered: said } : r; } // its list
+    const task = { runId, refs: refsNow(), taken: new Set(), agent: specialists.writer(base, runId, t.id) }, saves = Object.hasOwn(kind.saves, c.name); if (c.name === 'ask_person') return askInRun(t, kind, args, task.refs);
+    if (!saves && !Object.hasOwn(kind.uses, c.name)) { const r = await c.run(args, task); if (shiftOver()) return ENDED; const said = kind.asks && object(r) && !r.error ? answersFor(base, t.id, task.refs) : []; return said.length ? { ...r, a_person_answered: said } : r; } // its list
     const ref = refBy(saves ? kind.saves : kind.uses, c.name, args, runId); if (!task.refs.has(ref) && (saves || ref !== null)) return FOREIGN; // null: not about one thing
     if (saves) return saveInRun(t, c, ref, args, task);
     const r = await c.run(args, task); return over() ? ENDED : r; // it may have taken its time, and the run was stopped meanwhile
@@ -294,7 +302,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     const undo = new Error('undo'); let r;
     try {
       base.together(() => {
-        r = over() ? ENDED : !takenRefs(base, t.id).has(ref) ? (questions.refsWaiting(base, t.id).has(ref) ? ASKED : DONE) : c.run(args, task) ?? { ok: true };
+        r = over() ? ENDED : !refsNow().has(ref) ? FOREIGN : !takenRefs(base, t.id).has(ref) ? (questions.refsWaiting(base, t.id).has(ref) ? ASKED : DONE) : c.run(args, task) ?? { ok: true };
         if (waits(r)) throw new Error(`${c.name} must finish at once. This connection saves nothing more`);
         if (!db.isTransaction) throw new Error(`${c.name} may not save or undo by itself`); // first: what it kept is no ordinary refusal
         if (r.error) throw undo;

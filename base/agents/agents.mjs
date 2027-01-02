@@ -5,6 +5,7 @@ import { closedTo, mayOpen } from '../access.mjs';
 import { NAME } from '../name.mjs';
 import { startOfIndiaDay } from '../policy.mjs';
 import { hidePeople } from '../text.mjs';
+import { begins } from '../ui/agents.mjs';
 import { codeVersion } from '../version.mjs';
 import { findProgram, short, start } from './program.mjs';
 import { COMMENT, whoIs, workOf } from './actions.mjs';
@@ -13,8 +14,8 @@ import { review } from './grants.mjs';
 import * as learn from './learn.mjs';
 import { forAgent } from './notes.mjs';
 import { refsWaiting } from './questions.mjs';
-import { ALL_A_DAY, askAgain, FAILURES, gathered, HOURS, hoursOf, inHours, LANES, LIMIT_REST, limitOf, mayStart, offlineRest, opensAt, WEB_TOOLS, wrongHours, wrongShifts } from './rules.mjs';
-import { claim, counts, draftsToday, end, forget, isRunning, leftToday, OFFLINE, stopLost, takenRefs } from './runs.mjs';
+import { ALL_A_DAY, askAgain, FAILURES, gathered, HOURS, hoursOf, inHours, LANES, LIMIT_REST, limitOf, mayStart, nextShift, offlineRest, opensAt, shiftNow, WEB_TOOLS, wrongHours, wrongShifts } from './rules.mjs';
+import { claim, counts, draftsToday, end, forget, isRunning, leftToday, OFFLINE, stopLost, takenRefs, usedBetween } from './runs.mjs';
 import * as tests from './tests.mjs';
 
 const OWNER = { error: 'Only the owner can do this.' }, CLOSED = { error: "You can't do this." }, LATER = { error: 'Try again in a moment.' }, NONE = { error: "Can't find that agent." }, BY_HAND = 'Paused by hand.', MINUTE = 60_000, DAY = 86400_000, NEVER = { days: [], from: 0, to: 0 };
@@ -52,20 +53,41 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   // What this agent had today of this sort of work, and the drafts when the work writes some
   function countOf(t, kind) {
     const ids = (is) => t.agent.kinds.filter(k => (sort(k) === sort(kind)) === is).map(k => k.id), n = counts(b, t.id, sort(kind) === 'write' ? { except: ids(false) } : { only: ids(true) });
+    const s = shiftOf(t); if (s && SHIFT[sort(kind)]) n.agent = s[SHIFT[sort(kind)].used];
     if (laneOf(kind) !== 'work') n.all = 0; // the number of all agents together is for the work
     return kind.drafts ? { ...n, drafts: draftsToday(b, t.id, drafting(t)) } : n;
   }
   // The shifts this agent has now, asked each time. null: it works without them. []: it has none now, or what it says of them is wrong, so it rests
   // It is called inside work() and inside a save too, so it leaves the database as it is
+  const shiftsKey = (t) => `${t.id} (shifts)`;
   function shiftsOf(t) {
-    if (!t.agent.shifts) return null; const key = `${t.id} (shifts)`;
+    if (!t.agent.shifts) return null; const key = shiftsKey(t);
     try {
       const found = t.agent.shifts(); if (typeof found?.then === 'function') { found.then(null, () => {}); throw new Error('shifts() must finish at once'); }
       const wrong = wrongShifts(found); if (wrong) throw new Error(wrong); told.delete(key); return found;
     } catch (e) { fault(key, t.name, 'asking for its shifts failed', e); return []; }
   }
-  // Without a shift no hour is right, whatever the caller says
-  const may = (t, kind, row, { hours = hoursOf(kind, row), ...more } = {}) => mayStart({ state: { ...row, runs_a_day: limitOf(kind, row), hours: shiftsOf(t)?.length === 0 ? NEVER : hours }, now: b.now(), limitedUntil: limited(), ...more });
+  const shiftsBroken = (t) => shiftsOf(t) !== null && told.has(shiftsKey(t)); // what it says of them is wrong now
+  // The one that is open now. null: none is. undefined: it works without shifts
+  const openShift = (t) => { const list = shiftsOf(t); return list ? shiftNow(list, b.now()) : undefined; };
+  // The same with what it used. limited: the limit of the plan was reached in it, by any agent, so it starts nothing more. The database keeps that, for after a restart
+  const SHIFT = { write: { most: 'runs', used: 'used' }, check: { most: 'checks', used: 'usedChecks' } }; // what is counted for the shift. Comments keep their number of the day
+  function shiftOf(t) {
+    const s = openShift(t); if (!s) return s; const { brandId, start, end, mayStart, runs, checks } = s, { kinds, tokens } = usedBetween(b, t.id, start, end), hit = b.getSetting('agents_limited_at', null);
+    const used = (what) => t.agent.kinds.filter(k => sort(k) === what).reduce((n, k) => n + (kinds[k.id] ?? 0), 0);
+    return { brandId, start, end, mayStart, runs, checks, kinds, used: used('write'), usedChecks: used('check'), tokens, limited: hit !== null && hit >= start && hit < end };
+  }
+  // Whether this thing is of the brand of the shift s. When nobody can tell, it is not
+  function ofBrand(t, kind, ref, s) {
+    const key = `${t.id} ${ref}`; try { const { brandId } = whoIs(b, kind, ref); if (brandId === null) throw new Error('it has no brand'); told.delete(key); return brandId === s.brandId; } catch (e) { fault(key, t.name, 'asking for the brand of its work failed', e); return false; }
+  }
+  // Whether this thing may be worked on now. Without shifts always, otherwise only in a shift of its brand, to its last minute. The lock in base/tools.mjs asks it too. s: that shift, for who has it already
+  const inShift = (t, kind, ref, s = openShift(t)) => s === undefined || (s !== null && ofBrand(t, kind, ref, s));
+  // With shifts the hours and the number are those of the open one, whatever the caller says
+  function may(t, kind, row, { hours = hoursOf(kind, row), ...more } = {}) {
+    const s = shiftOf(t), own = s && SHIFT[sort(kind)], why = mayStart({ state: { ...row, runs_a_day: own ? s[own.most] : limitOf(kind, row), hours: s === undefined ? hours : s?.mayStart ? 'always' : NEVER }, now: b.now(), limitedUntil: s?.limited ? s.end : limited(), ...more });
+    return own && why === 'agent-limit' ? 'shift-limit' : why;
+  }
 
   // ---------- the going run ----------
   const pauseAs = (why, where = '1=1', ...a) => run(`UPDATE agents SET paused_at=?, paused_why=? WHERE on_at IS NOT NULL AND paused_at IS NULL AND ${where}`, b.now(), why, ...a);
@@ -85,6 +107,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
         const error = away ? OFFLINE : hide(r.error) ?? (r.why === 'time' ? 'It took longer than 15 minutes' : null);
         if (!end(b, id, { state: limit || away ? 'stopped' : r.state, error, said: r.state === 'failed' && !limit && !away && r.said ? short(r.said) : null, turns: r.turns, tokens: r.tokens, back: r.state === 'failed' })) return false; // the fault is seldom the work's, and three in a row pause the agent
         if (needs) pauseAs(r.why, ...needsClaude()); else if (r.state === 'failed' && !limit && !away && counts(b, tool).failedInARow >= FAILURES) pauseAs(`${FAILURES} runs failed in a row. The last one: ${error}`, 'tool=?', tool);
+        if (limit) b.setSetting('agents_limited_at', b.now());
         return true;
       });
       if (away) offlineUntil = b.now() + offlineRest(++offlineTimes); else if (r.state !== 'stopped') offlineUntil = offlineTimes = 0;
@@ -97,15 +120,16 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
 
   // ---------- looking and starting ----------
   // The refs that wait, first things first, or null when the tool couldn't look. It can only read. What a person was asked about waits for the answer. byHand: also what a person stopped today
+  // With shifts only what is of the brand of the open one
   function waits(t, kind, byHand = false) {
-    const key = `${t.id} ${kind.id}`;
+    const key = `${t.id} ${kind.id}`, s = openShift(t); if (s === null) return [];
     try {
       let found; b.db.exec('PRAGMA query_only=ON');
       try { found = kind.work(); } finally { try { if (b.db.isTransaction) b.db.exec('ROLLBACK'); } finally { b.db.exec('PRAGMA query_only=OFF'); } }
       if (typeof found?.then === 'function') { found.then(null, () => {}); throw new Error('work() must finish at once'); }
       if (!Array.isArray(found) || found.some(x => typeof x?.ref !== 'string' || !x.ref.trim())) throw new Error('work() must return a list, each with a text as ref');
       const left = found.length ? kind.asks ? leftToday(b, t.id).union(refsWaiting(b, t.id)) : leftToday(b, t.id) : null; told.delete(key);
-      const day = startOfIndiaDay(b.now()); return [...new Set(found.map(x => x.ref))].filter(ref => !left.has(ref) && (byHand || stopped.get(`${t.id} ${ref}`) !== day));
+      const day = startOfIndiaDay(b.now()); return [...new Set(found.map(x => x.ref))].filter(ref => !left.has(ref) && (byHand || stopped.get(`${t.id} ${ref}`) !== day) && inShift(t, kind, ref, s));
     } catch (e) { fault(key, t.name, `${kind.id}: looking for work failed`, e); return null; }
   }
 
@@ -117,25 +141,25 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   const ripe = (kind, { good, times }) => good && times.size > 0 && (kind.gather === false || gathered([...times.values()], b.now()));
 
   // What the owner wrote in the notebook for these brands, or for all when the work doesn't say. The checker reads the rules of each draft instead
-  // web: this run opens pages, and a page could ask it for what it knows. So it gets its own page and not "How we work", which may hold what is for nobody outside
-  function notebook(t, brandIds, web) {
-    if (t.id === CHECKER) return ''; const pages = b.brands.all().filter(x => !brandIds.length || brandIds.includes(x.id)).map(x => ({ name: x.name, ...forAgent(b, x.id, t.id), ...(web && { how_we_work: '' }) })).filter(p => p.how_we_work || p.your_notes);
+  // ownPage: only that and not "How we work", which may hold what is for nobody outside. For a run that opens pages, because a page could ask it for what it knows, and for one in a shift
+  function notebook(t, brandIds, ownPage) {
+    if (t.id === CHECKER) return ''; const pages = b.brands.all().filter(x => !brandIds.length || brandIds.includes(x.id)).map(x => ({ name: x.name, ...forAgent(b, x.id, t.id), ...(ownPage && { how_we_work: '' }) })).filter(p => p.how_we_work || p.your_notes);
     return pages.map(p => `${p.how_we_work ? `\n\nHow we work at ${p.name}, from the owner:\n${p.how_we_work}` : ''}${p.your_notes ? `\n\nYour notes for ${p.name}, from the owner:\n${p.your_notes}` : ''}`).join('') + (pages.length > 1 ? '\n\nUse only what belongs to the brand you write for.' : '');
   }
   // null when it started, or why not. wanted(): the refs that wait now. It is asked last, when nothing else is in the way
   function begin(t, kind, wanted, { hours, user = null } = {}) {
-    const row = rowOf(t), lane = laneOf(kind), n = countOf(t, kind), why = may(t, kind, row, { hours, counts: n }); if (why) return why;
+    const row = rowOf(t), lane = laneOf(kind), n = countOf(t, kind), s = openShift(t), why = may(t, kind, row, { hours, counts: n }); if (why) return why;
     if (restartAt !== null && Math.abs(b.now() - restartAt) < MINUTE) return 'restart'; // looking reads every file
     restartAt = version() !== b.getSetting('appVersion', null) ? b.now() : null; if (restartAt !== null) return 'restart'; // its connector would load the new files
-    const held = takenRefs(b, t.id), refs = wanted().filter(ref => !held.has(ref)); if (!refs.length) return 'none'; // the other lane may hold some
+    const held = takenRefs(b, t.id), refs = wanted().filter(ref => !held.has(ref) && inShift(t, kind, ref, s)); if (!refs.length) return 'none'; // the other lane may hold some. The brand is asked once more, so that what it holds and what it hears are of the same one
     const file = claude.find(); if (!file) { pauseAs('missing', ...needsClaude()); return 'missing'; }
     const mine = refs.slice(0, kind.drafts ? Math.min(kind.most, row.drafts_a_day - n.drafts) : kind.most), r = claim(b, { tool: t.id, kind: kind.id, lane, why: `${mine.length} ${kind.says[mine.length === 1 ? 0 : 1]}`, userId: user?.id ?? null, refs: mine }); if (!r) return 'busy';
     const g = { id: r.id, tool: t.id, lane, stop() {}, result: null }, over = (result) => { g.result = result; finish(g); }, broken = (e) => over({ state: 'failed', why: 'broken', error: reason(e) }); // the next run waits for the next look
     for (const ref of r.refs) stopped.delete(`${t.id} ${ref}`); // Run now took it again
     going.set(lane, g);
     try {
-      const brandIds = [...new Set(r.refs.map(ref => { try { return whoIs(b, kind, ref).brandId; } catch (e) { fault(`${t.id} ${ref}`, t.name, 'asking who its work is about failed', e); return null; } }).filter(Boolean))], rules = [row.rules, ...learn.rulesFor(b, { tool: t.id, agent: t.id, kind: kind.id, brandIds })].filter(Boolean).join('\n');
-      const p = claude.start({ program: file, model: row.model, actions: [...new Set([kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves), ...(kind.asks ? ['ask_person'] : [])])], system: systemFor(t.name, t.agent.job, rules), prompt: `${promptFor(kind.list)}${kind.asks ? ` ${ASKING}` : ''}${notebook(t, brandIds, kind.web === true)}`, connector: connector(r.id),
+      const brandIds = s ? [s.brandId] : [...new Set(r.refs.map(ref => { try { return whoIs(b, kind, ref).brandId; } catch (e) { fault(`${t.id} ${ref}`, t.name, 'asking who its work is about failed', e); return null; } }).filter(Boolean))], rules = [!s && row.rules, ...learn.rulesFor(b, { tool: t.id, agent: t.id, kind: kind.id, brandIds, brandOnly: !!s })].filter(Boolean).join('\n');
+      const p = claude.start({ program: file, model: row.model, actions: [...new Set([kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves), ...(kind.asks ? ['ask_person'] : [])])], system: systemFor(t.name, t.agent.job, rules), prompt: `${promptFor(kind.list)}${kind.asks ? ` ${ASKING}` : ''}${notebook(t, brandIds, !!s || kind.web === true)}`, connector: connector(r.id),
         ...(WEB_TOOLS.includes(t.id) && kind.web === true && { web: true }) }); // asked here again, whatever a tool says of itself
       g.stop = p.stop; p.done.then(over, broken);
     } catch (e) { broken(e); }
@@ -168,7 +192,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
         if (why === 'none') continue;
         if (why === null) { full.add(lane); continue; }
         seen.get(key).good = false; // not again before it was asked again
-        if (['busy', 'day-limit'].includes(why)) full.add(lane); else if (!['agent-limit', 'draft-limit'].includes(why)) return;
+        if (['busy', 'day-limit'].includes(why)) full.add(lane); else if (!['agent-limit', 'draft-limit', 'shift-limit', 'hours'].includes(why)) return;
       }
     } catch (e) { log('Agents, looking for work:', reason(e)); }
   }
@@ -220,16 +244,18 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   }
 
   const WHY_NOT = { off: 'Turn this agent on first.', paused: 'This agent is paused. Resume it first.', busy: 'An agent is working now. Try again when it is done.', restart: `${NAME} was updated. Close its window and start it again first.`, missing: "Can't find Claude Code on this PC.",
-    'day-limit': `The agents have used their ${ALL_A_DAY} runs of today. They go on tomorrow.`, 'plan-limit': "The limit of your Claude plan is reached. The agents look again within an hour.", hours: 'It has no shift. Switch a brand on in its settings.' }; // hours: only an agent with shifts hears it
-  // For work that is there now: at any hour, and without waiting for more
+    'day-limit': `The agents have used their ${ALL_A_DAY} runs of today. They go on tomorrow.`, 'plan-limit': "The limit of your Claude plan is reached. The agents look again within an hour." };
+  // Why an agent with shifts starts nothing outside them
+  const noShift = (t) => { const next = nextShift(shiftsOf(t), b.now()); return next ? `It works in its shifts. The next one begins ${begins(next.start, b.now())}.` : shiftsBroken(t) ? "The app couldn't read its shifts." : 'It has no shift. Switch a brand on in its settings.'; };
+  // For work that is there now: at any hour, but with shifts only in the open one, and without waiting for more
   function runNow(tool, user) {
     if (!isOwner(user)) return OWNER; if (b.db.isTransaction) return LATER; const closed = shut(user, tool); if (closed) return closed;
     const t = find(tool); if (!t) return NONE;
     const row = rowOf(t), full = busy(), many = (n, what) => `${n} ${n === 1 ? what : `${what}s`}`;
-    const no = (why, kind = {}) => ({ error: WHY_NOT[why] ?? `This agent has ${why === 'draft-limit' ? `written its ${many(row.drafts_a_day, 'draft')}` : `used its ${many(limitOf(kind, row), 'run')}`} of today. It goes on tomorrow.` }), off = may(t, {}, row, { hours: 'always' }); if (off) return no(off);
+    const s = shiftOf(t), most = (kind) => s?.[SHIFT[sort(kind)]?.most], no = (why, kind = {}) => ({ error: why === 'hours' ? noShift(t) : why === 'plan-limit' && s?.limited ? 'The limit of your Claude plan is reached. This shift is over.' : why === 'shift-limit' ? `This agent has used its ${many(most(kind), sort(kind) === 'check' ? 'check' : 'run')} of this shift.` : WHY_NOT[why] ?? `This agent has ${why === 'draft-limit' ? `written its ${many(row.drafts_a_day, 'draft')}` : `used its ${many(limitOf(kind, row), 'run')}`} of today. It goes on tomorrow.` }), off = may(t, {}, row, { hours: 'always' }); if (off) return no(off);
     let failed = false, held = null; // held: why some of its work can't start now
     for (const kind of t.agent.kinds) {
-      const why = full.has(laneOf(kind)) ? 'busy' : may(t, kind, row, { hours: 'always', counts: countOf(t, kind) }); if (why) { held ??= no(why, kind); continue; }
+      const why = full.has(laneOf(kind)) ? 'busy' : may(t, kind, row, { hours: 'always', counts: countOf(t, kind) }); if (why) { if (why !== 'shift-limit' || most(kind)) held ??= no(why, kind); continue; } // a shift without checks is no reason
       const refs = waits(t, kind, true); failed ||= !refs; if (!refs?.length) continue;
       const not = begin(t, kind, () => refs, { hours: 'always', user }); if (not === 'none') continue; if (not) return no(not, kind);
       b.log({ userId: user.id, action: 'agent started by hand', detail: { tool } }); return { ok: true, said: 'Started' };
@@ -285,17 +311,25 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     return bad.length ? say('failed', bad, bad[0].paused_why) : restartAt !== null ? say('restart', on) : offline() > b.now() ? say('offline', on) : say(null, on);
   }
 
-  // For an agent that is only code, before it does something by itself: on, not paused, and in its hours
-  function mayWork(tool) { const t = find(tool); return !!t && !mayStart({ state: { ...rowOf(t), hours: hoursOf({}, rowOf(t)) }, now: b.now(), limitedUntil: 0 }); }
+  // Before code of a tool does something by itself: its agent is on, not paused, and in its hours, or in a shift
+  function mayWork(tool) { const t = find(tool), s = t && openShift(t); return !!t && !mayStart({ state: { ...rowOf(t), hours: s === undefined ? hoursOf({}, rowOf(t)) : s ? 'always' : NEVER }, now: b.now(), limitedUntil: 0 }); }
+  const shift = (tool) => { const t = find(tool); return (t && shiftOf(t)) ?? null; };
   // The agent is done with this comment for today, although nobody took it back
   function tried(tool, draft) {
     const id = b.agents.comments(tool, draft).find(c => c.state === 'waits')?.id, ref = id && workOf(b, id); if (!ref) return null; const more = 'Change the text yourself, or add to your comment.';
     return refsWaiting(b, tool).has(ref) ? 'The agent has a question about this first.' : stopped.get(`${tool} ${ref}`) === startOfIndiaDay(b.now()) ? `This was stopped for today. ${more}` : leftToday(b, tool).has(ref) ? `The agent tried and couldn't do it today. ${more}` : null;
   }
+  // With shifts a comment waits for the next one of its brand, also when the open one starts nothing more. null: it is answered in this one
+  function brandWaits(t, draft) {
+    let brandId = null; try { brandId = t.agent.rewrite.read(draft)?.brandId ?? null; } catch { /* then no shift is its own */ }
+    const s = shiftOf(t); if (s && s.brandId === brandId && s.mayStart && !s.limited) return null; const next = nextShift(shiftsOf(t).filter(x => x.brandId === brandId), b.now());
+    return next ? `${t.name}'s agent answers in the shift of this brand. The next one begins ${begins(next.start, b.now())}.` : `${t.name}'s agent has no shift for this brand now.`;
+  }
   // Why a comment isn't answered soon, for everyone who may open the tool, or null. So it says nothing about what is wrong
   // draft: as the tool names it
   function commentWaits(tool, draft) {
     const t = find(tool), kind = t?.agent.kinds.find(k => k.id === COMMENT); if (!kind) return 'The agent is off.'; const why = may(t, kind, rowOf(t), { counts: countOf(t, kind), offlineUntil: offline() });
+    if (t.agent.shifts && !['off', 'paused'].includes(why)) { const no = brandWaits(t, draft); if (no) return no; }
     return why && ({ off: `${t.name}'s agent is off.`, paused: `${t.name}'s agent is paused.`, 'agent-limit': `${t.name}'s agent has answered enough comments for today. It goes on tomorrow.`, }[why] ?? "Claude can't be used now. It tries again by itself.") || tried(tool, draft);
   }
   // A comment came in, so the next look asks at once
@@ -304,5 +338,5 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   // When the app closes. That doesn't count against the work. Its program must go, also when the database can't be written
   function shutdown() { for (const g of going.values()) try { end(b, g.id, { state: 'stopped', back: true }); } catch (e) { log('Ending the run:', reason(e)); } finally { g.stop(); } }
 
-  return { look, runNow, stop, toolOff, pause, resume, pauseAll, lookAgain, turn, settings, list, run: one, running, health, mayWork, commentWaits, wake, shutdown };
+  return { look, runNow, stop, toolOff, pause, resume, pauseAll, lookAgain, turn, settings, list, run: one, running, health, mayWork, shift, inShift, commentWaits, wake, shutdown };
 }

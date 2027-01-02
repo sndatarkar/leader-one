@@ -9,6 +9,11 @@ const MINUTE = 60_000, NEEDS = {
 };
 export const needs = (why) => NEEDS[why] ?? NEEDS['signed-out'];
 const soFar = (ms) => { const n = Math.floor(ms / MINUTE); return n < 1 ? 'less than a minute' : `${n} ${n === 1 ? 'minute' : 'minutes'}`; };
+// When a shift begins, in the middle of a sentence: "today at 3:00 pm", "Wednesday at 10:00 am", "13 January at 10:00 am"
+export function begins(ts, now) {
+  const on = [0, 1, 2, 3, 4, 5, 6].findIndex(n => day(now + n * 86400_000, now) === day(ts, now));
+  return `${on < 0 ? day(ts, now) : ['today', 'tomorrow'][on] ?? new Date(ts).toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' })} at ${time(ts)}`;
+}
 export const workLine = (r, now) => `${r.things} ${r.says ?? (r.things === 1 ? 'thing' : 'things')}, for ${soFar(now - r.since)}`;
 
 // ---------- what is shown (pure) ----------
