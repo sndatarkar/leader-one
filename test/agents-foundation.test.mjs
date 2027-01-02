@@ -37,11 +37,11 @@ test('the list the Claude app sees is exactly the list of before', () => {
   const w = makeOffice(); changeTools(w.db, real); assert.deepEqual(makeTools({ O: w.O, found: real.map(f => ({ ...f })), now: w.clock.now, log() {} }).claude.list().map(c => c.name).sort(), NAMES);
 });
 const NAMES = ['businesses_to_write', 'calls_to_prepare', 'finish_round', 'followups_to_write', 'poster_round', 'posts_to_check', 'prospects_to_write', 'questions_to_answer', 'quotes_to_fill', 'quotes_to_follow', 'read_business', 'read_prospect', 'replies_to_answer', 'reports_to_write', 'samples_to_write', 'save_answer', 'save_call_notes', 'save_check', 'save_draft', 'save_followup', 'save_post', 'save_prospect_email', 'save_quote_followup', 'save_quote_items', 'save_reply', 'save_report_words', 'save_sample'];
-test('only Poster gets the web, and only for work that says so', async () => {
+test('only Poster and Creater get the web, and only for work that says so', async () => {
   const run = () => ({}), action = (name) => ({ name, description: 'x', inputSchema: { type: 'object' }, run });
   const tool = (id, web) => ({ id, name: id, why: null, tool: { id, name: id, group: 'find', job: 'x', access: 'team', needs: [], takes: [], changes: [], start: () => ({ today: () => [], routes: [], jobs: [], claude: [action(`${id}_list`), action(`${id}_save`)], agent: { job: 'x', kinds: [{ id: 'k', says: ['a', 'b'], most: 1, list: `${id}_list`, uses: {}, saves: { [`${id}_save`]: (a) => a.id }, web, work: () => [{ ref: 'x:1' }] }] } }) } });
-  const no = office({ found: [tool('demo', true)], on: [] }); assert.match(no.tools.list()[0].why, /only Poster/);
-  for (const [id, web, is] of [['poster', true, true], ['poster', false, undefined], ['demo', false, undefined]]) { const w = office({ found: [tool(id, web)], on: [id] }); good(w.a.runNow(id, w.owner)); assert.equal(w.started[0].web, is, `${id} ${web}`); }
+  const no = office({ found: [tool('demo', true)], on: [] }); assert.match(no.tools.list()[0].why, /only Poster and Creater may search the web/);
+  for (const [id, web, is] of [['poster', true, true], ['poster', false, undefined], ['creater', true, true], ['creater', false, undefined], ['demo', false, undefined]]) { const w = office({ found: [tool(id, web)], on: [id] }); good(w.a.runNow(id, w.owner)); assert.equal(w.started[0].web, is, `${id} ${web}`); }
 });
 
 // ---------- two lanes, limits, hours ----------

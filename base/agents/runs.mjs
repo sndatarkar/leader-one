@@ -54,6 +54,11 @@ export function counts(b, tool, { only = null, except = [] } = {}) {
   return { ...b.db.prepare(`SELECT (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND started_at<:next AND tool=:tool AND (:only IS NULL OR kind IN (SELECT value FROM json_each(:only))) AND kind NOT IN (SELECT value FROM json_each(:except)) AND ${REAL}) agent, (SELECT COUNT(*) FROM agent_runs WHERE started_at>=:day AND started_at<:next AND lane='work' AND ${REAL}) "all",
     (SELECT COUNT(*) FROM agent_runs WHERE tool=:tool AND state='failed' AND ended_at<=:now AND ended_at>COALESCE((SELECT resumed_at FROM agents WHERE tool=:tool AND resumed_at<=:now),0) AND (ended_at,id)>(:at,:id)) failedInARow`).get({ day, next, now, tool, only: only && list(only), except: list(except), ...good }) };
 }
+// What an agent used from a moment on, and before another: { kinds: { its kind: runs }, runs, tokens }. A run without a connection used nothing
+export function usedBetween(b, tool, from, to) {
+  const rows = all(b, `SELECT kind, COUNT(*) n, SUM(COALESCE(tokens,0)) tokens FROM agent_runs WHERE tool=? AND started_at>=? AND started_at<? AND NOT (state='stopped' AND COALESCE(error,'')=?) GROUP BY kind`, tool, from, to, OFFLINE), sum = (key) => rows.reduce((n, r) => n + r[key], 0);
+  return { kinds: Object.fromEntries(rows.map(r => [r.kind, r.n])), runs: sum('n'), tokens: sum('tokens') };
+}
 // The drafts of today: what these kinds of work saved, and what they hold now
 export const draftsToday = (b, tool, kinds) => b.db.prepare(`SELECT COUNT(DISTINCT w.ref) n FROM agent_work w JOIN agent_runs r ON r.id=w.run_id WHERE w.tool=? AND r.kind IN (SELECT value FROM json_each(?)) AND w.state IN ('saved','taken') AND w.at>=? AND w.at<?`).get(tool, list(kinds), ...today(b)).n;
 // A person was asked about it, so the run is done with it. It doesn't count as left

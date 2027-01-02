@@ -9,7 +9,7 @@ import { makeAgents } from './agents/agents.mjs';
 import { CHECKER, checker } from './agents/check.mjs';
 import * as questions from './agents/questions.mjs';
 import { results } from './agents/results.mjs';
-import { LANES, LIMITS, wrongHours } from './agents/rules.mjs';
+import { LANES, LIMITS, WEB_TOOLS, wrongHours } from './agents/rules.mjs';
 import * as specialists from './agents/specialists.mjs';
 import { isRunning, refsOf, refused, saved, takenRefs } from './agents/runs.mjs';
 import { makeBase } from './base.mjs';
@@ -89,7 +89,7 @@ function checkAgent(a, names, id) {
     const other = [k.list, ...Object.keys(k.uses), ...Object.keys(k.saves)].filter(n => !text(n) || !names.includes(n)); if (other.length) return `its agent uses a Claude action it doesn't have: ${other[0]}`;
     if (h !== 'always' && wrongHours(h)) return `hours of ${k.id} ${wrongHours(h)}`;
     for (const x of ['gather', 'web', 'drafts', 'asks']) if (k[x] !== undefined && typeof k[x] !== 'boolean') return `${x} of ${k.id} must be true or false`;
-    if (k.web && id !== 'poster') return 'only Poster may search the web'; // Poster sees no customer, so a page that tells it to do something finds nothing to take
+    if (k.web && !WEB_TOOLS.includes(id)) return 'only Poster and Creater may search the web';
     if (k.web && k.asks) return `${k.id} may search the web, so it can't ask a person: an answer would get into a run that opens pages`;
     if (k.lane !== undefined && !LANES.includes(k.lane)) return `lane of ${k.id} must be one of ${LANES.join(', ')}`; if (k.limit !== undefined && !Object.hasOwn(LIMITS, k.limit)) return `limit of ${k.id} must be one of ${Object.keys(LIMITS).join(', ')}`;
     if (k.about !== undefined && !fn(k.about)) return `about of ${k.id} must be a function`;
