@@ -6,7 +6,7 @@ import { findTools, makeTools } from '../base/tools.mjs';
 import * as ask from '../base/ui/ask.mjs';
 import * as parts from '../base/ui/parts.mjs';
 import { initOutreach } from '../outreach/db.mjs';
-import { askOf, emailHtml, greenOne, replyHtml, S, work } from '../tools/mailer/screen.mjs';
+import { askOf, emailHtml, greenOne, mustChoose, replyHtml, S, work } from '../tools/mailer/screen.mjs';
 import { exe, openPage } from './helpers/page.mjs';
 import { startApp } from './helpers/server.mjs';
 
@@ -154,6 +154,12 @@ test('each state of a comment, and nobody types or approves while it is written 
   const again = drawn({ asked: said2('written', { before: { subject: 'Old', body: 'The old words' } }) });
   assert.match(again, /Written again[\s\S]*The old words[\s\S]*Put it back/);
   for (const c of [said2('written', { putBack: true }), said2('taken back'), said2('closed'), undefined]) assert.deepEqual(askOf(c), {});
+});
+
+test('there is a choice only between two texts, and not with one that this page sent itself', () => {
+  const m = mail({ version: 'b' }), words = d => ({ to: m.to, subject: m.subject, body: m.body, ...d }), must = (typed, st) => { S.typed = { m12: typed }; return mustChoose(m, { base: 'a', ...st }); };
+  assert.equal(must(words({ body: 'Mine' })), true); assert.equal(must(words()), false, 'the same text'); assert.equal(must(words({ subject: ' Your  timings ' })), false); assert.equal(must(words({ body: 'Hello, and more' }), { sent: [words()] }), false, 'typed on after a save whose answer is not here'); assert.equal(must(words({ body: 'Mine' }), { base: 'b' }), false);
+  S.typed = { m12: words({ to: 'other@hair.example.com' }) }; assert.match(emailHtml(m, { base: 'a' }, { parts: P, status: { live: true } }), /id="ml-choose"[\s\S]*To: hello@hair\.example\.com/, 'an address that differs is shown'); S.typed = {};
 });
 
 test('"Checked" goes as soon as somebody types, and comes back only when the app says so for the words that were saved', async () => {

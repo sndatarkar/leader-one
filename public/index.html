@@ -996,7 +996,7 @@ async function loadEmails(){
 // what is being typed is always saved before anything else happens
 function emSave(){ clearTimeout(emTimer); if(!emDirty) return emSaving;
   const id=EMID, o=EMOPEN, b={to:$('#emTo').value,subject:$('#emSubj').value,body:$('#emBody').value}; emDirty=false;
-  return emSaving=emSaving.then(()=>emApi(`/messages/${id}/save`,{...b,was:o.was})).then(r=>{ if(!r.failed) o.was=b; if(r.failed){ if(id===EMID) emDirty=true; toast(r.error); } if(id===EMID&&$('#emSaved')) $('#emSaved').textContent=r.failed?'Not saved':'Saved'; return !r.failed; }); }
+  return emSaving=emSaving.then(()=>{ const sent=o.sent||[]; o.sent=[...sent,b].slice(-5); return emApi(`/messages/${id}/save`,{...b,was:o.was,sent}); }).then(r=>{ if(!r.failed){ o.was=b; o.sent=[]; } if(r.failed){ if(id===EMID) emDirty=true; toast(r.error); } if(id===EMID&&$('#emSaved')) $('#emSaved').textContent=r.failed?'Not saved':'Saved'; return !r.failed; }); }
 async function emPreview(){ const id=EMID, r=await emApi('/preview',{body:$('#emBody')?$('#emBody').value:EMOPEN.email.body}); if(id===EMID&&!r.failed&&$('#emFrame')) $('#emFrame').srcdoc=r.html; }
 async function emShow(id){
   if(!await emSave()) return; const r=await emApi('/messages/'+id); if(r.failed){ toast(r.error); return; }

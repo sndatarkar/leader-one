@@ -8,6 +8,11 @@ const L = '[\\p{L}\\p{M}\\p{N}]', whole = (s) => `(?<!${L})(?:${s})(?!${L})`;
 // One of these anywhere in the reply, also far away from the asking, and nothing is added
 const NO = new RegExp(`n't(?!${L})|(?<!${L})(?:नको|नका|नाही|नहीं|नही|नये|बंद|टाळ|nahi|nahee|nako|naka|unsubscri)|${whole(words(`no|not|never|none|nobody|nothing|stop|stopped|avoid|dont|cant|wont|didnt|doesnt|shouldnt|hate|unwelcome|already|without|unless|if|instead|useless|refuse|remove|cancel|wrong number|report|complain|complaint|police|spam|scam|fraud|legal|lawyer|court|harass|harassment
   |न|ना|मत|बिना|बिल्कुल|अगर|यदि|जर|na|nai|nahin|nhi|nhin|nay|naye|nka|nko|mat|mut|band|bandh|bina|agar|jar|tala`))}`, 'u');
+// A day that is not today or tomorrow, anywhere in the reply: a month, next week, in ten days. "May" is a month only beside a day, or after "in" and the like
+const LATER = new RegExp(`${whole(words(`january|february|march|april|june|july|august|september|october|november|december|jan|feb|apr|jun|jul|aug|sep|sept|oct|nov|dec|janvari|farvari|aprail|sitambar|aktubar|navambar|disambar
+  |जनवरी|जानेवारी|फरवरी|फेब्रुवारी|मार्च|अप्रैल|एप्रिल|मई|जून|जुलाई|जुलै|अगस्त|ऑगस्ट|सितंबर|सितम्बर|सप्टेंबर|अक्टूबर|अक्तूबर|ऑक्टोबर|नवंबर|नवम्बर|नोव्हेंबर|दिसंबर|दिसम्बर|डिसेंबर`))}|(?<!${L})(?:in|on|by|from|of|till|until|after|before|since|mid) may(?!${L})|(?<!${L})may \\d|\\d(?:st|nd|rd|th)? may(?!${L})
+  |(?<!${L})next (?:week|month|year|quarter)|(?<!${L})(?:after|in|within) (?:\\S+ ){1,3}(?:day|week|month|year)s?(?!${L})|(?<!${L})(?:day|week|month|year)s? (?:later|after|from now)(?!${L})
+  |(?<!${L})(?:अगले|अगली|अगला|पुढच्या|पुढील|पुढचा|agle|agli|agla|pudhchya|pudhil) |(?:दिन|दिनों|हफ्ते|हफ्तों|महीने|महीनों|साल|din|dino|hafte|mahine|saal) (?:के |ke )?(?:बाद|baad|bad)(?!${L})|(?:दिवसांनी|दिवसांनंतर|आठवड्यांनी|आठवड्यानंतर|आठवड्याने|महिन्यांनी|महिन्यानंतर|महिन्याने|divsani|mahinyani)`.replace(/\n\s*/g, ''), 'u');
 // "on this no. 90000 10001" names a number
 const NUMBER_SIGN = /(?<![\p{L}\p{M}\p{N}])no\s?[.:]?\s?(?=\+?\d|\[)/gu;
 
@@ -18,7 +23,7 @@ const FIRST = { en: 'hi|hello|hey|dear sir|sir|madam|yes|ok|okay|sure|great|than
 // What may follow it, up to the end of the part: politeness, their number, and a time today or tomorrow. So not "call me next month", "call me a taxi" or "a call back button".
 // "on 15" is a day, and "after 6 months" is later
 const REST = `(?: (?:${words(`back|please|pls|plz|kindly|sir|madam|ji|now|today|tonight|tomorrow|morning|evening|afternoon|directly|anytime|any time|on|at|around|by|between|or|to|after|before|in|the|this|my|number|phone|mobile|whatsapp|am|pm|a m|p m
-  |आज|कल|उद्या|अभी|आत्ता|सुबह|शाम|दोपहर|सकाळी|दुपारी|संध्याकाळी|को|बजे|वाजता|के बाद|नंतर|जी|सर|प्लीज|पर|इस|या|नंबर|नंबरवर|aaj|aj|kal|udya|abhi|atta|subah|sham|shaam|sakali|dupari|sandhyakali|ko|baje|vajta|ke baad|nantar|par|pe|is|ya numbervar`)}|(?<!on )\\d{1,2}(?:[:.]\\d\\d)?(?: ?[ap]m)?|\\+?\\d[\\d -]{5,}\\d|\\[(?:number|phone)\\]))*$`;
+  |आज|कल|उद्या|अभी|आत्ता|सुबह|शाम|दोपहर|सकाळी|दुपारी|संध्याकाळी|को|बजे|वाजता|के बाद|नंतर|जी|सर|प्लीज|पर|इस|या|नंबर|नंबरवर|aaj|aj|kal|udya|abhi|atta|subah|sham|shaam|sakali|dupari|sandhyakali|ko|baje|vajta|ke baad|nantar|par|pe|is|ya numbervar`)}|(?<!on |on the )\\d{1,2}(?:[:.]\\d\\d)?(?: ?[ap]m)?|\\+?\\d[\\d -]{5,}\\d|\\[(?:number|phone)\\]))*$`;
 const PHONE = 'call|phone|ring', THEIR = 'फोन|कॉल|phone|fone|call', ASKED = '(?:please |pls |plz |kindly )';
 // "Call us on ..." alone stands under every second email, so "us" needs a please, or a question
 const ASK = { en: `(?:can|could|would|will) you ${ASKED}?(?:${PHONE}) (?:me|us)|(?:you can|you may) (?:${PHONE}) me|(?:${PHONE}) me|(?<=(?:please|pls|plz|kindly) )(?:${PHONE})(?: us)?|(?<=(?:please|pls|plz|kindly) )give (?:us )?a (?:${PHONE})|give me a (?:${PHONE})|(?:can|could) we (?:have a call|talk on (?:the )?phone|speak on (?:the )?phone)|(?:i |we )?(?:want|need|would like) (?:a call|your call|you to call(?: me| us)?)`,
@@ -39,6 +44,6 @@ function asking(text) {
 }
 // said: their whole reply. theirs: the words in it that Claude says ask for a call
 export function asksForCall(said, theirs) {
-  if (NO.test(plain(said).replace(NUMBER_SIGN, 'number '))) return false;
+  const all = plain(said).replace(NUMBER_SIGN, 'number '); if (NO.test(all) || LATER.test(all.replace(/\s+/g, ' '))) return false;
   const own = asking(theirs); return asking(said).some(p => own.some(o => p.includes(o) || o.includes(p)));
 }

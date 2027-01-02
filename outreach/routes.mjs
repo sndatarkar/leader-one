@@ -13,11 +13,12 @@ const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'applicat
 
 // Mailer's own page compares what stood on the page with what is stored, and so does this one. In one step with the change, because Claude's connection is another program
 const words = (x) => ['to', 'subject', 'body'].map(k => (typeof x?.[k] !== 'string' ? null : k === 'body' ? x[k].replace(/\r\n?/g, '\n') : x[k].replace(/\s+/g, ' ').trim()));
-function ifSeen(O, id, seen, work) {
+// sent: texts of this page whose answer never came. One of them may be what stands here
+function ifSeen(O, id, seen, work, sent) {
   return O.together(() => {
     const m = readEmail(O, id)?.email, had = words(seen); if (had.includes(null)) return { error: 'Load this page again first. It needs the text that you see.' };
     const is = m && words({ to: m.to_email ?? '', subject: m.subject ?? '', body: m.body ?? '' });
-    return m && ['draft', 'manual'].includes(m.status) && is.some((w, i) => w !== had[i]) ? { error: 'This email was changed meanwhile. Copy your words if you need them, then load this page again.' } : work();
+    return m && ['draft', 'manual'].includes(m.status) && ![had, ...(Array.isArray(sent) ? sent.slice(-5).map(words) : [])].some(w => is.every((x, i) => x === w[i])) ? { error: 'This email was changed meanwhile. Copy your words if you need them, then load this page again.' } : work();
   });
 }
 
@@ -55,7 +56,7 @@ export function makeRoutes({ O, auth, secrets, readBody, now = Date.now }) { // 
     if (msg) {
       const b = await body();
       if (msg[2] === 'approve') return answer(ifSeen(O, msg[1], b, () => approve(O, msg[1], user, { warningsAck: b.warningsAck === true, now: now() })));
-      if (msg[2] === 'save') return answer(ifSeen(O, msg[1], b.was, () => saveDraft(O, msg[1], b, user))); // was: the text it was typed into
+      if (msg[2] === 'save') return answer(ifSeen(O, msg[1], b.was, () => saveDraft(O, msg[1], b, user), b.sent)); // was: the text it was typed into
       if (msg[2] === 'skip') return answer(skipDraft(O, msg[1], b.reason, user));
       if (msg[2] === 'never') return answer(neverContact(O, msg[1], user, now()));
       if (msg[2] === 'undo') return answer(undoApprove(O, msg[1], user));
