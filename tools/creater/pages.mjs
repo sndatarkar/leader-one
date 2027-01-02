@@ -49,7 +49,7 @@ function judge(me, url, a) {
 }
 // Asks one page of a brand and writes down what came. still(): may it still be written? Gives back what judge() says, or null when the answer came too late
 export async function lookAt(b, brandId, url, still = () => true) {
-  const at = b.now(), { website } = about(b, brandId), a = await get(b, url, PAGE), me = about(b, brandId); if (!still() || me.website !== website || pageOf(me, url) !== url) return null;
+  const at = b.now(), a = await get(b, url, PAGE), me = about(b, brandId); if (!still() || pageOf(me, url) !== url) return null; // also when the website was changed meanwhile
   let is; try { is = judge(me, url, a); } catch (e) { console.error('Creater, reading a page:', e.message); is = { state: 'silent' }; }
   const { state, code = null, facts, links = [] } = is, print = facts ? printOf({ title: facts.title, description: facts.description, text: facts.text }) : null;
   b.together(() => {

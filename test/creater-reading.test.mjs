@@ -56,7 +56,7 @@ test('new hours in the middle of a shift: no shift is missed that began before t
 });
 test('a shift that is still on opens again in its own line: after off and on, a restored backup, and a clock put back', async () => {
   const w = app(SITES()); await w.from(`${WED}T10:00`, 30); const id = openShift(w.b).id, asked = w.asked.length, same = (why) => { keepShifts(w.b); const r = openShift(w.b); assert.deepEqual([r.id, r.closed_at, r.opened_at, w.count('creater_shifts')], [id, null, T(`${WED}T10:00`), 1], why); };
-  switchBrand(w.b, 2, false, w.owner); await readNext(w.b); assert.equal(w.asked.length, asked); keepShifts(w.b); assert.deepEqual(w.shifts().map(s => [s.state, s.closed]), [['done', w.clock.t]]); switchBrand(w.b, 2, true, w.owner); same('off and on');
+  switchBrand(w.b, 2, false, w.owner); await readNext(w.b); assert.equal(w.asked.length, asked); keepShifts(w.b); assert.deepEqual(w.shifts().map(s => [s.state, s.closed]), [['done', w.clock.t]]); switchBrand(w.b, 2, true, w.owner); assert.equal(openShift(w.b), null, 'not before its line is open'); same('off and on');
   restored(w.db, { now: w.clock.t }); keepShifts(w.b); assert.equal(w.shifts()[0].state, 'missed'); for (const b of [1, 2]) switchBrand(w.b, b, true, w.owner); same('a backup');
   w.at(`${WED}T09:30`); keepShifts(w.b); assert.equal(w.shifts()[0].state, 'done'); w.at(`${WED}T10:00`); same('the clock');
   await w.go(60); assert.equal(w.asked.length, asked, 'and what was read in it is not read again'); assert.deepEqual(w.told, [2]);
