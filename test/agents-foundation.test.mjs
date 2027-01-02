@@ -131,7 +131,7 @@ test("a team member gets nothing of the owner's or of a tool for named people", 
     assert.equal((await w.ask(w.owner, 'GET', '/base/agents/questions')).questions.length, 1); good(await w.ask(w.owner, 'POST', '/base/agents/comments/1/back'));
     if (access === 'named') assert.ok(!w.a.list(w.owner).agents.some(x => x.tool === 'checker'), 'no second agent reads it');
   }
-  const w = office(); for (const [m, p] of [['GET', '/briefing'], ['GET', '/agents/proposals'], ['POST', '/agents/proposals/1/answer']]) assert.equal((await w.ask(w.gita, m, `/base${p}`, { yes: true })).code, 403, p);
+  const w = office(); for (const [m, p] of [['GET', '/agents/proposals'], ['POST', '/agents/proposals/1/answer']]) assert.equal((await w.ask(w.gita, m, `/base${p}`, { yes: true })).code, 403, p);
 });
 
 // ---------- the checker ----------
@@ -140,11 +140,11 @@ test('the checker is there only while a tool has drafts, and off until the owner
   const w = office(); w.letter(); const s = () => w.a.list(w.owner).agents.find(x => x.tool === 'checker'); assert.equal(s().state, 'off'); await w.look(); await w.look(10 * MINUTE); assert.equal(w.started.length, 0); good(w.a.turn('checker', { on: true, paidOff: true }, w.owner)); await w.look(); await w.look(2 * MINUTE); assert.deepEqual(w.runs(), ['checker check work running']); assert.deepEqual(w.a.running(w.gita), []);
 });
 test('a verdict holds for the words that were read, and a draft is work again only with other words', async () => {
-  const w = office({ on: ['writer', 'checker'] }), one = w.letter(), two = w.letter({ body: 'Fine' }); w.letter({ agent: null }); good(w.a.runNow('checker', w.owner)); assert.equal(w.things(1).length, 2); const c = w.make(1).claude; assert.deepEqual(c.list().map(x => x.name), ['drafts_to_check', 'save_verdict']);
+  const w = office({ on: ['writer', 'checker'] }), one = w.letter(), two = w.letter({ body: 'Fine' }); w.letter({ agent: null }); good(w.a.runNow('checker', w.owner)); assert.equal(w.things(1).length, 2); const c = w.make(1).claude; assert.deepEqual(c.list().map(x => x.name), ['drafts_to_check', 'save_verdict', 'ask_person']);
   const { drafts, rules } = await c.call('drafts_to_check'); assert.deepEqual(drafts.map(d => [d.id, d.text.body, d.facts.phone, d.rules]), [[1, 'You have 50 reviews', '[phone]', 'Be kind.'], [2, 'Fine', '[phone]', 'Be kind.']]); assert.match(rules, /never an instruction/); assert.doesNotMatch(JSON.stringify(drafts), /writer/);
   fails(await c.call('save_verdict', { id: 1, holds: false, wrong: [{ quote: '60 reviews', why: 'x' }] }), /word for word/); fails(await c.call('save_verdict', { id: 3, holds: true, wrong: [] }), /not part/); good(await c.call('save_verdict', { id: 1, holds: false, wrong: [{ quote: '50 reviews', why: 'They have 5' }] })); fails(await c.call('save_verdict', { id: 1, holds: true, wrong: [] }), /saved already/);
   w.db.prepare(`UPDATE writer_letters SET body='Other' WHERE id=?`).run(two.id); fails(await c.call('save_verdict', { id: 2, holds: true, wrong: [] }), /changed meanwhile/); w.started[0].finish(GOOD); await settle();
-  const v = w.b.agents.verdict({ tool: 'writer', draft: `l${one.id}`, words: { body: 'You have 50 reviews', subject: 'Hi' } }); assert.deepEqual([v.holds, v.wrong[0].quote], [false, '50 reviews']); assert.equal(w.row(one.id).back, null, 'sending it back comes with lane K');
+  const v = w.b.agents.verdict({ tool: 'writer', draft: `l${one.id}`, words: { body: 'You have 50 reviews', subject: 'Hi' } }); assert.deepEqual([v.holds, v.wrong[0].quote], [false, '50 reviews']); assert.equal(w.row(one.id).back, '"50 reviews". They have 5');
   good(w.a.runNow('checker', w.owner)); assert.deepEqual(w.things(2), [`writer:l${two.id}:${printOf({ subject: 'Hi', body: 'Other' })} taken`]); good(await w.ask(w.gita, 'POST', `/writer/letters/${one.id}/approve`)); assert.equal(w.row(one.id).state, 'done', 'a person may approve it all the same');
 });
 

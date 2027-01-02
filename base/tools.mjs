@@ -20,7 +20,7 @@ import { TOOLS as OLD } from './old-tools.mjs';
 import { baseRoutes } from './routes.mjs';
 import { tidy as tidyText } from './text.mjs';
 import { sortJobs } from './today.mjs';
-import { workLine } from './ui/agents.mjs';
+import { askJob, workLine } from './ui/agents.mjs';
 
 export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools');
 const ORDER = ['manager', 'leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder']; // in the menu
@@ -189,8 +189,12 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
       const t = all.find(x => x.id === s.tool); if (t && (able.has(t.id) || parts(t) || !mayOpen(db, user, t.tool ?? { id: t.id, access: 'owner' }))) continue; 
       jobs.push({ id: `step-${s.id}`, tool: s.tool, type: s.type, customerId: s.customerId, brandId: s.brandId, title: s.name ?? s.line ?? '', line: s.line ?? '', note: s.note, dueAt: s.dueAt, when: s.when, reminder: true });
     }
+    try { jobs.push(...questionsFor(user).map(askJob)); } catch (e) { log('Questions of agents, today:', e); }
     return sortJobs(jobs, now());
   }
+  const nameOf = (id) => (id === CHECKER ? 'Checker' : all.find(t => t.id === id)?.name ?? id), opens = (user, id) => { const t = [...all, ...agentsNow()].find(x => x.id === id); return !!t && mayOpen(db, user, t.tool ?? { id, access: t.access ?? 'owner' }); };
+  // What agents ask this person: about a tool that they may open, and a customer that they may see. Leader's key stays here
+  const questionsFor = (user) => base.agents.questions(user).flatMap(({ leadKey, ...q }) => { const c = q.customerId ? base.customers.get(q.customerId, user) : null; return opens(user, q.tool) && (q.customerId == null || c) ? [{ ...q, toolName: nameOf(q.tool), name: c?.name ?? null, customerId: c?.id ?? null }] : []; });
 
   // One line at the top of a tool's own list, such as "12 of 30 calls today"
   function notes(user) {
@@ -331,7 +335,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     if (!on) agents.toolOff(id, user); // off means off: what its agent is doing ends too
     parts(t); return { ok: true };
   }
-  own.parts = { routes: baseRoutes(base, { menu, able, today, notes, running: runningNow, switchTool, agents, about, agentOf, opens: (user, id) => { const t = [...all, ...agentsNow()].find(x => x.id === id); return !!t && mayOpen(db, user, t.tool ?? { id, access: t.access ?? 'owner' }); }, nameOf: (id) => (id === CHECKER ? 'Checker' : all.find(t => t.id === id)?.name ?? id) }) };
+  own.parts = { routes: baseRoutes(base, { menu, able, today, notes, running: runningNow, switchTool, agents, about, agentOf, questions: questionsFor, opens, nameOf }) };
 
   return { base, answer, runJobs, claude, agents, today, menu, screen, switchTool,
     list: () => all.map(t => ({ id: t.id, name: t.name, on: isOn(t.id), why: t.why || null })) };

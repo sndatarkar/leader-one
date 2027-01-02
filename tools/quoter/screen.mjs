@@ -93,7 +93,7 @@ function asking(el, ctx, tool, { d, save = async () => '', renew, redraw }) {
   const P = ctx.parts, mine = el.asking = {}, act = what => ctx.act(`${COMMENTS}/${d().asked.comments[0]?.id}/${what}`);
   const on = () => {
     if (!d()?.asked) return;
-    P.askOn(el, {
+    P.askOn(el, { key: `${tool} ${d().ref}`,
       send: async text => { const error = await save(); return error ? { error } : ctx.act(COMMENTS, { tool, ref: d().ref, text }); },
       back: () => act('back'),
       stop: () => act('back'), // what the run saves after this is refused

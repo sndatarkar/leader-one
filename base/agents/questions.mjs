@@ -6,7 +6,7 @@ import { noteRow } from '../undo.mjs';
 import { about, BLOCKED, findFree, isBlocked, long, MAY_REACH, noPerson, words } from './about.mjs';
 import { isRunning } from './runs.mjs';
 
-const MOST = 1000, WAITS = 'q.closed_at IS NULL AND q.answered_at IS NULL';
+const MOST = 1000, AWAY = 'put away', WAITS = 'q.closed_at IS NULL AND q.answered_at IS NULL';
 // Only about a thing that this run holds. { ok, person, said } or { error }. person: it is theirs now, and the agent is done with it
 export function ask(b, runId, { ref, question, customerId, leadKey }) {
   const text = hidePeople(tidy(typeof question === 'string' ? question : '', 300)); if (!text) return { error: 'Write your question.' };
@@ -25,9 +25,15 @@ export function answer(b, id, text, user) {
 }
 // For the briefing, oldest first, without the tools this person may not open: [{ id, tool, ref, question, forPerson, at, customerId, leadKey }]
 export const waiting = (b, user) => { const closed = closedTo(b.db, user); return sql(b, `SELECT q.* FROM agent_questions q WHERE ${WAITS} AND ${MAY_REACH('q')} ORDER BY q.id`).all().filter(findFree(b)).filter(q => !closed.includes(q.tool)).map(q => ({ id: q.id, tool: q.tool, ref: q.ref, question: q.question, forPerson: !!q.for_person, at: q.at, customerId: q.customer_id, leadKey: q.lead_key })); };
+// The agent asked twice, so a person does it, and this one has seen that. The agent goes on leaving the thing alone. { ok, said, undo } or { error }
+export function putAway(b, id, user) {
+  const q = sql(b, 'SELECT * FROM agent_questions WHERE id=?').get(Number(id) || 0); if (!q) return { error: "Can't find that question." }; const no = noPerson(b, user, q.tool); if (no) return no;
+  if (q.closed_at) return { error: 'This was put away already.' }; if (!q.for_person) return { error: 'The agent waits for an answer to this.' };
+  return b.undo.around(user, () => { noteRow(b, 'agent_questions', q.id); sql(b, 'UPDATE agent_questions SET closed_at=?, closed_why=? WHERE id=?').run(b.now(), AWAY, q.id); return { ok: true, said: 'Put away' }; });
+}
 // The things of a tool that its agent leaves alone: a question is open, or a person does them
-export const refsWaiting = (b, tool) => new Set(sql(b, `SELECT q.ref FROM agent_questions q WHERE q.tool=? AND ${WAITS}`).all(tool).map(q => q.ref));
+export const refsWaiting = (b, tool) => new Set(sql(b, `SELECT q.ref FROM agent_questions q WHERE q.tool=? AND (${WAITS} OR q.closed_why='${AWAY}')`).all(tool).map(q => q.ref));
 // For the run that takes it up again: { question, a_person_says }, or null
 export function answerFor(b, tool, ref) { const q = sql(b, 'SELECT question, answer FROM agent_questions WHERE tool=? AND ref=? AND closed_at IS NULL AND answered_at IS NOT NULL ORDER BY id DESC LIMIT 1').get(tool, ref); return q ? { question: q.question, a_person_says: hidePeople(q.answer) } : null; }
 // The thing is done, by the agent or by a person, so the next question about it is a first one again. Inside a tool's undo.around its Undo opens them again
-export function close(b, { tool, ref }, why = 'done') { const list = sql(b, 'SELECT id FROM agent_questions WHERE tool=? AND ref=? AND closed_at IS NULL').all(tool, ref); for (const { id } of list) { noteRow(b, 'agent_questions', id); sql(b, 'UPDATE agent_questions SET closed_at=?, closed_why=? WHERE id=?').run(b.now(), why, id); } return list.length > 0; }
+export function close(b, { tool, ref }, why = 'done') { const list = sql(b, `SELECT id FROM agent_questions WHERE tool=? AND ref=? AND (closed_at IS NULL OR closed_why='${AWAY}')`).all(tool, ref); for (const { id } of list) { noteRow(b, 'agent_questions', id); sql(b, 'UPDATE agent_questions SET closed_at=?, closed_why=? WHERE id=?').run(b.now(), why, id); } return list.length > 0; }

@@ -6,7 +6,7 @@ import { TOOL_IDS } from '../base/ui/address.mjs';
 import { barHtml, menuHtml, pagesOf, startOf, tabsHtml } from '../base/ui/menu.mjs';
 import { DONE, band, own, row } from '../base/ui/parts.mjs';
 import { WHAT } from '../base/history.mjs';
-import { bandLine, bandTitle, doneHtml, firstDue, lateLine, listHtml, neighbours, tilesHtml, total } from '../base/ui/today.mjs';
+import { bandLine, bandTitle, doneHtml, lateLine, listHtml, neighbours, tilesHtml, total } from '../base/ui/today.mjs';
 
 const BAD = '"><img src=x onerror=alert(1)>';
 
@@ -188,8 +188,6 @@ test('a tile for each tool that has due work, with the same number as the menu',
 });
 
 test('the first due job, and how many are late', () => {
-  assert.equal(firstDue([job('c', 'later'), job('b', 'today'), job('a', 'late')]).id, 'a');
-  assert.equal(firstDue([job('c', 'later'), job('d', 'folded')]), undefined);
   assert.deepEqual([[], [job('a', 'late')], [job('a', 'late', { count: 3 }), job('b', 'late'), job('c', 'today')]].map(lateLine), ['', '1 is late', '4 are late']);
 });
 

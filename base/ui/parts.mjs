@@ -124,6 +124,12 @@ export function toast(text, { undo, open, openText = 'Open' } = {}) {
   timer = setTimeout(() => toast(''), 10000);
 }
 
+// Says one thing more. A message with a button stays, because Undo has only 10 seconds
+export function also(text) {
+  const t = document.querySelector('#live .toast');
+  if (!t?.querySelector('[data-t]')) toast(text); else if (!t.firstChild.data.includes(text)) t.firstChild.data += `. ${text}`;
+}
+
 // Did this person ask, in this browser, to see due calls in Windows too?
 export const inWindows = () => { try { return localStorage.getItem('dueWindows') === '1' && Notification.permission === 'granted'; } catch { return false; } };
 

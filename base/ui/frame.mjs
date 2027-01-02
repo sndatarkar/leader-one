@@ -1,4 +1,5 @@
 // The frame: the menu, the addresses, ctx, and keeping the person's place. Each page draws into its own <main>
+import { foundHtml, questionHtml, questionOn, runLine, stateLine } from './agents.mjs';
 import * as drafts from './ask.mjs';
 import * as parts from './parts.mjs';
 import { PAGES, TOOL_IDS, address, inView, isPage, parse, settle, takes } from './address.mjs';
@@ -31,9 +32,10 @@ async function request(url, body, method) {
 }
 
 function api(path, body, method) {
-  const url = path.startsWith('/api/') ? path : '/api/base/' + path;
+  const url = path.startsWith('/api/') ? path : '/api/base/' + path, from = location.pathname;
   if (body === undefined && !method) return request(url);
-  return once(`${method || 'POST'} ${url} ${JSON.stringify(body)}`, () => request(url, body, method));
+  // did: where the person last did something that counts. "Start the day" asks for it
+  return once(`${method || 'POST'} ${url} ${JSON.stringify(body)}`, async () => { const r = await request(url, body, method); if (!r.error && !/\/(open|save|preview|undo)$/.test(url)) ctx.did.set(from, Date.now()); return r; });
 }
 
 function act(path, body = {}) {
@@ -103,6 +105,9 @@ function phoneMenu(on) {
 // The details: closing them goes back to the list, and to the row they came from
 function shut() {
   const main = $('#app main');
+  const went = drafts.leave(main.querySelector('.pane')), id = openId(parse(location.pathname, ids()).sub), job = jobs.some(j => j.id === id);
+  if (!went) return;
+  if (went.typed) (job ? counts() : Promise.resolve()).then(() => drafts.sayKept(!job || jobs.some(j => j.id === id)));
   left = main.querySelector('.pane').dataset.job;
   out(main.querySelector('.pane'));
   closePane(main);
@@ -123,10 +128,13 @@ let known; // the replies that stood there when the app was opened, and those th
 async function counts() {
   const data = await api('today');
   if (data.error) return false;
-  jobs = data.jobs;
+  counted(data.jobs);
+  return true;
+}
+function counted(list) {
+  jobs = list;
   known ??= new Set(newReplies(jobs, new Set(), 0).map(j => address(j.tool, j.id)));
   menu();
-  return true;
 }
 
 const viewAt = (page, sub) => screens[page]?.views?.find(v => inView(v, sub))?.id ?? '';
@@ -164,7 +172,7 @@ async function draw(moved, done) {
   menu();
   title(page[0].toUpperCase() + page.slice(1));
   if (PAGES.includes(page)) el.dataset.view = page === 'today' || (page === 'customers' && /^\d+$/.test(sub)) ? '' : sub; // what is open beside a list is the same page
-  if (page !== 'setup') counts();
+  if (page !== 'setup' && !(page === 'today' && /^start(\/|$)/.test(sub))) counts(); // "Start the day" brings the list itself, so it is made once
   try {
     if (PAGES.includes(page)) await (await import(`./${page}.mjs`)).show(el, sub, ctx);
     else await toolPage(el, page, sub);
@@ -203,9 +211,12 @@ async function refresh() {
 
 const typing = () => document.activeElement?.matches?.('input, textarea, select, [contenteditable="true"]');
 
+// The job that is open, by the address. In "Start the day" it stands after start/
+const openId = sub => sub.replace(/^start\//, '');
+
 // Says which replies came since the last look. A message with a button is never pushed away: then they wait for the next look
 function sayReplies() {
-  const { page, sub } = parse(location.pathname, ids()), open = jobs.find(j => j.id === sub && ['today', j.tool].includes(page));
+  const { page, sub } = parse(location.pathname, ids()), open = jobs.find(j => j.id === openId(sub) && ['today', j.tool].includes(page));
   if (open) known.add(address(open.tool, open.id)); // they are reading it
   const came = $('#live [data-t]') ? [] : newReplies(jobs, known, ctx.brand), at = came.map(j => address(j.tool, j.id)), [one] = came;
   if (!one) return [];
@@ -257,7 +268,7 @@ async function dueCalls() {
   const other = await otherTab(), due = find(), front = document.hasFocus(), seen = document.visibilityState === 'visible', win = !front && parts.inWindows();
   if (!due.length) return;
   if (other || !(seen || win) || ctx.onCall?.() || (seen && $('#live [data-t]')) || (front && (typing() || $('dialog[open]')))) return due.forEach(j => waits.add(dueKey(j)));
-  const { sub } = parse(location.pathname, ids()), fresh = due.filter(j => !(front && j.id === sub)); // what is open in front of them needs no message
+  const { sub } = parse(location.pathname, ids()), fresh = due.filter(j => !(front && j.id === openId(sub))); // what is open in front of them needs no message
   markDue(due, true);
   if (!fresh.length) return;
   const text = fresh.length > 1 ? `${fresh.length} promised calls are due` : 'A promised call is due', show = () => go(fresh.length > 1 ? address(fresh[0].tool) : address(fresh[0].tool, fresh[0].id));
@@ -287,8 +298,9 @@ async function load() {
 }
 
 async function boot() {
+  document.addEventListener('submit', e => e.preventDefault()); // a form whose page is being replaced has nobody left to handle it, and the browser would load the page anew
   ctx = {
-    name: document.querySelector('meta[name="app"]').content, parts: { ...parts, ...drafts }, api, act, go, instead, menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
+    name: document.querySelector('meta[name="app"]').content, parts: { ...parts, ...drafts, foundHtml, questionHtml, questionOn, runLine, stateLine }, api, act, go, instead, counted, shut, did: new Map(), menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
     reload: async () => { const s = await load(); if (s.error) return toast(s.error); await refresh(); loadScreens(); },
     setBrand(id) {
       ctx.brand = Number(id) || 0;
