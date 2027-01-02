@@ -218,8 +218,9 @@ export function moveStatus(b, id, brandId, status, { user = null, tool = 'base',
       if (status !== from && !quiet && TOLD.includes(status)) line(b, { customerId: home, brandId, tool: mine ? c.tool : tool, what: status, user, at });
       if (status === 'client' && status !== from) first(b, home, mine ? [c.id] : idsOf(rows.filter(r => !isPrivate(r))));
     }
-    // Whoever said no isn't called or written to again. If they come back, a person changes the status and adds a new step. Also when the status stays: joining two entries can bring an open call along
-    if (status === 'lost') for (const s of ask(b, `SELECT id, tool, type FROM next_actions WHERE done_at IS NULL AND type IN ('call','email') AND brand_id=? AND customer_id IN ${IN}`).all(brandId, json(own))) { ask(b, `UPDATE next_actions SET done_at=?, done_how='lost', done_by=? WHERE id=?`).run(b.now(), user?.id ?? null, s.id); ended(b, s); }
+    // Whoever said no isn't called or written to again. If they come back, a person changes the status and adds a new step. Also when the status stays: joining two entries can bring an open call along.
+    // A sample goes too when it was to answer their email
+    if (status === 'lost') for (const s of ask(b, `SELECT id, tool, type FROM next_actions WHERE done_at IS NULL AND (type IN ('call','email') OR (type='sample' AND json_extract(fill_json,'$.answers') IS NOT NULL)) AND brand_id=? AND customer_id IN ${IN}`).all(brandId, json(own))) { ask(b, `UPDATE next_actions SET done_at=?, done_how='lost', done_by=? WHERE id=?`).run(b.now(), user?.id ?? null, s.id); ended(b, s); }
     if (brandId === RAJMUDRA && !mine) writeOld(b, all, status, at);
     return { ok: true, changed: status !== from, status };
   });

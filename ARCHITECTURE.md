@@ -251,6 +251,7 @@ export default {
 **Every call that reads customers takes the user.** `null` means the app itself. Leaving it out is an error, so a forgotten check shows nothing instead of everything.
 
 **Handing work over** is one `base.next.add` with `fill` holding what is already known. The next tool opens the same customer, never a copy.
+A `sample` that answers an email has `answers` (the number of their email), `subject` and `contactId` in `fill`. Maker sends it in that talk, and the base closes it when they say no.
 If that tool is off **or not built yet**, the step is still saved and stays in Today as a plain reminder. The base knows the names of all steps, so it needs no tool for that.
 
 ## Shared tables

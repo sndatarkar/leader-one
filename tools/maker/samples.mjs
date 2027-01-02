@@ -18,6 +18,8 @@ const hash = (s) => crypto.createHash('sha256').update(s).digest('hex'), rowOf =
 export const ofStep = (b, stepId) => b.db.prepare('SELECT * FROM samples WHERE action_id=?').get(stepId);
 export const wordsOf = (s) => JSON.parse(s.words_json);
 const brandOfStep = (s) => s.brandId ?? RAJMUDRA;
+// A sample that answers an email of theirs leaves in that talk: with its subject, and to the address they wrote from. From the step, or null
+const talkOf = (step) => (step?.fill.answers ? { answers: step.fill.answers, subject: step.fill.subject, contactId: step.fill.contactId ?? null } : null);
 const mine = (b, id, user) => { const s = rowOf(b, id); return s && b.customers.get(s.customer_id, user) && !secret(b, s.customer_id) ? s : null; };
 const day = (at) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(at);
 // Why Maker can't make this one, or null. It is a plain reminder then
@@ -62,9 +64,9 @@ export function whereIs(b, s) {
   const o = b.email.read(s.email_id); return !o || ['back', 'failed'].includes(o.state) || (o.state === 'sent' && o.test) ? { state: 'draft', error: o?.error ?? null } : { state: o.state, error: o.error ?? null, out: o };
 }
 export function show(b, s, user) {
-  const c = b.customers.get(s.customer_id, user), step = b.next.get(s.action_id, user), brand = b.brands.own(s.brand_id), at = whereIs(b, s), words = wordsOf(s), contacts = openEmails(b, c).filter(x => !x.wrong_at).map(({ id, value, person }) => ({ id, value, person }));
+  const c = b.customers.get(s.customer_id, user), step = b.next.get(s.action_id, user), talk = talkOf(step), brand = b.brands.own(s.brand_id), at = whereIs(b, s), words = wordsOf(s), contacts = openEmails(b, c).filter(x => !x.wrong_at).map(({ id, value, person }) => ({ id, value, person }));
   const why = !brand.mailbox ? `${brand.name} has no mailbox here, so you send the pictures yourself.` : !contacts.length ? 'There is no email address, so you send the pictures yourself.' : null;
-  return { id: s.id, state: at.state, how: s.how, error: at.error, look: s.look, words, subject: s.subject, body: s.body, by: words.by, made: s.made_from, step: { id: s.action_id, line: step?.line ?? null, note: step?.note ?? null }, customer: { id: c.id, name: c.name, kind: c.kind, area: c.area }, brand: { id: brand.id, name: brand.name },
+  return { id: s.id, state: at.state, how: s.how, error: at.error, look: s.look, words, subject: talk?.subject ?? s.subject, body: s.body, answer: talk && { contactId: contacts.some(x => x.id === talk.contactId) ? talk.contactId : null }, by: words.by, made: s.made_from, step: { id: s.action_id, line: step?.line ?? null, note: step?.note ?? null }, customer: { id: c.id, name: c.name, kind: c.kind, area: c.area }, brand: { id: brand.id, name: brand.name },
     contacts, byHand: !!why, why, test: !b.email.live(s.brand_id), ...(at.state === 'draft' && agentsPart(b, s, words)) };
 }
 // What the page shows of the agents: who wrote it, what the checker said about exactly these words, and what a person asked to be different
@@ -211,13 +213,14 @@ export function approve(b, id, { made, contactId, byHand, subject, body }, user)
     if (o.state === 'sent' ? o.sent_at >= step.madeAt : whereIs(b, o).state !== 'draft') return { error: o.state === 'sent' ? 'They got another sample since this was planned. Skip this one.' : 'Another sample for them is approved already. Skip this one.' };
   }
   if (!s.made_from || made !== s.made_from || hash(pageOf(b, s)) !== made) return { error: 'Something was changed since these pictures were made. Look at the new ones first.' };
-  if (!byHand && (subject !== s.subject || body !== s.body)) return { error: 'The email was changed since. Read it again first.' };
+  const talk = talkOf(step), head = talk?.subject ?? s.subject;
+  if (!byHand && (subject !== head || body !== s.body)) return { error: 'The email was changed since. Read it again first.' };
   const files = JSON.parse(s.files_json); if (Object.keys(SIZES).some(k => !fileOf(b, s, k))) return { error: 'A picture is missing. Load this page again.' }; let sent;
   // Still what the person looked at. Asked inside the lock: the agent, or the app in Claude, may have been quicker
   const still = () => { const n = rowOf(b, s.id); return !!n && ['state', 'version', 'look', 'words_json', 'subject', 'body', 'made_from', 'files_json', 'email_id'].every(k => n[k] === s[k]); };
   if (!b.together(() => still() && (touch(b, s), true))) return CHANGED; // also after Undo: a person has read it
   return undoable(b, user, s.id, () => {
-    if (!still()) return CHANGED; if (!byHand) { sent = b.email.queue({ tool: 'maker', ref: `sample-${s.id}`, customerId: s.customer_id, contactId, brandId: s.brand_id, subject: s.subject, body: s.body, files: Object.keys(SIZES).map(k => ({ name: files[k].name, as: `Sample, ${k}.png` })), approvedBy: user }); if (sent.error) return sent; }
+    if (!still()) return CHANGED; if (!byHand) { sent = b.email.queue({ tool: 'maker', ref: `sample-${s.id}`, customerId: s.customer_id, contactId, brandId: s.brand_id, subject: head, body: s.body, inReplyTo: talk?.answers ?? null, files: Object.keys(SIZES).map(k => ({ name: files[k].name, as: `Sample, ${k}.png` })), approvedBy: user }); if (sent.error) return sent; }
     b.db.prepare(`UPDATE samples SET state='approved', approved_by=?, approved_at=?, approved_for=made_from, email_id=?, how=? WHERE id=?`).run(user.id, b.now(), sent?.id ?? null, byHand ? 'by hand' : 'email', s.id);
     if (byHand) b.log({ userId: user.id, action: 'approved', detail: { list: 'samples', sample: s.id } }); // the email writes its own line
     const d = decide(b, decisionOf(b, s), { result: 'approved' }, user); if (d.error) return d;

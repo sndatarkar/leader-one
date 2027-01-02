@@ -147,6 +147,8 @@ If a business doesn't answer, Socket reminds you to follow up, at most three tim
 4. Under **What did they mean?**, say whether they are interested. **Later** asks for a day, and brings them back in **Today** on that day, with a short text ready.
 5. Under **What happens next?**, choose a call, a sample website or a quote. It goes to the right tool by itself.
 
+When somebody simply says yes to a sample that your email offered, Mailer's agent puts it on **Maker**'s list. You look at the pictures before they leave, as the answer to their email.
+
 ### Make a call
 
 1. Open **Caller**. Calls you promised stand on top.
