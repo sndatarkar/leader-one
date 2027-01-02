@@ -16,7 +16,7 @@ async function desk() {
   const fill = () => claude('quotes_to_fill'), put = (id, items, more = {}) => claude('save_quote_items', { id, items, ...more }), one = (i = 0, d = {}) => ({ item: num(i), qty: 1, because: 'We want a website', ...d });
   const open = (step) => call('GET', `quoter/jobs/${step}`), person = async (step, d = {}) => call('POST', `quoter/quotes/${(await open(step)).id}`, { items: [], discount: 0, state: 'Goa', gstin: '', address: '1 Sample Road', ...d });
   const dump = () => JSON.stringify(['quotes', 'quote_lines', 'customers', 'customer_contacts', 'next_actions'].map(t => w.db.prepare(`SELECT * FROM ${t}`).all())), refs = () => quotesToFill(w.b).map(x => x.ref);
-  const refused = async (id, items, re, more) => { const was = dump(), r = await put(id, items, more); assert.match(r.error ?? 'taken', re, JSON.stringify([items, more])); assert.doesNotMatch(r.error, /₹|18,?765|4,?321/); assert.equal(dump(), was, 'nothing stays'); };
+  const refused = async (id, items, re, more) => { const was = dump(), r = await put(id, items, more); assert.match(r.error ?? 'taken', re, JSON.stringify([items, more])); assert.doesNotMatch(r.error.replace(/item \d+/g, 'item'), /₹|18,?765|4,?321/); assert.equal(dump(), was, 'nothing stays'); }; // the number of an item is random, so it may look like a price by chance
   return { ...w, call, claude, price, list, num, askFor: ask, fill, put, one, open, human: person, dump, refs, refused, lines: (q) => w.db.prepare('SELECT * FROM quote_lines WHERE quote_id=? ORDER BY place').all(q) };
 }
 

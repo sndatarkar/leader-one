@@ -60,7 +60,9 @@ function agentsPart(b, m) {
 const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' }, NEWER = { error: 'This email was changed meanwhile. Choose which text you want.', newer: true };
 // version: a print of the words and the address that the person had in front of them. So an old page never goes over what Claude or a colleague wrote since. The same words are no conflict
 const versionOf = (m) => printOf({ ...wordsOf(m), to: m.to_email ?? '' });
-const isOld = (m, { version, to, subject, body }) => version != null && ofAgent(m) && version !== versionOf(m) && !(subject === m.subject && body === m.body && (to == null || to === m.to_email));
+// sent: texts of this page whose answer never came. One of them may be what stands here
+const text = (s) => String(s ?? '').replace(/\r\n?/g, '\n'), stands = (m, x) => !!x && typeof x === 'object' && line(x.subject) === line(m.subject) && text(x.body) === text(m.body) && (x.to == null || line(x.to) === line(m.to_email));
+const isOld = (m, x) => x.version != null && ofAgent(m) && x.version !== versionOf(m) && ![x, ...(Array.isArray(x.sent) ? x.sent.slice(-5) : [])].some(w => stands(m, w));
 const busy = (b, m) => ofAgent(m) && b.agents.comments(TOOL, `m${m.id}`)[0]?.state === 'working';
 
 // ---------- the customer ----------
@@ -189,7 +191,8 @@ function keep(b, ref, x, user) {
 }
 const LEAVES = 'Approved. It leaves soon';
 function approving(b, ref, x, user) {
-  const [list, id] = parts(ref); if (list === 'm' && message(b, id) && [x.subject, x.body].some(v => typeof v !== 'string')) return { error: 'Load this page again. An approval needs the text that you see.' }; // another one may stand there by now
+  const [list, id] = parts(ref), seen = list === 'd' ? [x.subject, x.body] : [x.to, x.subject, x.body]; if (((list === 'm' && message(b, id)) || (list === 'd' && draftOf(b, id))) && (seen.some(v => typeof v !== 'string') || (list === 'd' && x.contactId === undefined))) return { error: 'Load this page again. An approval needs the text and the address that you see.' }; // another one may stand there by now
+  if (list === 'd' && x.contactId === null) return { error: 'Choose an email address first.' };
   const kept = keep(b, ref, x, user); if (kept.error) return kept;
   if (list === 'm') meetLead(b, message(b, id).lead_key); // before, so Undo knows how the customer was
   if (list === 'm') return withVersion(b, ref, undoable(b, user, LEAVES, [['messages', id]], () => { const r = approve(b, id, user, { warningsAck: x.warningsAck === true, wait: UNDO }); return r.error ? r : decide(b, message(b, id), { result: 'approved' }, user); }));
