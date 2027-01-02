@@ -13,7 +13,7 @@ import { review } from './grants.mjs';
 import * as learn from './learn.mjs';
 import { forAgent } from './notes.mjs';
 import { refsWaiting } from './questions.mjs';
-import { ALL_A_DAY, askAgain, FAILURES, gathered, HOURS, hoursOf, inHours, LANES, LIMIT_REST, limitOf, mayStart, offlineRest, opensAt, wrongHours } from './rules.mjs';
+import { ALL_A_DAY, askAgain, FAILURES, gathered, HOURS, hoursOf, inHours, LANES, LIMIT_REST, limitOf, mayStart, offlineRest, opensAt, WEB_TOOLS, wrongHours } from './rules.mjs';
 import { claim, counts, draftsToday, end, forget, isRunning, leftToday, OFFLINE, stopLost, takenRefs } from './runs.mjs';
 import * as tests from './tests.mjs';
 
@@ -126,7 +126,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     try {
       const brandIds = [...new Set(r.refs.map(ref => { try { return whoIs(b, kind, ref).brandId; } catch (e) { fault(`${t.id} ${ref}`, t.name, 'asking who its work is about failed', e); return null; } }).filter(Boolean))], rules = [row.rules, ...learn.rulesFor(b, { tool: t.id, agent: t.id, kind: kind.id, brandIds })].filter(Boolean).join('\n');
       const p = claude.start({ program: file, model: row.model, actions: [...new Set([kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves), ...(kind.asks ? ['ask_person'] : [])])], system: systemFor(t.name, t.agent.job, rules), prompt: `${promptFor(kind.list)}${kind.asks ? ` ${ASKING}` : ''}${notebook(t, brandIds, kind.web === true)}`, connector: connector(r.id),
-        ...(t.id === 'poster' && kind.web === true && { web: true }) }); // asked here again, whatever a tool says of itself
+        ...(WEB_TOOLS.includes(t.id) && kind.web === true && { web: true }) }); // asked here again, whatever a tool says of itself
       g.stop = p.stop; p.done.then(over, broken);
     } catch (e) { broken(e); }
     return null;
