@@ -12,7 +12,7 @@ const PRICE = '(?:\\d{1,2}(?:,\\d\\d){0,2},\\d{3}|\\d{1,3}(?:,\\d{3}){1,2})(?!,?
 const PLAIN = '[1-9]\\d{2,6}(?![\\d,]*\\d)', PHONE = /^(?:91|0)?[6-9]\d{9}$/;
 const ITEM = `(?:${MONEY}(?:${PRICE}|${PLAIN})(?:\\s?[-/]\\s?(?:${MONEY})?(?:${PRICE}|${PLAIN}))?|${YEAR}(?:\\s?-\\s?${YEAR})?|${HOUR}(?:\\s?-\\s?${HOUR})?)`, ORDINARY = new RegExp(`^${ITEM}(?:\\s?(?:\\)?[,;/]|\\)|&)\\s?\\(?${ITEM})*(?:\\)?,\\s\\d{1,3})?$`, 'i');
 const ascii = (s) => s.replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966)), BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])${MONEY}$`, 'iu');
-const worth = (p) => Number(p.replace(/\D/g, '')), falls = (s) => [...s.matchAll(new RegExp(`(${PRICE}|${PLAIN})\\s?[-/]\\s?(?:${MONEY})?(${PRICE}|${PLAIN})`, 'gi'))].some(([, x, y]) => worth(x) > worth(y)); // "₹98,765-43,210" is no range of prices
+const worth = (p) => Number(p.replace(/\D/g, '')), falls = (s) => [...s.matchAll(new RegExp(`(${PRICE}|${PLAIN})\\s?[-/]\\s?(?:${MONEY})?(${PRICE}|${PLAIN})`, 'gi'))].some(([, x, y]) => worth(x) > worth(y) || worth(y) > 50 * worth(x)); // "₹98,765-43,210" is no range of prices, and "₹253-2345678" is a landline
 // Some numbers that stand one after the other are a phone number. Asked only where one has no comma of a price
 const dials = (s) => { const all = s.match(/[\d,]*\d/g) ?? []; return all.some(n => /^\d{3,}$/.test(n) && !new RegExp(`^${YEAR}$`).test(n)) && all.some((_, i) => { let d = ''; for (const n of all.slice(i)) { d += n.replace(/,/g, ''); if (PHONE.test(d)) return true; if (d.length > 12) break; } return false; }); };
 const isOrdinary = (n, before) => { const s = (before.match(BEFORE)?.[0] ?? '') + ascii(n); return !/\+\s?$/.test(before) && ORDINARY.test(s) && !falls(s) && !dials(s); };

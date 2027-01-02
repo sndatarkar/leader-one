@@ -440,8 +440,8 @@ function email(el, m, ctx, o) {
     if (!t) return;
     const { a, v } = t.dataset;
     if (a === 'preview') return preview();
-    if (a === 'newer') { delete S.typed[ref]; st.base = undefined; draw(); preview(); return focus('#ml-body'); }
-    if (a === 'mine') { st.base = m.version; draw(); preview(); focus('#ml-body'); return keep(); }
+    if (a === 'newer') { delete S.typed[ref]; st.base = undefined; st.sent = []; draw(); preview(); return focus('#ml-body'); }
+    if (a === 'mine') { st.base = m.version; st.sent = []; draw(); preview(); focus('#ml-body'); return keep(); }
     if (a === 'alt') return use({ subject: m.claude.alternate });
     if (a === 'version') { const { subject, body } = m.claude.versions[v]; return use({ subject, body }); }
     if (a === 'copy') {
