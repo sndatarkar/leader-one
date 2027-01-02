@@ -79,7 +79,7 @@ export function endHtml({ stops, st, jobs, agents, done, tools, now }) {
 // ---------- one rule: nothing acts before it can have been read ----------
 // People approve real emails here. In the job, and in the small window it opens, no button and no form works in the first CALM milliseconds after the job was drawn, after any part of it was drawn anew,
 // and after the last press. What only opens something (details, plain links) works at once, and so does what stands around the job: Leave, Stop and Undo. It looks at the page and not at words, so no tool has to do anything for it
-let last = 0, mine = false, sent = null, down = null, early = -CALM; // early: the last press that was refused. last: when it was drawn or pressed. mine: Ctrl + Enter presses by itself. sent: the form whose button was just let through. down: where the mouse went down in time
+let last = 0, mine = false, sent = null, down = null, early = -Infinity; // early: the last press that was refused. last: when it was drawn or pressed. mine: Ctrl + Enter presses by itself. sent: the form whose button was just let through. down: where the mouse went down in time
 const PLACES = '#app .br .work, #ask', TYPING = 'input, textarea, select, [contenteditable="true"]', ACTS = 'button, a[data-a], input[type="submit"], input[type="button"]', NOTES = '[role="status"], [aria-live]'; // NOTES: "Saved" and the like, which change while somebody types
 const day = () => document.querySelector('#app .br'), now0 = () => performance.now(), soon = () => now0() - last < CALM;
 const say = (text) => { const w = document.querySelector('#ask[open] [data-wrong]'), p = day()?.querySelector('.br-say'); if (w) { w.textContent = text; w.hidden = !text; } else if (p) p.textContent = text; };

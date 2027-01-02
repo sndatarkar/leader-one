@@ -255,7 +255,7 @@ async function mount(el, ctx, key, path, html, all, job) {
   // The box "Ask for changes" of one post. What is typed in it is kept, whatever is drawn again around it. One is open at a time
   function asking(el, id) {
     const p = byId.get(id); if (!p?.asked || !el.querySelector('.askc')) return; const c = p.asked.comments[0]?.id, then = async r => { if (r.error) P.toast(r.error); await live(); return r; };
-    P.askOn(el, { async send(text) { const r = await ctx.act(COMMENTS, { tool: 'poster', ref: `p${id}`, text }); if (r.error) return r; delete S.asks[id]; S.asking = null; await live(); return r; },
+    P.askOn(el, { key: `poster p${id}`, async send(text) { const r = await ctx.act(COMMENTS, { tool: 'poster', ref: `p${id}`, text }); if (r.error) return r; delete S.asks[id]; S.asking = null; await live(); return r; },
       back: async () => then(await ctx.act(`${COMMENTS}/${c}/back`)), stop: async () => then(await ctx.act(`${COMMENTS}/${c}/back`)), earlier: async () => then(await ctx.act(`${COMMENTS}/${c}/earlier`)) });
     if (S.asking === id) { const at = document.activeElement; el.querySelector('[data-ask="open"]')?.click(); const box = el.querySelector('#askc-t'); if (box) box.value = S.asks[id] ?? ''; if (at?.isConnected && at !== document.body) at.focus({ preventScroll: true }); }
   }

@@ -298,6 +298,7 @@ async function load() {
 }
 
 async function boot() {
+  document.addEventListener('submit', e => e.preventDefault()); // a form whose page is being replaced has nobody left to handle it, and the browser would load the page anew
   ctx = {
     name: document.querySelector('meta[name="app"]').content, parts: { ...parts, ...drafts, foundHtml, questionHtml, questionOn, runLine, stateLine }, api, act, go, instead, counted, shut, did: new Map(), menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
     reload: async () => { const s = await load(); if (s.error) return toast(s.error); await refresh(); loadScreens(); },

@@ -381,7 +381,8 @@ function email(el, m, ctx, o) {
     if (line && r) line.textContent = r.error ? `Not saved. ${r.error}` : 'Saved';
     labels();
   };
-  const labels = () => { const at = el.querySelector('#ml-chips'); if (at) at.innerHTML = chips(P, m); };
+  const labels = () => { const at = el.querySelector('#ml-chips'), now = chips(P, m); if (at && at.was !== now) at.innerHTML = at.was = now; }; // the same labels drawn again would look like a change to Start the day
+  const drawn = el.querySelector('#ml-chips'); if (drawn) drawn.was = chips(P, m);
   const typed = (key, value) => {
     if (!S.typed[ref]) st.base = m.version;
     S.typed[ref] = { ...fields(m), [key]: value };
