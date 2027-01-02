@@ -10,7 +10,7 @@ import { prospectHalt } from '../../base/old-work.mjs';
 import { isUsableEmail } from '../../base/policy.mjs';
 import { log, one, settings, together } from '../../base/prospector-tables.mjs';
 import { bounced, contactOf } from '../../base/prospects.mjs';
-import { gapIn, going, mail, senderReady, sequence, stopped } from './emails.mjs';
+import { gapIn, going, mail, senderReady, sequence, stopped, wrongName } from './emails.mjs';
 
 const mine = (O) => boxOf(O, 'prospector'); // the Meeticulous mailbox
 const state = (O) => ({ pausedReason: null, ...sendingState(mine(O)) });
@@ -29,7 +29,7 @@ const cantStart = (O, live) => !senderReady(O) ? NO_SENDER : !live && !goodTest(
 export function queueEmail(O, id, user, now = O.now(), shown, wait = 0) {
   if (shown !== state(O).live) return { error: 'The mode was changed. Look at the page again, then click once more.', changed: true };
   const m = mail(O, id); if (m?.status !== 'approved') return { error: 'Approve the email first.' };
-  const { live } = state(O), no = stopped(O, one(O, m.prospect_id), now) ?? cantStart(O, live); if (no) return no;
+  const { live } = state(O), no = stopped(O, one(O, m.prospect_id), now) ?? wrongName(O, m) ?? cantStart(O, live); if (no) return no;
   if (going(O, m)) return { error: 'This email is already waiting to be sent.' };
   if (m.copied_at) return { error: 'This email was copied by hand, so the app does not send it as well. Mark it as sent.' };
   O.db.prepare(`INSERT INTO prospect_outbox (prospect_id,email_id,state,test,by_user,created_at,next_try_at) VALUES (?,?,'queued',?,?,?,?)`).run(m.prospect_id, m.id, live ? 0 : 1, user.id, now, now + wait);
@@ -103,7 +103,7 @@ export function mayLeave(O, s, now) {
   if (!!s.test === live) return never('it was meant for the other mode');
   if (s.reply_id) { const no = cantAnswer(O, r); if (no && no !== NO_SENDER && no !== NO_TEST) return never(no.error); }
   else if (m?.status !== 'approved' || m.copied_at) return never('it is no longer approved');
-  else { const no = stopped(O, one(O, s.prospect_id), now); if (no) return never(no.error); }
+  else { const no = stopped(O, one(O, s.prospect_id), now) ?? wrongName(O, m); if (no) return never(no.error); }
   const why = cantStart(O, live)?.error ?? notReady(mine(O), now); if (why) return wait(why);
   if (s.test) return ok;
   if (m) {

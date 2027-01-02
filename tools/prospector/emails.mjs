@@ -9,11 +9,12 @@ import { firstLeft } from '../../base/email/out.mjs';
 import { answered, block, contactOf } from '../../base/prospects.mjs';
 import { addNew, CAP, newToday } from '../../base/email/limits.mjs';
 import { ask } from '../../base/together.mjs';
+import { stillSays } from './written.mjs';
 
 export { CAP, newToday };
 export const FIELDS = ['first_name', 'service', 'price', 'payment_step', 'website', 'city'];
 export const WAITS = [3, 7], MOST = { A: 3, B: 3, C: 2, D: 2 }; // working days before emails 2 and 3; emails for one person
-const FIELD = /\{\{\s*(\w+)\s*\}\}/g, GAP = /\{\{[^\n]{0,60}|\}\}|\[[^\][\n]*\]/;
+const FIELD = /\{\{\s*(\w+)\s*\}\}/g, GAP = /\{\{[^\n]{0,60}|\}\}|\{[^{}\n]*\}|\[[^\][\n]*\]/;
 const tidy = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim(), oneLine = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const BLOCKED = { error: 'This person is on the do-not-contact list.' }, GONE = { error: "Can't find that email." };
 
@@ -111,10 +112,12 @@ export function backToDraft(O, id, user) {
   const m = mail(O, id); if (m?.status !== 'approved') return { error: 'This email is not waiting to be sent.' }; if (going(O, m)) return GOING; if (m.copied_at) return { error: 'This email was already copied, so it counts as written. Make small changes in your mailbox.' };
   O.db.prepare(`UPDATE prospect_emails SET status='draft', approved_by=NULL, approved_at=NULL WHERE id=?`).run(m.id); log(O, user, 'email back to draft', m.prospect_id, { number: m.number }); return { ok: true };
 }
-// The only way an email leaves the app, so the limits are checked here
+// The last look before an approved email leaves, by Copy or by Send: the name may be another one than when it was approved
+export const wrongName = (O, m) => { const old = stillSays(O, m); return old && { error: `${old} Take it back to draft first.` }; };
+// The only way an email leaves the app by hand, so the limits are checked here
 export function copyEmail(O, id, user, now = O.now()) {
   const m = mail(O, id); if (!m || m.status === 'sent') return { error: 'This email was already sent.' }; if (m.status !== 'approved') return { error: 'Approve the email first.' }; if (going(O, m)) return GOING;
-  const p = one(O, m.prospect_id), no = stopped(O, p, now); if (no) return no; const s = sequence(O, p, now);
+  const p = one(O, m.prospect_id), no = stopped(O, p, now) ?? (m.copied_at ? null : wrongName(O, m)); if (no) return no; const s = sequence(O, p, now);
   if (s.due_at && now < s.due_at) return { error: `Not due yet. The next email is due on ${new Date(s.due_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}.` };
   if (!senderReady(O)) return { error: 'Fill in who the emails come from in Settings first.' };
   const fresh = m.number === 1 && !m.copied_at; if (fresh && newToday(O, now) >= CAP) return { error: `You have written to ${CAP} new people today. Carry on tomorrow.` };

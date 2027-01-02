@@ -76,3 +76,19 @@ test('in the browser, on both pages: the timer saves the email and never a name 
     await p.type('sha'); await p.key('Tab'); await app.until(() => name() === 'Usha', 'the name'); if (!first) await p.until(`/still says "Asha"[\\s\\S]*Change that word/.test(document.querySelector('.pane').innerText)`); assert.deepEqual(p.errors, []); await p.stop(); p = null;
   }
 });
+
+test('in the browser: the first click after typing a name counts, also when the button is held for a moment', { skip: exe ? false : 'no Chrome or Edge on this PC' }, async t => {
+  const app = await startApp(), as = await app.owner(); let p; t.after(async () => { await p?.stop(); await app.stop(); });
+  app.open(d => d.exec(`UPDATE users SET prospects=1; INSERT INTO tool_access (user_id,tool,"on") SELECT id,'prospector',1 FROM users WHERE true ON CONFLICT DO UPDATE SET "on"=1; INSERT INTO prospects (id,website,url,imported_at,decision,grp,check_status) VALUES (1,'sample-coach.example','https://sample-coach.example/',1,'fits','A','done');
+    INSERT INTO prospect_contacts (prospect_id,email,source_url,found_at,confirmed_by,first_name) VALUES (1,'me@sample-coach.example','https://sample-coach.example/',1,1,'Asha'); INSERT INTO prospect_emails (prospect_id,number,subject,body,status) VALUES (1,1,'Your sessions','Hello Asha,','draft'); INSERT INTO prospect_templates (name,number,subject,body) VALUES ('Aaa sample',1,'Sample','Hello {{first_name}}, from the template')`));
+  const row = () => app.open(d => ({ ...d.prepare('SELECT first_name n, status s, body b FROM prospect_contacts JOIN prospect_emails USING(prospect_id)').get() })), mine = app.open(d => d.prepare(`SELECT id FROM prospect_templates WHERE name='Aaa sample'`).get().id);
+  const text = `document.body.innerText`, url = app.base + '/prospector/emails/1';
+  // the button is let go 90 ms after the page heard what the new name changes, which is when it would draw
+  const held = async () => { await p.until('window.heard > 1', 'the person once more'); await new Promise(r => setTimeout(r, 90)); };
+  p = await openPage(url, { cookie: as, first: `window.heard = 0; const real = window.fetch; window.fetch = async (...a) => { const r = await real(...a); if (/people\\/1$/.test(String(a[0]))) window.heard++; return r; };` });
+  for (const [what, css, body, done] of [['Approve, refused', '[data-a="approve"]', 'Hello Asha,', () => p.until(`/first name is Usha now\\. Change that word in the email\\.(?! The agent)/.test(${text})`)], ['Approve', '[data-a="approve"]', 'Hello Usha,', () => app.until(() => row().s === 'approved', 'the approval')],
+    ['Save', '[data-f="details"] button', 'Hello Asha,', () => p.until(`/Saved/.test(${text})`)], ['the template', '[data-a="draft"]', 'Hello Asha,', () => app.until(() => row().b === 'Hello Usha, from the template', 'the template')]]) {
+    app.open(d => d.prepare(`UPDATE prospect_contacts SET first_name='Asha', old_names=NULL`).run() && d.prepare(`UPDATE prospect_emails SET status='draft', body=?`).run(body)); await p.run('window.before = true'); await p.go(url); await p.until(`!window.before && window.heard === 1 && !!document.querySelector('#pr-first_name') && !!document.querySelector('#pr-tpl')`); await p.run(`(() => { const e = document.querySelector('#pr-tpl'); e.value = '${mine}'; e.dispatchEvent(new Event('change', { bubbles: true })); const n = document.querySelector('#pr-first_name'); n.focus(); n.select(); })()`);
+    await p.type('Usha'); await p.click(css, held); await done().catch(e => { throw Error(`${what}: ${e.message}`); }); assert.equal(row().n, 'Usha'); if (what === 'Approve, refused') await p.until(`/still says "Asha"[\\s\\S]*The agent doesn't get/.test(document.querySelector('.pane').innerText)`); assert.deepEqual(p.errors, [], what);
+  }
+});

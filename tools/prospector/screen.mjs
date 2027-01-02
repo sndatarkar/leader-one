@@ -91,6 +91,9 @@ function claudeHtml(P, d, open, folded, edit) {
   return `<details data-d="claude"${folded('claude')}><summary>${open.agent ? 'What it is based on' : 'Written by Claude, and why'}</summary><div class="po">${h}</div></details>`;
 }
 
+// what was asked about the draft, or why the agent can't have it
+function askPart(P, open, c) { const asked = askOf(open.asked, c?.first_name ?? ''); return open.asked.no && !['waiting', 'writing'].includes(asked.state) ? `<p class="s">${P.esc(open.asked.no)}</p>` : P.askHtml(asked); }
+
 // contact details and the emails, only after "Fits"
 function contactHtml(P, d, st, env, green) {
   const { esc, btn, field } = P, s = d.sequence, c = d.contact, open = d.emails.find(e => e.id === s.open_id), sent = d.emails.filter(e => e.status === 'sent'), halted = s.state === 'halted';
@@ -137,8 +140,7 @@ function contactHtml(P, d, st, env, green) {
       const v = { subject: open.subject ?? '', body: open.body ?? '', ...(st.mail?.id === open.id && st.mail) }, shut = lock ? ' readonly' : '';
       h += `<form novalidate class="po" data-f="mail">${field({ id: 'pr-subj', label: 'Subject', value: v.subject, more: `maxlength="300"${lang(v.subject)}${shut}` })}${field({ id: 'pr-body', label: 'Message', type: 'textarea', value: v.body, more: `maxlength="10000" rows="12"${lang(v.body)}${shut}` })}</form>`;
       if (lock) h += '<p class="s" role="status">You can type again when it is done, or after Stop.</p>';
-      const asked = askOf(open.asked, c.first_name ?? '');
-      if (open.asked && !choose) h += open.asked.no && !['waiting', 'writing'].includes(asked.state) ? `<p class="s">${esc(open.asked.no)}</p>` : P.askHtml(asked);
+      if (open.asked && !choose) h += `<div data-asked>${askPart(P, open, c)}</div>`;
     }
     const g = open?.going, waiting = ['queued', 'sending', 'unsure'].includes(g?.state);
     if (open?.status === 'approved' && waiting) {
@@ -205,6 +207,13 @@ export function keep(d, api, P, only) {
     return true;
   }));
 }
+// While a mouse button is held nothing is drawn: a click needs the same button where it was pressed and where it was let go
+let held = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => { let go; held = { done: new Promise(r => { go = r; }), go }; }, true);
+  for (const up of ['pointerup', 'pointercancel']) window.addEventListener(up, () => { const h = held; held = null; if (h) setTimeout(h.go); }, true); // the click itself comes first
+}
+const letGo = async () => { while (held) await held.done; };
 if (typeof window !== 'undefined') window.addEventListener('beforeunload', e => {
   if (Object.values(S.typed).some(t => t.mail || t.details || t.decide || Object.values(t.ans ?? {}).some(Boolean)) || Object.keys(S.settings).length || Object.keys(S.templates).length) e.preventDefault();
 });
@@ -245,6 +254,9 @@ export async function openPerson(el, id, ctx, o = {}) {
     const asking = el.querySelector('#askc-t')?.value; // what somebody is asking for stays, whatever is drawn again around it
     el.innerHTML = personHtml(P, d, st, { first: o.first, now: Date.now(), name: ctx.name, templates, tpl: S.tpl[d.id], found: S.found[d.id], copied: S.copied[d.id], folds: S.folds });
     preview();
+    bindAsk(asking);
+  };
+  const bindAsk = asking => {
     const m = open(), id = m?.asked?.comments[0]?.id;
     if (!m?.asked) return;
     P.askOn(el, {
@@ -275,7 +287,7 @@ export async function openPerson(el, id, ctx, o = {}) {
     if (to || inside) (to ?? el.querySelector('.askc button') ?? el.querySelector('h2'))?.focus({ preventScroll: true });
     if (words) P.toast(to ? 'There is a new version. Your words are still in the box' : words);
   };
-  const kept = async only => { const name = d.contact?.first_name, ok = await keep(d, ctx.api, P, only); if (ok && only === 'details' && name !== d.contact?.first_name && !gone()) await askedAnew(); if (d.newer && !gone()) { d.newer = false; await renew(); } return ok; };
+  const kept = async only => { const name = d.contact?.first_name, ok = await keep(d, ctx.api, P, only); if (ok && only === 'details' && name !== d.contact?.first_name && !gone()) await askedAnew(); if (only) await letGo(); if (d.newer && !gone() && !(only && busy.has(d.id))) { d.newer = false; await renew(); } return ok; };
   // The same email, with what is said under it now. Words, cursor and focus stay
   const put = asked => {
     const m = open(), inside = el.contains(document.activeElement) && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName), at = document.activeElement?.id, start = document.activeElement?.selectionStart;
@@ -284,14 +296,18 @@ export async function openPerson(el, id, ctx, o = {}) {
     const back = at && el.querySelector('#' + CSS.escape(at));
     if (back) { back.focus({ preventScroll: true }); if (start != null && !back.readOnly) try { back.setSelectionRange(start, start); } catch { /* not a box with a cursor */ } } else if (inside) (el.querySelector('.askc button') ?? el.querySelector('h2'))?.focus({ preventScroll: true });
   };
-  // Another first name can change whether the agent may have this email
-  const askedAnew = async () => { const m = open(), r = m?.asked && await ctx.api(`${API}people/${d.id}`), now = r?.emails?.find(e => e.id === m.id)?.asked; if (now && !gone() && open() === m) put(now); };
+  // Another first name can change whether the agent may have this email. Only that part is drawn again
+  const askedAnew = async () => { const m = open(), r = m?.asked && await ctx.api(`${API}people/${d.id}`), now = r?.emails?.find(e => e.id === m.id)?.asked; await letGo(); if (!now || gone() || turn !== el.turn || open() !== m) return;
+    const part = el.querySelector('[data-asked]'), inside = part?.contains(document.activeElement), asking = part?.querySelector('#askc-t')?.value; if (!part || (now.no === m.asked.no && part.querySelector('form'))) return;
+    m.asked = now; part.innerHTML = askPart(P, m, d.contact); bindAsk(asking); if (inside) (part.querySelector('textarea, button') ?? el.querySelector('h2'))?.focus({ preventScroll: true });
+  };
   // While a comment waits or is worked on, the page looks by itself what became of it. It asks for the comment and not for the person, because opening an email is counted
   const turn = el.turn = (el.turn ?? 0) + 1;
   const watch = () => setTimeout(async () => {
     const m = open(), was = askOf(m?.asked);
     if (gone() || turn !== el.turn || !['waiting', 'writing'].includes(was.state)) return;
     const r = await ctx.api(`${comments}?tool=prospector&ref=e${m.id}`);
+    await letGo();
     if (gone() || turn !== el.turn) return;
     const now = r.error ? was : askOf(r);
     if (now.state === 'again' || (was.state === 'writing' && now.state !== 'writing')) return renew(now.state === 'again' ? 'The email was written again' : '');

@@ -7,6 +7,7 @@ import { claim, end, leftToday } from '../base/agents/runs.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
 import { addDnc } from '../base/dnc.mjs';
 import { dueToWrite } from '../tools/prospector/agent.mjs';
+import { mayLeave } from '../tools/prospector/send.mjs';
 import { makeOffice } from './helpers/base.mjs';
 import { onPage } from './helpers/prospects.mjs';
 import { startApp } from './helpers/server.mjs';
@@ -114,7 +115,8 @@ test('a corrected name: the agent gets neither, and nobody asks or approves whil
 });
 test('an old name is kept only while an email that has not left says it, and never when it was half typed', async () => {
   const w = office(), { p, id } = await w.write(), fix = (first_name) => w.post(`/people/${p}/details`, { first_name }), put = (body) => w.db.prepare('UPDATE prospect_emails SET body=? WHERE id=?').run(body, id);
-  put('A session with Asha. I like it. As you say.'); for (const n of ['A', 'As', 'Asha']) good(await fix(n)); assert.equal(oldOf(w, p), null, 'one letter, and the beginning of the new name');
+  put('A session with Asha. I like it.'); for (const n of ['A', 'Asha', 'Asha Rao']) good(await fix(n)); assert.equal(oldOf(w, p), null, 'one letter, and a surname that was added');
+  for (const [old, now] of [['Priya', 'Priyanka'], ['Ash', 'Asha'], ['आश', 'आशा']]) { good(await fix(old)); put(`Hello ${old}, yes`); good(await fix(now)); assert.equal(oldOf(w, p), JSON.stringify([old])); fails(await w.post(`/emails/${id}/approve`), new RegExp(`still says "${old}"`)); }
   put('Hello asha, Natasha is here'); good(await fix('Usha')); assert.equal(oldOf(w, p), null, 'not in the same capitals, and a longer word'); put('Hello Usha Rao, yes'); good(await fix('Usha Rao')); good(await fix('Usha')); assert.equal(oldOf(w, p), '["Usha Rao"]'); fails(await w.post(`/emails/${id}/approve`), /still says "Usha Rao"/);
   w.db.exec(`UPDATE prospect_emails SET status='sent', sent_at=1`); good(await fix('Usha')); assert.equal(oldOf(w, p), null, 'it has left'); assert.equal(JSON.stringify((await w.see(p)).contact).includes('old_names'), false);
 });
@@ -127,6 +129,20 @@ test('a saved name is found by its words, with ji behind it and with letters nob
   for (const [name, text, want] of [['Dr. Asha Rao', 'Dr. Asha and Rao, Ashaji, Asha-ji, Natasha', `Dr. ${N} and ${N}, ${N}ji, ${N}-ji, Natasha`], ['Asha', 'A\u200bsha and ASHA', `${N} and ${N}`], ['श्री आशा', 'श्री आशा, आशाजी, आशाताई', `श्री ${N}, ${N}जी, आशाताई`], ['श्\u200dयाम', 'श्याम सर', `${N} सर`],
     ['Art', 'Art says: the art of listening', `${N} says: the art of listening`], ['Will', 'I will listen. Will Sample', `I will listen. ${N} Sample`], ['May', 'You may book with May', `You may book with ${N}`], ['Joy', 'JOY finds joy', `${N} finds joy`]]) assert.equal(await see(name, text), want, name);
   const w = office(), p = w.person({ first_name: 'Art' }); w.web['demo-1.example'] = SITE + '<p>I teach the art of slow listening. Art Sample listens before he speaks.</p>'; const call = (n, x) => w.tools.claude.call(n, x); await call('read_prospect', { id: p }); good(await call('save_prospect_email', { id: p, ...GOOD, quotes: ['the art of slow listening', 'Art Sample listens before he speaks'] })); assert.deepEqual((await w.shown(p)).claude.quotes, ['the art of slow listening', 'Art Sample listens before he speaks']);
+});
+test('Undo never brings a corrected name back unseen, and Send and Copy look at the name once more', async () => {
+  const w = office(), { p, id } = await w.write(), fix = (first_name) => w.post(`/people/${p}/details`, { first_name }); w.b.setSetting('prospects', { ...w.b.getSetting('prospects', {}), testAddress: 'owner@home.example.com', senderName: 'Olive', business: 'Demo', address: '1 Demo Road' });
+  good(await w.post(`/emails/${id}/approve`)); const back = good(await w.raw(`/emails/${id}/back`)); good(await fix('Usha')); fails(w.undo(back), /can't be undone, because the first name was changed since/); assert.equal(w.mail(id).status, 'draft');
+  const t = w.db.prepare('SELECT id FROM prospect_templates WHERE number=1 LIMIT 1').get(); good(await w.post(`/people/${p}/details`, { first_name: 'Usha', service: 'x', price: '₹1', payment_step: 'y' })); const made = good(await w.post(`/people/${p}/draft`, { template: t.id })); assert.equal(oldOf(w, p), null); good(w.undo(made) ?? {}); assert.match(w.mail(id).body, /^Hello Asha/); assert.equal(oldOf(w, p), '["Asha"]'); fails(await w.post(`/emails/${id}/approve`), /still says "Asha"/);
+  w.db.prepare(`UPDATE prospect_emails SET status='approved', approved_by=1, approved_at=1 WHERE id=?`).run(id); for (const path of ['send', 'copy']) fails(await w.post(`/emails/${id}/${path}`, { live: false }), /still says "Asha".*Take it back to draft/); assert.equal(w.mail(id).copied_at, null);
+  const s = w.db.prepare(`INSERT INTO prospect_outbox (prospect_id,email_id,state,test,by_user,created_at) VALUES (?,?,'queued',1,1,1) RETURNING *`).get(p, id), no = mayLeave(w.b, s, w.clock.t); assert.deepEqual([no.ok, no.final], [false, true]); assert.match(no.reason, /still says "Asha"/);
+});
+test('a new name after Copy email: the answer says to mark it as sent, and that is enough', async () => {
+  const w = office(), { p, id } = await w.write(), fix = (first_name) => w.post(`/people/${p}/details`, { first_name }); w.b.setSetting('prospects', { ...w.b.getSetting('prospects', {}), senderName: 'Olive', business: 'Demo', address: '1 Demo Road' }); good(await w.post(`/emails/${id}/approve`)); good(await w.raw(`/emails/${id}/copy`));
+  const no = await fix('Usha'); fails(no, /already copied\. Mark it as sent first, then change the first name\./); assert.equal(no.name, 'Asha'); good(await w.raw(`/emails/${id}/sent`)); good(await fix('Usha'));
+});
+test('a field typed by hand is never approved, however many brackets it has', async () => {
+  const w = office(), { p, id } = await w.write(); for (const x of ['{{first_name}}', '{first_name}', '{first name}', '{ name }', '[name]']) fails(await w.post(`/emails/${id}/approve`, { body: `Hello ${x}, hi` }), /^Fill in or remove .* first\.$/); assert.equal(w.mail(id).status, 'draft');
 });
 test('details deleted: the old names go too', async () => {
   const w = office(), { p } = await w.write(); good(await w.post(`/people/${p}/details`, { first_name: 'Usha' })); good(await w.post(`/people/${p}/decide`, { decision: 'no', removeDetails: true })); assert.doesNotMatch(JSON.stringify(['prospects', 'prospect_contacts', 'activity'].map(t => w.db.prepare(`SELECT * FROM ${t}`).all())), /Asha|Usha/);

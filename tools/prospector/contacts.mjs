@@ -25,6 +25,8 @@ const may = (O, p) => !p ? "Can't find that website." : isDnc(O, { domain: p.web
 
 // What was approved was approved for the address and the name of that time. After a bounce nothing waits any more, and a new address is what is needed
 function isWaiting(O, p) { const out = `SELECT 1 FROM prospect_outbox WHERE prospect_id=?1 AND email_id IS NOT NULL AND state IN ('queued','sending','unsure')`; return !!O.db.prepare(p.bounced_at ? out : `SELECT 1 FROM prospect_emails WHERE prospect_id=?1 AND status='approved' UNION ${out}`).get(p.id); }
+// Copied by hand, so it can't be taken back any more. The sender sets copied_at too, and then the page asks what became of it
+const wasCopied = (O, p) => !!O.db.prepare(`SELECT 1 FROM prospect_emails e WHERE prospect_id=? AND status='approved' AND copied_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM prospect_outbox o WHERE o.email_id=e.id AND o.state IN ('queued','sending','unsure'))`).get(p.id);
 export function makeFinder({ O, reader, now = O.now }) {
   const offered = new Map(); let busy = false; // what was found stays in memory until a person confirms it
   async function look(p) {
@@ -67,7 +69,7 @@ export function saveDetails(O, id, b, user) {
   const v = Object.fromEntries(Object.keys(FIELDS).map(k => [k, String(b?.[k] ?? '').replace(/\s+/g, ' ').trim()]));
   if (Object.entries(FIELDS).some(([k, max]) => v[k].length > max)) return { error: 'One of these is too long.' };
   return together(O, () => {
-    const was = contactOf(O, p.id).first_name; if (was && was !== v.first_name && isWaiting(O, p)) return { error: 'An email to this person is approved or waiting to leave. Take it back first, then change the first name.', name: was };
+    const was = contactOf(O, p.id).first_name; if (was && was !== v.first_name && isWaiting(O, p)) return { error: wasCopied(O, p) ? 'An email to this person was already copied. Mark it as sent first, then change the first name.' : 'An email to this person is approved or waiting to leave. Take it back first, then change the first name.', name: was };
     O.db.prepare('UPDATE prospect_contacts SET first_name=?, service=?, price=?, payment_step=? WHERE prospect_id=?').run(v.first_name || null, v.service || null, v.price || null, v.payment_step || null, p.id);
     keepOldNames(O, p.id, was ?? ''); log(O, user, 'details edited', p.id); return { ok: true };
   });

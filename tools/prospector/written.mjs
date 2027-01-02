@@ -47,14 +47,14 @@ const says = (text, old, now) => { const word = (n) => find(bare(n), 'gu'), t = 
 const textOf = (m) => `${m.subject ?? ''}\n${m.body ?? ''}`, notLeft = (b, id) => b.db.prepare(`SELECT * FROM prospect_emails WHERE prospect_id=? AND status<>'sent'`).all(id);
 // Names that were corrected, as long as an email that hasn't left still says one
 const olderNames = (b, id) => { const now = nameOf(b, id), old = JSON.parse(contactOf(b, id)?.old_names || '[]'); if (!old.length) return []; const all = notLeft(b, id); return old.filter(n => n !== now && all.some(m => says(textOf(m), n, now))); };
-// After every change of the name or of an email. before: the name until now. One of a single letter, or only the beginning of the new one, was half typed
+// After every change of the name or of an email. before: the name until now. One of a single letter was half typed, and a surname that was added behind it ("Asha" to "Asha Rao") corrects nothing
 export function keepOldNames(b, id, before = '') {
-  const c = contactOf(b, id); if (!c || (!before && !c.old_names)) return; const now = nameOf(b, id), was = tidy(before), had = JSON.parse(c.old_names || '[]'), more = was && size(was) > 1 && was !== now && !now.startsWith(was) && !had.includes(was) ? [was] : [];
+  const c = contactOf(b, id); if (!c || (!before && !c.old_names)) return; const now = nameOf(b, id), was = tidy(before), had = JSON.parse(c.old_names || '[]'), more = was && size(was) > 1 && was !== now && !now.startsWith(`${was} `) && !had.includes(was) ? [was] : [];
   if (more.length) b.db.prepare('UPDATE prospect_contacts SET old_names=? WHERE prospect_id=?').run(JSON.stringify([...had, ...more]), id);
   const left = olderNames(b, id); b.db.prepare('UPDATE prospect_contacts SET old_names=? WHERE prospect_id=?').run(left.length ? JSON.stringify(left) : null, id);
 }
 // The corrected name that this email still says, in words that say what to do, or null
-const stillSays = (b, m) => { const now = nameOf(b, m.prospect_id), old = olderNames(b, m.prospect_id).find(n => says(textOf(m), n, now)); return old ? `This email still says "${old}", and their first name is ${now || 'taken out'} now. Change that word in the email.` : null; };
+export const stillSays = (b, m) => { const now = nameOf(b, m.prospect_id), old = olderNames(b, m.prospect_id).find(n => says(textOf(m), n, now)); return old ? `This email still says "${old}", and their first name is ${now || 'taken out'} now. Change that word in the email.` : null; };
 
 // The one way to a text about a person that Claude reads: {{first_name}} where a name of theirs stands
 export const unnamed = (b, id, text) => spellings([nameOf(b, id), ...olderNames(b, id)]).reduce((t, n) => t.split(NAME).map(x => x.replace(find(n), m => (isName(m, n) ? NAME : m))).join(NAME), String(text).normalize('NFC'));
