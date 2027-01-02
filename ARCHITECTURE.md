@@ -74,7 +74,7 @@ export default {
   offer(customer, brand) {},            // optional: false hides the step. { ask, choices } asks a question first. The answer goes into fill
   changes: [{ n: 1, name: 'calls', up(db) { /* create its tables */ } }],
   restored(db, { from, now, getSetting, setSetting }) {},   // optional: 'npm run restore' calls it. Makes everything approved or waiting in its own tables a draft again, turns its senders off, and returns how many went back
-  off(db, { now }) {},                  // optional: called once when the tool is switched off, and once after a new start while it is off. For what can't wait until it is on again, such as forgetting other people's words
+  off(db, { now }) {},                  // optional: called once when the tool is switched off, and once after a new start while it is off. For what can't wait until it is on again, such as forgetting other people's words. One that fails is tried again once a minute
   start(base) {                         // called once, after the changes. Returns the working parts
     return {
       today(user) { return [/* jobs */]; },
