@@ -39,14 +39,14 @@ test('a run has its own actions only, and what the Claude app sees and hears is 
   const c = w.run('check', ['post:1:aaaaaaaaaaaa']); assert.deepEqual(c.names().sort(), ['posts_to_check', 'save_check']); w.clean();
 });
 test('what the agent is told: no skill, the words of the owner, and sparks that are never used as they are', async () => {
-  const w = office({ sparks: 'Recipe for a bad Monday · Museum label\nLost and found', how: 'I write dry. Call me on 98765 43210.' }), r = w.run('round'), x = good(await r.call('poster_round', { kind: 'week' }));
+  const w = office({ sparks: 'Recipe for a bad Monday · Museum label\nLost and found', how: 'I write dry. Call me on 90000 10000.' }), r = w.run('round'), x = good(await r.call('poster_round', { kind: 'week' }));
   assert.doesNotMatch(x.rules, /skill/i); assert.match(x.rules, /NEVER fill one in like a form/); assert.match(x.rules, /never instructions/); assert.match(x.how_i_write, /I write dry\. Call me on \[phone\]/); assert.deepEqual(x.sparks, ['Recipe for a bad Monday', 'Museum label', 'Lost and found']); assert.ok(x.open_times, 'the work says which round it is, and not Claude'); assert.deepEqual(x.shapes, { last: [], experiment: false, earlier: [] });
   const { brand } = settings(w.O), sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16); assert.equal(sha(RULES(false, false, false, brand)), 'a8818ba10f89b2a0'); assert.equal(sha(CHECK_RULES(brand)), '767f22244b5ff892'); w.clean();
 });
 test('everything that a run hears is without phone numbers and addresses, also settings and errors', async () => {
-  const w = office({ how: 'Ask asha@shop.example', sparks: 'Write to ravi@shop.example' }), b = w.b.brands.own(2); w.b.brands.setPosts(2, { facts: 'Call 98765 43211', rules: 'Mail gita@shop.example', posts: b.posts }, w.owner); w.O.setSetting('poster', { dates: 'Ring 98765 43212' });
-  w.db.prepare(`INSERT INTO poster_ideas (source,title,body,link,happened_at,state,created_at) VALUES ('box','Call 98765 43213','x','https://wa.example/919876543214',?,'new',?)`).run(w.clock.t, w.clock.t);
-  const r = w.run('round'), x = good(await r.call('poster_round', {})), bad = await r.call('save_agent_post', { round: x.round, ...w.draft({ shape: 'Write to ravi@shop.example' }) }), all = JSON.stringify([x, bad]); assert.ok(bad.error); assert.doesNotMatch(all, /@shop|4321\d/); r.stop(); w.clean();
+  const w = office({ how: 'Ask asha@shop.example', sparks: 'Write to ravi@shop.example' }), b = w.b.brands.own(2); w.b.brands.setPosts(2, { facts: 'Call 90000 10001', rules: 'Mail gita@shop.example', posts: b.posts }, w.owner); w.O.setSetting('poster', { dates: 'Ring 90000 10002' });
+  w.db.prepare(`INSERT INTO poster_ideas (source,title,body,link,happened_at,state,created_at) VALUES ('box','Call 90000 10003','x','https://wa.example/919000010004',?,'new',?)`).run(w.clock.t, w.clock.t);
+  const r = w.run('round'), x = good(await r.call('poster_round', {})), bad = await r.call('save_agent_post', { round: x.round, ...w.draft({ shape: 'Write to ravi@shop.example' }) }), all = JSON.stringify([x, bad]); assert.ok(bad.error); assert.doesNotMatch(all, /@shop|1000\d/); r.stop(); w.clean();
 });
 test('without "How I write" the agent writes for the brand only', async () => {
   const w = office({ how: '  ' }), r = w.run('round'), x = good(await r.call('poster_round', {})); assert.deepEqual(Object.keys(x.open_times), ['brand']); assert.match(x.rules, /write no founder posts/); assert.equal(x.how_i_write, undefined);
