@@ -55,6 +55,17 @@ test('what the engine gave up today holds nobody else up', async () => {
   const w = await desk(); for (let i = 0; i < 9; i++) { w.wish(); await w.sent(); w.clock.add(1000); }
   for (const kind of ['fill', 'ask']) { const first = w.work(kind); assert.equal(first.length, 9); for (let i = 0; i < 2; i++) { const r = claim(w.b, { tool: 'quoter', kind, refs: first.slice(0, 5) }); end(w.b, r.id, { state: 'done' }); } const left = leftToday(w.b, 'quoter'); assert.deepEqual(w.work(kind).filter(ref => !left.has(ref)), first.slice(5), kind); }
 });
+for (const kind of ['fill', 'ask']) test(`${kind}: with more waiting than one look opens, every run does its five until all are done`, { timeout: 120_000 }, async () => {
+  for (const many of [30, 100]) {
+    const w = await desk(); for (let i = 0; i < many; i++) { if (kind === 'fill') w.wish(); else await w.sent(); w.clock.add(1000); } const saved = [];
+    for (let i = 0; i < many / 5; i++) { const left = leftToday(w.b, 'quoter'), refs = w.work(kind).filter(ref => !left.has(ref)).slice(0, 5), r = w.run(kind, refs); let n = 0; for (const x of (await r.call(kind === 'fill' ? 'quotes_to_fill' : 'quotes_to_follow')).quotes) if ((await r.call(...(kind === 'fill' ? ['save_quote_items', { id: x.id, items: [{ item: w.num(0), qty: 1, because: 'We want a website' }] }] : ['save_quote_followup', { id: x.id, body: ASK }]))).ok) n++; r.stop(); saved.push(n); w.clock.add(MIN); }
+    assert.deepEqual(saved, Array(many / 5).fill(5), `${many}`); assert.deepEqual(w.work(kind), []);
+  }
+});
+test('a quote that was filled for the same customer, or a note that was added, is seen at once', async () => {
+  const w = await desk(), a = w.wish(); w.clock.add(1000); const second = w.step(a.customer, { type: 'quote', line: 'Wants another quote', note: 'two reels' }), silent = w.wish(null); w.db.prepare("UPDATE next_actions SET line='Write the quote' WHERE id=?").run(silent.step); for (let i = 0; i < 25; i++) { w.clock.add(1000); w.wish(); } const has = (id) => w.work('fill').includes(`quote:${id}`); w.work('fill'); assert.deepEqual([has(a.step), has(second), has(silent.step)], [true, true, false]);
+  await w.filled(a); assert.deepEqual([has(a.step), has(second)], [false, false]); w.db.prepare("UPDATE next_actions SET note='two reels' WHERE id=?").run(silent.step); assert.equal(has(silent.step), true);
+});
 test('with thousands waiting a look stays quick, and the next ones find the others', { timeout: 120_000 }, async () => {
   const w = await desk(), put = w.db.prepare(`INSERT INTO quotes (ref,action_id,customer_id,brand_id,valid_until,created_at) VALUES (?,?,?,1,?,0)`), rows = raw(w.db), t = w.clock.t;
   w.b.together(() => { for (let i = 0; i < 2000; i++) {

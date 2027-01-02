@@ -32,13 +32,13 @@ export function decide(b, d, how, user) {
 
 // ---------- looking for work ----------
 // Opening one customer takes a millisecond or two, and the app stands still meanwhile. So one look opens at most LOOKS of them. When more wait, what it found is remembered for ten minutes and the next look goes on with the others,
-// until MOST are found: more than an agent can take and give up in a day. The list and the save in a run look at everything anew, so what is remembered here never lets something through
+// until MOST are found: more than an agent can take and give up in a day. What was saved meanwhile is never answered from memory: mark() gives what is written about one now, in a few letters, and another mark is a new look. The list and the save in a run look at everything anew too, so what is remembered here never lets something through
 const LOOKS = 20, MOST = 80, KEPT = 600_000;
 export function finder(b) {
-  let known = new Map(); return (list, look) => {
+  let known = new Map(); return (list, look, mark) => {
     const at = b.now(), many = list.length > LOOKS, next = new Map(), found = []; let looks = 0;
     for (const s of list) {
-      if (found.length === MOST) break; let k = many ? known.get(s.id) : null; if (!(k?.at <= at && at - k.at < KEPT) && looks < LOOKS) { looks++; k = { at, ref: look(s) }; } if (!k) continue; next.set(s.id, k); if (k.ref) found.push(k.ref);
+      if (found.length === MOST) break; const is = JSON.stringify([s.line, s.note, mark(s)]); let k = many ? known.get(s.id) : null; if (!(k?.at <= at && at - k.at < KEPT && k.is === is)) k = looks++ < LOOKS ? { at, is, ref: look(s) } : null; if (!k) continue; next.set(s.id, k); if (k.ref) found.push(k.ref);
     }
     known = next; return found;
   };

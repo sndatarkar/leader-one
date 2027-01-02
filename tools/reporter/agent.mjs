@@ -12,7 +12,7 @@ export function reporterAgent(b) {
   function work() {
     const steps = b.next.open({ tool: 'reporter', user: TEAM }).filter(s => s.type === 'report'), who = b.customers.many(steps.map(s => s.customerId), TEAM), rows = new Map(b.db.prepare(`SELECT action_id, did, next, claude_json, back_why, touched_at FROM reports WHERE state IN ('draft','approved')`).all().map(s => [s.action_id, s]));
     const back = (s) => rows.get(s.id).back_why != null, waits = (s) => { const r = rows.get(s.id), had = r && offerOf(r); return who.get(s.customerId)?.never === false && !!r && !!(r.did || r.next || s.note) && (!had || back(s) || !(had.notes === notesOf(r, s) || same(had, r))); }, open = steps.filter(waits);
-    return find([...open.filter(back), ...open.filter(s => !back(s))], (s) => (look(s, { agent: true, quick: true }) ? reportRef(s.id) : null)).map(ref => ({ ref }));
+    return find([...open.filter(back), ...open.filter(s => !back(s))], (s) => (look(s, { agent: true, quick: true }) ? reportRef(s.id) : null), (s) => rows.get(s.id)).map(ref => ({ ref }));
   }
   function read(draft) { const x = open(draft); if (!x) return null; const { id, ...facts } = knownOf(x.s, x.c, x.step).shown; return { fields: fieldsOf(offerOf(x.s)), facts, rules: KEEP, customerId: x.s.customer_id, leadKey: null, agent: x.s.agent, runId: x.s.agent_run }; }
   function save(draft, fields, task) {

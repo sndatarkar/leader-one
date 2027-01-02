@@ -64,8 +64,10 @@ function look(b, step, shelves = new Map(), quick = false) {
 const waiting = (b, task) => { const shelves = new Map(); return b.next.open({ tool: 'quoter', user: TEAM }).filter(s => s.type === 'quote' && isMine(task, fillRef(s.id))).map(step => look(b, step, shelves)).filter(Boolean); };
 // The same for the agent. find: see finder() in written.mjs
 export function fillWork(b, find) {
-  const shelves = new Map(), steps = b.next.open({ tool: 'quoter', user: TEAM }).filter(s => s.type === 'quote'), who = b.customers.many(steps.map(s => s.customerId), TEAM), over = new Set(b.db.prepare(`SELECT action_id a FROM quotes WHERE state<>'draft' OR begun_at IS NOT NULL`).all().map(q => q.a)); // what the agent chose may be undone by taking a joining back, so look() asks that
-  return find(steps.filter(s => who.get(s.customerId)?.never === false && !over.has(s.id)), (step) => { const x = look(b, step, shelves, true); return x && !x.why ? x.ref : null; });
+  const shelves = new Map(), steps = b.next.open({ tool: 'quoter', user: TEAM }).filter(s => s.type === 'quote'), whose = new Map(steps.map(s => [s.id, s.customerId])), who = b.customers.many(steps.map(s => s.customerId), TEAM), quotes = b.db.prepare('SELECT id, action_id, customer_id, state, begun_at, chosen_json FROM quotes').all(), theirs = Map.groupBy(quotes, q => q.customer_id);
+  const over = new Set(quotes.filter(q => q.state !== 'draft' || q.begun_at || (q.chosen_json && !parted(q, { ids: who.get(whose.get(q.action_id))?.ids ?? [] }))).map(q => q.action_id)); // what the agent chose while two customers were joined counts no more once they are apart
+  return find(steps.filter(s => who.get(s.customerId)?.never === false && !over.has(s.id)), (step) => { const x = look(b, step, shelves, true); return x && !x.why ? x.ref : null; },
+    (s) => who.get(s.customerId).ids.flatMap(id => theirs.get(id) ?? []).map(q => `${q.id} ${q.state} ${!!q.chosen_json}`)); // also another quote of theirs
 }
 export const quotesToFill = (b) => waiting(b).filter(x => !x.why);
 

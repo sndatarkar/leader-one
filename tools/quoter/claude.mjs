@@ -44,7 +44,7 @@ function look(b, step, { agent, only }, quick = false) {
 export function askWork(b, find) {
   const now = b.now(), due = new Set(b.db.prepare(`SELECT id FROM quotes WHERE state='sent' AND valid_until>?`).all(now - 86_400_000).map(q => String(q.id))), mails = new Map(b.db.prepare(`SELECT * FROM quote_mails WHERE state<>'sent'`).all().map(m => [String(m.quote_id), m]));
   const waits = (m) => !m || (m.state === 'draft' && !m.touched_at && (m.by === 'standard' || m.back_why != null)), steps = b.next.open({ tool: 'quoter', user: TEAM }).filter(s => s.type === 'quote_answer' && due.has(s.ref) && waits(mails.get(s.ref)));
-  const isBack = (s) => mails.get(s.ref)?.back_why != null; return find([...steps.filter(isBack), ...steps.filter(s => !isBack(s))], (s) => look(b, s, { agent: true, only: () => true }, true)?.ref);
+  const isBack = (s) => mails.get(s.ref)?.back_why != null; return find([...steps.filter(isBack), ...steps.filter(s => !isBack(s))], (s) => look(b, s, { agent: true, only: () => true }, true)?.ref, (s) => { const m = mails.get(s.ref); return m && [m.version, m.state, m.by, m.back_why]; });
 }
 
 // What is wrong with words Claude wrote, or null. x: { c, q, name, lang, shown }. inRun: the reason is kept with the run, so it never repeats what Claude wrote: that may hold a name. again: the words until now, when a person asked for others. Then it may be longer, and the numbers in them may stay

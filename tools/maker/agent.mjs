@@ -14,7 +14,7 @@ export function makerAgent(b) {
   function work() {
     const steps = b.next.open({ tool: 'maker', user: TEAM }).filter(s => s.type === 'sample'), who = b.customers.many(steps.map(s => s.customerId), TEAM), rows = new Map(b.db.prepare(`SELECT action_id, state, words_json->>'by' own, agent, back_why, touched_at FROM samples WHERE state<>'sent'`).all().map(s => [s.action_id, s]));
     const back = (s) => rows.get(s.id)?.back_why != null, waits = (s) => { const r = rows.get(s.id); return who.get(s.customerId)?.never === false && (!r || (r.state !== 'skipped' && !r.touched_at && (r.own === 'standard' || back(s)))); }, open = steps.filter(waits);
-    return find([...open.filter(back), ...open.filter(s => !back(s))], (s) => (look(s, { agent: true, quick: true }) ? sampleRef(s.id) : null)).map(ref => ({ ref }));
+    return find([...open.filter(back), ...open.filter(s => !back(s))], (s) => (look(s, { agent: true, quick: true }) ? sampleRef(s.id) : null), (s) => rows.get(s.id)).map(ref => ({ ref }));
   }
   function read(draft) {
     const x = open(draft); if (!x) return null; const { s, c } = x, w = wordsOf(s), ours = w.by === 'claude', { id, ...shown } = knownOf(c, x.step).shown, rests = [w.heading, w.line, ...w.services].filter(y => y?.source?.startsWith('Claude, from: ')).map(y => `${y.text}: ${y.source.slice(14)}`);

@@ -52,6 +52,13 @@ test('no work for who said no, is blocked, or has the words of a person', async 
 test('what the engine gave up today holds nobody else up', () => {
   const w = studio(); for (let i = 0; i < 9; i++) { w.wish(); w.clock.add(1000); } const first = w.work(); assert.equal(first.length, 9); for (let i = 0; i < 2; i++) end(w.b, claim(w.b, { tool: 'maker', kind: 'sample', refs: first.slice(0, 5) }).id, { state: 'done' }); const left = leftToday(w.b, 'maker'); assert.deepEqual(w.work().filter(ref => !left.has(ref)), first.slice(5));
 });
+test('with more waiting than one look opens, every run does its five until all are done', { timeout: 120_000 }, async () => {
+  for (const many of [30, 100]) {
+    const w = studio(); for (let i = 0; i < many; i++) { w.wish(); w.clock.add(1000); } const saved = [];
+    for (let i = 0; i < many / 5; i++) { const left = leftToday(w.b, 'maker'), refs = w.work().filter(ref => !left.has(ref)).slice(0, 5), r = w.run('sample', refs); let n = 0; for (const x of (await r.call('samples_to_write')).samples) if ((await r.call('save_sample', { id: x.id, ...WORDS })).ok) n++; r.stop(); saved.push(n); w.clock.add(MIN); }
+    assert.deepEqual(saved, Array(many / 5).fill(5), `${many}`); assert.deepEqual(w.work(), []);
+  }
+});
 test('with thousands waiting a look stays quick, and the next ones find the others', { timeout: 60_000 }, () => {
   const w = studio(), rows = raw(w.db); w.b.together(() => { for (let i = 0; i < 3000; i++) { const who = rows.who(); rows.step('maker', 'sample', who, w.clock.t); if (i % 4 === 0) w.db.prepare(`INSERT INTO customer_brands (customer_id,brand_id,status,changed_at) VALUES (?,1,'lost',1)`).run(who); } });
   const took = [], got = []; for (let i = 0; i < 12; i++) { const from = process.cpuUsage(); got.push(w.work()); const { user, system } = process.cpuUsage(from); took.push((user + system) / 1000); w.clock.add(MIN / 2); } assert.equal(got[0].length, 15); assert.equal(got.at(-1).length, 80); assert.deepEqual(got.at(-1).slice(0, 15), got[0]); const quick = Math.min(...took); assert.ok(quick < 150, `${Math.round(quick)} ms`); // the work of the PC, not the clock: other programs may be busy
