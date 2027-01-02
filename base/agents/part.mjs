@@ -1,5 +1,5 @@
 // base.agents: what a tool may ask of the agents. Each call is described in ARCHITECTURE.md, "What the base gives a tool".
-// results, mayWork and waits need to know the tools, so base/tools.mjs puts the real ones in.
+// results, mayWork, shift and waits need to know the tools, so base/tools.mjs puts the real ones in.
 import { ask } from '../together.mjs';
 import { close, closeComments } from './actions.mjs';
 import * as checks from './checks.mjs';
@@ -11,6 +11,7 @@ import * as notes from './notes.mjs';
 import * as plans from './plans.mjs';
 import * as proposals from './proposals.mjs';
 import * as questions from './questions.mjs';
+import { usedBetween } from './runs.mjs';
 import * as specialists from './specialists.mjs';
 import * as tests from './tests.mjs';
 
@@ -61,5 +62,8 @@ export function agentsPart(b) {
     endPlan: (brandId, why, user) => plans.end(b, brandId, why, user),
     notebook: { read: (brandId, agent) => notes.read(b, brandId, agent), save: (brandId, agent, text, user) => notes.save(b, brandId, agent, text, user) },
     results: () => ({ rows: [], failed: [] }), mayWork: () => false, waits: () => null,
+    // ---------- its shifts. Both only read, so work() may ask them ----------
+    shift: () => null, // the one that is open now and what it used. null: none is, or it works without them
+    used: (tool, { from, to }) => usedBetween(b, tool, from, to),
   }; return part;
 }

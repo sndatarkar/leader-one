@@ -96,7 +96,7 @@ export default {
           lane: 'work',                 // optional: or 'talk', when a person waits for it
           limit: 'write',               // optional: whose number of runs a day it uses. 'write' (the agent's own), 'check' 12, 'comment' 12 or 'talk' 30
           drafts: false,                // optional: true counts what it saves towards the agent's drafts of the day
-          web: false,                   // optional: true may search the web. Refused for every tool but Poster
+          web: false,                   // optional: true may search the web. Refused for every tool but Poster and Creater
           asks: false,                  // optional: true gives it ask_person. Refused together with web
           about(ref) {},                // optional: { customerId, leadKey, brandId } of one thing. Without it only refs like 'call:12', named after a next step, are known
           work() { return [{ ref: 'call:12' }]; } }],   // what waits now, first things first. [] for an agent that is only code
@@ -110,6 +110,7 @@ export default {
         results({ from, to }) { return [{ group, area, n: { wrote: 3 } }]; },   // numbers only. null is "not known"
         rehearse(kind, ref) {},         // what Claude needs to write without saving
         earn: [],                       // ids of its kinds that may be allowed to leave by themselves
+        shifts() { return [{ brandId: 2, days: [0, 3, 4, 5, 6], from: 600, to: 750, runs: 8, checks: 3 }]; },   // it works only then, and each shift is for one brand. Not together with runs, earn or drafts
       },
     };
   },
@@ -136,6 +137,11 @@ export default {
 - **An action in `uses` shouldn't write anything that matters.** What it writes isn't marked, and stays when the run was stopped meanwhile.
 - **Every Claude action gets a second argument, `task`:** `{ runId, refs, taken }`. In a run, `refs` is the Set of its things, and `agent` says who writes, for the draft and for `base.agents.decided`. Without a run, `refs` is null and `taken` is the Set of what an agent holds in this tool now.
   A list must obey both: in a run it gives only what is in `refs`, and otherwise it leaves out what is in `taken`.
+- **`shifts()` is for an agent whose work belongs to one brand at a time,** such as Creater. It is asked anew each time, so it reads the tool's settings and nothing slow. `from` and `to` are minutes of the India day, at least 30 apart. `runs` is 1 to 30 and `checks` 0 to 30, for each shift. Two shifts may not overlap. `[]` is "none now".
+  If it throws or gives something else, that agent rests, it is logged once, and the others work on. The `hours` of its kinds, and those of the owner, don't count then.
+- **With `shifts()`, each `ref` must say its brand,** through `about(ref).brandId` or its next step. A thing that can't is left out and logged. `about()` only reads, and finishes at once. For comments `rewrite.read(draft)` must give `brandId`.
+  `work()` may give the things of all brands: the base takes only those of the open shift. But the lock knows a thing only by its `ref`. So the tool's list still gives only what is in `task.refs`, and its save writes only that one thing.
+- **`drafts` is refused with `shifts()`,** because the checker reads the drafts of all tools and brands in one run. Such an agent has a kind of work of its own for checking, with `limit: 'check'`.
 
 **A job** is what Today and the tool's list show:
 
@@ -240,7 +246,9 @@ export default {
 | `base.agents.propose({ kind, tool, brandId, topic, content, proof, … })`, `.proposals()`, `.proposal(id)`, `.answer(id, yes, user)` | What the owner says yes or no to. `base.agents.carry` holds what a yes to each kind does, in the same step. The Manager adds `goal`. Until then, and for what isn't built yet, a yes is refused and the proposal stays open |
 | `base.agents.planNow(brandId)`, `.planLimits({ brandId, from, to })`, `.putPlan(plan, user)`, `.endPlan(brandId, why, user)` | The plan in force, or null. A plan over today's limits is refused |
 | `base.agents.results({ from, to })` | The `results` of every tool, and which failed. Never Prospector's |
-| `base.agents.mayWork(tool)` | For an agent that is only code: on, not paused, and in its hours |
+| `base.agents.mayWork(tool)` | For an agent that is only code: on, not paused, and in its hours, or in a shift |
+| `base.agents.shift(tool)` | The shift that is open now: `{ brandId, start, end, mayStart, runs, checks, used, usedChecks, kinds, tokens, limited }`. `used` is how many of `runs` were used, `usedChecks` of `checks`, `kinds` the runs of each kind of work. `mayStart`: false in its last 15 minutes. `limited`: the limit of the Claude plan was reached in it. Null without an open shift. It only reads, so `work()` may ask it, but `start()` may not |
+| `base.agents.used(tool, { from, to })` | The same numbers for any time: `{ kinds, runs, tokens }`, where `runs` is the sum of all kinds. Runs without a connection don't count |
 | `base.agents.questions(user)`, `.answerQuestion(id, text, user)`, `.notebook.read(brandId, agent)`, `.notebook.save(brandId, agent, text, user)`, `.draftsADay(tool)`, `.waits(tool, draft)`, `.side(…)` | What agents ask, the owner's pages for them, the owner's number of drafts, why a comment isn't answered soon, and the side in a fair test (none yet) |
 | `base.agents.told(tool, brandId)` | The rules that a run of this tool hears, for a tool that must not let them out |
 | `base.health()` | For each connection and background job that is in use: works, broken or not checked, since when, and what to do. A look that fails says "not checked" |
@@ -262,7 +270,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 | `customers` | name, kind, area, address, city, website, language, `place_key`, `facts_json`, `joined_to`, `never_at`, added when, by whom and by which tool | One for each Google place |
 | `customer_contacts` | customer, person's name, phone / email / whatsapp, value, compared value (last 10 digits, or small letters), wrong_at, **the tool it came from** | **A new or changed line in `dnc` marks the customers with that number, address or website as blocked and closes their steps, by a trigger.** So a block made by old code, an older version or a restore counts too. The app checks the same at every start. Lines with the reason "Email bounced" don't count |
 | `customer_brands` | customer, brand, status, emails_stopped_at | One line for each customer and brand |
-| `history` | when, brand, tool, customer (empty for `post`, `online_reply`, `talk` and `signup`), user, what, text, said, language, amount_paise, test, undone_at | Lines can't be rewritten. Only undoing or erasing a person changes them |
+| `history` | when, brand, tool, customer (empty for `post`, `online_reply`, `talk`, `signup`, `content` and `site_fix`), user, what, text, said, language, amount_paise, test, undone_at | Lines can't be rewritten. Only undoing or erasing a person changes them |
 | `next_actions` | tool, type, ref (which quote or invoice, otherwise empty), customer, brand, line, note, fill_json, due_at, when, user, made and done times | One open step of a type and ref for each customer, brand and tool. None for a blocked customer. **The customer may be empty,** only for the type `idea`, which Listener hands to Poster |
 | `customer_numbers` | customer, what (`rating`, `reviews`, `website`), value, source, at | Lines are added, never changed |
 | `never_sites` | website, or a private number or address in its scrambled form; customer, when, by whom | `has` and `customers.add` read it, and the restore carries it over like `dnc` |
@@ -287,7 +295,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - **Kinds of next step:** `call`, `email`, `sample`, `quote`, `quote_answer` (ask about a quote that was sent), `invoice` (one that is past its date), `report`, `idea`. The base knows their names and which tool takes them.
 - **`talked` and `wrote`** also read the old tables (`messages`, `replies`, `outreach_sends` and Prospector's) through `customer_sources`, without tests and automatic answers. Otherwise everyone who answered before the week would count as a stranger.
 - **History starts the day a tool moves.** At every start the tool adds lines that are missing since that day, for example after an older version ran. From then on the tool writes its lines, and its `history(customerId)` gives only what is older. So nothing shows twice, and "Our week" says from which day it counts.
-- **What happened,** in `history.what`: `email_sent`, `reply`, `call`, `interested`, `sample_sent`, `quote_sent`, `quote_yes`, `quote_no`, `paid`, `client`, `lost`, `report_sent`, `post`, `online_reply`, `talk`, `signup`, `note`, `never`.
+- **What happened,** in `history.what`: `email_sent`, `reply`, `call`, `interested`, `sample_sent`, `quote_sent`, `quote_yes`, `quote_no`, `paid`, `client`, `lost`, `report_sent`, `post`, `online_reply`, `talk`, `signup`, `content` (a piece of content is online), `site_fix` (a fix was seen on the live website), `note`, `never`.
   **A call is a talk only if someone answered.** The text of a `call` line that begins with "No answer" or "Wrong number" doesn't count as one (`reached` in `base/history.mjs`).
   Use these words and no others, because Reporter counts them. `quote_sent`, `quote_yes` and `paid` carry `amount_paise`. A new one is added here first. The list is checked in the code, not in the database.
 - **Details of a customer** also hold `state`, `gstin` and `billing_address`, for quotes.
@@ -343,7 +351,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 **In a run of an agent:**
 
 - **One run at a time in each lane,** for all tools together: one for the work, and one for what a person waits for (comments, and later talk). The app and the connector are two programs, so the database decides it.
-- The app starts Claude Code itself, without a shell, in an empty folder, with the owner's own sign-in. It gets a short list of names from our environment and never a key. It has no built-in tools: no files, no commands, no web. Only work of Poster with `web: true` gets WebSearch and WebFetch. It reaches only our connector.
+- The app starts Claude Code itself, without a shell, in an empty folder, with the owner's own sign-in. It gets a short list of names from our environment and never a key. It has no built-in tools: no files, no commands, no web. Only work of Poster and Creater with `web: true` gets WebSearch and WebFetch. It reaches only our connector.
   If it says that it uses a key, it is ended at once.
 - **The lock.** The app starts `claude-connector.mjs` with `AGENT_RUN=<number of the run>`. Then only the actions of that kind of work exist, and they reach only the things of that run. Any other id is refused.
   Each call asks again whether the run still goes on, so a run that is over saves nothing. This stands in `base/tools.mjs`, so no tool can forget it. `AGENT_RUN` with anything but a number is a run that is over.
@@ -355,6 +363,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - **Errors go through `hidePeople` too,** whatever action gives them.
 - **Prospector's agent doesn't get the first name that a person saved.** `{{first_name}}` stands in its place. Surnames nobody saved, names in another script and the website's own address can still name them.
 - **The notebook** stands in what the run is told: the page of the brand and the agent's own, from the owner. The checker doesn't get it.
+- **A run of an agent with shifts belongs to one brand.** It is told nothing else: not the owner's extra rules from Settings, not "How we work", no learned rule without a brand, only its own page of the notebook for that brand. The lock has one more question for it, asked at every call, after every read and in the same step as every save: is the shift of this thing's brand still open? If not, the run has ended. So nothing is saved in the shift of the other brand, also when the PC slept or the owner changed the shifts meanwhile.
 - Without `AGENT_RUN` (an empty one is a run that is over) the connection works as before, except that lists leave out what an agent holds now, and a save for it is refused.
 - **A run ends** when Claude is done or fails, after 15 minutes, when a person stops or pauses it, when its agent or tool is switched off, or when the app closes. A run older than 15 minutes counts as over before anyone wrote that down, for when the PC slept.
 - **A stopped run is not a failure.** What it saved stays, and it doesn't count towards the pause after three failures. After a crash, the next start of the app sets the lost run to `stopped`, and its work can be taken again.
@@ -371,6 +380,9 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - An agent works Monday to Saturday, 8:30 to 18:30, unless its kind of work says otherwise. It starts when nothing new came for 2 minutes, or 4 minutes after the first thing. So ten calls added in a row are one or two runs.
 - **Limits:** an agent starts with 12 runs a day, or with the number in its `runs`, such as 25 for Caller. The owner can set it from 1 to 30, and that number stays. Checks and comments have 12 of their own for each agent, and talk 30. All agents together have 60 a day for the lane `work`. Comments and talk, in the other lane, stand outside it. An agent writes at most its drafts of the day, 20 unless the owner says otherwise. Run now obeys these too, but not the hours or the gathering. The owner's hours come before those of the work, except for what goes on at any hour, such as comments.
 - **Comments** are work that the base adds to every agent with `rewrite`. They start at the next look, at any hour, and the new text is saved only if the draft is still as Claude read it.
+- **Shifts** (`shifts()` of a tool's agent). Runs start only while a shift is open, and the last one 15 minutes before its end, so none goes on into the next. Run now and comments obey this too.
+  Writing and checking are counted for the shift, not for the day. Comments keep their 12 a day, and all agents together keep their 60. When the limit of the Claude plan is reached in a shift, by any agent, that shift is over. The setting `agents_limited_at` keeps that for after a restart. A limit from before the shift is the usual rest of an hour.
+  What isn't done waits for the next shift of its brand. Nothing makes up for a shift that was missed. In Settings, Agents such an agent has only the choice of its model: its days, hours and runs are in its own settings.
 - **The checker** is an agent of its own in Settings, off at first. It exists only while an agent has `drafts`, and never reads what only named people may see. In the same step as the verdict, what is wrong goes back to its writer once for each draft, through the tool's `drafts.wrong()`, with the quotes and reasons as plain text. If that breaks, the verdict isn't kept either. Wrong a second time: a person gets it, with the reason on the draft. Nobody waits for a verdict, and a person approves everything.
 - **`GET /api/base/briefing`** gives each person their own `{ now, count, more, later, items: [{ part, job | proposal }] }`, proposals for the owner only: what Today holds now, without later and folded, in the order answers and promised calls, quotes, what runs out today, questions, proposals, drafts, the rest. `more`: drafts that are folded away and come up later. `base/briefing.mjs` makes the order.
   `/today/start/<job>` shows one at a time, drawn by the tool's own `work()`. Which ones were left for later and how long mornings took is kept in the browser only, as ids and numbers. What is open belongs to the tab.
