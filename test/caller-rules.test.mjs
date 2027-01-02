@@ -82,7 +82,11 @@ test('a half, a quarter and three quarters belong to the number beside them', ()
   for (const [t, known] of [['साडेतीन तास', ['3.5']], ['साढ़े तीन घंटे', ['साडेतीन']], ['सव्वा दोन', ['2.25']], ['पावणे दोन', ['1.75']], ['दोनच', ['2']], ['पस्तीसही', ['35']]]) assert.equal(madeUpNumber(t, known), null, t);
 });
 test('a note loses its web addresses and nothing else', () => {
-  for (const [t, is] of [['See https://a.example/x?k=1 now', 'See [link] now'], ['www.sample.example', '[link]'], ['sample-gym.in and docs.sample.example/a/b', '[link] and [link]'], ['5.5 stars at 10.30. In the morning', null], ['a/b and 24/7, 1.5 lakh', null], ['[email] and [phone]', null], ['वेबसाइट. नवीन', null]]) assert.equal(noLinks(t), is ?? t);
+  for (const [t, is] of [['See https://a.example/x?k=1 now', 'See [link] now'], ['www.sample.example', '[link]'], ['sample-gym.in and docs.sample.example/a/b', '[link] and [link]'], ['5.5 stars at 10.30. In the morning', null], ['a/b and 24/7, 1.5 lakh', null], ['[email] and [phone]', null], ['वेबसाइट. नवीन', null], ['We want reels.Photos/videos too', null], ['Needs logo.In March', null], ['Mr.Patil/Mrs', null], ['Site.Com/x?key=SECRET', '[link]'], ['sample.in/Private', '[link]']]) assert.equal(noLinks(t), is ?? t);
+});
+test('a known time allows the words for it, and nothing else', () => {
+  for (const [t, known] of [['साडेदहा वाजता', '10:30'], ['साढ़े दस बजे', '10.30'], ['सव्वा नऊ', '9:15'], ['सवा नौ बजे', '9:15 am'], ['पावणे दहा', '9:45'], ['पौने दस बजे', '9.45'], ['दीड वाजता', '1:30 pm'], ['साडेसात वाजता', '19:30'], ['पाऊण तास लागेल', '45 minutes'], ['पौन घंटा', '45 मिनट']]) assert.equal(madeUpNumber(t, [known]), null, t);
+  for (const [t, known] of [['साडेअकरा', '10:30'], ['पावणे नऊ', '9:45'], ['सव्वा दहा', '10:30'], ['rated 4.5', 'open 4:30'], ['पाऊण तास', '40 minutes'], ['दुगुने फोटो', '12'], ['दुगुनी', ''], ['बारह गुना', '12'], ['बारा पट', '12']]) assert.ok(madeUpNumber(t, [known]), t);
 });
 test('ordinary words that only look like a number stay', () => {
   for (const t of ['वडा पाव आणि पाव भाजी', 'ताजा पाव रोज मिळतो', 'पावणे येणार आहेत', 'साडी आणि साड्या', 'साडेसाती', 'छत्तीसगढ मध्ये', 'बावनकशी सोनं', 'पाऊस आणि पावती', 'सवाल और जवाब', 'सत्तेत आणि सातत्य', 'पचास्पद', 'चौथा मजला', 'पौर्णिमा', 'साठवण']) assert.equal(madeUpNumber(t, []), null, t);

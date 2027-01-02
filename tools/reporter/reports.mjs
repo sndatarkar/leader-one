@@ -166,10 +166,18 @@ function changed(b, s, x, user) {
   }
   return out;
 }
+// was: what stood in each box when the person began to type in it. So their words never go over another's that they haven't seen.
+// Not the version of the row: that counts what Claude offers, and an offer never changes a person's words
+const NEWER = { error: 'Somebody changed this meanwhile. Choose which words you want.', newer: true };
+function overwrites(b, s, x) {
+  if (!x.was || typeof x.was !== 'object') return false; const now = { did: s.did, next: s.next, ...letter(s, langOf(b.customers.get(s.customer_id, TEAM)), b.customers.get(s.customer_id, TEAM).name), extras: s.extra_json }, text = (k, v) => (k === 'extras' ? JSON.stringify(v) : v);
+  return ['did', 'next', 'subject', 'body', 'extras'].some(k => x[k] !== undefined && x.was[k] !== undefined && text(k, x.was[k]) !== now[k] && text(k, x[k]) !== now[k]);
+}
 // Any change clears the approval. One that waits to leave is taken back first
-export function save(b, id, x, user) {
+export const save = (b, ...a) => b.together(() => saveIn(b, ...a)); // read and written in one lock, so nobody comes in between
+function saveIn(b, id, x, user) {
   const s = mine(b, id, user); if (!s) return GONE; if (!mayWrite(b, user)) return { error: 'Only the owner writes the reports.' }; const at = whereIs(b, s); if (at.state === 'skipped') return { error: 'This report was skipped.' }; if (!['draft', 'approved', 'waiting'].includes(at.state)) return LEFT;
-  if (b.next.get(s.action_id, user)?.doneAt) return { error: 'This job was closed meanwhile. Say whether you sent the PDF, or skip it.' };
+  if (b.next.get(s.action_id, user)?.doneAt) return { error: 'This job was closed meanwhile. Say whether you sent the PDF, or skip it.' }; if (overwrites(b, s, x)) return NEWER;
   const out = changed(b, s, x, user); if (out.error) return out; const keys = Object.keys(out).filter(k => out[k] !== s[k]); if (!keys.length) return show(b, s, user);
   if (at.out && b.email.takeBack(at.out.id).error) return LEFT;
   b.db.prepare(`UPDATE reports SET ${CLEAR}, ${keys.map(k => `${k}=?`)} WHERE id=?`).run(...keys.map(k => out[k]), s.id); const now = rowOf(b, s.id), had = s.claude_json && JSON.parse(s.claude_json);
@@ -220,6 +228,7 @@ export async function approve(b, id, { made, contactId, byHand, subject, body },
   r = ready(); if (r.error) return r; const { s, mail } = r, name = `reports/${crypto.randomUUID()}.pdf`, dir = dataDir(b), kept = { name, as: `Report, ${longDay(JSON.parse(s.numbers_json).to)}.pdf`, sha: hash(file) }; let sent;
   fs.mkdirSync(path.join(dir, 'reports'), { recursive: true }); fs.writeFileSync(path.join(dir, name), file); if (s.agent) set(b, s.id, { touched_at: s.touched_at ?? b.now(), back_why: null }); // also after Undo: a person has read it
   const done = undoable(b, user, s.customer_id, () => {
+    const now = ready(); if (now.error) return now; // once more inside the lock: someone else, or another program, may have been quicker
     if (!byHand) { sent = b.email.queue({ tool: 'reporter', ref: `report-${s.id}`, customerId: s.customer_id, contactId, brandId: s.brand_id, ...mail, files: [kept], approvedBy: user }); if (sent.error) return sent; }
     b.db.prepare(`UPDATE reports SET ${CLEAR} WHERE id=?`).run(s.id);
     b.db.prepare(`UPDATE reports SET state='approved', approved_by=?, approved_at=?, approved_for=?, made_from=?, file=?, subject=?, body=?, email_id=?, how=? WHERE id=?`).run(user.id, b.now(), made, made, JSON.stringify(kept), mail.subject, mail.body, sent?.id ?? null, byHand ? 'by hand' : 'email', s.id);

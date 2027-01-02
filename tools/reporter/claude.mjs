@@ -1,6 +1,6 @@
 // What the Claude app may do in Reporter: read the notes for a report, and offer clearer words. It never sees a phone number or
 // an address, can't change a number, approve or send. A person takes the words or leaves them.
-import { countWords, inScript, LINK, madeUpNumber, noLinks, pushy } from '../../base/words.mjs';
+import { countsIn, countWords, inScript, LINK, madeUpNumber, noLinks, pushy } from '../../base/words.mjs';
 import { langOf, notOurs, offer, ofStep, TEAM, whereIs } from './reports.mjs';
 import { claims, LANGUAGE, LIMITS, NUMBERS } from './rules.mjs';
 import { isAsked, isMine, isTaken, offerOf, reportRef } from './written.mjs';
@@ -46,6 +46,7 @@ export function reader(b) {
       if (hide(v) !== v) return say('leave out phone numbers and email addresses.'); if (LINK.test(t)) return say('leave out links.'); if (/[[\]{}<>]/.test(t)) return say('leave out brackets.');
       if (!inScript(t, x.lang)) return say(x.lang === 'en' ? 'write it in English.' : `write it in ${LANGUAGE[x.lang]}, in Devanagari.`); const bad = claims(v)[0] ?? pushy(t); if (bad) return say(`take out "${bad.trim()}".`);
       const number = madeUpNumber(t, [note]); if (number) return say(`${inRun ? 'a number in it' : `"${number}"`} is not in the notes. Leave it out.`);
+      const stands = countsIn(note), like = (x, y) => x === y || (/^\p{Script=Devanagari}{3}/u.test(x) && /^\p{Script=Devanagari}{3}/u.test(y) && (x.startsWith(y) || y.startsWith(x))); if (countsIn(t).some(([n, of]) => { const same = stands.filter(s => like(s[1], of)); return same.length && !same.some(s => s[0] === n); })) return say('a number in it counts something else in the notes. Copy it as it stands there.');
     }
     return a.did.trim() || a.next.trim() ? null : 'Both are empty. Leave this report out.';
   }

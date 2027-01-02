@@ -171,7 +171,7 @@ export function ask(b, id, { seen }, user) {
   return undoable(b, user, q.customer_id, () => { if (!still(b, q)) return CHANGED; set(b, 'quotes', q.id, { state: 'asking', asked_by: user.id }); return { said: 'The owner sees it in Today' }; });
 }
 // The quote is still what was looked at. Asked inside the lock: the agent, or the app in Claude, may have been quicker
-const still = (b, q) => { const n = rowOf(b, q.id); return !!n && n.state === q.state && n.print === q.print; };
+const still = (b, q) => { const n = rowOf(b, q.id); return !!n && n.state === q.state && n.print === q.print && n.email_id === q.email_id; };
 // seen: exactly the quote the owner looked at
 export function approve(b, id, { seen }, user) {
   let q = mine(b, id, user); if (!q) return GONE; if (!isDraft(q)) return { error: q.state === 'skipped' ? 'This quote was skipped.' : 'This quote was approved already.' }; const c = b.customers.get(q.customer_id, user); if (c.never) return NEVER; const step = b.next.get(q.action_id, user); if (!step || step.doneAt) return { error: 'This was already done.' };
@@ -201,7 +201,7 @@ export function numberIt(b, id, { seen, number, totalPaise, pdf: given, byHand, 
 // It has its number, but the email didn't leave
 export function sendAgain(b, id, { contactId, looked }, user) {
   const q = mine(b, id, user), at = q && whereIs(b, q); if (!q) return GONE; if (at.state !== 'issued') return { error: 'This quote is on its way, or left already.' }; if (!q.file) return { error: 'There is no PDF of this quote here. Send it yourself.' }; if (q.look_first && looked !== true) return { error: 'Look in the Sent folder of the mailbox first. It may have left already.' }; if (ranOut(q.valid_until, b.now())) return tooLate(q); let sent;
-  return undoable(b, user, q.customer_id, () => { sent = leave(b, q, contactId, user); if (sent.error) return sent; set(b, 'quotes', q.id, { email_id: sent.id, look_first: 0 }); return { said: 'It leaves soon' }; }, () => b.email.takeBack(sent.id));
+  return undoable(b, user, q.customer_id, () => { if (!still(b, q)) return CHANGED; sent = leave(b, q, contactId, user); if (sent.error) return sent; set(b, 'quotes', q.id, { email_id: sent.id, look_first: 0 }); return { said: 'It leaves soon' }; }, () => b.email.takeBack(sent.id));
 }
 export function sentByHand(b, id, user) {
   const q = mine(b, id, user); if (!q) return GONE; if (whereIs(b, q).state !== 'issued') return { error: q.state === 'approved' ? 'Type its number first.' : 'This is on its way, or was saved as sent already.' };

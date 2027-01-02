@@ -7,7 +7,7 @@ const word = (list, after = '') => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(${list.
 const NUMBER = {
   2: 'दोन दो दोनों दोन्ही two both', 3: 'तीन three', 4: 'चार four', 5: 'पाच पाँच पांच five', 6: 'सहा छह छः छे six', 7: 'सात seven', 8: 'आठ eight', 9: 'नऊ नौ nine', 10: 'दहा दस ten', 11: 'अकरा ग्यारह eleven', 12: 'बारा बारह twelve', 13: 'तेरा तेरह thirteen', 14: 'चौदा चौदह fourteen',
   15: 'पंधरा पंद्रह पन्द्रह fifteen', 16: 'सोळा सोलह sixteen', 17: 'सतरा सत्रह seventeen', 18: 'अठरा अठारह eighteen', 19: 'एकोणीस उन्नीस nineteen', 20: 'वीस बीस twenty', 24: 'चोवीस चौबीस', 25: 'पंचवीस पच्चीस', 30: 'तीस thirty', 40: 'चाळीस चालीस forty', 50: 'पन्नास पचास fifty', 60: 'साठ sixty', 70: 'सत्तर seventy', 75: 'पंच्याहत्तर पचहत्तर', 80: 'ऐंशी अस्सी eighty', 90: 'नव्वद नब्बे ninety',
-  100: 'शंभर सौ hundred', 1000: 'हजार thousand', 100000: 'लाख lakh lac', 10000000: 'कोटी करोड़ crore', '%': 'टक्के टक्का प्रतिशत फीसदी percent', half: 'अर्धा अर्धे अर्ध्या आधा आधे आधी half', double: 'दुप्पट दुगुना दोगुना double', triple: 'तिप्पट तिगुना triple', 1.5: 'दीड डेढ़', 2.5: 'अडीच ढाई',
+  100: 'शंभर सौ hundred', 1000: 'हजार thousand', 100000: 'लाख lakh lac', 10000000: 'कोटी करोड़ crore', '%': 'टक्के टक्का प्रतिशत फीसदी percent', half: 'अर्धा अर्धे अर्ध्या आधा आधे आधी half', double: 'दुप्पट दुगुना दुगुने दुगुनी दुगना दुगने दुगनी दोगुना दोगुने दोगुनी double', triple: 'तिप्पट तिगुना तिगुने तिगुनी triple', times: 'गुना गुने गुनी पट', 1.5: 'दीड डेढ़', 2.5: 'अडीच ढाई',
   // never in what we know as a number, so always boasting
   dozens: 'डझनभर दर्जनों dozen dozens', hundreds: 'शेकडो सैकड़ों hundreds', thousands: 'हजारो हजारों हज़ारों thousands', lakhs: 'लाखो लाखों lakhs', crores: 'कोट्यवधी करोड़ों crores millions million',
 };
@@ -35,13 +35,22 @@ const digits = (s) => (plain(s).match(/\d[\d,.]*/g) || []).map(n => n.replace(/[
 // How people ask for a moment on the phone. Without a promise in it: "in two minutes" stays refused
 const POLITE = new RegExp(['(are you|if you are|you\'re) (free|busy)( right now)?', '(talk|speak) right now', 'best time( is it)? to (call|talk|speak)', '(?<!(in|within|under|just) )two minutes',
   'आप (अभी )?(फ्री|बिजी) हैं', '(आपण|तुम्ही) (आत्ता |आता )?(फ्री|बिझी) आहात', 'दो मिनट(?! (में|मे|के अंदर))', 'दोन (मिनिटं|मिनिटे|मिनिट)(?! मध्ये)'].map(p => `(?<![\\p{L}\\p{M}\\p{N}])(?:${p})(?![\\p{L}\\p{M}\\p{N}])`).join('|'), 'gu');
+// What else is right to say of a time: "10:30" is साडेदहा and "1:30 pm" is दीड, and "45 minutes" is पाऊण तास. Only for words, so "4:30" never allows a rating of 4.5
+const timesIn = (s) => { const t = plain(s); return [...[...t.matchAll(/(?<![\d.:])(\d{1,2})[:.](15|30|45)(?![\d]|[.:]\d)/g)].flatMap(([, h, m]) => [h, h > 12 ? h - 12 : h].map(x => String(Number(x) + m / 60))), ...(/(?<![\d.:])45 ?(?:min|मिन)/.test(t) ? ['0.75'] : [])]; };
+// The numbers in a text with the word each one counts: [['12', 'photo'], ['3', 'post']]
+const SMALL_WORD = /^(?:and|for|the|with|from|are|was|were|has|have|that|आणि|और|या|ते|से|में|मध्ये|वर|पर|का|की|के|ला|को|बजे|वाजता)$/u;
+const numberOf = (w) => { if (/^\d[\d,]*(?:\.\d+)?$/.test(w)) return w.replace(/,/g, ''); if (w === 'one' || w === 'एक') return '1'; const m = [...w.matchAll(WORDS)][0]; return m && m[0] === w && !other(m) ? VALUE.get(m[1]) : null; };
+export const countsIn = (text) => plain(text).split(/[.,;:!?।()\n]+(?=\s|$)|\n/).flatMap(part => { const ws = part.split(/[^\p{L}\p{M}\p{N}.,:]+/u).filter(Boolean); return ws.flatMap((w, i) => { const n = numberOf(w), of = ws[i + 1]; return n !== null && of && of.length > 2 && !SMALL_WORD.test(of) && /^[\p{L}\p{M}]+$/u.test(of) && numberOf(of) === null ? [[n, of.replace(/(?<=[a-z]{3})s$/, '')]] : []; }); });
+// "पाच" and "five" are "5"
+export const valueOf = (w) => VALUE.get(plain(w));
 // The first number that isn't in what we know, as Claude wrote it, or null
 export function madeUpNumber(words, known) {
   const text = plain(words).replace(POLITE, ' ');
   const have = new Set(known.flatMap(k => [...digits(k), ...[...plain(k).matchAll(WORDS)].filter(m => !other(m)).map(m => VALUE.get(m[1]))]));
   for (const n of digits(text)) if (!have.has(n)) return n;
   if (/%/.test(text) && !known.some(k => /%/.test(k))) return '%';
-  for (const m of plain(text).matchAll(WORDS)) if (other(m) || !have.has(VALUE.get(m[1]))) return asWritten(words, m[0]);
+  const said = new Set([...have, ...known.flatMap(timesIn)]);
+  for (const m of plain(text).matchAll(WORDS)) if (other(m) || !said.has(VALUE.get(m[1]))) return asWritten(words, m[0]);
   return null;
 }
 // Hurry, promises, gifts and boasting. Only the owner decides about a price or an offer
@@ -54,7 +63,7 @@ const PUSHY = [
 export function pushy(text) { const t = plain(text).replace(POLITE, ' '); for (const re of PUSHY) { const m = t.match(re); if (m) return m[0]; } return null; }
 export const LINK = /https?:|www\.|\b[\w-]{1,63}\.(com|in|org|net|co|io|app|dev)\b/i;
 // A note without its web addresses, for what Claude gets: one can hold a secret, or lead to a private page
-export const noLinks = (s) => String(s ?? '').replace(/(?:https?:\/\/|www\.)\S+|(?<![\w@.-])(?:[\w-]{1,63}\.)+[a-z]{2,24}\/\S*|(?<![\w@.-])(?:[\w-]{1,63}\.)+(?:com|in|org|net|co|io|app|dev|info|shop|online|site)(?![\w-])/gi, '[link]');
+export const noLinks = (s) => String(s ?? '').replace(/(?:https?:\/\/|www\.)\S+|(?<![\w@.-])(?:[\w-]{1,63}\.)+[a-z]{2,24}\/\S*|(?<![\w@.-])(?:[\w-]{1,63}\.)+(?:com|in|org|net|co|io|app|dev|info|shop|online|site)(?![\w-])/gi, (m) => (/^(?:https?:|www\.)/i.test(m) || /[?=&#%\d]/.test(m) || !/\.[A-Z][a-z]+(?:\/|$)/.test(m) ? '[link]' : m)); // "reels.Photos/videos" and "logo.In March" only lack a space
 const letters = (s, re) => (String(s).match(re) || []).length;
 // Marathi and Hindi in their own letters, because a person reads it aloud
 export const inScript = (text, lang) => { const own = letters(text, /\p{Script=Devanagari}/gu), latin = letters(text, /[A-Za-z]/g); return lang === 'en' ? own === 0 && latin > 0 : own > latin; };

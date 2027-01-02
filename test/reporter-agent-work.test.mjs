@@ -109,6 +109,20 @@ test('where only the owner writes, a team member asks for nothing, takes nothing
   good(await w.call('POST', 'reporter/settings', { hour: 9, teamWrites: true })); good(await as('', ask)); good(await as('/2/back'));
 });
 test('a web address in the notes is not given to Claude', async () => { const w = office(), a = await w.report({ did: 'new timings, see https://docs.sample.example/x?key=SECRET', next: 'ask for reviews' }), r = w.run('words', [`report:${a.step}`]), l = (await r.call('reports_to_write')).reports[0]; assert.equal(l.notes_did, 'new timings, see [link]'); });
+test('a number stays with what it counted in the notes', async () => {
+  const go = async (language, did, words) => { const w = office(), a = await w.report({ did, next: '' }, { language }), r = w.run('words', [`report:${a.step}`]); await r.call('reports_to_write'); return r.call('save_report_words', { id: a.step, did: words, next: '' }); };
+  for (const [l, did, words] of [['en', '12 photos, 3 posts', 'We put 3 photos and 12 posts online.'], ['en', '12 photos, 3 posts', 'We put one photo and 3 posts online.'], ['mr', '12 फोटो, 3 पोस्ट', 'तीन फोटो आणि बारा पोस्ट टाकल्या.'], ['hi', '12 फोटो', 'दुगुने फोटो लगाए।'], ['hi', '12 फोटो', 'फोटो बारह गुना हुए।']]) fails(await go(l, did, words), /a number in it/);
+  for (const [l, did, words] of [['en', '12 photos, 3 posts, timings 10 to 7', 'We put 12 photos and 3 posts online. The opening hours are 10 to 7.'], ['en', 'answered 2 reviews', 'We answered both reviews.'], ['en', '3 new photos in 2027. photos of the team', 'In 2027. Photos of the team, 3 in all, are online.'], ['mr', '12 फोटो, सकाळी 10:30 ते 7', 'बारा फोटो टाकले. सकाळी साडेदहा ते सात अशी वेळ लिहिली.'], ['hi', '12 photos', 'बारह फोटो लगाए।']]) good(await go(l, did, words));
+});
+test('two people type in the same box: the second one chooses. What Claude offers meanwhile is no other version', async () => {
+  const w = office(), a = await w.report(), o = await w.open(a.step), was = { did: o.did }; await w.wrote(a); good(await w.post(a.id, '', { did: 'Words of the first', was }));
+  const r = await w.post(a.id, '', { did: 'Words of the second', was }, w.gita); fails(r, /changed this meanwhile/); assert.equal(r.newer, true); assert.equal(w.row(a.step).did, 'Words of the first'); good(await w.post(a.id, '', { next: 'Another box', was: { next: o.next } }, w.gita)); good(await w.post(a.id, '', { did: 'Both agree', was: { did: 'Words of the first' } }, w.gita)); assert.equal(w.row(a.step).did, 'Both agree');
+});
+test('a report that changes at the last moment is not approved', async () => {
+  let hit = 0; for (let n = 1; n <= 3; n++) { const w = office(), a = await w.report(), o = await w.open(a.step), real = w.db.exec.bind(w.db); let left = n; w.db.exec = (s) => { if (s === 'BEGIN IMMEDIATE' && --left === 0) w.db.prepare("UPDATE reports SET did='Nobody has read this' WHERE id=?").run(a.id); return real(s); };
+    const r = await w.post(a.id, '/approve', { made: o.made, contactId: o.contacts[0].id, subject: o.subject, body: o.body }); delete w.db.exec; if (left > 0 || !r.error) continue; hit++; assert.equal(w.count('emails_out'), 0); assert.deepEqual([w.row(a.step).state, w.row(a.step).did], ['draft', 'Nobody has read this']); }
+  assert.ok(hit);
+});
 test('using the words or skipping the report ends what the run is writing', async () => { for (const go of [use, (w, a) => w.post(a.id, '/skip', { reason: 'other' })]) { const w = office(), a = await w.wrote(); good(await w.comment(a, 'x')); const r = w.rewriting(); await r.call('comments_to_answer'); good(await go(w, a)); assert.ok((await r.call('save_rewrite', { id: 1, fields: SHORT })).error); assert.equal(w.count('agent_comments', 'done_at IS NULL'), 0); } });
 
 // ---------- what people decide ----------

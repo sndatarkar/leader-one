@@ -1,6 +1,6 @@
 // What the Claude app may do in Quoter: write the email that asks about a quote, and choose the items of one nobody began (fill.mjs). It never sees a price, a phone number or an address,
 // can't change a quote a person began, approve or send. A person approves every email. Quoter's agent uses the same actions (agent.mjs).
-import { countWords, inScript, LINK, madeUpNumber, noLinks, plain, pushy } from '../../base/words.mjs';
+import { countWords, inScript, LINK, madeUpNumber, noLinks, plain, pushy, valueOf } from '../../base/words.mjs';
 import { counted, fillTools, SMALL, wordsOf } from './fill.mjs';
 import { noMoney, worths } from './money.mjs';
 import { langOf, linesOf, nextMail, notOurs, pricey, rowOf, TEAM, textsOf, writeMail } from './quotes.mjs';
@@ -50,24 +50,38 @@ export function askWork(b, find) {
 }
 
 // ---------- the numbers in what an agent wrote ----------
-const MONTHS = ['jan(?:uary)?|जनवरी|जानेवारी', 'feb(?:ruary)?|फरवरी|फेब्रुवारी', 'mar(?:ch)?|मार्च', 'apr(?:il)?|अप्रैल|एप्रिल', 'may|मई|मे', 'june?|जून', 'july?|जुलाई|जुलै', 'aug(?:ust)?|अगस्त|ऑगस्ट', 'sept?(?:ember)?|सितंबर|सितम्बर|सप्टेंबर', 'oct(?:ober)?|अक्टूबर|अक्तूबर|ऑक्टोबर', 'nov(?:ember)?|नवंबर|नवम्बर|नोव्हेंबर', 'dec(?:ember)?|दिसंबर|दिसम्बर|डिसेंबर'].map(m => m.split('|').map(plain).join('|')), ANY_MONTH = `(${MONTHS.join('|')})(?![\\p{L}\\p{M}])`;
+const MONTHS = ['jan(?:uary)?|जनवरी|जानेवारी', 'feb(?:ruary)?|फरवरी|फेब्रुवारी', 'mar(?:ch)?|मार्च', 'apr(?:il)?|अप्रैल|एप्रिल', 'may|मई|मे', 'june?|जून', 'july?|जुलाई|जुलै', 'aug(?:ust)?|अगस्त|ऑगस्ट', 'sept?(?:ember)?|सितंबर|सितम्बर|सप्टेंबर', 'oct(?:ober)?|अक्टूबर|अक्तूबर|ऑक्टोबर', 'nov(?:ember)?|नवंबर|नवम्बर|नोव्हेंबर', 'dec(?:ember)?|दिसंबर|दिसम्बर|डिसेंबर'].map(m => m.split('|').map(plain).join('|')), L = '[\\p{L}\\p{M}]', ANY_MONTH = `(${MONTHS.join('|')})(?:पर्यंतच?|पासून|ला|च्या|ची|चे|चा|त|मध्ये|तक|से|को|का|की|के|में)?(?!${L})`; // "जानेवारीपर्यंत" is one word
 const DAY = new RegExp(`(?<!\\p{N})(\\d{1,2})(?:st|nd|rd|th)? *(?:of )?${ANY_MONTH}(?:,? *(\\d{4}))?|(?<![\\p{L}\\p{M}])${ANY_MONTH} *(\\d{1,2})(?!\\d)(?:st|nd|rd|th)?(?:,? *(\\d{4}))?|(?<![\\p{N}./-])(\\d{1,2})([/.-])(0?[1-9]|1[0-2])(?:\\8(\\d{4}|\\d{2}))?(?![\\p{N}./-]*\\p{N})`, 'gu');
 const monthOf = (m) => MONTHS.findIndex(x => new RegExp(`^(?:${x})$`, 'u').test(m)) + 1;
 // Each day with its month as "4-1", with the year when it is there
 const daysIn = (t) => [...plain(t).matchAll(DAY)].map(([, d1, m1, y1, m2, d2, y2, d3, , m3, y3]) => ({ day: `${Number(d1 ?? d2 ?? d3)}-${m3 ? Number(m3) : monthOf(m1 ?? m2)}`, year: y1 ?? y2 ?? (y3 && y3.padStart(4, '20')) }));
+// "the fifth of January" and "चार जनवरी" with the day as a number
+const TH = 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(' '), ONES = 'one two three four five six seven eight nine'.split(' ');
+const NTH = new Map([...TH.map((w, i) => [w, i + 1]), ['thirtieth', 30], ...[['twenty', 20], ['thirty', 30]].flatMap(([w, n]) => TH.slice(0, 9).map((x, i) => [`${w} ${x}`, n + i + 1]))]), ONE = new Map([['one', 1], ['एक', 1], ['पहली', 1], ['पहिली', 1], ['पहिल्या', 1], ...[['twenty', 20], ['thirty', 30]].flatMap(([w, n]) => ONES.map((x, i) => [`${w} ${x}`, n + i + 1]))]);
+const WORD_MONTH = new RegExp(`(?<!${L})((?:(?:twenty|thirty)[ -])?${L}+) +(?:of +)?(?=${ANY_MONTH})`, 'gu'), MONTH_WORD = new RegExp(`(?<!${L})(${ANY_MONTH}) +(?:the +)?((?:(?:twenty|thirty)[ -])?[a-z]+)(?!${L})`, 'gu');
+const inDigits = (t) => plain(t).replace(WORD_MONTH, (all, w, month) => { const key = w.replace('-', ' '), n = NTH.get(key) ?? (month === 'may' ? null : ONE.get(key) ?? Number(valueOf(key))); return n >= 1 && n <= 31 && Number.isInteger(n) ? `${n} ` : all; }) // "the two may" is no day
+  .replace(MONTH_WORD, (all, month, _, w) => (NTH.has(w.replace('-', ' ')) ? `${month} ${NTH.get(w.replace('-', ' '))}` : all));
+const WEEKDAYS = ['sun(?:day)?|रविवार|इतवार', 'mon(?:day)?|सोमवार', 'tue(?:s(?:day)?)?|मंगळवार|मंगलवार', 'wed(?:nesday)?|बुधवार', 'thu(?:rs(?:day)?)?|गुरुवार|गुरूवार|बृहस्पतिवार', 'fri(?:day)?|शुक्रवार', 'sat(?:urday)?|शनिवार'], WEEKDAY = WEEKDAYS.join('|');
+// A day that is said in another way: "until Monday", "by the fifth", "the 5th", "महीने के अंत तक", "पाच तारखेपर्यंत", and a month without its day
+const LOOSE = [new RegExp(`\\b(?:until|till|by|before|up ?to)(?: +(?:the|this|next|coming))* +(?:${WEEKDAY}|${[...NTH.keys()].join('|')}|end|last day|tomorrow|tonight|today|week|month|${ANY_MONTH})(?!${L})`, 'gu'), /\b\d{1,2}(?:st|nd|rd|th)\b/gu,
+  new RegExp(`(?<!${L})(?:${WEEKDAY}|तारीख|तारख|अंत|आखिर|शेवट|अखेर|आज|कल|परसों|उद्या|परवा|हफ्ते|महीने|महिन्या|आठवड्या)${L}*?\\s*(?:पर्यंत|तक)${L}*`, 'gu'), new RegExp(`(?<!${L})(?!(?:may|mar|march|मे|मार्च)(?!${L}))${ANY_MONTH}`, 'gu')];
 const SPAN = /^(day|hour|minute|week|month|year|दिन|दिनों|दिवस|दिवसांत|दिवसात|घंटे|घंटों|तास|तासांत|मिनट|मिनिट|मिनिटे|हफ्ते|आठवडे|आठवड्यांत|महीने|महिने|साल|वर्षे)$/u;
 // A number may be right and still say something wrong, so each one stands only where it belongs: the day of the quote as a whole, and "5" beside what the item counts. What stood there before may stay
 function wrongCount(x, t, again) {
-  const ours = daysIn(longDay(x.q.valid_until))[0], had = new Set(again.flatMap(daysIn).map(d => `${d.day} ${d.year}`)); if (daysIn(t).some(d => !(d.day === ours.day && (!d.year || d.year === ours.year)) && !had.has(`${d.day} ${d.year}`))) return `The only day that may stand there is ${longDay(x.q.valid_until)}.`;
-  const rest = plain(t).replace(DAY, ' '), stood = counted(again.flatMap(s => [...wordsOf(s), '.'])), items = x.shown.items.map(wordsOf), own = items.flatMap(counted), names = new Set(items.flat().filter(w => typeof w === 'string' && !SMALL.test(w))), is = (list, c) => list.some(o => o.n === c.n && o.of === c.of);
+  const day = longDay(x.q.valid_until), no = `The only day that may stand there is ${day}. Write it as it stands in "valid_until".`, text = inDigits(t), old = again.map(inDigits), ours = daysIn(day)[0], had = new Set(old.flatMap(daysIn).map(d => `${d.day} ${d.year}`)); if (daysIn(text).some(d => !(d.day === ours.day && (!d.year || d.year === ours.year)) && !had.has(`${d.day} ${d.year}`))) return no;
+  const name = WEEKDAYS[new Date(x.q.valid_until + 5.5 * 3_600_000).getUTCDay()], bare = text.replace(DAY, ' ◆ ').replace(new RegExp(`(?<!${L})(?:${name})[, ]*◆`, 'gu'), ' ◆ '); if (LOOSE.some(re => [...bare.matchAll(re)].some(([m]) => !old.some(o => o.includes(m))))) return no;
+  const rest = bare.replaceAll('◆', ' '), stood = counted(again.flatMap(s => [...wordsOf(s), '.'])), items = x.shown.items.map(wordsOf), own = items.flatMap(counted), names = new Set(items.flat().filter(w => typeof w === 'string' && !SMALL.test(w))), is = (list, c) => list.some(o => o.n === c.n && o.of === c.of);
   if (counted(wordsOf(rest)).some(c => c.n !== 1 && !is(stood, c) && !is(own, c) && (names.has(c.of) || SPAN.test(c.of)))) return 'A number in it counts something else than in "items". Copy it as it stands there, or leave it out.';
   return madeUpNumber(rest, [...x.shown.items, String(x.shown.asked_before), ...again]) ? 'A number in it was not given to you. Leave it out.' : null;
 }
+// An amount without a number, and a yes that nobody gave
+const ABOUT_MONEY = /\b(?:amounts?|gst|tax(?:es)?|pay|paid|payments?|costs? less|cheaper)\b|(?<![\p{L}\p{M}])(?:रक्कम|राशि|जीएसटी|भुगतान|पैसे)(?![\p{L}\p{M}])|\bas you (?:have )?(?:accepted|agreed|approved|said yes)\b|\b(?:thank you|thanks) for (?:saying yes|accepting|approving)\b/u;
 // What is wrong with words Claude wrote, or null. x: { c, q, name, lang, shown }. inRun: the reason is kept with the run, so it never repeats what Claude wrote: that may hold a name. again: the words until now, when a person asked for others. Then it may be longer, and the numbers in them may stay
 export function wrongWords(b, x, v, { inRun = false, again = null } = {}) {
   const hide = hider(b); if (typeof v !== 'string' || !v.trim()) return 'Write the email as text.'; const t = v.replaceAll(x.name, ' '), words = countWords(v); if (words > LIMITS.words && !again) return `It has ${words} words. Use at most ${LIMITS.words}.`;
   if (hide(v) !== v) return 'Leave out phone numbers and email addresses.'; if (LINK.test(t)) return 'Leave out links.'; if (/[[\]{}<>]/.test(t)) return 'Leave out brackets.'; if (!inScript(t, x.lang)) return x.lang === 'en' ? 'Write it in English.' : `Write it in ${LANGUAGE[x.lang]}, in Devanagari.`;
   const price = t.match(PRICE), bad = price?.[0] ?? pushy(t); if (bad) return `Take out "${bad.trim()}".`; if (inRun && pricey(b, x.q, x.c, v)) return 'Leave out the amount. Only a person writes a price.';
+  const money = inRun && plain(t).match(ABOUT_MONEY)?.[0]; if (money && !(again ?? []).some(s => plain(s).includes(money))) return `Take out "${money}".`;
   if (inRun) return wrongCount(x, t, again ?? []); // the numbers of the note are for a person, not for the customer
   const number = madeUpNumber(t, [...x.shown.items, x.shown.valid_until, x.shown.note, String(x.shown.asked_before)]); return number ? `"${number}" was not given to you. Leave it out.` : null;
 }

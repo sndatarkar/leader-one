@@ -19,8 +19,8 @@ export const worths = (s) => [...s.normalize('NFC').matchAll(WORTH)].map(([, n, 
 // A price stands in the name of an item itself, however it is written
 const COIN = new RegExp(`\\p{Sc}|/-|(?<!${L})(?:${SHORT}|aed|eur|gbp|${CASH})(?!${L})`, 'iu');
 export const priced = (name) => COIN.test(name) && (/\p{Nd}/u.test(name) || [...name.normalize('NFC').matchAll(IN_WORDS)].some(m => isNumber(m[0])));
-// A bare number beside "price" is money, and from 100 on also beside "for" and "only": "she can pay 999 only". Not a year
-const BESIDE = new RegExp(`(?<!${L})((?:prices?|costs?|rates?|budget|किंमत|किमत|कीमत|दाम|खर्च|बजेट|बजट)(?:\\s+(?:is|was|of|to|up|around|about))*[\\s:=-]*)(${NUM})|(?<!${L})((?:for|only|just|फक्त|सिर्फ\u093c?|केवल)\\s+)(${NUM})(?!${L})|(?<!\\p{Nd}|\\p{Nd}[.,])(${NUM})(?=\\s+(?:only|final|for|में|मध्ये|मधे|फक्त|साठी)(?!${L}))`, 'giu');
+// A bare number beside "price" is money, and from 100 on also beside "for", "only", "pay", "max" and the like: "she can pay 999 only". Not a year
+const BESIDE = new RegExp(`(?<!${L})((?:prices?|costs?|rates?|budget|किंमत|किमत|कीमत|दाम|खर्च|बजेट|बजट)(?:\\s+(?:is|was|of|to|up|around|about))*[\\s:=-]*)(${NUM})|(?<!${L})((?:for|only|just|at|pay(?:s|ing)?|paid|total|max|maximum|under|below|within|up ?to|फक्त|सिर्फ\u093c?|केवल)\\s+|@\\s*|\\[amount\\]\\s+)(${NUM})(?!${L})|(?<!\\p{Nd}|\\p{Nd}[.,])(${NUM})(?=\\s+(?:only|final|for|per|each|max|maximum|tak|तक|पर्यंत|में|मध्ये|मधे|फक्त|साठी)(?!${L}))`, 'giu');
 // named: numbers in the names of our items. They tell two items apart, so they stay, unless they carry a sign of money. ours: our prices, hidden also as a bare number
 export function noMoney(s, named = new Set(), ours = new Set()) {
   const stays = (m) => !SIGN.test(m) && worths(m).every(n => named.has(n));
