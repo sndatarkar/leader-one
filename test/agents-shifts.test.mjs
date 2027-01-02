@@ -84,7 +84,7 @@ test('an agent whose shifts are wrong rests and says so once, and the others wor
 test('without a shift nothing starts, no comment and not by hand, and that is no fault', async () => {
   const always = other(({ kinds }) => ({ kinds: kinds.map(k => ({ ...k, hours: 'always' })) })), w = office({ shifts: [], found: [always] }), d = w.draft(MEET); w.thing(MEET); w.thing(RAJ, 'check'); good(await w.ask(w.owner, 'POST', '/base/agents/comments', { tool: 'shifter', ref: `s${d}`, text: 'Shorter' }));
   await w.look(); await w.look(MINUTE); assert.deepEqual(w.runs(), []); assert.equal(w.a.runNow('shifter', w.owner).error, 'It has no shift. Switch a brand on in its settings.'); assert.deepEqual(w.said, []);
-  const { state, why, until } = w.a.list(w.owner).agents[0]; assert.deepEqual([state, why, until], ['resting', 'hours', null]); w.a.pause('shifter', w.owner); assert.match(w.a.runNow('shifter', w.owner).error, /paused/, 'paused comes first'); w.a.resume('shifter', w.owner);
+  const { state, why, until } = w.a.list(w.owner).agents[0]; assert.deepEqual([state, why, until], ['resting', 'hours', undefined]); w.a.pause('shifter', w.owner); assert.match(w.a.runNow('shifter', w.owner).error, /paused/, 'paused comes first'); w.a.resume('shifter', w.owner);
   w.O.setSetting('shifter', LIST); await w.look(MINUTE); assert.deepEqual(w.runs().sort(), ['shifter comment talk running', 'shifter find work running'], 'asked each time');
 });
 
@@ -220,4 +220,31 @@ test('a tool may ask about its shift and what it used, also while the agents loo
 test('a run hears nothing that is not from its brand', async () => {
   const w = office(); w.db.prepare("UPDATE agents SET rules='OWNER RULE' WHERE tool='shifter'").run(); good(w.b.agents.notebook.save(2, '', 'HOW WE WORK', w.owner)); good(w.b.agents.notebook.save(2, 'shifter', 'MINE', w.owner)); good(w.b.agents.notebook.save(1, 'shifter', 'OTHER BRAND', w.owner)); w.thing(2); await w.look();
   const heard = w.started[0].system + w.started[0].prompt; assert.match(heard, /MINE/); assert.doesNotMatch(heard, /OWNER RULE|HOW WE WORK|OTHER BRAND/);
+});
+
+// ---------- what the owner sees and may change ----------
+test('the list says which shift is open, what it used, and which comes next', async () => {
+  const w = office(), see = async (t) => { w.clock.t = t; const { tool, name, job, waiting, model, rules, code, ...a } = (await w.ask(w.owner, 'GET', '/base/agents')).agents[0]; assert.equal(tool, 'shifter'); return a; }, open = (used) => ({ brand: 'Meeticulous', end: at(12, 30), used, of: 8 }), noon = { brand: 'Rajmudra Media', start: at(15) }, rest = { state: 'resting', why: 'hours' };
+  w.db.exec(`UPDATE agents SET hours_json='{"days":[1],"from":0,"to":60}' WHERE tool='shifter'`); w.past(3, 'find', at(10)); w.past(2, 'comment', at(10), { lane: 'talk' }); w.past(1, 'check', at(10)); w.past(4, 'find', at(9)); // the hours are from before it had shifts
+  assert.deepEqual(await see(at(11)), { state: 'nothing to do', why: null, shift: open(3), next: noon }); assert.deepEqual(await see(at(12, 20)), { ...rest, shift: open(3), next: noon }, 'its last minutes'); assert.deepEqual(await see(at(13)), { ...rest, shift: null, next: noon }); assert.deepEqual(await see(at(11, 0, 5)), { ...rest, shift: null, next: { brand: 'Meeticulous', start: at(10, 0, 7) } });
+  w.past(5, 'find', at(10)); assert.equal((await see(at(11))).state, 'nothing to do', 'a check may still start'); w.past(2, 'check', at(10)); assert.deepEqual(await see(at(11)), { state: 'resting', why: 'shift-limit', used: 8, of: 8, shift: open(8), next: noon });
+  w.O.setSetting('shifter', []); assert.deepEqual(await see(at(11)), { ...rest, shift: null, next: null }); assert.deepEqual(w.said, []); w.O.setSetting('shifter', 'nonsense'); assert.deepEqual(await see(at(11)), { ...rest, shift: null, next: null, broken: true });
+});
+test('the writing counts for the sentence, also when the checks come first', () => {
+  const turned = other(({ kinds }) => ({ kinds: kinds.toReversed() })), w = office({ found: [turned], shifts: [{ ...LIST[0], runs: 2, checks: 0 }] }), see = () => { const { why, used, of } = w.a.list(w.owner).agents[0]; return [why, used, of]; };
+  w.past(2, 'find', at(10)); assert.deepEqual(see(), ['shift-limit', 2, 2]); w.db.exec('DELETE FROM agent_runs'); w.O.setSetting('agents_limited_at', at(10)); assert.deepEqual(see(), ['plan-limit', undefined, undefined], 'and not that it had none of its checks');
+});
+test('the limit of the plan: inside the shift it is over, before it the agent looks again, and the day keeps its own limit', async () => {
+  const w = office({ found: [shifter, writer], on: ['shifter', 'writer'] }), see = () => { const { state, why, until, used, of } = w.a.list(w.owner).agents.find(a => a.tool === 'shifter'); return [state, why, until, used, of]; }, hit = async (t) => { w.clock.t = t; w.db.exec(`INSERT INTO writer_talk (question) VALUES ('x')`); await w.look(); w.started.at(-1).finish(LIMIT); await settle(); w.db.exec('DELETE FROM writer_talk'); };
+  await hit(at(14, 40)); w.clock.t = at(15); assert.deepEqual(see(), ['resting', 'plan-limit', at(15, 40), undefined, undefined]); await hit(at(15, 41)); w.clock.t = at(16, 50); assert.deepEqual(see(), ['resting', 'plan-limit', undefined, undefined, undefined]);
+  w.past(60, 'x', at(9), { tool: 'other' }); assert.deepEqual(see(), ['resting', 'day-limit', at(0, 0, 1), 60, 60]);
+});
+test('the owner changes the model here, and the rest in its own settings', async () => {
+  const w = office(), save = (d) => w.ask(w.owner, 'POST', '/base/agents/shifter/settings', d), row = () => ({ ...w.db.prepare("SELECT * FROM agents WHERE tool='shifter'").get() }), before = row(), logged = () => w.db.prepare("SELECT COUNT(*) n FROM activity WHERE action='agent settings changed'").get().n;
+  for (const d of [{ runs: 5 }, { hours: { days: [1], from: 0, to: 60 } }, { hours: null }, { rules: 'Be short' }, { rules: '' }, { model: 'opus', runs: 5 }]) { const r = await save(d); assert.deepEqual([r.code, r.error], [400, 'This agent works in shifts. Change them in its own settings.'], JSON.stringify(d)); assert.deepEqual(row(), before); } assert.equal(logged(), 0);
+  assert.equal((await save({ model: 'opus' })).said, 'Saved'); assert.deepEqual(row(), { ...before, model: 'opus' }); assert.equal(logged(), 1); assert.match((await save({ model: 'x' })).error, /Sonnet or Opus/);
+});
+test('an agent without shifts is listed and changed as before', async () => {
+  const w = office({ found: [shifter, writer], on: ['writer'] }), HOURS = { days: [1, 2], from: 0, to: 60 }, see = () => w.a.list(w.owner).agents.find(a => a.tool === 'writer'); w.past(2, 'letter', at(9), { tool: 'writer' }); good(w.a.settings('writer', { runs: 5, rules: 'Be short', hours: HOURS }, w.owner)); const { job, ...a } = see();
+  assert.equal(JSON.stringify(a), JSON.stringify({ tool: 'writer', name: 'Writer', state: 'nothing to do', why: null, waiting: 0, runs: 2, most: 5, model: 'sonnet', rules: 'Be short', drafts: 0, draftsMost: 20, hours: HOURS }), 'also in this order');
 });

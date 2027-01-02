@@ -235,10 +235,11 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     });
   }
   // d: what changes, of { runs, model, rules, drafts, hours }. hours: { days, from, to } in minutes, or null for the usual ones
+  // An agent that works in shifts has its days, hours and runs there, and hears no rules from here, because they are for no one brand
   function settings(tool, d, user) {
     const { runs, model, rules, drafts, hours } = d ?? {};
     return shut(user, tool) ?? change(user, 'agent settings changed', { tool, runs, model, drafts, hours, ...(rules !== undefined && { rules: 'changed' }) }, () => {
-      const t = find(tool); if (!t) return NONE;
+      const t = find(tool); if (!t) return NONE; if (t.agent.shifts && [runs, hours, rules].some(x => x !== undefined)) return { error: 'This agent works in shifts. Change them in its own settings.' };
       if (runs !== undefined && !(Number.isInteger(runs) && runs >= 1 && runs <= 30)) return { error: 'Runs a day must be a whole number from 1 to 30.' };
       if (model !== undefined && !['sonnet', 'opus'].includes(model)) return { error: 'The model must be Sonnet or Opus.' };
       if (drafts !== undefined && !(Number.isInteger(drafts) && drafts >= 1 && drafts <= 100)) return { error: 'Drafts a day must be a whole number from 1 to 100.' };
@@ -281,9 +282,12 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     if (row.paused_at) return { state: NEEDS.includes(row.paused_why) ? 'needs you' : 'paused', why: row.paused_why };
     if (!t.agent.kinds.length) return codeState(t, row);
     if (restartAt !== null) return { state: 'restart needed', why: null };
-    const own = t.agent.kinds.filter(k => k.id !== COMMENT), kinds = own.length ? own : [{}], whys = kinds.map(k => may(t, k, row, { counts: countOf(t, k), offlineUntil: offline() })); if (whys.includes(null)) return { state: 'nothing to do', why: null };
+    const s = shiftOf(t), own = t.agent.kinds.filter(k => k.id !== COMMENT); if (s) own.sort((x, y) => (sort(y) === 'write') - (sort(x) === 'write')); // its runs are those that write, so they speak before the checks
+    const kinds = own.length ? own : [{}], whys = kinds.map(k => may(t, k, row, { counts: countOf(t, k), offlineUntil: offline() })); if (whys.includes(null)) return { state: 'nothing to do', why: null };
     const why = whys.find(w => w !== 'hours') ?? 'hours', kind = kinds[whys.indexOf(why)], n = countOf(t, kind);
-    return { state: 'resting', why, ...(why === 'hours' ? { until: shiftsOf(t) ? null : Math.min(...kinds.filter((k, i) => whys[i] === 'hours').map(k => opensAt(now, hoursOf(k, row)))) } : why === 'plan-limit' ? { until: limitedUntil } : why === 'offline' ? { until: offlineUntil } : { until: tomorrow, ...(why === 'day-limit' ? { used: n.all, of: ALL_A_DAY } : why === 'draft-limit' ? { used: n.drafts, of: row.drafts_a_day } : { used: n.agent, of: limitOf(kind, row) }) }) };
+    if (why === 'shift-limit') return { state: 'resting', why, used: n.agent, of: s?.[SHIFT[sort(kind)].most] };
+    if (s !== undefined && (why === 'hours' || (why === 'plan-limit' && s?.limited))) return { state: 'resting', why }; // the next shift says when
+    return { state: 'resting', why, ...(why === 'hours' ? { until: Math.min(...kinds.filter((k, i) => whys[i] === 'hours').map(k => opensAt(now, hoursOf(k, row)))) } : why === 'plan-limit' ? { until: limitedUntil } : why === 'offline' ? { until: offlineUntil } : { until: tomorrow, ...(why === 'day-limit' ? { used: n.all, of: ALL_A_DAY } : why === 'draft-limit' ? { used: n.drafts, of: row.drafts_a_day } : { used: n.agent, of: limitOf(kind, row) }) }) };
   }
   // An agent that is only code has no runs and no Claude, so it says itself what it does: doing() gives { working, line }
   function codeState(t, row) {
@@ -291,13 +295,18 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     let d = null; try { d = t.agent.doing?.() ?? null; told.delete(`${t.id} doing`); } catch (e) { fault(`${t.id} doing`, t.name, 'saying what it does failed', e); d = { line: "The app couldn't look" }; }
     return { state: d?.working ? 'working' : 'nothing to do', why: null, line: d?.line ? hide(String(d.line)) : null };
   }
+  // The shift that is open and the one after it, for an agent that works in shifts. broken: what it says of them is wrong
+  function shiftsShown(t) {
+    const s = shiftOf(t), next = nextShift(shiftsOf(t), b.now()), brand = (id) => b.brands.get(id)?.name ?? 'Unknown brand';
+    return { shift: s && { brand: brand(s.brandId), end: s.end, used: s.used, of: s.runs }, next: next && { brand: brand(next.brandId), start: next.start }, ...(shiftsBroken(t) && { broken: true }) };
+  }
   // What only named people may see stays hidden from an owner who isn't one of them
   const shownTo = (user) => toolsWithAgent().filter(t => mayOpen(b.db, user, t)), NOT_CLOSED = 'r.tool NOT IN (SELECT value FROM json_each(?))';
   // Each agent and the last runs. waiting: the things it named when it was last asked
   function list(user) {
     if (!isOwner(user)) return OWNER; const tools = shownTo(user);
-    return { agents: tools.map(t => { const row = rowOf(t); return { tool: t.id, name: t.name, job: t.agent.job, ...(!t.agent.kinds.length && { code: true }), ...stateOf(tools, t, row), waiting: t.agent.kinds.reduce((sum, k) => sum + (seen.get(`${t.id} ${k.id}`)?.times.size ?? 0), 0), runs: countOf(t, {}).agent, most: row.runs_a_day, model: row.model, rules: row.rules, ...(t.id === CHECKER && { found: b.agents.checked(user) }),
-      ...(drafting(t).length && { drafts: draftsToday(b, t.id, drafting(t)), draftsMost: row.drafts_a_day }), ...(row.hours_json && { hours: JSON.parse(row.hours_json) }) }; }),
+    return { agents: tools.map(t => { const row = rowOf(t); return { tool: t.id, name: t.name, job: t.agent.job, ...(!t.agent.kinds.length && { code: true }), ...stateOf(tools, t, row), waiting: t.agent.kinds.reduce((sum, k) => sum + (seen.get(`${t.id} ${k.id}`)?.times.size ?? 0), 0), ...(t.agent.shifts ? shiftsShown(t) : { runs: countOf(t, {}).agent, most: row.runs_a_day }), model: row.model, rules: row.rules, ...(t.id === CHECKER && { found: b.agents.checked(user) }),
+      ...(drafting(t).length && { drafts: draftsToday(b, t.id, drafting(t)), draftsMost: row.drafts_a_day }), ...(row.hours_json && !t.agent.shifts && { hours: JSON.parse(row.hours_json) }) }; }),
       runs: rows(`${RUNS} WHERE ${NOT_CLOSED} ORDER BY r.id DESC LIMIT 20`, JSON.stringify(closedTo(b.db, user))).map(r => lineOf(tools, r)) };
   }
   function one(id, user) {

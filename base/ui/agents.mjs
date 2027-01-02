@@ -14,9 +14,12 @@ export function begins(ts, now) {
   const on = [0, 1, 2, 3, 4, 5, 6].findIndex(n => day(now + n * 86400_000, now) === day(ts, now));
   return `${on < 0 ? day(ts, now) : ['today', 'tomorrow'][on] ?? new Date(ts).toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' })} at ${time(ts)}`;
 }
+const runs = (n) => (n === 1 ? 'run' : 'runs');
 export const workLine = (r, now) => `${r.things} ${r.says ?? (r.things === 1 ? 'thing' : 'things')}, for ${soFar(now - r.since)}`;
 
 // ---------- what is shown (pure) ----------
+// An agent that works in shifts has shift and next, also when they are null
+const inShifts = (a) => 'next' in a;
 // [icon, sentence, kind]
 export function stateLine(a, now) {
   const at = (ts) => when(ts, 'at', now).replace('Tomorrow', 'tomorrow');
@@ -26,8 +29,10 @@ export function stateLine(a, now) {
     case 'needs you': { const [what, fix] = needs(a.why); return ['Warning', `Needs you: ${what} ${fix} Then press Look again.`, 'late']; }
     case 'paused': return a.why === 'Paused by hand.' ? ['Lock', 'Paused. Nothing starts until you resume it.'] : ['Warning', `Paused. ${a.why} Press Resume to try again.`, 'late'];
     case 'restart needed': return ['Warning', 'The app was updated. Close its window and start it again.', 'warn'];
-    case 'resting': return ['Time', a.why === 'offline' ? `No connection. Tries again at ${at(a.until)}` : a.why === 'plan-limit' ? `The limit of your Claude plan is reached. Looks again at ${at(a.until)}`
-      : a.why === 'agent-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} runs` : a.why === 'day-limit' ? `Resting until tomorrow: all agents together had their ${a.of} runs` : a.why === 'draft-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} drafts` : `Resting until ${at(a.until)}`];
+    case 'resting':
+      if (a.broken) return ['Warning', "The app couldn't read its shifts", 'warn']; if (a.why === 'hours' && inShifts(a)) return ['Time', a.next ? `Next: ${begins(a.next.start, now)}, ${a.next.brand}` : 'No shift. Switch a brand on in its settings'];
+      return ['Time', a.why === 'offline' ? `No connection. Tries again at ${at(a.until)}` : a.why === 'plan-limit' ? `The limit of your Claude plan is reached. ${a.until ? `Looks again at ${at(a.until)}` : 'This shift is over'}`
+        : a.why === 'shift-limit' ? `Done for this shift: ${a.used} of ${a.of} ${runs(a.of)}` : a.why === 'agent-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} runs` : a.why === 'day-limit' ? `Resting until tomorrow: all agents together had their ${a.of} runs` : a.why === 'draft-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} drafts` : `Resting until ${at(a.until)}`];
     default: return a.line ? ['Time', a.line] : a.waiting ? ['Time', `Starts soon: ${a.waiting} ${a.waiting === 1 ? 'thing waits' : 'things wait'}`] : ['Done', 'Nothing to do'];
   }
 }
@@ -38,12 +43,16 @@ function buttons(a) {
   return (a.state === 'nothing to do' || ['hours', 'offline'].includes(a.why) ? one('Run now', 'run') : '') + pause;
 }
 export function topHtml(a, now) {
-  const [pic, text, kind = ''] = stateLine(a, now);
-  return `${mod(a.tool, 32, a.state !== 'working')}<div class="g"><h3 tabindex="-1">${esc(a.name)}</h3><p class="ag-now ${kind}">${icon(pic)}<span>${esc(text)}</span></p><p class="s">${esc(a.job)}</p>${a.state === 'off' || a.code ? '' : `<p class="s n">${a.runs} of ${a.most} ${a.most === 1 ? 'run' : 'runs'} today</p>`}`
+  const [pic, text, kind = ''] = stateLine(a, now), s = a.shift, used = !inShifts(a) ? `${a.runs} of ${a.most} ${runs(a.most)} today` : s && `${s.brand} until ${time(s.end)}. ${s.used} of ${s.of} ${runs(s.of)} in this shift`;
+  return `${mod(a.tool, 32, a.state !== 'working')}<div class="g"><h3 tabindex="-1">${esc(a.name)}</h3><p class="ag-now ${kind}">${icon(pic)}<span>${esc(text)}</span></p><p class="s">${esc(a.job)}</p>${a.state === 'off' || a.code || !used ? '' : `<p class="s n">${esc(used)}</p>`}`
     + `${a.state === 'working' && !a.code ? '<p class="s">Stop ends this run, and what it held waits until tomorrow. Other waiting work may still start. Pause holds everything.</p>' : ''}<div class="fl">${buttons(a)}</div></div><label class="tog"><input type="checkbox" role="switch" data-a="switch" data-v="${esc(a.tool)}" aria-label="${esc(`${a.name}'s agent`)}"${a.state === 'off' ? '' : ' checked'}></label>`;
 }
 const MODELS = [['sonnet', 'Sonnet, uses less of your plan'], ['opus', 'Opus, thinks longer and uses more']];
-export const formHtml = (a) => `<form novalidate data-form="${esc(a.tool)}">${field({ id: `runs-${a.tool}`, label: 'Runs a day', type: 'number', value: a.most, help: 'From 1 to 30. One run does a few things and uses a part of your Claude plan.', more: 'min="1" max="30" step="1" inputmode="numeric"' })}${field({ id: `model-${a.tool}`, label: 'Claude model', value: a.model, options: MODELS })}${field({ id: `rules-${a.tool}`, label: 'Extra rules', type: 'textarea', value: a.rules, help: 'In your own words, such as "Be short". They are added to the rules of the tool. Phone numbers and email addresses are taken out.', more: 'maxlength="2000" rows="4"' })}<button type="submit" class="btn">Save</button></form>`;
+export function formHtml(a) {
+  const all = !inShifts(a);
+  return `<form novalidate data-form="${esc(a.tool)}">${all ? field({ id: `runs-${a.tool}`, label: 'Runs a day', type: 'number', value: a.most, help: 'From 1 to 30. One run does a few things and uses a part of your Claude plan.', more: 'min="1" max="30" step="1" inputmode="numeric"' }) : ''}${field({ id: `model-${a.tool}`, label: 'Claude model', value: a.model, options: MODELS })}`
+    + `${all ? field({ id: `rules-${a.tool}`, label: 'Extra rules', type: 'textarea', value: a.rules, help: 'In your own words, such as "Be short". They are added to the rules of the tool. Phone numbers and email addresses are taken out.', more: 'maxlength="2000" rows="4"' }) : ''}<button type="submit" class="btn">Save</button></form>${all ? '' : `<p><a class="lnk" href="/settings/${esc(a.tool)}">Days, hours and runs<span class="sr">: ${esc(a.name)}</span></a></p>`}`;
+}
 export const agentHtml = (a, now) => `<section class="ag" style="${own(a.tool)}"><div class="ag-top" data-top="${esc(a.tool)}">${topHtml(a, now)}</div>${a.found ? `<details class="ag-see"><summary>What it found, and what people did</summary><div data-found="${esc(a.tool)}"></div></details>` : ''}${a.code ? '' : `<details><summary>How it works<span class="sr">: ${esc(a.name)}</span></summary>${formHtml(a)}</details>`}</section>`;
 export const mayPause = (agents) => agents.some(a => !['off', 'paused'].includes(a.state));
 const INTRO = 'They start by themselves when there is work. They write, and never call, send or approve. Pause holds an agent until you resume it.';
@@ -124,9 +133,10 @@ export async function show(box, ctx) {
   };
   box.onsubmit = async (e) => {
     e.preventDefault(); const form = e.target, tool = form.dataset.form, go = form.querySelector('[type=submit]'), at = (x) => form.querySelector(`[id="${x}-${tool}"]`); if (go.disabled) return;
-    const runs = Number(at('runs').value), ok = Number.isInteger(runs) && runs >= 1 && runs <= 30; fieldError(form, `rules-${tool}`, ''); fieldError(form, `runs-${tool}`, ok ? '' : 'Write a whole number from 1 to 30.'); if (!ok) return;
-    go.disabled = true; const r = await ctx.api(`agents/${tool}/settings`, { runs, model: at('model').value, rules: at('rules').value }); go.disabled = false; if (document.activeElement === document.body) go.focus();
-    if (r.error) return fieldError(form, `rules-${tool}`, r.error); toast(r.said); await look(); const a = data.agents.find(x => x.tool === tool); if (a && at('rules')) at('rules').value = a.rules; // without what was taken out
+    const all = !!at('runs'), why = `${all ? 'rules' : 'model'}-${tool}`, d = { model: at('model').value }; fieldError(form, why, ''); // an agent that works in shifts has only the model here
+    if (all) { const n = Number(at('runs').value), ok = Number.isInteger(n) && n >= 1 && n <= 30; fieldError(form, `runs-${tool}`, ok ? '' : 'Write a whole number from 1 to 30.'); if (!ok) return; Object.assign(d, { runs: n, rules: at('rules').value }); }
+    go.disabled = true; const r = await ctx.api(`agents/${tool}/settings`, d); go.disabled = false; if (document.activeElement === document.body) go.focus();
+    if (r.error) return fieldError(form, why, r.error); toast(r.said); await look(); const a = data.agents.find(x => x.tool === tool); if (a && at('rules')) at('rules').value = a.rules; // without what was taken out
   };
   box.addEventListener('toggle', async (e) => {
     const d = e.target, id = d.dataset?.run; if (!id || !d.open) return; const r = await ctx.api(`agents/runs/${Number(id)}`), at = d.querySelector('[data-what]'); at.innerHTML = r.error ? `<p class="s">${esc(r.error)}</p>` : oneHtml(r);
