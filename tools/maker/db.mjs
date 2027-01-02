@@ -18,7 +18,7 @@ export const changes = [{ n: 1, name: 'samples', up(db) {
     ${refuse('never', `NEW.state<>OLD.state AND (NEW.state='approved' OR (NEW.state='sent' AND NEW.how IS NOT 'email')) AND EXISTS (SELECT 1 FROM customers WHERE id=NEW.customer_id AND never_at IS NOT NULL)`, 'this customer is on the never contact list')}`); // an email that left before they said no is still written down
   refuseBlocked(db, 'samples');
 } }, { n: 2, name: 'who wrote it', up(db) {
-  // agent, agent_run: who wrote the words that stand there now. Empty in older rows: nobody knows. version: one higher each time Claude wrote, or a person put the earlier words back
+  // agent, agent_run: who wrote the words that stand there now. Empty in older rows: nobody knows. version: one higher each time Claude or a person wrote, or a person put the earlier words back
   // touched_at: when a person first changed, approved or commented on what an agent wrote. back_why: what the checker found wrong, until it is written again. written_json: see written.mjs
   addColumns(db, 'samples', [['agent', 'TEXT'], ['agent_run', 'INTEGER'], ['touched_at', 'INTEGER'], ['back_why', 'TEXT'], ['version', 'INTEGER NOT NULL DEFAULT 0'], ['written_json', 'TEXT']]);
 } }];

@@ -35,9 +35,9 @@ const begun = (b, q, c) => q.begun_at || q.look_first || q.discount || q.own_wor
 const filled = (b, ids, brandId) => b.db.prepare(`SELECT * FROM quotes q WHERE brand_id=? AND state IN ('draft','asking','approved','issued','sent') AND customer_id IN (SELECT value FROM json_each(?)) AND (chosen_json IS NOT NULL OR EXISTS (SELECT 1 FROM quote_lines WHERE quote_id=q.id))`).all(brandId, JSON.stringify(ids))
   .some(q => { if (parted(q, b.customers.get(q.customer_id, TEAM))) return false; if (q.state === 'sent') return !ranOut(q.valid_until, b.now()); const s = b.next.get(q.action_id, TEAM); return !!s && (!s.doneAt || s.how === 'joined'); });
 // The words of a text, with its numbers as numbers: "10k", "ten" and "10" too. "pages" and "page" are one word
-const wordsOf = (s) => s.normalize('NFC').toLowerCase().replaceAll('#', ' ').replace(WORTH, m => ` #${worths(m)[0]} `).split(/[^\p{L}\p{M}\p{N}#.]+/u).map(w => w.replace(/\.+$/, '')).filter(Boolean).map(w => { if (w.startsWith('#')) return Number(w.slice(1)); const [n] = numbers(w); return Number.isFinite(n) ? n : w.replace(/(?<=\p{L}{2})s$/u, ''); });
+export const wordsOf = (s) => s.normalize('NFC').toLowerCase().replaceAll('#', ' ').replace(WORTH, m => ` #${worths(m)[0]} `).split(/[^\p{L}\p{M}\p{N}#.]+/u).map(w => w.replace(/\.+$/, '')).filter(Boolean).map(w => { if (w.startsWith('#')) return Number(w.slice(1)); const [n] = numbers(w); return Number.isFinite(n) ? n : w.replace(/(?<=\p{L}{2})s$/u, ''); });
 // Each number with the word it counts: 10 and 15 are pages in "10 to 15 pages"
-const BETWEEN = /^(to|or|and|ते|से|या|किंवा|और|आणि)$/u, counted = (words) => words.flatMap((n, i) => (typeof n === 'number' ? [{ n, of: words.slice(i + 1).find(w => typeof w === 'string' && !BETWEEN.test(w)) ?? '' }] : []));
+const BETWEEN = /^(to|or|and|ते|से|या|किंवा|और|आणि)$/u; export const counted = (words) => words.flatMap((n, i) => (typeof n === 'number' ? [{ n, of: words.slice(i + 1).find(w => typeof w === 'string' && !BETWEEN.test(w)) ?? '' }] : []));
 // The price list as Claude gets it. Two items whose names differ only in their numbers, or in a comma or an "s", are told apart by their numbers alone
 function shelf(b, brandId) {
   const list = pricesOf(b, brandId), all = list.map((p, i) => {
@@ -84,7 +84,7 @@ const DOZEN = /^(doz|डझन|दर्जन|pairs?|जोडी|couple|amount
 const END = '(?<!(?<!\\p{L})(?:max|min|approx|nos?))[.!?।]', BEFORE = new RegExp(`${END}\\s`, 'iu'), AFTER = new RegExp(`${END}(?:\\s|$)`, 'iu');
 const sentences = (because, texts) => texts.flatMap(t => places(because, t).map(({ index: from }) => { const to = from + because.length, end = t.slice(to).search(AFTER); return t.slice(0, from).split(BEFORE).at(-1) + t.slice(from, end < 0 ? t.length : to + end); }));
 // Only when it is the one number there, besides those of the item's own name: "a website with 5 pages" is not five websites
-const SMALL = /^(for|with|in|on|at|of|and|or|the|a|an|to|per|by|from|new|your|our|की|का|के|ची|चा|चे|व|में|मध्ये|साठी)$/u; // they count nothing, also when they stand in a name
+export const SMALL = /^(for|with|in|on|at|of|and|or|the|a|an|to|per|by|from|new|your|our|की|का|के|ची|चा|चे|व|में|मध्ये|साठी)$/u; // they count nothing, also when they stand in a name
 function says(because, name, qty) { const left = numbers(because); for (const n of numbers(name)) { const i = left.indexOf(n); if (i >= 0) left.splice(i, 1); } return left.length === 1 && left[0] === qty; }
 
 function choose(b, x, { items, missing = [] }) {

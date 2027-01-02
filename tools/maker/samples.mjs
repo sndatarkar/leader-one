@@ -11,7 +11,7 @@ import { page } from './looks/looks.mjs';
 import { ASK, BODY, FIELDS, fillIn, HEADING, kindLine, LANGUAGES, LIMITS, lookFor, LOOKS, ratingLine, SERVICES, SUBJECT } from './rules.mjs';
 import { before, byClaude, decide, decisionOf, draftOf, earlier, fieldsOf, same, TOOL } from './written.mjs';
 
-const GONE = { error: "Can't find that sample." }, LEFT = { error: 'Too late. This sample has already left.' }, NEVER = { error: 'This customer is on the Never contact list.' };
+const CHANGED = { error: 'This was changed meanwhile. Look at it again first.' }, GONE = { error: "Can't find that sample." }, LEFT = { error: 'Too late. This sample has already left.' }, NEVER = { error: 'This customer is on the Never contact list.' };
 export const TEAM = { id: -1, role: 'gtm_engineer', active: 1 }; // the whole team sees a sample, so it rests only on what all of them may see
 const SIZES = { laptop: { width: 1440, height: 900 }, phone: { width: 390, height: 844, scale: 2 } }, DAY = 86_400_000;
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex'), rowOf = (b, id) => b.db.prepare('SELECT * FROM samples WHERE id=?').get(Number(id) || 0);
@@ -156,15 +156,17 @@ function put(b, s, x) {
 }
 // Any change clears the approval. One that waits to leave is taken back first
 // x.version: of the words that the person had in front of them. So words typed into an old text never go over a new one
-const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' }, NEWER = { error: 'These words were written again meanwhile. Choose which ones you want.', newer: true }, busy = (b, s) => b.agents.comments(TOOL, draftOf(s))[0]?.state === 'working';
+const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' }, NEWER = { error: 'These words were changed meanwhile. Choose which ones you want.', newer: true }, busy = (b, s) => b.agents.comments(TOOL, draftOf(s))[0]?.state === 'working';
 // A person has worked on what an agent wrote: from now on it never goes back to the agent by itself
 const touch = (b, s) => { if (s.agent) b.db.prepare('UPDATE samples SET touched_at=COALESCE(touched_at,?), back_why=NULL WHERE id=?').run(b.now(), s.id); };
-export function save(b, id, x, user) {
+// A person's words raise it too, so the second of two people chooses as well
+export const save = (b, ...a) => b.together(() => saveIn(b, ...a)); // read and written in one lock, so nobody comes in between
+function saveIn(b, id, x, user) {
   const s = mine(b, id, user); if (!s) return GONE; const at = whereIs(b, s); if (at.state === 'skipped') return { error: 'This sample was skipped.' }; if (!['draft', 'approved', 'waiting'].includes(at.state)) return LEFT;
   if (b.next.get(s.action_id, user)?.doneAt) return { error: 'This job was closed meanwhile. Say whether you sent the pictures, or skip it.' }; if (busy(b, s)) return BUSY; if (x.version != null && x.version !== s.version) return NEWER;
   const w = changedWords(s, x, 'person', () => `Typed by ${user.name ?? 'a person'}, ${day(b.now())}`); if (w.error) return w;
   if (at.out) { const r = b.email.takeBack(at.out.id); if (r.error) return LEFT; }
-  put(b, s, w); touch(b, s); return show(b, rowOf(b, s.id), user);
+  const n = put(b, s, w); if (['words_json', 'subject', 'body'].some(k => n[k] !== s[k])) mark(b, s.id, { version: s.version + 1 }); touch(b, s); return show(b, rowOf(b, s.id), user);
 }
 const OWN = ['heading', 'line', 'services', 'subject', 'body'], mark = (b, id, d) => b.db.prepare(`UPDATE samples SET ${Object.keys(d).map(k => `${k}=?`)} WHERE id=?`).run(...Object.values(d), id);
 // What Claude wrote. Never over a person's words, and never over a yes
@@ -210,9 +212,12 @@ export function approve(b, id, { made, contactId, byHand, subject, body }, user)
   }
   if (!s.made_from || made !== s.made_from || hash(pageOf(b, s)) !== made) return { error: 'Something was changed since these pictures were made. Look at the new ones first.' };
   if (!byHand && (subject !== s.subject || body !== s.body)) return { error: 'The email was changed since. Read it again first.' };
-  const files = JSON.parse(s.files_json); if (Object.keys(SIZES).some(k => !fileOf(b, s, k))) return { error: 'A picture is missing. Load this page again.' }; let sent; touch(b, s); // also after Undo: a person has read it
+  const files = JSON.parse(s.files_json); if (Object.keys(SIZES).some(k => !fileOf(b, s, k))) return { error: 'A picture is missing. Load this page again.' }; let sent;
+  // Still what the person looked at. Asked inside the lock: the agent, or the app in Claude, may have been quicker
+  const still = () => { const n = rowOf(b, s.id); return !!n && ['state', 'version', 'look', 'words_json', 'subject', 'body', 'made_from', 'files_json', 'email_id'].every(k => n[k] === s[k]); };
+  if (!b.together(() => still() && (touch(b, s), true))) return CHANGED; // also after Undo: a person has read it
   return undoable(b, user, s.id, () => {
-    if (!byHand) { sent = b.email.queue({ tool: 'maker', ref: `sample-${s.id}`, customerId: s.customer_id, contactId, brandId: s.brand_id, subject: s.subject, body: s.body, files: Object.keys(SIZES).map(k => ({ name: files[k].name, as: `Sample, ${k}.png` })), approvedBy: user }); if (sent.error) return sent; }
+    if (!still()) return CHANGED; if (!byHand) { sent = b.email.queue({ tool: 'maker', ref: `sample-${s.id}`, customerId: s.customer_id, contactId, brandId: s.brand_id, subject: s.subject, body: s.body, files: Object.keys(SIZES).map(k => ({ name: files[k].name, as: `Sample, ${k}.png` })), approvedBy: user }); if (sent.error) return sent; }
     b.db.prepare(`UPDATE samples SET state='approved', approved_by=?, approved_at=?, approved_for=made_from, email_id=?, how=? WHERE id=?`).run(user.id, b.now(), sent?.id ?? null, byHand ? 'by hand' : 'email', s.id);
     if (byHand) b.log({ userId: user.id, action: 'approved', detail: { list: 'samples', sample: s.id } }); // the email writes its own line
     const d = decide(b, decisionOf(b, s), { result: 'approved' }, user); if (d.error) return d;

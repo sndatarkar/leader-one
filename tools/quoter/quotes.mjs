@@ -12,6 +12,7 @@ import { amounts, ASK, asText, dayStart, fillIn, gstWrong, LANGUAGES, LIMITS, lo
 import { byClaude, decide, earlier, ofFill, ofMail, TOOL } from './written.mjs';
 
 const GONE = { error: "Can't find that quote." }, NEVER = { error: 'This customer is on the Never contact list.' }, LATE = { error: 'Too late to undo. This was changed again since.' }, NUMBERED = { error: 'This quote has its number, so it can\'t change. Make a new version.' };
+const CHANGED = { error: 'This was changed meanwhile. Read it again first.' };
 export const TEAM = { id: -1, role: 'gtm_engineer', active: 1 }; // the whole team sees a quote, so it rests only on what all of them may see
 const DAY = 86_400_000, no = (error, box) => ({ error, ...(box && { box }) }), hash = (s) => crypto.createHash('sha256').update(s).digest('hex');
 export const rowOf = (b, id) => b.db.prepare('SELECT * FROM quotes WHERE id=?').get(Number(id) || 0) ?? null;
@@ -126,7 +127,8 @@ const CLEAR = { state: 'draft', approved_by: null, approved_at: null, approved_f
 const lineOf = (v, max) => tidy(v, max + 1);
 export const addressWrong = (address) => (lineOf(address, LIMITS.address).length > LIMITS.address ? `Use at most ${LIMITS.address} letters for the address.` : null);
 // chosen: what the agent chose and why. Without it a person saves: from then on the quote is theirs, and the agent's words go
-export function save(b, id, { items, discount, state, gstin, address, subject, body }, user, chosen = null) {
+export const save = (b, ...a) => b.together(() => saveIn(b, ...a)); // read and written in one lock, so nobody comes in between
+function saveIn(b, id, { items, discount, state, gstin, address, subject, body }, user, chosen = null) {
   let q = mine(b, id, user); if (!q) return GONE; if (!isDraft(q) && q.state !== 'approved') return q.state === 'skipped' ? { error: 'This quote was skipped.' } : NUMBERED; const step = b.next.get(q.action_id, user); if (step?.doneAt) return { error: 'This job was closed meanwhile.' };
   const owner = user.role === 'owner', prices = pricesOf(b, q.brand_id), old = linesOf(b, q.id), had = old.find(l => !l.price_id), rows = [];
   if (chosen && (q.state !== 'draft' || q.begun_at || q.chosen_json || old.length)) return { error: 'Somebody began this quote already.' };
@@ -166,13 +168,15 @@ function undoable(b, user, customerId, work, back = () => null) {
 // ---------- the yes ----------
 export function ask(b, id, { seen }, user) {
   let q = mine(b, id, user); if (!q) return GONE; if (q.state !== 'draft') return { error: q.state === 'asking' ? 'The owner was asked already.' : 'This quote was approved already.' }; q = sync(b, q); const wrong = unready(b, q); if (wrong) return wrong; if (seen !== q.print) return { error: 'Something was changed since. Read the quote again first.' };
-  return undoable(b, user, q.customer_id, () => { set(b, 'quotes', q.id, { state: 'asking', asked_by: user.id }); return { said: 'The owner sees it in Today' }; });
+  return undoable(b, user, q.customer_id, () => { if (!still(b, q)) return CHANGED; set(b, 'quotes', q.id, { state: 'asking', asked_by: user.id }); return { said: 'The owner sees it in Today' }; });
 }
+// The quote is still what was looked at. Asked inside the lock: the agent, or the app in Claude, may have been quicker
+const still = (b, q) => { const n = rowOf(b, q.id); return !!n && n.state === q.state && n.print === q.print; };
 // seen: exactly the quote the owner looked at
 export function approve(b, id, { seen }, user) {
   let q = mine(b, id, user); if (!q) return GONE; if (!isDraft(q)) return { error: q.state === 'skipped' ? 'This quote was skipped.' : 'This quote was approved already.' }; const c = b.customers.get(q.customer_id, user); if (c.never) return NEVER; const step = b.next.get(q.action_id, user); if (!step || step.doneAt) return { error: 'This was already done.' };
   q = sync(b, q); const wrong = unready(b, q); if (wrong) return wrong; if (seen !== q.print) return { error: 'Something was changed since: a price, their details or the day. Read the quote again first.' };
-  return undoable(b, user, q.customer_id, () => { set(b, 'quotes', q.id, { state: 'approved', approved_by: user.id, approved_at: b.now(), approved_for: q.print, look_first: 0 }); b.log({ userId: user.id, action: 'approved', detail: { list: 'quotes', quote: q.id } }); const d = decide(b, ofFill(b, q, itemsText(b, q.id)), { result: 'approved' }, user); return d.error ? d : { said: 'Approved. Now make it in Papertrail' }; });
+  return undoable(b, user, q.customer_id, () => { if (!still(b, q)) return CHANGED; set(b, 'quotes', q.id, { state: 'approved', approved_by: user.id, approved_at: b.now(), approved_for: q.print, look_first: 0 }); b.log({ userId: user.id, action: 'approved', detail: { list: 'quotes', quote: q.id } }); const d = decide(b, ofFill(b, q, itemsText(b, q.id)), { result: 'approved' }, user); return d.error ? d : { said: 'Approved. Now make it in Papertrail' }; });
 }
 function keepPdf(b, given) {
   const file = Buffer.from(String(given).replace(/^data:application\/pdf;base64,/, ''), 'base64'); if (file.subarray(0, 5).toString('latin1') !== '%PDF-') return no('Choose the PDF from Papertrail.', 'pdf'); if (file.length > 10 * 1024 * 1024) return no('This PDF is larger than 10 MB.', 'pdf');
@@ -188,6 +192,7 @@ export function numberIt(b, id, { seen, number, totalPaise, pdf: given, byHand, 
   if (!n || n.length > LIMITS.number) return no('Type the number that Papertrail gave.', 'number'); const wrong = totalWrong(totalPaise, sums(linesOf(b, q.id), q.discount).netPaise); if (wrong) return no(wrong, 'total'); if (!given && !byHand) return no('Choose the PDF from Papertrail.', 'pdf');
   const kept = given ? keepPdf(b, given) : null; if (kept?.error) return kept; let sent;
   const done = undoable(b, user, q.customer_id, () => {
+    if (!still(b, q)) return CHANGED;
     set(b, 'quotes', q.id, { state: 'issued', number: n, total_paise: totalPaise, how: 'by hand', file: kept && JSON.stringify({ name: kept.name, as: `Quote ${n}.pdf`.replace(/[\\/]/g, '-'), sha: kept.sha }) }); if (byHand) return gone(b, rowOf(b, q.id), user);
     sent = leave(b, rowOf(b, q.id), contactId, user); if (sent.error) return sent; set(b, 'quotes', q.id, { email_id: sent.id }); return { said: 'It leaves soon' };
   }, () => (sent ? b.email.takeBack(sent.id) : null));
@@ -247,12 +252,14 @@ export function mailFor(b, q) {
 // What Claude may know about a quote: what is in it, and how often we asked. No price
 export const textsOf = (b, q) => ({ items: linesOf(b, q.id).map(l => l.name), asked: b.db.prepare(`SELECT COUNT(*) n FROM quote_mails WHERE quote_id=? AND state='sent'`).get(q.id).n });
 const mailWords = ({ subject, body }) => { const head = lineOf(subject, LIMITS.subject), text = String(body ?? '').replace(/\r\n?/g, '\n').trim(); return !head || head.length > LIMITS.subject ? no(`Write a subject of at most ${LIMITS.subject} letters.`, 'subject') : !text || text.length > LIMITS.body ? no(`Write an email of at most ${LIMITS.body} letters.`, 'body') : { subject: head, body: text }; };
-const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' }, NEWER = { error: 'This email was written again meanwhile. Choose which text you want.', newer: true };
+const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' }, NEWER = { error: 'This email was changed meanwhile. Choose which text you want.', newer: true };
 const busy = (b, m) => b.agents.comments(TOOL, `m${m.id}`)[0]?.state === 'working';
 // version: of the text that the person had in front of them. So words typed into an old text never go over a new one
-export function saveMail(b, id, { version, ...x }, user) {
+// A person's words raise it too, so the second of two people chooses as well
+export const saveMail = (b, ...a) => b.together(() => saveMailIn(b, ...a));
+function saveMailIn(b, id, { version, ...x }, user) {
   const q = mine(b, id, user); if (!q) return GONE; const m = mailFor(b, q); if (!m) return { error: 'There is no email to write for this quote.' }; if (mailState(b, m.email_id).state) return { error: 'This email is on its way already.' }; if (busy(b, m)) return BUSY; if (version != null && version !== m.version) return NEWER; const w = mailWords(x); if (w.error) return w;
-  if (w.subject !== m.subject || w.body !== m.body) set(b, 'quote_mails', m.id, { ...w, by: 'person', state: 'draft', approved_by: null, approved_at: null, email_id: null, ...touch(b, m) }); return { ...show(b, id, user), ok: true, said: 'Saved' };
+  if (w.subject !== m.subject || w.body !== m.body) set(b, 'quote_mails', m.id, { ...w, by: 'person', version: m.version + 1, state: 'draft', approved_by: null, approved_at: null, email_id: null, ...touch(b, m) }); return { ...show(b, id, user), ok: true, said: 'Saved' };
 }
 // A person has worked on what an agent wrote: from now on it never goes back to the agent by itself
 const touch = (b, m) => (m.agent ? { touched_at: m.touched_at ?? b.now(), back_why: null } : {});
@@ -269,9 +276,10 @@ export function openMail(b, id) {
 }
 export function approveMail(b, id, { subject, body, contactId }, user) {
   const q = mine(b, id, user), m = q && lastMail(b, q); if (!q) return GONE; if (whereIs(b, q).state !== 'sent' || !m || m.state === 'sent' || mailState(b, m.email_id).state) return { error: 'This email is on its way, or the quote was answered.' }; if (busy(b, m)) return BUSY; if (subject !== m.subject || body !== m.body) return { error: 'The email was changed since. Read it again first.' };
-  const first = q.email_id ? b.email.read(q.email_id) : null, mark = touch(b, m); let sent; if (Object.keys(mark).length) set(b, 'quote_mails', m.id, mark); // also after Undo: a person has read it
+  const first = q.email_id ? b.email.read(q.email_id) : null, mark = touch(b, m), same = () => { const n = lastMail(b, q); return !!n && ['id', 'state', 'version', 'subject', 'body', 'email_id'].every(k => n[k] === m[k]) && rowOf(b, q.id)?.state === 'sent'; }; let sent;
+  if (!b.together(() => same() && (Object.keys(mark).length && set(b, 'quote_mails', m.id, mark), true))) return CHANGED; // also after Undo: a person has read it
   return undoable(b, user, q.customer_id, () => {
-    sent = b.email.queue({ tool: 'quoter', ref: `quote-mail-${m.id}`, customerId: q.customer_id, contactId, brandId: q.brand_id, subject: m.subject, body: m.body, inReplyTo: first?.message_id ?? null, approvedBy: user }); if (sent.error) return sent;
+    if (!same()) return CHANGED; sent = b.email.queue({ tool: 'quoter', ref: `quote-mail-${m.id}`, customerId: q.customer_id, contactId, brandId: q.brand_id, subject: m.subject, body: m.body, inReplyTo: first?.message_id ?? null, approvedBy: user }); if (sent.error) return sent;
     set(b, 'quote_mails', m.id, { state: 'approved', approved_by: user.id, approved_at: b.now(), email_id: sent.id }); set(b, 'quotes', q.id, { look_first: 0 }); const d = decide(b, ofMail(b, q, m), { result: 'approved' }, user); return d.error ? d : { said: 'Approved. It leaves soon' };
   }, () => b.email.takeBack(sent.id));
 }

@@ -1,7 +1,7 @@
 // What the Claude app may do in Quoter: write the email that asks about a quote, and choose the items of one nobody began (fill.mjs). It never sees a price, a phone number or an address,
 // can't change a quote a person began, approve or send. A person approves every email. Quoter's agent uses the same actions (agent.mjs).
-import { countWords, inScript, LINK, madeUpNumber, pushy } from '../../base/words.mjs';
-import { fillTools } from './fill.mjs';
+import { countWords, inScript, LINK, madeUpNumber, plain, pushy } from '../../base/words.mjs';
+import { counted, fillTools, SMALL, wordsOf } from './fill.mjs';
 import { noMoney, worths } from './money.mjs';
 import { langOf, nextMail, notOurs, pricey, rowOf, TEAM, textsOf, writeMail } from './quotes.mjs';
 import { dayStart, LIMITS, longDay, PRICE } from './rules.mjs';
@@ -47,12 +47,27 @@ export function askWork(b, find) {
   const isBack = (s) => mails.get(s.ref)?.back_why != null; return find([...steps.filter(isBack), ...steps.filter(s => !isBack(s))], (s) => look(b, s, { agent: true, only: () => true }, true)?.ref, (s) => { const m = mails.get(s.ref); return m && [m.version, m.state, m.by, m.back_why]; });
 }
 
+// ---------- the numbers in what an agent wrote ----------
+const MONTHS = ['jan(?:uary)?|जनवरी|जानेवारी', 'feb(?:ruary)?|फरवरी|फेब्रुवारी', 'mar(?:ch)?|मार्च', 'apr(?:il)?|अप्रैल|एप्रिल', 'may|मई|मे', 'june?|जून', 'july?|जुलाई|जुलै', 'aug(?:ust)?|अगस्त|ऑगस्ट', 'sept?(?:ember)?|सितंबर|सितम्बर|सप्टेंबर', 'oct(?:ober)?|अक्टूबर|अक्तूबर|ऑक्टोबर', 'nov(?:ember)?|नवंबर|नवम्बर|नोव्हेंबर', 'dec(?:ember)?|दिसंबर|दिसम्बर|डिसेंबर'].map(m => m.split('|').map(plain).join('|')), ANY_MONTH = `(${MONTHS.join('|')})(?![\\p{L}\\p{M}])`;
+const DAY = new RegExp(`(?<!\\p{N})(\\d{1,2})(?:st|nd|rd|th)? *(?:of )?${ANY_MONTH}(?:,? *(\\d{4}))?|(?<![\\p{L}\\p{M}])${ANY_MONTH} *(\\d{1,2})(?!\\d)(?:st|nd|rd|th)?(?:,? *(\\d{4}))?|(?<![\\p{N}./-])(\\d{1,2})([/.-])(0?[1-9]|1[0-2])(?:\\8(\\d{4}|\\d{2}))?(?![\\p{N}./-]*\\p{N})`, 'gu');
+const monthOf = (m) => MONTHS.findIndex(x => new RegExp(`^(?:${x})$`, 'u').test(m)) + 1;
+// Each day with its month as "4-1", with the year when it is there
+const daysIn = (t) => [...plain(t).matchAll(DAY)].map(([, d1, m1, y1, m2, d2, y2, d3, , m3, y3]) => ({ day: `${Number(d1 ?? d2 ?? d3)}-${m3 ? Number(m3) : monthOf(m1 ?? m2)}`, year: y1 ?? y2 ?? (y3 && y3.padStart(4, '20')) }));
+const SPAN = /^(day|hour|minute|week|month|year|दिन|दिनों|दिवस|दिवसांत|दिवसात|घंटे|घंटों|तास|तासांत|मिनट|मिनिट|मिनिटे|हफ्ते|आठवडे|आठवड्यांत|महीने|महिने|साल|वर्षे)$/u;
+// A number may be right and still say something wrong, so each one stands only where it belongs: the day of the quote as a whole, and "5" beside what the item counts. What stood there before may stay
+function wrongCount(x, t, again) {
+  const ours = daysIn(longDay(x.q.valid_until))[0], had = new Set(again.flatMap(daysIn).map(d => `${d.day} ${d.year}`)); if (daysIn(t).some(d => !(d.day === ours.day && (!d.year || d.year === ours.year)) && !had.has(`${d.day} ${d.year}`))) return `The only day that may stand there is ${longDay(x.q.valid_until)}.`;
+  const rest = plain(t).replace(DAY, ' '), stood = counted(again.flatMap(s => [...wordsOf(s), '.'])), items = x.shown.items.map(wordsOf), own = items.flatMap(counted), names = new Set(items.flat().filter(w => typeof w === 'string' && !SMALL.test(w))), is = (list, c) => list.some(o => o.n === c.n && o.of === c.of);
+  if (counted(wordsOf(rest)).some(c => c.n !== 1 && !is(stood, c) && !is(own, c) && (names.has(c.of) || SPAN.test(c.of)))) return 'A number in it counts something else than in "items". Copy it as it stands there, or leave it out.';
+  return madeUpNumber(rest, [...x.shown.items, String(x.shown.asked_before), ...again]) ? 'A number in it was not given to you. Leave it out.' : null;
+}
 // What is wrong with words Claude wrote, or null. x: { c, q, name, lang, shown }. inRun: the reason is kept with the run, so it never repeats what Claude wrote: that may hold a name. again: the words until now, when a person asked for others. Then it may be longer, and the numbers in them may stay
 export function wrongWords(b, x, v, { inRun = false, again = null } = {}) {
   const hide = hider(b); if (typeof v !== 'string' || !v.trim()) return 'Write the email as text.'; const t = v.replaceAll(x.name, ' '), words = countWords(v); if (words > LIMITS.words && !again) return `It has ${words} words. Use at most ${LIMITS.words}.`;
   if (hide(v) !== v) return 'Leave out phone numbers and email addresses.'; if (LINK.test(t)) return 'Leave out links.'; if (/[[\]{}<>]/.test(t)) return 'Leave out brackets.'; if (!inScript(t, x.lang)) return x.lang === 'en' ? 'Write it in English.' : `Write it in ${LANGUAGE[x.lang]}, in Devanagari.`;
   const price = t.match(PRICE), bad = price?.[0] ?? pushy(t); if (bad) return `Take out "${bad.trim()}".`; if (inRun && pricey(b, x.q, x.c, v)) return 'Leave out the amount. Only a person writes a price.';
-  const number = madeUpNumber(t, [...x.shown.items, x.shown.valid_until, x.shown.note, String(x.shown.asked_before), ...(again ?? [])]); return number ? `${inRun ? 'A number in it' : `"${number}"`} was not given to you. Leave it out.` : null;
+  if (inRun) return wrongCount(x, t, again ?? []); // the numbers of the note are for a person, not for the customer
+  const number = madeUpNumber(t, [...x.shown.items, x.shown.valid_until, x.shown.note, String(x.shown.asked_before)]); return number ? `"${number}" was not given to you. Leave it out.` : null;
 }
 export function quoterTools(b) {
   const mine = (task) => quotesToAsk(b, { agent: !!task?.refs, only: (ref) => isMine(task, ref) });

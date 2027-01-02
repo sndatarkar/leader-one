@@ -455,7 +455,7 @@ export async function work(el, job, ctx) {
       if (r.newer) { await renew(); return r.error; }
       if (!r.ok) { st.error = r.error; st.box = r.box && 'mail-' + r.box; if (el.isConnected) paint(); return r.error; }
       const was = shape();
-      if (JSON.stringify(st.mail) === typed) { delete st.mail; delete st.mailBase; }
+      if (JSON.stringify(st.mail) === typed) { delete st.mail; delete st.mailBase; } else st.mailBase = r.mail?.version; // what they typed since goes on from their own save
       took(r, was);
       return '';
     });

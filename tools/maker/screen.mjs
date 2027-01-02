@@ -295,7 +295,7 @@ export async function work(el, job, ctx) {
   // saves a change and shows the sample as the app gives it back
   async function save(body) {
     const r = await ctx.api(url, body);
-    if (!r.error || r.id) { j = r; return ''; }
+    if (!r.error || r.id) { if (st.base === j.version) st.base = r.version; j = r; return ''; } // their own save is no other version
     if (r.newer) { await renew(); return r.error; }
     if (r.box) st.bad = { [r.box]: r.error }; // said beside that box
     return r.error;
