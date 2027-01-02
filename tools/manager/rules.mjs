@@ -111,7 +111,7 @@ export const AGENTS = {
 export const WRITERS = ['manager', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter'];
 
 // The state of an agent, as /api/base/agents gives it: [icon, one or two words, kind]. The whole sentence is in saysOf
-export const shortState = (a) => ({ working: ['Edit', 'Working', 'ok'], off: ['Close', 'Off', ''], 'needs you': ['Warning', 'Needs you', 'late'], paused: a.why === BY_HAND ? ['Lock', 'Paused', ''] : ['Warning', 'Paused', 'late'], 'restart needed': ['Warning', 'Restart needed', 'warn'], resting: ['Time', 'Resting', ''] }[a.state] ?? (a.waiting ? ['Time', 'Starts soon', ''] : ['Done', 'Ready', 'ok']));
+export const shortState = (a) => ({ working: ['Edit', 'Working', 'ok'], off: ['Close', 'Off', ''], 'needs you': ['Warning', 'Needs you', 'late'], paused: a.why === BY_HAND ? ['Lock', 'Paused', ''] : ['Warning', 'Paused', 'late'], 'restart needed': ['Warning', 'Restart needed', 'warn'], resting: ['Time', 'Resting', ''] }[a.state] ?? (a.line ? ['Time', 'Waits', ''] : a.waiting ? ['Time', 'Starts soon', ''] : ['Done', 'Ready', 'ok']));
 const BY_HAND = 'Paused by hand.';
 
 // ---------- proposals ----------

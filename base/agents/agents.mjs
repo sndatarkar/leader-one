@@ -169,7 +169,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     const r = b.together(() => { const done = work(); if (!done.error && done.log !== false) b.log({ userId: user.id, action, detail }); return done; });
     reap(); aside('permissions', () => review(b)); const { log: _, ...answer } = r; return answer;
   }
-  const shut = (user, tool) => (isOwner(user) && closedTo(b.db, user).includes(tool) ? CLOSED : null); // an owner who isn't named for this tool. Pause all and Stop for all still hold its agent
+  const shut = (user, tool) => { const t = isOwner(user) && find(tool); return t && !mayOpen(b.db, user, t) ? CLOSED : null; }; // an owner who isn't named for this tool. Pause all and Stop for all still hold its agent
   const ofAgent = (user, action, tool, work) => shut(user, tool) ?? change(user, action, { tool }, () => { const t = find(tool); if (!t) return NONE; addRow(t); return work(rowOf(t)); });
   const holdBack = `UPDATE agents SET paused_at=?, paused_why='${BY_HAND}' WHERE on_at IS NOT NULL AND (paused_at IS NULL OR ${NEEDED})`; // over "needs you" too, so Look again leaves it alone
 

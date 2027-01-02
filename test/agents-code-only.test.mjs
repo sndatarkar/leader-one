@@ -6,6 +6,7 @@ import { allTools, makeTools } from '../base/tools.mjs';
 import * as P from '../base/ui/parts.mjs';
 import { agentHtml, stateLine, topHtml } from '../base/ui/agents.mjs';
 import { agentHtml as roomHtml, stateWords } from '../tools/manager/screen.mjs';
+import { shortState } from '../tools/manager/rules.mjs';
 import { makeOffice } from './helpers/base.mjs';
 
 const { found } = await allTools(), HOUR = 3_600_000;
@@ -13,7 +14,7 @@ const office = (only = found) => { const w = makeOffice(), tools = makeTools({ O
 
 test('Leader: on without the question about Claude, and its own words in place of runs, in Settings and in the control room', () => {
   const w = office(); assert.equal(w.agents.turn('leader', { on: true }, w.owner).ok, true); assert.match(w.agents.turn('mailer', { on: true }, w.owner).error, /Claude account/); const a = w.of('leader'), now = w.clock.t, room = { permissions: [], decisions: {} };
-  assert.deepEqual([a.code, a.state], [true, 'nothing to do']); assert.match(stateLine(a, now)[1], /^No plan is in force/); assert.equal(stateWords(P, a, now), stateLine(a, now)[1]); assert.match(topHtml(a, now), /data-a="pause"/); for (const h of [topHtml(a, now), agentHtml(a, now), roomHtml(P, a, { room, runs: [], now })]) assert.doesNotMatch(h, /Run now|runs? today|Claude model|Nothing to do/);
+  assert.deepEqual([a.code, a.state], [true, 'nothing to do']); assert.match(stateLine(a, now)[1], /^No plan is in force/); assert.equal(stateWords(P, a, now), stateLine(a, now)[1]); assert.match(topHtml(a, now), /data-a="pause"/); for (const h of [topHtml(a, now), agentHtml(a, now), roomHtml(P, a, { room, runs: [], now })]) assert.doesNotMatch(h, /Run now|runs? today|Claude model|Nothing to do|last runs/); assert.equal(shortState(a)[1], 'Waits', 'not ready, when it says what is missing');
   const on = { ...a, state: 'working', line: 'Searching for the plan: Gym in Sadar.' }; for (const h of [topHtml(on, now), roomHtml(P, on, { room, runs: [], now })]) { assert.match(h, /Searching for the plan: Gym in Sadar\./); assert.doesNotMatch(h, /data-a="stop"|undefined/); } assert.equal(w.of('mailer').code, undefined);
   w.clock.t += 9 * HOUR; assert.deepEqual([w.of('leader').state, w.of('leader').why], ['resting', 'hours']); w.agents.pause('leader', w.owner); assert.equal(w.of('leader').state, 'paused'); assert.match(topHtml(w.of('leader'), now), /data-a="resume"/);
 });
