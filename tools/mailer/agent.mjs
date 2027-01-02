@@ -125,7 +125,7 @@ export function mailerAgent(b, claude) {
       wrong(draft, why) { const m = waiting(draft); if (m) b.db.prepare(`UPDATE messages SET back_why=? WHERE id=? AND status='draft' AND agent IS NOT NULL AND edited=0 AND touched_at IS NULL AND rewrites=0`).run(String(why).slice(0, 1000), m.id); },
     },
     results: (when) => results(b, when),
-    rewrite: { read: clean, save },
+    rewrite: { read: clean, save, asks: true },
     rehearse(id, ref) {
       const r = readRef(ref); if (r?.kind !== id) return null; const reply = r.id ? b.db.prepare('SELECT lead_key, from_email FROM replies WHERE id=?').get(r.id) : null, key = r.key ?? reply?.lead_key, find = findOf(b, key);
       if (!find || !reachable(b, null, key)(key, reply?.from_email ?? find.email, find)) return null; // they said no, or are gone

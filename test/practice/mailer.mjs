@@ -46,6 +46,10 @@ export function mailerWork(db) {
   const old = note({ key: again.key, why: 'Parents call to ask the same thing.', facts: { notes: [], original: before, by: { draft: again.id, agent: 'mailer', run: 1 } } });
   db.prepare(`UPDATE analyses SET facts_json=json_set(facts_json,'$.rewrite',json(?)) WHERE id=?`).run(JSON.stringify({ draft: again.id, before: old, edited: 0 }), again.analysis);
   comment(again, 'Make it shorter', { run_id: 3, done_at: now, done_how: 'written', before_json: JSON.stringify(before), after_print: printOf(again.words) });
+  // and what two agents ask: the writer about that comment, and the checker about a draft
+  const ask = (tool, ref, m, question) => put('agent_questions', { tool, ref, lead_key: m.key, question, run_id: 2, at: now });
+  const third = db.prepare(`SELECT id, ref, lead_key key, length(text) n FROM agent_comments WHERE done_at IS NULL AND tool='mailer'`).get(); ask('mailer', `comment:${third.id}:${third.n}`, third, 'Shall the email name another thing in place of the third point, or end after two?');
+  ask('checker', `mailer:m${again.id}:${printOf(again.words)}`, again, 'The email says that people ask the same questions in reviews. Did you see that yourself?');
   // on the way, and what went wrong
   email('Example Travel Desk', 'approved', { approved_at: now });
   email('Sample Catering', 'failed', { error: 'The mailbox of this business refused it.', attempts: 3 });
