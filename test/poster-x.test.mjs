@@ -6,7 +6,7 @@ import { makeWorld, upgrade } from './helpers/outreach.mjs';
 import { fakeX } from './helpers/fake-x.mjs';
 import { own, setPosts } from '../base/brands.mjs';
 import { BRAND } from '../tools/poster/db.mjs';
-import { money, saveMoney, spend } from '../tools/poster/budget.mjs';
+import { money, saveMoney, spend } from '../base/x.mjs';
 import { addDraft, approve, backToDraft, editPost, hold, markPosted, calendar, posted, saveResults, setTime } from '../tools/poster/posts.mjs';
 import { hasLink } from '../tools/poster/rules.mjs';
 import { makeX } from '../tools/poster/x.mjs';

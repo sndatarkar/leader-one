@@ -1,6 +1,6 @@
 // people.mjs — finds people on X by a word in their bio or the link on their profile, a few at a time, because X charges for each one.
 // X can search bios but not links. So links are found through posts of the last 7 days that share the address, and then checked on the profile.
-import { money, PRICE, spend } from './budget.mjs';
+import { money, PRICE, spend } from '../../base/x.mjs';
 
 const DAY = 86_400_000, EACH = 10, LOOKS = 6, QUIET = 14 * DAY;
 export const MOST = 2 * EACH * (PRICE.user + PRICE.read); // what one look can cost: a profile and one post for each
