@@ -84,6 +84,7 @@ const DOZEN = /^(doz|डझन|दर्जन|pairs?|जोडी|couple|amount
 const END = '(?<!(?<!\\p{L})(?:max|min|approx|nos?))[.!?।]', BEFORE = new RegExp(`${END}\\s`, 'iu'), AFTER = new RegExp(`${END}(?:\\s|$)`, 'iu');
 const sentences = (because, texts) => texts.flatMap(t => places(because, t).map(({ index: from }) => { const to = from + because.length, end = t.slice(to).search(AFTER); return t.slice(0, from).split(BEFORE).at(-1) + t.slice(from, end < 0 ? t.length : to + end); }));
 // Only when it is the one number there, besides those of the item's own name: "a website with 5 pages" is not five websites
+const SMALL = /^(for|with|in|on|at|of|and|or|the|a|an|to|per|by|from|new|your|our|की|का|के|ची|चा|चे|व|में|मध्ये|साठी)$/u; // they count nothing, also when they stand in a name
 function says(because, name, qty) { const left = numbers(because); for (const n of numbers(name)) { const i = left.indexOf(n); if (i >= 0) left.splice(i, 1); } return left.length === 1 && left[0] === qty; }
 
 function choose(b, x, { items, missing = [] }) {
@@ -97,8 +98,8 @@ function choose(b, x, { items, missing = [] }) {
     const here = counted(wordsOf(because)), around = sentences(because, texts), other = (of, unit) => unit && of !== unit && at.words.includes(of), exact = [...at.own].every(([n, unit]) => unit && here.some(h => h.n === n && h.of === unit));
     if (!at.tells.every(([n, unit]) => here.some(h => h.n === n && !other(h.of, unit)))) return no(': because must hold the number that tells it from an item with nearly the same name. Nobody said it? Then put what they want in missing.');
     if (around.some(t => { const there = counted(wordsOf(t)); return at.others.some(o => o.every(([n, unit]) => there.some(h => h.n === n && (exact ? h.of === unit : !other(h.of, unit))))); })) return no(': the same sentence holds the number of an item with nearly the same name, so nobody can tell which one they want. Put it in missing.');
-    // "10 pages" are not ten websites, and an unknown word may be "pages" too
-    const units = [...at.own.values()].filter(Boolean), sure = [because, ...around].every(t => says(t, at.p.name, i.qty)) && here.some(h => h.n === i.qty && !units.includes(h.of) && (!at.own.size || at.words.includes(h.of))); chosen.push({ ...at, qty: sure ? i.qty : 1, because, check: !sure });
+    // The word that is counted stands in the name of the item, and it is no unit of that name: "call at 5 about reels" and "reels for 3 shops" count no reels, and "10 pages" are not ten websites. Any other word: a person looks at the number
+    const units = [...at.own.values()].filter(Boolean), sure = [because, ...around].every(t => says(t, at.p.name, i.qty)) && here.some(h => h.n === i.qty && !units.includes(h.of) && !SMALL.test(h.of) && at.words.includes(h.of)); chosen.push({ ...at, qty: sure ? i.qty : 1, because, check: !sure });
   }
   for (const [n, m] of missing.entries()) {
     const t = typeof m === 'string' ? line(m) : '', no = (what) => ({ error: `missing ${n + 1}: ${what}` }); if (!/\p{L}/u.test(t) || t.length > MISSING.letters) return no(`say what it is, in 1 to ${MISSING.letters} letters.`); if (b.hidePeople(t) !== t) return no('leave out phone numbers and email addresses.');
