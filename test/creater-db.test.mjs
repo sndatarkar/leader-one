@@ -13,10 +13,10 @@ function studio() {
   const w = makeOffice(), { db } = w, run = (sql, ...a) => db.prepare(sql).run(...a), one = (sql, ...a) => { const r = db.prepare(sql).get(...a); return r && { ...r }; };
   for (const id of [1, 2]) {
     run('INSERT INTO creater_brands (brand_id,website,on_at) VALUES (?,?,1)', id, `https://${id === 1 ? 'one' : 'two'}.example`); run(`INSERT INTO creater_shifts (brand_id,start_at,end_at,opened_at,state) VALUES (?,1,2,1,'open')`, id);
-    run('INSERT INTO creater_pages (id,brand_id,url,first_at) VALUES (?,?,?,1)', id, id, 'https://one.example/a'); problem(id, id); run(`INSERT INTO creater_problem_pages (brand_id,problem_id,page_id,proof,new_text) VALUES (?,?,?,'x','Sample title')`, id, id, id);
+    run('INSERT INTO creater_pages (id,brand_id,url,found_in,state,first_at) VALUES (?,?,?,?,?,1)', id, id, 'https://one.example/a', 'sitemap', 'new'); problem(id, id); run(`INSERT INTO creater_problem_pages (brand_id,problem_id,page_id,proof,new_text) VALUES (?,?,?,'x','Sample title')`, id, id, id);
     run(`INSERT INTO creater_steps (brand_id,problem_id,at,what) VALUES (?,?,1,'Found')`, id, id);
   }
-  run(`INSERT INTO creater_pages (id,brand_id,url,first_at) VALUES (3,1,'https://one.example/b',1)`); problem(3, 1, 'todo');
+  run(`INSERT INTO creater_pages (id,brand_id,url,found_in,state,first_at) VALUES (3,1,'https://one.example/b','link','ok',1)`); problem(3, 1, 'todo');
   function problem(id, brandId, form = 'words', state = 'ready') { run(`INSERT INTO creater_problems (id,brand_id,kind,key,form,level,rank,what,state,made_by,first_at,seen_at) VALUES (?,?,'title-missing',?,?,'mistake',2,'No title',?,'code',1,1)`, id, brandId, `/p${id}`, form, state); }
   const approve = (id = 1) => run(`UPDATE creater_problems SET state='approved', approved_by=1, approved_at=5, print='p' WHERE id=?`, id), to = (state, id = 1) => run('UPDATE creater_problems SET state=? WHERE id=?', state, id), is = (id = 1) => one('SELECT state, approved_by who, approved_at at, print FROM creater_problems WHERE id=?', id);
   // a problem that was approved and went on to this state
@@ -27,7 +27,7 @@ function studio() {
 test('a line never belongs to two brands', () => {
   const w = studio(); // page 1 and problem 1 of brand 1, page 2 of brand 2
   for (const [brand, problem, page] of [[1, 1, 2], [2, 1, 2], [2, 1, 1], [1, 2, 1]]) w.no(/FOREIGN KEY/, 'INSERT OR REPLACE INTO creater_problem_pages (brand_id,problem_id,page_id,proof) VALUES (?,?,?,?)', brand, problem, page, 'x');
-  w.no(/FOREIGN KEY/, `INSERT INTO creater_steps (brand_id,problem_id,at,what) VALUES (2,1,1,'x')`); w.no(/FOREIGN KEY/, `INSERT INTO creater_pages (brand_id,url,first_at) VALUES (99,'https://one.example/z',1)`);
+  w.no(/FOREIGN KEY/, `INSERT INTO creater_steps (brand_id,problem_id,at,what) VALUES (2,1,1,'x')`); w.no(/FOREIGN KEY/, `INSERT INTO creater_pages (brand_id,url,found_in,state,first_at) VALUES (99,'https://one.example/z','link','new',1)`);
   for (const t of TABLES) for (const or of ['', 'OR REPLACE ', 'OR IGNORE ']) w.no(/brand/, `UPDATE ${or}creater_${t} SET brand_id=2 WHERE brand_id=1`);
   w.no(/brand/, 'UPDATE creater_problem_pages SET brand_id=2, problem_id=2, page_id=2 WHERE problem_id=1');
   assert.doesNotThrow(() => w.run(`INSERT INTO creater_steps (brand_id,at,what) VALUES (1,1,'Switched on')`), 'a step of the brand itself has no problem');
@@ -39,8 +39,33 @@ test('a line is never replaced by another one with its number', () => {
   for (const t of ['shifts', 'pages', 'problems', 'steps']) w.no(/stay/, `UPDATE OR REPLACE creater_${t} SET id=2 WHERE id=1`);
   w.no(/stay/, `UPDATE OR REPLACE creater_pages SET url='https://one.example/b' WHERE id=1`); // the words of problem 1 were written for the page at the old address
   assert.deepEqual(count(), before);
-  w.run(`INSERT INTO creater_pages (brand_id,url,first_at) VALUES (1,'https://one.example/a',9) ON CONFLICT (brand_id,url) DO UPDATE SET code=200`); w.run(`INSERT OR IGNORE INTO creater_shifts (brand_id,start_at,end_at,state) VALUES (1,1,2,'open')`);
+  w.run(`INSERT INTO creater_pages (brand_id,url,found_in,state,first_at) VALUES (1,'https://one.example/a','link','new',9) ON CONFLICT (brand_id,url) DO UPDATE SET code=200`); w.run(`INSERT OR IGNORE INTO creater_shifts (brand_id,start_at,end_at,state) VALUES (1,1,2,'open')`);
   w.run('INSERT INTO creater_brands (brand_id,runs) VALUES (1,4) ON CONFLICT (brand_id) DO UPDATE SET runs=excluded.runs, sitemap_at=7'); assert.deepEqual(count(), before); assert.equal(w.one('SELECT code FROM creater_pages WHERE id=1').code, 200); assert.equal(w.one('SELECT website FROM creater_brands WHERE brand_id=1').website, 'https://one.example');
+});
+
+test('a line without a brand is refused, and never gets the next free one', () => {
+  const w = studio(); w.run(`DELETE FROM brands WHERE id>2`);
+  for (const t of TABLES) for (const or of ['', 'OR REPLACE ']) {
+    const row = w.one(`SELECT * FROM creater_${t} WHERE brand_id=1 LIMIT 1`); delete row.id; row.brand_id = null; if (t === 'pages') row.url += 'x'; if (t === 'problems') row.key += 'x';
+    w.no(/NOT NULL/, `INSERT ${or}INTO creater_${t} (${Object.keys(row)}) VALUES (${Object.keys(row).map(() => '?')})`, ...Object.values(row)); delete row.brand_id;
+    w.no(/NOT NULL/, `INSERT ${or}INTO creater_${t} (${Object.keys(row)}) VALUES (${Object.keys(row).map(() => '?')})`, ...Object.values(row)); w.no(/brand/, `UPDATE ${or}creater_${t} SET brand_id=NULL WHERE brand_id=1`);
+  }
+  w.no(/no such column/, 'UPDATE OR REPLACE creater_brands SET rowid=2');
+});
+test('no shift, brand or page vanishes', () => {
+  const w = studio(); w.run(`INSERT INTO creater_shifts (brand_id,start_at,end_at,state) VALUES (1,5,6,'done')`); w.run(`INSERT INTO creater_pages (id,brand_id,url,found_in,state,first_at) VALUES (9,1,'https://one.example/c','link','new',1)`);
+  for (const t of ['shifts', 'brands', 'pages']) w.no(/stays/, `DELETE FROM creater_${t}`); w.no(/stays/, 'DELETE FROM creater_pages WHERE id=9'); // nothing hangs on this one
+  for (const or of ['', 'OR REPLACE ']) w.no(/stays/, `UPDATE ${or}creater_shifts SET start_at=1 WHERE start_at=5`);
+  assert.deepEqual(['shifts', 'brands', 'pages'].map(t => w.count(`creater_${t}`)), [3, 2, 4]); w.run(`UPDATE creater_shifts SET state='done', end_at=3, closed_at=3 WHERE id=1`);
+});
+test('an empty word is refused, and never becomes another one behind the back of a guard', () => {
+  for (const state of [...ALL, 'fixed', 'no']) { const w = studio(); state === 'no' ? w.to('no') : w.held(state); const was = w.is(); for (const or of ['', 'OR REPLACE ']) for (const c of ['state', 'made_by', 'form', 'level', 'what']) w.no(/NOT NULL|approved/, `UPDATE ${or}creater_problems SET ${c}=NULL WHERE id=1`); assert.deepEqual(w.is(), was); }
+  const w = studio(); for (const c of ['state', 'found_in']) w.no(/NOT NULL/, `UPDATE OR REPLACE creater_pages SET ${c}=NULL`); w.no(/NOT NULL/, `INSERT OR REPLACE INTO creater_problems (brand_id,kind,key,form,level,rank,what,state,made_by,first_at,seen_at) VALUES (1,'a','b','words','mistake',1,'x',NULL,'code',1,1)`);
+});
+test('new words never become a To do on the way to the website', () => {
+  for (const state of ['found', 'ready', 'later', 'no', 'failed', 'fixed']) { const w = studio(); w.to(state); for (const s of ALL) w.no(/approved/, `UPDATE creater_problems SET form='todo', state=? WHERE id=1`, s); }
+  const w = studio(); for (const s of ['looking', 'failed']) { w.to(s, 3); w.no(/approved/, `UPDATE creater_problems SET form='words' WHERE id=3`); }
+  for (const s of ['found', 'ready']) { w.to(s); w.run(`UPDATE creater_problems SET form='todo' WHERE id=1`); w.run(`UPDATE creater_problems SET form='words' WHERE id=1`); } // more or fewer pages have it now
 });
 
 test('approved only by a person, for exactly these words', () => {
@@ -83,7 +108,7 @@ test('the words and pages of an approved problem stay, also after it failed', ()
       w.no(/stays with/, `UPDATE ${or}creater_problem_pages SET page_id=3 WHERE problem_id=1`); w.no(/stays with/, `UPDATE ${or}creater_problem_pages SET problem_id=3 WHERE problem_id=1`); w.no(/stays with/, `UPDATE ${or}creater_problem_pages SET problem_id=1 WHERE problem_id=3`);
     }
     w.no(/no such column/, 'UPDATE OR REPLACE creater_problem_pages SET rowid=1'); // a hidden number would be one more way to push a line out
-    w.no(/approved/, 'DELETE FROM creater_problem_pages WHERE problem_id=1'); w.no(/FOREIGN KEY/, 'DELETE FROM creater_pages WHERE id=1');
+    w.no(/approved/, 'DELETE FROM creater_problem_pages WHERE problem_id=1'); w.no(/stays/, 'DELETE FROM creater_pages WHERE id=1');
     w.run(`UPDATE creater_problem_pages SET proof='y', now_text='now', live_text='live', gone_at=9 WHERE problem_id=1`); assert.equal(w.one('SELECT new_text t FROM creater_problem_pages WHERE problem_id=1').t, 'Sample title');
   }
   const w = studio(); w.to('looking', 3); w.no(/approved/, `INSERT INTO creater_problem_pages (brand_id,problem_id,page_id,proof) VALUES (1,3,3,'x')`);
@@ -98,7 +123,10 @@ test('everything a problem has to go through is allowed', () => {
 test('an old approval never counts again for words that changed after Fixed', () => {
   const w = studio(); w.held('fixed'); w.run(`UPDATE creater_problem_pages SET new_text='other' WHERE problem_id=1`);
   for (const s of ALL) { w.no(/approved/, 'UPDATE creater_problems SET state=? WHERE id=1', s); w.no(/approved/, `UPDATE creater_problems SET state=?, print='q' WHERE id=1`, s); }
-  w.no(/approved/, `UPDATE creater_problems SET state='found' WHERE id=1`); w.run(`UPDATE creater_problems SET state='approved', approved_by=1, approved_at=8, print='q' WHERE id=1`); assert.equal(w.is().at, 8);
+  for (const s of ALL) w.no(/approved/, `UPDATE creater_problems SET state=?, approved_by=2, approved_at=8, print='q' WHERE id=1`, s); // not even with a new one: the way goes through an emptied approval
+  for (const s of ['found', 'ready', 'no', 'later']) w.no(/approved/, 'UPDATE creater_problems SET state=? WHERE id=1', s);
+  w.run(`UPDATE creater_problems SET state='ready', approved_by=NULL, approved_at=NULL, print=NULL WHERE id=1`); w.run(`UPDATE creater_problems SET state='looking', approved_by=1, approved_at=8, print='q' WHERE id=1`); assert.equal(w.is().at, 8);
+  const half = studio(); half.held('fixed'); half.run('UPDATE creater_problems SET approved_by=NULL WHERE id=1'); half.no(/approved/, `UPDATE creater_problems SET state='looking', approved_by=1 WHERE id=1`);
 });
 
 test('steps are only added', () => {
@@ -122,5 +150,5 @@ const DIR = new URL('./fixtures/databases/', import.meta.url), { all: tools } = 
 for (const name of fs.readdirSync(DIR).sort()) test(`the tables are added to ${name} with data in it`, () => {
   const db = openDb(':memory:'), rows = (t) => db.prepare(`SELECT COUNT(*) n FROM ${t}`).get().n; db.exec(fs.readFileSync(new URL(name, DIR), 'utf8')); db.exec(`INSERT INTO gmaps_leads (key,name,phone,outreach_status) VALUES ('a','Sample Clinic','90000 10001','new'),('b','Demo Gym','90000 10002','lost')`);
   const was = db.prepare('SELECT key, name, phone, outreach_status FROM gmaps_leads ORDER BY key').all(); runChanges(db, tools); assert.deepEqual(db.prepare('SELECT key, name, phone, outreach_status FROM gmaps_leads ORDER BY key').all(), was);
-  for (const t of TABLES) assert.equal(rows(`creater_${t}`), 0); db.exec(`INSERT INTO creater_pages (brand_id,url,first_at) VALUES (1,'https://one.example/',1)`); assert.throws(() => db.exec('UPDATE creater_pages SET brand_id=2'), /brand/); assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  for (const t of TABLES) assert.equal(rows(`creater_${t}`), 0); db.exec(`INSERT INTO creater_pages (brand_id,url,found_in,state,first_at) VALUES (1,'https://one.example/','link','new',1)`); assert.throws(() => db.exec('UPDATE creater_pages SET brand_id=2'), /brand/); assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });
