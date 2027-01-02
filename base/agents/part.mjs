@@ -6,7 +6,7 @@ import * as checks from './checks.mjs';
 import * as comments from './comments.mjs';
 import * as decisions from './decisions.mjs';
 import * as grants from './grants.mjs';
-import { switchOn } from './learn.mjs';
+import { rulesFor, switchOn } from './learn.mjs';
 import * as notes from './notes.mjs';
 import * as plans from './plans.mjs';
 import * as proposals from './proposals.mjs';
@@ -44,6 +44,8 @@ export function agentsPart(b) {
     checked: (user) => checks.checked(b, user),
     side: (d) => tests.side(b, d),
     draftsADay: (tool) => ask(b, 'SELECT drafts_a_day n FROM agents WHERE tool=?').get(tool)?.n ?? 20,
+    // The rules that a run of this tool hears: the owner's own and what was learned. For a tool that must not let them out
+    told: (tool, brandId) => [ask(b, 'SELECT rules FROM agents WHERE tool=?').get(tool)?.rules, ...rulesFor(b, { tool, agent: tool, kind: null, brandIds: [brandId] })].filter(Boolean), // kind null: of every kind
     // ---------- a person's answers ----------
     questions: (user) => questions.waiting(b, user).flatMap(q => part.shown(q)),
     shown: (q) => [q], // what a person needs to answer. base/agents/actions.mjs puts the real one in, because it knows the tools
