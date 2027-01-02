@@ -50,7 +50,7 @@ export async function openPage(url, { cookie, width = 1366, height = 768, moving
     size: (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }),
     go: (to) => send('Page.navigate', { url: to }),
     async picture(file) { fs.writeFileSync(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); },
-    async stop() { const gone = new Promise(r => child.once('exit', r)); child.kill(); await Promise.race([gone, new Promise(r => setTimeout(r, 5000))]); child.unref(); to.destroy(); from.destroy(); /* Windows can keep a closed browser half alive for minutes */ await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 60, retryDelay: 250 }).catch(() => {}); },
+    async stop() { const gone = new Promise(r => child.once('exit', r)); child.kill(); await Promise.race([gone, new Promise(r => setTimeout(r, 5000))]); child.unref(); to.destroy(); from.destroy(); /* Windows can keep a closed browser half alive for minutes, and rm with retries of its own waits at every folder anew. So a few plain tries: what stays is invented, and in the temp folder */ for (let i = 0; i < 8; i++) try { return await fs.promises.rm(profile, { recursive: true, force: true }); } catch { await new Promise(r => setTimeout(r, 500)); } },
   };
   await page.size(width, height);
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: moving ? 'no-preference' : 'reduce' }] }); // said both ways: the PC may have a setting of its own
