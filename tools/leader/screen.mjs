@@ -359,7 +359,7 @@ async function findPage(el, ctx) {
 
 // ---------- searches and repeats ----------
 // What Leader's agent does for the plan, or why nothing goes on. agent: its state as /api/base/agents gives it, asked only when it may not work
-const PLAN = { plan: 'No plan', done: 'The plan had all its searches', left: 'All areas of the plan were searched', docker: 'Docker is closed', day: 'Enough for the plan today', busy: 'The plan waits for another search', working: 'Searching for the plan', soon: 'The next search of the plan starts soon' };
+const PLAN = { plan: 'No plan', done: 'The plan had all its searches', left: 'All areas of the plan were searched', docker: 'Docker is closed', day: 'Enough for the plan today', busy: 'The plan waits for another search', working: 'Searching for the plan', soon: 'The next search of the plan starts soon', practice: 'This is the practice app' };
 export function planHtml(P, x, agent, now, manager = true) {
   const rests = agent?.why === 'hours' && agent.until, title = x.why !== 'held' ? PLAN[x.why] ?? 'The plan' : agent?.state === 'off' ? "Leader's agent is off" : agent?.state === 'paused' ? "Leader's agent is paused" : rests ? `Leader's agent rests until ${P.when(agent.until, 'at', now).replace('Tomorrow', 'tomorrow')}` : "Leader's agent doesn't work now";
   const said = x.why === 'held' && x.next ? `Next: ${x.next.kinds.join(' and ')} in ${x.next.area}, ${x.next.city}.` : x.said.replace(/^Docker is closed\. /, ''), button = x.why === 'held' && !rests ? P.btn('Open Agents', { href: '/settings/agents' }) : manager && ['plan', 'done', 'left'].includes(x.why) ? P.btn('Open the plan', { href: '/manager/plan' }) : '';

@@ -159,7 +159,7 @@ test('a person is first in the queue, and a repeat is not held up by a plan that
 
 test('an area that a person stopped is not started again for this plan', async () => {
   const w = office(), plan = planOf(line({ searches: 9 })), p = await searchForPlan(w.b, plan); stop(w.b, p.id); await w.answer(); await w.idle(); assert.equal(await w.state(p.id), 'stopped');
-  const r = await searchForPlan(w.b, plan); assert.equal(r.area, 'Demo Park'); await w.finish(); w.clock.add(DAY); assert.equal(nextSearch(w.b, plan).why, 'left'); assert.deepEqual(nextSearch(w.b, { ...plan, id: 8 }).kinds, ['Yoga'], 'another plan may');
+  const r = await searchForPlan(w.b, plan); assert.equal(r.area, 'Demo Park'); await w.finish(); w.clock.add(DAY); assert.equal(nextSearch(w.b, plan).why, 'left'); assert.equal(nextSearch(w.b, { ...plan, id: 8 }).why, 'left', 'nor for the next plan'); w.clock.add(60 * DAY); assert.equal(nextSearch(w.b, { ...plan, id: 8 }).area, 'Sample Nagar', 'after 60 days it may');
 });
 test('nor through another line with the same group and city', async () => {
   const w = office(), plan = planOf(line({ areas: ['Sample Nagar'] }), line({ city: 'sample  CITY', areas: ['SAMPLE nagar', 'Demo Park'] })), p = await searchForPlan(w.b, plan); stop(w.b, p.id); await w.answer(); await w.idle();

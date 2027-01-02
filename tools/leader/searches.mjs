@@ -3,6 +3,7 @@
 import { RAJMUDRA } from '../../base/brands.mjs';
 import { SHARE } from '../../base/busy.mjs';
 import { scoresOn } from '../../base/lead-scores.mjs';
+import { samePlace } from '../../base/find-facts.mjs';
 import { googleOf, webOf } from '../../base/look.mjs';
 import { tidy } from '../../base/text.mjs';
 import { ask } from '../../base/together.mjs';
@@ -21,8 +22,8 @@ const wait = (b, id) => { if (!waiting(b).includes(id)) b.setSetting('resumeJobs
 const unwait = (b, id) => { if (waiting(b).includes(id)) b.setSetting('resumeJobs', waiting(b).filter(x => x !== id)); };
 
 // A search of a plan runs only when nothing else does, and steps aside after its current step when a person's search finds no place.
-// One that a person started again is that person's from then on. ponytail: in memory, so after a restart of the app it is the plan's again
-const planOf = (b, id) => (stateOf(b).byHand.has(id) ? null : ask(b, 'SELECT plan_id FROM leader_plan_searches WHERE job_id=?').get(id)?.plan_id ?? null), ofPlan = (b, id) => planOf(b, id) !== null;
+// One that a person started again is that person's from then on. Which ones is in a setting, like the list of those that wait, so a restart forgets nothing
+const byHand = (b) => b.getSetting('planByHand', []), planOf = (b, id) => (byHand(b).includes(id) ? null : ask(b, 'SELECT plan_id FROM leader_plan_searches WHERE job_id=?').get(id)?.plan_id ?? null), ofPlan = (b, id) => planOf(b, id) !== null;
 // It goes on only while its plan is in force and Leader's agent is on, not paused and in its hours. Otherwise it stops after its current step, and waits
 const held = (b, id) => { const plan = planOf(b, id); return plan !== null && !(b.agents.mayWork('leader') && b.agents.planNow(RAJMUDRA)?.id === plan); };
 // What still waits for another plan is let go, or it would hold up this one for ever. A person can carry it on. What was let go, or lost in a crash, waits again once its plan is in force
@@ -32,6 +33,14 @@ export function onlyFor(b, planId) {
 }
 // The search of this plan that runs or waits now: { id, running }, or null
 export function goingFor(b, planId) { const s = stateOf(b), id = [...s.running.keys(), ...waiting(b)].find(x => planOf(b, x) === planId); return id === undefined ? null : { id, running: s.running.has(id) }; }
+// What was searched in the last 60 days, each step by itself and whoever started it, as same(city, area, kind). Compared here, because small letters in SQLite are only A to Z
+export const KNOWN = 60 * 24 * HOUR, same = (...words) => words.map(samePlace).join('\n');
+export const hadSteps = (b) => new Set(ask(b, `SELECT DISTINCT j.city, s.area, s.query FROM searches s JOIN jobs j ON j.id=s.job_id WHERE s.status='ok' AND s.ts>?`).all(b.now() - KNOWN).map(s => same(s.city, s.area, s.query)));
+// A search of a plan may have waited for days. What somebody searched meanwhile is not searched again
+function passOver(b, id) {
+  const { q } = stateOf(b), job = q.getJob.get(id), had = hadSteps(b), done = q.pendingSearches.all(id).filter(s => had.has(same(job.city, s.area, s.query))); if (!done.length) return;
+  b.together(() => { for (const s of done) q.setSearch.run({ id: s.id, status: 'skipped', result_count: 0, error: '', ts: b.now() }); ask(b, 'UPDATE jobs SET done_cells=done_cells+? WHERE id=?').run(done.length, id); });
+}
 const makeRoom = (b) => { const s = stateOf(b); for (const id of s.running.keys()) if (ofPlan(b, id)) s.aside.add(id); };
 
 // Asking takes a moment, and an open page asks every few seconds
@@ -42,6 +51,7 @@ export async function dockerUp(b) {
 }
 
 function run(b, id) {
+  if (ofPlan(b, id)) passOver(b, id);
   const s = stateOf(b), { q } = s, job = q.getJob.get(id); q.setJobStatus.run({ id, status: 'running', completed_at: null }); unwait(b, id); // in this order: if the app stops now, the search is carried on
   s.running.set(id, { at: b.now(), from: job.done_cells }); s.stop.delete(id); s.aside.delete(id);
   const end = b.busy('search', () => runJob(q, id, { runCell: googleOf(b).runCell, enrichDeps: webOf(b), broadcast: (x) => tell(b, x), shouldStop: () => s.stop.has(id) || s.aside.has(id) || isOff(b) || held(b, id), scored: (keys) => scoreSome(b, keys),
@@ -89,7 +99,7 @@ export async function find(b, body, user, plan = null) {
 export async function start(b, id) {
   const job = stateOf(b).q.getJob.get(Number(id) || 0); if (!job) return GONE;
   if (!stateOf(b).q.pendingSearches.all(job.id).length) return { error: 'Every step of this search was done. Start a new one.' };
-  stateOf(b).byHand.add(job.id);
+  if (ofPlan(b, job.id)) b.setSetting('planByHand', [...byHand(b), job.id].slice(-50));
   const { started, why } = await launch(b, job.id); return { ok: true, said: started ? 'Search started' : why };
 }
 export function stop(b, id) {

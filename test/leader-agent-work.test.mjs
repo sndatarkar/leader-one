@@ -75,6 +75,20 @@ test('a crash right after a search was saved does not lose it', async () => {
   const w = office(); w.plan(); await w.tick(2); w.db.exec(`UPDATE jobs SET status='queued'`); w.b.setSetting('resumeJobs', []); Object.assign(stateOf(w.b), { plan: null }).running.clear(); w.open.length = 0; assert.equal(read(w.b, 1).state, 'stopped'); await w.tick(2); assert.equal(read(w.b, 1).state, 'running'); assert.equal(jobs(w), 1);
 });
 
+test('what a person carried on goes on after a restart too, with the agent off', async () => {
+  const w = office(); w.plan(); await w.tick(2); await w.until(() => w.asked.length === 1); w.turn(false); await w.answer(); await w.idle(); good(await start(w.b, 1)); await w.until(() => w.asked.length === 2);
+  w.open.length = 0; w.db.exec(`UPDATE jobs SET status='running'`); Object.assign(stateOf(w.b), { looked: false, plan: null }).running.clear(); await carryOn(w.b); await w.until(() => w.asked.length === 3); await w.finish(); assert.equal(read(w.b, 1).state, 'done');
+});
+test('a search that waited passes over what somebody searched meanwhile, and may have nothing left', async () => {
+  for (const kinds of [['yoga'], ['Gym', 'Yoga']]) {
+    const w = office(); w.plan([line({ areas: ['Sample Nagar'] })]); await w.tick(2); await w.until(() => w.asked.length === 1); good(w.tools.agents.pause('leader', w.owner)); await w.answer(); await w.idle(); await w.ask('/leader/searches', w.gita, 'POST', { city: 'sample  CITY', areas: ['SAMPLE nagar'], kinds, most: 5 }); await w.finish(); const n = w.asked.length;
+    good(w.tools.agents.resume('leader', w.owner)); await w.tick(2); await w.finish(); assert.equal(w.asked.length, n, 'Google is not asked again'); const x = read(w.b, 1); assert.deepEqual([x.state, x.done, x.total, x.failed], ['done', 2, 2, []]);
+  }
+});
+test('the practice app never searches by itself, also with Docker open, and says so', async (t) => {
+  process.env.PRACTICE = '1'; t.after(() => { delete process.env.PRACTICE; }); const w = office(); w.plan(); await w.tick(4); assert.deepEqual([jobs(w), w.asked], [0, []]); const x = planState(w.b); assert.equal(x.why, 'practice'); assert.match(x.said, /never searches by itself/);
+});
+
 // ---------- what the owner sees ----------
 test('the owner sees what comes next and why nothing goes on, in words. A team member does not', async () => {
   const w = office({ up: false }), why = async () => { const r = await w.ask('/leader/plan'); assert.equal(r.code, 200); return r; }; let r = await why(); assert.deepEqual([r.why, r.next], ['plan', undefined]); assert.match(r.said, /No plan/); assert.equal((await w.ask('/leader/plan', w.gita)).code, 403);

@@ -8,10 +8,10 @@ import { startOfIndiaDay } from '../../base/policy.mjs';
 import { tidy } from '../../base/text.mjs';
 import { ask } from '../../base/together.mjs';
 import { isOff, stateOf } from './db.mjs';
-import { dockerUp, find, goingFor, onlyFor } from './searches.mjs';
+import { dockerUp, find, goingFor, hadSteps, KNOWN, onlyFor, same } from './searches.mjs';
 
-const DAY = 86400_000, KNOWN = 60 * DAY, A_DAY = 2, MOST = 30;
-const no = (why, said, next = null) => ({ why, said, ...(next && { next }) }), same = (...words) => words.map(samePlace).join('\n');
+const DAY = 86400_000, A_DAY = 2, MOST = 30;
+const no = (why, said, next = null) => ({ why, said, ...(next && { next }) });
 
 // The next search: { line, group, city, area, kinds }, or { why, said, next: the one that comes after that }. Looks only, and waits for nothing
 export function nextSearch(b, plan) {
@@ -20,19 +20,19 @@ export function nextSearch(b, plan) {
   // the names are cut as a search saves them, so they are known again
   const lines = (Array.isArray(plan.lines) ? plan.lines : []).map((l, line) => ({ line, group: tidy(l?.group), city: tidy(l?.city, 80), areas: (Array.isArray(l?.areas) ? l.areas : []).map(a => tidy(a, 120)).filter(Boolean), searches: Number(l?.searches) || 0, did: tried.filter(t => t.line === line).length }));
   const todo = lines.filter(l => l.did < l.searches).sort((x, y) => x.did - y.did); if (!todo.length) return no('done', 'Every line of the plan had its searches.');
-  // each step counts by itself, whoever started it. Compared here, because small letters in SQLite are only A to Z
-  const had = new Set(ask(b, `SELECT DISTINCT j.city, s.area, s.query FROM searches s JOIN jobs j ON j.id=s.job_id WHERE s.status='ok' AND s.ts>?`).all(now - KNOWN).map(s => same(s.city, s.area, s.query)));
-  const next = todo.map(l => areaFor(l, had, tried)).find(Boolean); if (!next) return no('left', todo.map(nothing).join(' '));
+  const had = hadSteps(b);
+  const stopped = new Set(ask(b, `SELECT p.grp, p.city, p.area FROM leader_plan_searches p JOIN jobs j ON j.id=p.job_id WHERE j.status='stopped' AND COALESCE(j.completed_at,p.at)>?`).all(now - KNOWN).map(s => same(s.grp, s.city, s.area)));
+  const next = todo.map(l => areaFor(l, had, tried, stopped)).find(Boolean); if (!next) return no('left', todo.map(nothing).join(' '));
   const today = startOfIndiaDay(now);
   if (ask(b, 'SELECT COUNT(*) n FROM leader_plan_searches WHERE at>=? AND at<?').get(today, today + DAY).n >= A_DAY) return no('day', `${A_DAY} searches for the plan started today. The next one can start tomorrow.`, next);
   return isBusy(b) ? no('busy', 'Another search runs or waits. The plan goes on after it.', next) : next;
 }
 const wordsOf = (group) => (Object.hasOwn(SEARCH_WORDS, group) ? SEARCH_WORDS[group] : []); // a group that is unknown or never searched has none
 // The first area with words we did not have. Last come the ones this plan tried already, whose search failed, the one tried longest ago first.
-// What a person stopped is not started again, also not for another line with the same group and city
-function areaFor({ line, group, city, areas }, had, tried) {
-  if (!city) return null; const mine = tried.filter(t => same(t.grp, t.city) === same(group, city)), stopped = new Set(mine.filter(t => t.status === 'stopped').map(t => samePlace(t.area))), last = new Map(mine.map((t, i) => [samePlace(t.area), i + 1]));
-  const open = areas.filter(a => !stopped.has(samePlace(a))).map(area => ({ line, group, city, area, kinds: wordsOf(group).filter(k => !had.has(same(city, area, k))) })).filter(x => x.kinds.length);
+// What a person stopped in the last 60 days is not started again, also not for another line or another plan
+function areaFor({ line, group, city, areas }, had, tried, stopped) {
+  if (!city) return null; const mine = tried.filter(t => same(t.grp, t.city) === same(group, city)), last = new Map(mine.map((t, i) => [samePlace(t.area), i + 1]));
+  const open = areas.filter(a => !stopped.has(same(group, city, a))).map(area => ({ line, group, city, area, kinds: wordsOf(group).filter(k => !had.has(same(city, area, k))) })).filter(x => x.kinds.length);
   const when = (x) => last.get(samePlace(x.area)) ?? 0; return open.sort((x, y) => when(x) - when(y))[0] ?? null;
 }
 function nothing({ group, city, areas }) {
@@ -54,10 +54,12 @@ export async function searchForPlan(b, plan, may = () => true) {
   return { ok: true, id: r.id, line, area, kinds };
 }
 
+// The practice app never goes to Google by itself: its plan is invented, and its agent can be turned on to look at it
+const PRACTICE = () => process.env.PRACTICE === '1';
 const HELD = "Leader's agent is off, paused or outside its hours.", mayFor = (b, id) => b.agents.mayWork('leader') && b.agents.planNow(RAJMUDRA)?.id === id;
 // Leader's agent, once a minute. What was put in force, ended or changed can be undone for a moment, so a plan counts once it was there at the last look too
 export async function work(b) {
-  const s = stateOf(b), plan = b.agents.planNow(RAJMUDRA), id = plan?.id ?? null, known = s.plan?.id === id; s.plan = { id }; if (!known) return;
+  if (PRACTICE()) return; const s = stateOf(b), plan = b.agents.planNow(RAJMUDRA), id = plan?.id ?? null, known = s.plan?.id === id; s.plan = { id }; if (!known) return;
   onlyFor(b, id); if (plan && mayFor(b, id)) { const { why } = await searchForPlan(b, plan, () => mayFor(b, id)); s.plan = { id, why }; }
 }
 
@@ -67,7 +69,7 @@ export function planState(b) {
   const mine = goingFor(b, plan.id), found = mine ? null : nextSearch(b, plan), of = plan.lines.reduce((n, l) => n + l.searches, 0), started = ask(b, 'SELECT COUNT(*) n FROM leader_plan_searches WHERE plan_id=?').get(plan.id).n;
   const next = mine ? ofJob(b, mine.id) : found.why ? found.next ?? null : found, it = next && `${next.kinds.join(' and ')} in ${next.area}, ${next.city}`, up = stateOf(b).docker?.up !== false, is = (why, said) => ({ why, said, next, started, of });
   return !next ? is(found.why, found.said) : mine?.running ? is('working', `Searching for the plan: ${it}.`) : !b.agents.mayWork('leader') ? is('held', `${HELD} Next: ${it}.`) : found?.why === 'day' ? is('day', `${found.said} Next: ${it}.`)
-    : !up ? is('docker', `Docker is closed. Open it, and this starts by itself: ${it}.`) : mine || found.why ? is('busy', `Another search goes first. Next: ${it}.`) : is('soon', `Starts in a minute or two: ${it}.`);
+    : PRACTICE() ? is('practice', `The practice app never searches by itself. It would be: ${it}.`) : !up ? is('docker', `Docker is closed. Open it, and this starts by itself: ${it}.`) : mine || found.why ? is('busy', `Another search goes first. Next: ${it}.`) : is('soon', `Starts in a minute or two: ${it}.`);
 }
 const ofJob = (b, id) => { const p = ask(b, 'SELECT p.line, p.grp, p.city, p.area, j.params_json FROM leader_plan_searches p JOIN jobs j ON j.id=p.job_id WHERE p.job_id=?').get(id); return { line: p.line, group: p.grp, city: p.city, area: p.area, kinds: JSON.parse(p.params_json).queries }; };
 
