@@ -101,7 +101,7 @@ export function answerTools(b) {
       const off = a.meaning == null ? null : wrongMeaning({ meaning: a.meaning, meaningWords: a.meaning_words, answerNeeded: a.answer_needed }, r.body); if (off) return { error: off };
       if (!a.answer_needed) {
         const none = typeof a.reason === 'string' ? a.reason.trim() : '';
-        return none.length < 3 || none.length > 300 || hide(none) !== bare(none) ? { error: 'Say in reason why no answer is needed, in 3 to 300 letters, without a phone number or email address.' } : save({ none, language: LANGUAGES.includes(a.language) ? a.language : null });
+        return none.length < 3 || none.length > 300 || hide(none) !== bare(none) ? { error: 'Say in reason why no answer is needed, in 3 to 300 letters, without a phone number or email address.' } : save({ none, language: a.meaning && LANGUAGES.includes(a.language) ? a.language : null });
       }
       for (const k of ['must_check', 'add_step']) if (a[k] != null && typeof a[k] !== 'boolean') return { error: `${k} must be true or false.` };
       const clean = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim(), { language } = a, words = clean(a.text), english = clean(a.english);
