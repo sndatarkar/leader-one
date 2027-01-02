@@ -156,6 +156,19 @@ test('each state of a comment, and nobody types or approves while it is written 
   for (const c of [said2('written', { putBack: true }), said2('taken back'), said2('closed'), undefined]) assert.deepEqual(askOf(c), {});
 });
 
+test('"Checked" goes as soon as somebody types, and comes back only when the app says so for the words that were saved', async () => {
+  let answer, chips = '', saved; const spot = { focus() {}, classList: { toggle() {} } }, box = { set innerHTML(h) { chips = h; }, get innerHTML() { return chips; } };
+  const el = { isConnected: true, innerHTML: '', dataset: {}, querySelector: s => (s === '#ml-chips' ? box : s === '#ml-saved' ? { set textContent(t) { saved?.(); } } : spot) }, type = body => el.oninput({ target: { id: 'ml-body', value: body } });
+  Object.assign(S, { typed: {}, saving: {}, timers: {}, mail: {}, replies: {} });
+  await work(el, { id: 'email-12' }, { parts: { ...P, waiting: () => () => {}, toast() {}, askOn() {}, onLeave: (_, run) => { el.leave = run; } }, tools: [], act: async () => ({ ok: true }), api: async url => (url.endsWith('/open') ? mail({ agent: 'mailer', version: 'a', check: { holds: true, why: '' } }) : url.endsWith('/save') ? answer : { live: true, html: '' }) });
+  assert.match(el.innerHTML, /id="ml-chips"[^>]*>.*Checked/);
+  for (const [body, r, after] of [['Hello you', { ok: true, version: 'b' }, /Written by Mailer<\/span>$/], ['Hello', { ok: true, version: 'a', check: { holds: true, why: '' } }, /Checked/]]) {
+    type(body); assert.doesNotMatch(chips, /Checked/); assert.match(chips, /Written by Mailer/);
+    answer = r; const done = new Promise(ok => { saved = ok; }); el.leave(); await done; await new Promise(ok => setImmediate(ok)); assert.match(chips, after, body);
+  }
+  for (const t of Object.values(S.timers)) clearTimeout(t);
+});
+
 test('a suggestion of the agent says so, and the step it added can be taken back', () => {
   const h = replyHtml(talk({ suggestion: said({ agent: 'mailer', step: 'call', next: 'call' }) }), {}, { ...env, parts: P });
   assert.match(h, /Written by Mailer[\s\S]*Mailer put this in Today, because they ask for it: Call[\s\S]*data-a="stepback"/);
