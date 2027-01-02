@@ -1,11 +1,11 @@
 // Listener: what people ask for online, and what we do about it. What the parts of a tool are: ARCHITECTURE.md, "A tool describes itself".
 import { listenerAgent, listenerTools } from './claude.mjs';
-import { changes, restored, saveReading, saveSettings, showSettings, switchReading } from './db.mjs';
+import { changes, restored, saveReading, saveSettings, showSettings, switchedOff, switchReading } from './db.mjs';
 import { add, again, closeLate, copied, forAdding, forget, idea, job, jobs, later, list, looked, never, note, opened, posted, problem, problemDone, problems, result, saveReply, setPlace, setProblem, show, skip } from './questions.mjs';
 import { forgetX, lookOnX, readingHealth } from './x.mjs';
 
 export default {
-  id: 'listener', name: 'Listener', group: 'find', job: 'Collects what people ask for online, and makes sure something comes of it', access: 'team', needs: ['x'], takes: [], changes, restored,
+  id: 'listener', name: 'Listener', group: 'find', job: 'Collects what people ask for online, and makes sure something comes of it', access: 'team', needs: ['x'], takes: [], changes, restored, off: switchedOff,
   start(b) {
     const team = (method, path, run) => ({ method, path, who: 'team', run }), owner = (method, path, run) => ({ method, path, who: 'owner', run });
     return {
