@@ -107,8 +107,9 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   const ripe = (kind, { good, times }) => good && times.size > 0 && (kind.gather === false || gathered([...times.values()], b.now()));
 
   // What the owner wrote in the notebook for these brands, or for all when the work doesn't say. The checker reads the rules of each draft instead
-  function notebook(t, brandIds) {
-    if (t.id === CHECKER) return ''; const pages = b.brands.all().filter(x => !brandIds.length || brandIds.includes(x.id)).map(x => ({ name: x.name, ...forAgent(b, x.id, t.id) })).filter(p => p.how_we_work || p.your_notes);
+  // web: this run opens pages, and a page could ask it for what it knows. So it gets its own page and not "How we work", which may hold what is for nobody outside
+  function notebook(t, brandIds, web) {
+    if (t.id === CHECKER) return ''; const pages = b.brands.all().filter(x => !brandIds.length || brandIds.includes(x.id)).map(x => ({ name: x.name, ...forAgent(b, x.id, t.id), ...(web && { how_we_work: '' }) })).filter(p => p.how_we_work || p.your_notes);
     return pages.map(p => `${p.how_we_work ? `\n\nHow we work at ${p.name}, from the owner:\n${p.how_we_work}` : ''}${p.your_notes ? `\n\nYour notes for ${p.name}, from the owner:\n${p.your_notes}` : ''}`).join('') + (pages.length > 1 ? '\n\nUse only what belongs to the brand you write for.' : '');
   }
   // null when it started, or why not. wanted(): the refs that wait now. It is asked last, when nothing else is in the way
@@ -124,7 +125,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     going.set(lane, g);
     try {
       const brandIds = [...new Set(r.refs.map(ref => { try { return whoIs(b, kind, ref).brandId; } catch (e) { fault(`${t.id} ${ref}`, t.name, 'asking who its work is about failed', e); return null; } }).filter(Boolean))], rules = [row.rules, ...learn.rulesFor(b, { tool: t.id, agent: t.id, kind: kind.id, brandIds })].filter(Boolean).join('\n');
-      const p = claude.start({ program: file, model: row.model, actions: [...new Set([kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves), ...(kind.asks ? ['ask_person'] : [])])], system: systemFor(t.name, t.agent.job, rules), prompt: `${promptFor(kind.list)}${kind.asks ? ` ${ASKING}` : ''}${notebook(t, brandIds)}`, connector: connector(r.id),
+      const p = claude.start({ program: file, model: row.model, actions: [...new Set([kind.list, ...Object.keys(kind.uses), ...Object.keys(kind.saves), ...(kind.asks ? ['ask_person'] : [])])], system: systemFor(t.name, t.agent.job, rules), prompt: `${promptFor(kind.list)}${kind.asks ? ` ${ASKING}` : ''}${notebook(t, brandIds, kind.web === true)}`, connector: connector(r.id),
         ...(t.id === 'poster' && kind.web === true && { web: true }) }); // asked here again, whatever a tool says of itself
       g.stop = p.stop; p.done.then(over, broken);
     } catch (e) { broken(e); }

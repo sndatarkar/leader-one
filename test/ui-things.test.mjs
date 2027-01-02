@@ -83,9 +83,9 @@ test('a thing on a page of a tool has its own address, and the page beside it st
   });
 
   await t.test('an answer that comes after the person went on takes nobody back', async () => {
-    const wait = () => p.run('new Promise(r => setTimeout(r, 700))');
-    await p.go(app.base + '/mailer/write'); await p.until('document.querySelector(".view .row")'); await p.run('window.wire = { at: "mailer/write", slow: 400 }'); await p.click('.view .row'); await p.click('#menu a[href="/customers"]'); await wait(); assert.equal(await path(), '/customers');
-    await p.go(app.base + '/leader/all'); await p.until('document.querySelector(".view a.row")'); await p.click('.view a.row'); await heading(); await p.run('window.wire = { at: "/no", slow: 400, no: true }');
+    const wait = () => p.run('new Promise(r => setTimeout(r, 1900))'); // the answer takes longer than two clicks need on a slow PC
+    await p.go(app.base + '/mailer/write'); await p.until('document.querySelector(".view .row")'); await p.run('window.wire = { at: "mailer/write", slow: 1500 }'); await p.click('.view .row'); await p.click('#menu a[href="/customers"]'); await wait(); assert.equal(await path(), '/customers');
+    await p.go(app.base + '/leader/all'); await p.until('document.querySelector(".view a.row")'); await p.click('.view a.row'); await heading(); await p.run('window.wire = { at: "/no", slow: 1500, no: true }');
     await p.click('.pane [data-a="no"]'); await p.click('#pane-shut'); await wait(); assert.deepEqual([await path(), await p.run('!!document.querySelector(".pane")')], ['/leader/all', false], 'refused after it was closed');
     await p.run('window.wire = null');
   });

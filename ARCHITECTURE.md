@@ -239,6 +239,7 @@ export default {
 | `base.agents.results({ from, to })` | The `results` of every tool, and which failed. Never Prospector's |
 | `base.agents.mayWork(tool)` | For an agent that is only code: on, not paused, and in its hours |
 | `base.agents.questions(user)`, `.answerQuestion(id, text, user)`, `.notebook.read(brandId, agent)`, `.notebook.save(brandId, agent, text, user)`, `.draftsADay(tool)`, `.waits(tool, draft)`, `.side(…)` | What agents ask, the owner's pages for them, the owner's number of drafts, why a comment isn't answered soon, and the side in a fair test (none yet) |
+| `base.agents.told(tool, brandId)` | The rules that a run of this tool hears, for a tool that must not let them out |
 | `base.health()` | For each connection and background job that is in use: works, broken or not checked, since when, and what to do. A look that fails says "not checked" |
 | `base.owner.person()` | The owner as a user, for a tool that writes to the owner by itself |
 | `base.undo.around(user, fn, putBack)` | Runs `fn`, all or nothing, and gives an `undo` token for `base.undo.back(token, user)`. Every base call inside it has noted what was there before, and Undo puts exactly that back. `putBack` does the same for the tool's own rows. The person who did it can undo it for 10 seconds, whatever their role. Refused, with a reason, if someone changed the same thing since |

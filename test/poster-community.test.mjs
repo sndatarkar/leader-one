@@ -80,6 +80,6 @@ test('Claude is told only while it is on, and posts already out do not fill the 
 });
 test('a database from before this gets the new columns', () => {
   const { db, O } = makeWorld();
-  for (const c of ['posting_at', 'community_at', 'community_url', 'community_error']) db.exec(`ALTER TABLE poster_posts DROP COLUMN ${c}`);
+  for (const { name } of db.prepare(`SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='poster_posts'`).all()) db.exec(`DROP TRIGGER ${name}`); for (const c of ['posting_at', 'community_at', 'community_url', 'community_error']) db.exec(`ALTER TABLE poster_posts DROP COLUMN ${c}`);
   upgrade(O.db); upgrade(O.db); assert.equal(db.prepare(`SELECT COUNT(*) n FROM pragma_table_info('poster_posts') WHERE name LIKE 'community_%' OR name='posting_at'`).get().n, 4);
 });

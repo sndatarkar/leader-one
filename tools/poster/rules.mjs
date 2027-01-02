@@ -69,3 +69,39 @@ export const DEFAULTS = {
   limits: { founder: 3, brand: 3 },
   dates: '',
 };
+
+// ---------- the shape of a post ----------
+// A shape is a few words, such as "a weather report for a desk drawer". Two are alike when most of their own words are the same
+const SMALL_WORDS = new Set('a an and as at by for from in into is it its like of on one or post that the then this to told turns with'.split(' ')), own = (s) => new Set((String(s).toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter(w => !SMALL_WORDS.has(w)).map(w => w.replace(/(?<=\w{3})s$/, '')));
+export function alike(x, y) { const a = own(x), b = own(y), both = [...a].filter(w => b.has(w)).length; return both > 0 && both / Math.min(a.size, b.size) >= 0.6; }
+const LAST = 10, EVERY = 4;
+// used: all shapes so far, newest first: [{ shape, isNew }]. One in four has to be new
+export const mustBeNew = (used) => used.length >= EVERY - 1 && !used.slice(0, EVERY - 1).some(u => u.isNew);
+// { shape, isNew } or { error }. sparks: known formats, which are never used as they are
+export function shapeOf(text, used, sparks = []) {
+  const shape = String(text ?? '').replace(/\s+/g, ' ').trim(), words = own(shape); if (words.size < 3 || shape.length > 90) return { error: 'Say in shape what this post is like, in 3 to 8 words. Small ones such as "a", "the" and "of" don\'t count.' };
+  const plain = sparks.find(s => [...words].every(w => own(s).has(w))); if (plain) return { error: `"${shape}" is a known format, just as everybody uses it. Join it with something that doesn't belong to it, or find another shape.` };
+  const again = used.slice(0, LAST).find(u => alike(u.shape, shape)); if (again) return { error: `One of the last ${LAST} posts had this shape already: "${again.shape}". Find another shape. Other words for the same one don't help.` };
+  const isNew = !used.some(u => alike(u.shape, shape)); return isNew || !mustBeNew(used) ? { shape, isNew } : { error: 'It is time for something new: no earlier post may have had this shape.' };
+}
+// ---------- what never goes into a post ----------
+const flat = (s) => (String(s ?? '').normalize('NFC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(' '), holds = (t, s) => ` ${t} `.includes(` ${s} `);
+// A sentence of four words or more that was copied from one of these texts, or so many words of it in a row. free: what may be said all the same, because it is public, or stood in the post before
+export function copied(text, secret, free = [], run = 8) {
+  const t = flat(text), open = free.map(flat), old = (x) => open.some(o => holds(o, x)); if (!t) return null;
+  for (const s of secret) {
+    const whole = sentences(s).find(x => x.split(' ').length >= 4 && holds(t, x) && !old(x)); if (whole) return whole;
+    const w = flat(s).split(' '); for (let i = 0; i + run <= w.length; i++) { const part = w.slice(i, i + run).join(' '); if (holds(t, part) && !old(part)) return part; }
+  }
+  return null;
+}
+// A link can carry words away too. What is wrong with it, or null
+export function wrongLink(url, secret, free = []) {
+  let u = String(url ?? ''); if (!u) return null; for (let i = 0; i < 2; i++) try { u = decodeURIComponent(u.replaceAll('+', ' ')); } catch { break; } // twice: it may be hidden in itself
+  const extra = u.slice(u.search(/[?#]|$/)); if (extra.length > 300) return 'The link is too long after its "?". Give the plain address of the page.';
+  return copied(u, secret, free) || copied(extra, secret, free, 4) ? "The link holds words that can't go out. Give the plain address of the page." : null;
+}
+
+// The formats the owner keeps, one on a line or with · between them. Every round hears others
+export const sparksIn = (text) => [...new Set(String(text ?? '').split('\n').filter(l => !/^\s*#/.test(l)).flatMap(l => l.replace(/^\s*(?:[-*]\s+)?(?:\*\*[^*]+\*\*:?\s*)?/, '').split('·')).map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s && s.length <= 120))];
+export const someSparks = (all, round, n = 6) => (all.length <= n ? all : Array.from({ length: n }, (_, i) => all[(round * n + i) % all.length]));
