@@ -7,7 +7,7 @@ import { community } from './community.mjs';
 import { agentSettings, auto, privateTexts, settings, TRIAL } from './db.mjs';
 import { H, KINDS as PARTS, LAYOUTS, MOODS, W } from './parts.mjs';
 import { columnsFor, photos, picOf, readPicture, shapeOfPicture, wordsIn } from './pictures.mjs';
-import { addDraft, KINDS, LANES, lessons, openTimes, REASONS, saveCheck, toCheck, VOICES } from './posts.mjs';
+import { addDraft, KINDS, LANES, lessons, openTimes, REASONS, regular, saveCheck, toCheck, VOICES } from './posts.mjs';
 import { brandTag, copied, hasLink, istDay, mustBeNew, shapeOf, smallLetter, someSparks, sparksIn, wrongLink } from './rules.mjs';
 import { fromListener, gather, offered } from './sources.mjs';
 import { NAME } from '../../base/name.mjs';
@@ -20,12 +20,13 @@ const minuteOfDay = (now) => { const [h, m] = new Date(now + 330 * MIN).toISOStr
 export const hide = (s) => hidePeople(s, (n) => n.startsWith('+') || /(?<!\d)(?:91[\s-]*|0)?[6-9](?:[\s().-]*\d){9}(?!\d)/.test(n) || /(?<!\d)0\d{2,4}[\s-]*\d{6,8}(?!\d)/.test(n));
 
 // agent: the round belongs to a run, which has no skills: { founder: is there a text about how the founder writes }
-// What the agent wrote may hold nothing private: no number or address of a person, and no sentence of what only it was told. texts: all of them. had: what a person put there before. Gives what is wrong, or null
-export function wrongWords(O, texts, url, had = '') {
-  const all = texts.filter(Boolean).join('\n'), bare = all.replace(/https?:\/\/\S+/g, ''), secret = privateTexts(O); // a link may hold a long number, such as that of an article
-  if (hide(bare) !== bare || /wa\.me\/|api\.whatsapp|\b(?:tel|mailto):/i.test(`${all}\n${url ?? ''}`)) return { error: 'Leave out phone numbers and email addresses.' };
-  const own = copied(all, secret, had); if (own) return { error: `"${own}" is what the owner told you, and not for a post. Say it in words of your own, or leave it out.` };
-  const link = [url, ...all.match(/https?:\/\/\S+/g) ?? []].map(u => wrongLink(u, secret)).find(Boolean); return link ? { error: link } : null;
+// What the agent wrote may hold nothing private: no number or address of a person, and no sentence of what only it was told. texts: all of them. source: { name, url }. had: what a person put there before. Gives what is wrong, or null
+export function wrongWords(O, texts, source = {}, had = '') {
+  const { url } = source, s = settings(O), free = [had, s.facts, s.brandRules, ...regular(O), '0% commission on appointments with Pro'], all = texts.filter(Boolean).join('\n'), // free: public anyway
+    bare = all.replace(/https?:\/\/\S+/g, ''), secret = privateTexts(O); // a link may hold a long number, such as that of an article
+  if (hide(bare) !== bare || hide(source.name) !== String(source.name ?? '') || /wa\.me\/|api\.whatsapp|\b(?:tel|mailto):/i.test(`${all}\n${url ?? ''}`)) return { error: 'Leave out phone numbers and email addresses.' };
+  const own = copied(all, secret, free); if (own) return { error: `"${own}" can't go into a post. Say it in words of your own, or leave it out.` };
+  const link = [url, ...all.match(/https?:\/\/\S+/g) ?? []].map(u => wrongLink(u, secret, free)).find(Boolean); return link ? { error: link } : null;
 }
 export const RULES = (week, open, alone, { name, founder, skill, site }, agent = null) => `You draft posts for X. ${alone ? 'Another Claude session checks each post against its source. Most posts then go on X with nobody reading them first, so write only what you would put your own name to.' : 'A person approves each one before it goes on X.'} In a round you only write drafts.
 
@@ -255,7 +256,7 @@ export function makePosterTools({ O, get = fetch, now }) {
         const like = shapeOf(shape, shapes(), sparksIn(agentSettings(O).sparks)); if (like.error) return like;
         const p = picture_page ? readPicture(O, picture_page, d.voice, now()) : {}; if (p.error) return p; const same = p.pic && samePicture(p.pic); if (same) return same;
         const s = settings(O), tag = d.voice === 'founder' && brandTag([d.text, ...wordsIn(p.pic)].join('\n'), s.accounts.brand, s.brand.name); if (tag) return { error: tag };
-        const own = wrongWords(O, [d.text, d.first_reply, d.source_name, ...wordsIn(p.pic), p.pic?.description], d.source_url); if (own) return own;
+        const own = wrongWords(O, [d.text, d.first_reply, ...wordsIn(p.pic), p.pic?.description], { name: d.source_name, url: d.source_url }); if (own) return own;
         const picture = p.pic ? columnsFor(O, p.pic, d.voice) : null; if (picture?.error) return picture;
         const out = addDraft(O, { ...d, picture: null }, { roundId: r.id, now: now(), by: { agent: task.agent, run: task.runId, ...like, pic: p.pic, picture, ownerOnly: agentSettings(O).passed ? null : TRIAL } });
         return out.error ? out : { saved: true, id: out.id, note: 'It waits for a check and for the owner.' };

@@ -83,21 +83,24 @@ export function switchAuto(O, on, user, now) {
 // The agent: how the founder writes, known formats as sparks, and whether the owner has passed its trial. Off to start with
 export const agentSettings = (O) => ({ how: '', sparks: '', passed: false, ...O.getSetting('poster_agent', {}) });
 export const TRIAL = "Poster's agent wrote it, and its trial isn't over.";
-// What no person said yes to and isn't out needs the owner, whatever became of it: one that was stopped can come back by Undo, one that is being sent can come back from X, and one that was put on X by hand can be given back
-export function backToOwner(db, why, which = '') {
-  db.prepare(`UPDATE poster_posts SET owner_only=? WHERE approved_by IS NULL AND status<>'posted' ${which}`).run(why);
+// These posts need the owner, whatever became of them: one that was stopped can come back by Undo, one that is being sent can come back from X, and one that was put on X by hand can be given back.
+// The mark also changes the row, so an Undo from before is refused and can't take it away. What was approved without a person's yes is a draft again
+export function backToOwner(db, why, which) {
+  db.prepare(`UPDATE poster_posts SET owner_only=? WHERE ${which}`).run(why);
   return Number(db.prepare(`UPDATE poster_posts SET status='draft', picture_ok=NULL, x_error=NULL WHERE approved_by IS NULL AND owner_only IS NOT NULL AND status='approved' AND posting_at IS NULL`).run().changes);
 }
 // For SQL: approved for the owner only, and the owner didn't say yes
 export const NO_YES = `(status='approved' AND owner_only IS NOT NULL AND approved_by IS NULL)`;
-// What is the owner's own and never belongs in a post: the words about the voice, the sparks, the lines of the photos and the notebook
-export const privateTexts = (O) => { const a = agentSettings(O), page = (agent) => O.agents?.notebook.read(BRAND, agent).text ?? ''; return [a.how, a.sparks.replaceAll('·', '\n'), ...O.db.prepare('SELECT line FROM poster_photos').all().map(p => p.line), page(''), page('poster')].filter(Boolean); };
+// On X because a check let it, and the trial began again since: it doesn't go on to the community
+export const UNREAD = `(status='posted' AND agent IS NOT NULL AND owner_only IS NOT NULL AND approved_by IS NULL AND posted_by IS NULL AND held=0)`;
+// What is the owner's own and never belongs in a post: the words about the voice, the sparks, the lines of the photos, the notebook and the rules that a run hears
+export const privateTexts = (O) => { const a = agentSettings(O), page = (agent) => O.agents?.notebook.read(BRAND, agent).text ?? ''; return [a.how, a.sparks.replaceAll('·', '\n'), ...O.db.prepare('SELECT line FROM poster_photos').all().map(p => p.line), page(''), page('poster'), ...(O.agents?.told('poster', BRAND) ?? [])].filter(Boolean); };
 // Passed: its posts follow the same rules as all others. Taken back: what waits, and what only a check let through, is for the owner again
 export function setPassed(O, passed, user) {
   if (typeof passed !== 'boolean') return { error: 'Say yes or no.' }; if (passed === agentSettings(O).passed) return { ok: true, said: 'Saved' };
   return together(O, () => {
     O.setSetting('poster_agent', { ...agentSettings(O), passed }); O.log({ userId: user.id, action: `trial of the agent of Poster ${passed ? 'passed' : 'begun again'}` });
-    if (!passed) backToOwner(O.db, TRIAL, 'AND agent IS NOT NULL AND owner_only IS NULL');
+    if (!passed) backToOwner(O.db, TRIAL, 'agent IS NOT NULL'); // every one, also what the owner approved and what is out: those go on as they are
     return { ok: true, said: passed ? 'Its next posts follow the usual rules' : 'All its posts wait for you again' };
   });
 }

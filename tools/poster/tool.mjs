@@ -49,7 +49,7 @@ function restored(db, { from, getSetting, setSetting }) {
   // held: scheduled on X by hand. posting_at: it may be on X already, and is never sent again by itself
   let n = run(`UPDATE poster_posts SET status='draft', approved_by=NULL, approved_at=NULL, x_error=NULL, picture_ok=NULL WHERE status='approved' AND held=0 AND posting_at IS NULL`);
   run(`UPDATE poster_posts SET owner_only=? WHERE status='draft'`, `${from} Check that this isn't posted already.`); // so hands-off mode leaves them alone
-  n += backToOwner(db, `${from} Nobody said yes to this.`, 'AND owner_only IS NULL'); // what only a check let through, also when it was held or being sent
+  n += backToOwner(db, `${from} Nobody said yes to this.`, "approved_by IS NULL AND status<>'posted' AND owner_only IS NULL"); // what only a check let through, also when it was held or being sent
   run(`UPDATE poster_posts SET community_error=? WHERE status IN ('draft','approved') AND community_at IS NULL AND community_error IS NULL`, `${from} It may be in the community already, so it isn't sent there by itself.`); // the community also takes drafts, and posts scheduled by hand
   for (const key of ['poster_x', 'poster_community', 'poster_auto']) setSetting(key, { ...getSetting(key, {}), on: false, ...(key !== 'poster_auto' && { problem: null }) });
   setSetting('poster_agent', { ...getSetting('poster_agent', {}), passed: false }); // its trial begins again

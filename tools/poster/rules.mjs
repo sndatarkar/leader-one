@@ -86,20 +86,20 @@ export function shapeOf(text, used, sparks = []) {
 }
 // ---------- what never goes into a post ----------
 const flat = (s) => (String(s ?? '').normalize('NFC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(' '), holds = (t, s) => ` ${t} `.includes(` ${s} `);
-// A sentence of four words or more that was copied from one of these texts, or so many words of it in a row. had: what stood in the post before, which a person may have put there
-export function copied(text, secret, had = '', run = 8) {
-  const t = flat(text), old = flat(had); if (!t) return null;
+// A sentence of four words or more that was copied from one of these texts, or so many words of it in a row. free: what may be said all the same, because it is public, or stood in the post before
+export function copied(text, secret, free = [], run = 8) {
+  const t = flat(text), open = free.map(flat), old = (x) => open.some(o => holds(o, x)); if (!t) return null;
   for (const s of secret) {
-    const whole = sentences(s).find(x => x.split(' ').length >= 4 && holds(t, x) && !holds(old, x)); if (whole) return whole;
-    const w = flat(s).split(' '); for (let i = 0; i + run <= w.length; i++) { const part = w.slice(i, i + run).join(' '); if (holds(t, part) && !holds(old, part)) return part; }
+    const whole = sentences(s).find(x => x.split(' ').length >= 4 && holds(t, x) && !old(x)); if (whole) return whole;
+    const w = flat(s).split(' '); for (let i = 0; i + run <= w.length; i++) { const part = w.slice(i, i + run).join(' '); if (holds(t, part) && !old(part)) return part; }
   }
   return null;
 }
 // A link can carry words away too. What is wrong with it, or null
-export function wrongLink(url, secret) {
+export function wrongLink(url, secret, free = []) {
   let u = String(url ?? ''); if (!u) return null; for (let i = 0; i < 2; i++) try { u = decodeURIComponent(u.replaceAll('+', ' ')); } catch { break; } // twice: it may be hidden in itself
   const extra = u.slice(u.search(/[?#]|$/)); if (extra.length > 300) return 'The link is too long after its "?". Give the plain address of the page.';
-  return copied(u, secret) || copied(extra, secret, '', 4) ? "The link holds words of ours. Give the plain address of the page." : null;
+  return copied(u, secret, free) || copied(extra, secret, free, 4) ? "The link holds words that can't go out. Give the plain address of the page." : null;
 }
 
 // The formats the owner keeps, one on a line or with · between them. Every round hears others

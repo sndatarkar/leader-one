@@ -16,7 +16,7 @@ export const REASONS = ['not true', 'not funny', 'not us', 'too late'];
 const CAREFUL = /\b(pay\w*|paid|money|refund\w*|fees?|charg\w*|invoic\w*|pric\w*|gst|tax\w*|commission|privacy|personal)\b/i, MISTAKE = /^fix\b|^Fixed in /;
 const careful = (i) => CAREFUL.test(`${i.title}\n${i.body}`) || MISTAKE.test(i.title) || MISTAKE.test(i.body || '');
 
-const regular = (O) => new Set(['india asks google', 'what we broke this week', ...sentences(`What we broke at ${settings(O).brand.name} this week`), 'the monthly receipt']); // these names may come back every week
+export const regular = (O) => new Set(['india asks google', 'what we broke this week', ...sentences(`What we broke at ${settings(O).brand.name} this week`), 'the monthly receipt']); // these names may come back every week
 
 const line = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const lines = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim();
