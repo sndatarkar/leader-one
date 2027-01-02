@@ -79,12 +79,12 @@ export function endHtml({ stops, st, jobs, agents, done, tools, now }) {
 // ---------- one rule: nothing acts before it can have been read ----------
 // People approve real emails here. In the job, and in the small window it opens, no button and no form works in the first CALM milliseconds after the job was drawn, after any part of it was drawn anew,
 // and after the last press. What only opens something (details, plain links) works at once, and so does what stands around the job: Leave, Stop and Undo. It looks at the page and not at words, so no tool has to do anything for it
-let last = 0, mine = false, sent = null, down = null; // last: when it was drawn or pressed. mine: Ctrl + Enter presses by itself. sent: the form whose button was just let through. down: where the mouse went down in time
+let last = 0, mine = false, sent = null, down = null, early = -CALM; // early: the last press that was refused. last: when it was drawn or pressed. mine: Ctrl + Enter presses by itself. sent: the form whose button was just let through. down: where the mouse went down in time
 const PLACES = '#app .br .work, #ask', TYPING = 'input, textarea, select, [contenteditable="true"]', ACTS = 'button, a[data-a], input[type="submit"], input[type="button"]', NOTES = '[role="status"], [aria-live]'; // NOTES: "Saved" and the like, which change while somebody types
 const day = () => document.querySelector('#app .br'), now0 = () => performance.now(), soon = () => now0() - last < CALM;
 const say = (text) => { const w = document.querySelector('#ask[open] [data-wrong]'), p = day()?.querySelector('.br-say'); if (w) { w.textContent = text; w.hidden = !text; } else if (p) p.textContent = text; };
 const EARLY = 'Too early: this has just come up or changed. Look at it, then press again.';
-function stop(e) { e.preventDefault(); e.stopImmediatePropagation(); last = now0(); say(EARLY); }
+function stop(e) { e.preventDefault(); e.stopImmediatePropagation(); last = early = now0(); say(EARLY); }
 function guard(e) {
   if (mine || !day() || !e.target.closest?.(PLACES)) return;
   if (e.type === 'submit') { const own = sent === e.target; sent = null; if (own) return; return soon() ? stop(e) : void (last = now0()); } // own: its button was pressed and let through
@@ -141,7 +141,7 @@ export async function show(el, sub, ctx) {
   if (tab.typed) sayKept(all.some(x => x.id === tab.leave)); if (want !== (cur?.id ?? '')) history.replaceState(null, '', at(cur?.id ?? '')); // the one it named is dealt with
   if (!cur) return theEnd(el, ctx, st, stops, data);
   el.className = 'open full'; el.innerHTML = shellHtml({ stops, st, cur, more: ctx.brand ? 0 : data.more ?? 0, name: cur.name ?? toolName(ctx, cur.tool), now });
-  const pane = el.querySelector('.br'), work = el.querySelector('.work'), head = el.querySelector('template'); last = now0(); eye.disconnect(); for (const x of [work, document.getElementById('ask')]) eye.observe(x, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'open'] });
+  const pane = el.querySelector('.br'), work = el.querySelector('.work'), head = el.querySelector('template'); last = now0(); eye.disconnect(); if (last - early < 2 * CALM) say(EARLY); /* it was pressed while this one was still on its way */ for (const x of [work, document.getElementById('ask')]) eye.observe(x, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'open'] });
   pane.addEventListener('click', e => {
     const off = e.target.closest('[data-a="br-leave"]'), stop = e.target.closest('.hd a'); if (!off && !stop) return;
     if (stop) { e.preventDefault(); return ctx.shut(); }
