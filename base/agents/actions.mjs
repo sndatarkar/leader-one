@@ -12,7 +12,7 @@ import * as questions from './questions.mjs';
 import { handed, inOrder, refused } from './runs.mjs';
 
 export const COMMENT = 'comment', NAMES = ['ask_person', 'drafts_to_check', 'save_verdict', 'comments_to_answer', 'save_rewrite'];
-const CHANGED = { error: 'This draft was changed meanwhile. Leave it out.' }, GONE = { error: 'This draft is not waiting any more. Leave it out.' }, NO_ONE = { error: 'Nobody can be asked about this one. Leave it out.' };
+const CHANGED = { error: 'This draft was changed meanwhile. Leave it out.' }, GONE = { error: 'This draft is not waiting any more. Leave it out.' }, SAME = { error: 'Nothing is different. Change what the person asks for.' }, NO_ONE = { error: 'Nobody can be asked about this one. Leave it out.' };
 
 // Every text inside, also in lists. A long number can be a phone number too
 export const hideAll = (v) => (typeof v === 'string' ? hidePeople(v) : typeof v === 'number' ? (hidePeople(String(v)) === String(v) ? v : '[phone]') : Array.isArray(v) ? v.map(hideAll) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, hideAll(x)])) : v);
@@ -79,9 +79,10 @@ export function baseActions(b, { agentOf }) {
         const ref = inOrder(b, task.runId)[id - 1], c = commentOf(b, ref), rewrite = c && agentOf(c.tool)?.rewrite, d = rewrite ? readDraft(rewrite, c.ref) : GONE; if (d.error) return GONE;
         if (!shown.has(ref)) return { error: 'Call comments_to_answer first.' }; if (shown.get(ref) !== printOf(d.fields)) return CHANGED;
         const names = Object.keys(d.fields); if (!texts(fields) || Object.keys(fields).sort().join() !== [...names].sort().join()) return { error: `Give fields with exactly these names, each a text: ${names.join(', ')}.` };
-        if (!clean(fields)) return { error: 'Leave out phone numbers and email addresses.' }; if (printOf(fields) === printOf(d.fields)) return { error: 'Nothing is different. Change what the person asks for.' };
+        if (!clean(fields)) return { error: 'Leave out phone numbers and email addresses.' }; if (printOf(fields) === printOf(d.fields)) return SAME;
         const r = rewrite.save(c.ref, fields, task); if (r?.error || typeof r?.then === 'function') return r; // a promise is refused by the lock
-        if (!comments.done(b, task.runId, c.ref, d.fields, fields)) return GONE; closeWords(b, c); return { ok: true }; // false undoes the save too
+        const saved = rewrite.read(c.ref)?.fields ?? fields; if (printOf(saved) === printOf(d.fields)) return SAME; // a tool may tidy the words, so the fingerprint is of what stands there now
+        if (!comments.done(b, task.runId, c.ref, d.fields, saved)) return GONE; closeWords(b, c); return { ok: true }; // false undoes the save too
       } },
   ];
   // Offered only in work with asks: true. names: how its things may be called

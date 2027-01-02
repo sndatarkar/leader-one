@@ -100,6 +100,9 @@ test('a comment gives other words, the notes stay, and the earlier words come ba
 test('words from the Claude app come back as nobody\'s, and new notes do not write over what a person asked for', async () => {
   const w = office(), a = await w.report(); good(await w.tools.claude.call('save_report_words', { id: a.step, ...WORDS })); good(await w.comment(a, 'Shorter')); good(await w.post(a.id, '', { did: 'new timings, 3 photos, a map' })); assert.deepEqual(w.work(), [], 'the comment goes first'); assert.deepEqual((await w.tools.claude.call('reports_to_write', {})).reports, []); const r = w.rewriting(); await r.call('comments_to_answer'); good(await r.call('save_rewrite', { id: 1, fields: SHORT })); r.stop(); assert.deepEqual(w.work(), []); good(await w.back(1)); assert.equal(w.row(a.step).agent, null);
 });
+test('the earlier text comes back also when what Claude gave ended with a space or an empty line', async () => {
+  for (const [k, more] of [['did', '\n'], ['next', ' ']]) { const w = office(), a = await w.wrote(); await w.again(a, 'Shorter', { ...SHORT, [k]: SHORT[k] + more }); const back = good(await w.back(1)); assert.equal(JSON.parse(w.row(a.step).claude_json).did, WORDS.did); good(w.undo(back, w.owner)); assert.equal(JSON.parse(w.row(a.step).claude_json).did, SHORT.did); }
+});
 test('using the words or skipping the report ends what the run is writing', async () => { for (const go of [use, (w, a) => w.post(a.id, '/skip', { reason: 'other' })]) { const w = office(), a = await w.wrote(); good(await w.comment(a, 'x')); const r = w.rewriting(); await r.call('comments_to_answer'); good(await go(w, a)); assert.ok((await r.call('save_rewrite', { id: 1, fields: SHORT })).error); assert.equal(w.count('agent_comments', 'done_at IS NULL'), 0); } });
 
 // ---------- what people decide ----------
