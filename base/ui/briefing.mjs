@@ -3,7 +3,7 @@
 import { STEP, band, btn, esc, icon, mod, own, row, socket, when, wrong } from './parts.mjs';
 import { address } from './address.mjs';
 import { stateLine } from './agents.mjs';
-import { leave } from './ask.mjs';
+import { leave, sayKept } from './ask.mjs';
 import { brandJobs, dateOf, doneHtml, drawWork, timeOf, toolName, total } from './today.mjs';
 
 const MINUTE = 60_000, LONG = 3 * MINUTE, CALM = 800, MORNINGS = 7; // CALM: milliseconds
@@ -14,12 +14,13 @@ const at = (id) => address('today', 'start', id);
 // One stop for each item of the server: a job of Today, or a proposal, which the Manager's screen draws
 export const stopOf = (x) => ({ part: x.part, ...(x.job ?? { id: `proposal-${x.proposal.id}`, tool: 'manager', type: 'proposal', brandId: x.proposal.brandId, customerId: x.proposal.customerId, title: 'A proposal', proposal: x.proposal }) });
 // was: the place from before, or nothing. want: the id in the address. { st, cur }: the place now, and the stop to show, or null at the end.
-// did: was something done here, in this tab. leave: the id of the one that was just left, also when a new day began meanwhile.
+// did: the ids of what something was done with in this tab, or true for the open one. leave: the id of the one that was just left, also when a new day began meanwhile.
 // st: { on: the day, done: { id: part }, left: [id], open: { id, part, i: its place }, at, ms }. What was open and is gone after something was done here was dealt with. Gone without that, somebody else did it, and it isn't counted, and what Undo brought back was not
 export function walk(was, { on, stops, want = '', now, did = true, leave: off }) {
   const st = was?.on === on ? { ...was, done: { ...was.done } } : { on, done: {}, left: [], open: off ? was?.open ?? null : null, at: 0, ms: 0 }, here = new Set(stops.map(x => x.id));
   if (off) st.left = [...new Set([...st.left, off])];
-  if (did && st.open && !here.has(st.open.id)) st.done[st.open.id] = st.open.part;
+  st.parts = Object.fromEntries([...Object.entries(was?.parts ?? {}), ...(st.open ? [[st.open.id, st.open.part]] : [])].slice(-50)); // what was open in this tab: a slow yes may come back after the person went on
+  for (const id of did === true ? [st.open?.id] : did || []) if (id && !here.has(id) && st.parts[id]) st.done[id] = st.parts[id];
   for (const id of Object.keys(st.done)) if (here.has(id)) delete st.done[id];
   st.left = st.left.filter(id => here.has(id));
   if (st.at) st.ms += Math.min(Math.max(0, now - st.at), LONG); // longer than that they did something else
@@ -75,39 +76,56 @@ export function endHtml({ stops, st, jobs, agents, done, tools, now }) {
     + `<div class="beside"><div class="side2"><section class="card pad"><h2>When to come back</h2><p>${esc(comeBack(jobs, now))}</p></section>${team && `<section class="card pad"><h2>What your team does</h2>${team}</section>`}</div><div class="side2">${doneHtml(done, tools)}</div></div></div>`;
 }
 
-// ---------- Ctrl + Enter ----------
-// People approve real emails here, so a press counts only for what they can have read: the green button must have stood in view, with these words, for CALM.
-// Each press and each change of the button begins that anew. What isn't clearly meant is not done, and said
-const MAY = /^(Approve|Save|Send|Answer|Ask|Make|Write|Open|Copy|Call|Add|Set|Look|Find|Keep|Put|Choose)\b/; // what the app itself does. "They said yes", "I sent it" and "Done" say what happened elsewhere, so a person presses those themselves
-let seen = { sign: '', view: '', at: 0, up: 0 }; // at: since when it stands in view like this. up: the same without scrolling, for the mouse
-const greens = pane => [...pane.querySelectorAll('.work .btn.go')].filter(b => b.checkVisibility()), words = b => b.textContent.trim(), say = (pane, text) => { pane.querySelector('.br-say').textContent = text; };
-const inView = (pane, b) => { const r = b.getBoundingClientRect(), w = pane.querySelector('.work').getBoundingClientRect(); return r.top >= w.top - 1 && r.bottom <= w.bottom + 1; };
-function look(pane) {
-  const now = performance.now(), list = document.visibilityState === 'visible' ? greens(pane) : [], sign = JSON.stringify([pane.dataset.job, ...list.map(b => [words(b), b.disabled])]), view = list.map(b => inView(pane, b)).join();
-  if (sign !== seen.sign) seen = { sign, view, at: now, up: now }; else if (view !== seen.view) Object.assign(seen, { view, at: now });
+// ---------- one rule: nothing acts before it can have been read ----------
+// People approve real emails here. In the job, and in the small window it opens, no button and no form works in the first CALM milliseconds after the job was drawn, after any part of it was drawn anew,
+// and after the last press. What only opens something (details, plain links) works at once, and so does what stands around the job: Leave, Stop and Undo. It looks at the page and not at words, so no tool has to do anything for it
+let last = 0, mine = false, sent = null, down = null; // last: when it was drawn or pressed. mine: Ctrl + Enter presses by itself. sent: the form whose button was just let through. down: where the mouse went down in time
+const PLACES = '#app .br .work, #ask', TYPING = 'input, textarea, select, [contenteditable="true"]', ACTS = 'button, a[data-a], input[type="submit"], input[type="button"]', NOTES = '[role="status"], [aria-live]'; // NOTES: "Saved" and the like, which change while somebody types
+const day = () => document.querySelector('#app .br'), now0 = () => performance.now(), soon = () => now0() - last < CALM;
+const say = (text) => { const w = document.querySelector('#ask[open] [data-wrong]'), p = day()?.querySelector('.br-say'); if (w) { w.textContent = text; w.hidden = !text; } else if (p) p.textContent = text; };
+const EARLY = 'Too early: this has just come up or changed. Look at it, then press again.';
+function stop(e) { e.preventDefault(); e.stopImmediatePropagation(); last = now0(); say(EARLY); }
+function guard(e) {
+  if (mine || !day() || !e.target.closest?.(PLACES)) return;
+  if (e.type === 'submit') { const own = sent === e.target; sent = null; if (own) return; return soon() ? stop(e) : void (last = now0()); } // own: its button was pressed and let through
+  const b = e.target.closest(ACTS); if (!b || b.disabled || b.matches('[data-no]')) return;
+  // A click counts from when the mouse went down: a box that is left in the same moment may draw a part of the job anew
+  if (soon() && !(e.detail && down === b)) return stop(e);
+  last = now0(); down = null; say(''); sent = b.type === 'submit' ? b.form : null; if (sent) setTimeout(() => { sent = null; });
 }
+// A tool may take number keys as results
+function digits(e) {
+  if (!/^\d$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey || !day() || e.target.closest?.(TYPING) || document.querySelector('dialog[open]')) return;
+  if (soon()) stop(e); else last = now0();
+}
+// What was drawn anew, seen by the elements themselves: the same words in a new button are a new button
+const fresh = (m) => !m.target.closest?.(NOTES) && !m.target.parentElement?.closest(NOTES) && (m.type === 'childList' ? [...m.addedNodes].some(n => n.nodeType === 1) || (m.addedNodes.length > 0 && !!m.target.closest?.('button')) : m.type === 'attributes' ? m.attributeName === 'open' ? m.target.id === 'ask' : m.target.matches(ACTS) || m.target.querySelector(ACTS) : !!m.target.parentElement?.closest('button'));
+const eye = typeof MutationObserver === 'undefined' ? null : new MutationObserver(list => { if (list.some(fresh)) last = now0(); });
+
+const MAY = /^(Approve|Save|Send|Answer|Ask|Make|Write|Open|Copy|Call|Add|Set|Look|Find|Keep|Put|Choose)\b/; // what the app itself does. "They said yes", "I sent it" and "Done" say what happened elsewhere, so a person presses those themselves
 function keys(e) {
-  const pane = document.querySelector('#app .br'); if (!pane || e.defaultPrevented || document.querySelector('dialog[open]')) return;
-  if (e.key === 'ArrowRight') { if (!(e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) && !e.target.closest?.('input, textarea, select, [contenteditable="true"], .scroll')) { e.preventDefault(); pane.querySelector('[data-a="br-leave"]')?.click(); } return; }
+  const pane = day(); if (!pane || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+  if (e.key === 'ArrowRight') { if (!(e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) && !e.target.closest?.(`${TYPING}, .scroll`)) { e.preventDefault(); pane.querySelector('[data-a="br-leave"]')?.click(); } return; }
   if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
-  e.preventDefault(); look(pane); const now = performance.now(), soon = now - seen.at < CALM; seen.at = now; if (soon || e.repeat) return; // also a second press for the one before
-  const go = greens(pane), one = go[0], box = e.target.closest?.('input, textarea, select, [contenteditable="true"]'), tab = one ? `Go to "${words(one)}" with Tab, then press Enter.` : 'Press Tab to leave the box.';
+  if (soon() || e.repeat) return stop(e);
+  e.preventDefault(); last = now0(); say('');
+  const press = (run) => { mine = true; try { run(); } finally { mine = false; } }, go = [...pane.querySelectorAll('.work .btn.go')].filter(b => b.checkVisibility()), one = go[0], words = one?.textContent.trim(), box = e.target.closest?.(TYPING), tab = one ? `Go to "${words}" with Tab, then press Enter.` : 'Press Tab to leave the box.';
   if (box && !box.matches('.br .work [data-leaves]')) { // data-leaves: a tool marks a box whose words are what the green button sends
     const send = [...box.form?.querySelectorAll('button[type="submit"]') ?? []].find(b => !b.disabled && b.checkVisibility());
-    if (send) box.form.requestSubmit(send); else say(pane, `Ctrl Enter does nothing in this box. ${tab}`); return;
+    if (send) press(() => box.form.requestSubmit(send)); else say(`Ctrl Enter does nothing in this box. ${tab}`); return;
   }
-  if (go.length > 1) return say(pane, `There are ${go.length} green buttons here, so Ctrl Enter does nothing. Click the one you mean, or go to it with Tab.`);
-  if (!one || one.disabled) return say(pane, 'There is no green button to press now.');
-  if (!MAY.test(words(one))) return say(pane, `"${words(one)}" says what happened outside the app, so Ctrl Enter does not press it. Click it, or go to it with Tab and press Enter.`);
-  if (!inView(pane, one)) { one.scrollIntoView({ block: 'nearest' }); look(pane); return say(pane, `The green button is "${words(one)}". Press once more to use it.`); }
-  say(pane, ''); one.click();
+  if (go.length > 1) return say(`There are ${go.length} green buttons here, so Ctrl Enter does nothing. Click the one you mean, or go to it with Tab.`);
+  if (!one || one.disabled) return say('There is no green button to press now.');
+  if (!MAY.test(words)) return say(`"${words}" says what happened outside the app, so Ctrl Enter does not press it. Click it, or go to it with Tab and press Enter.`);
+  const r = one.getBoundingClientRect(), w = pane.querySelector('.work').getBoundingClientRect();
+  if (r.top < w.top - 1 || r.bottom > w.bottom + 1) { one.scrollIntoView({ block: 'nearest' }); return say(`The green button is "${words}". Press once more to use it.`); }
+  press(() => one.click());
 }
-// The same for the mouse: a click that was meant for the one before doesn't reach this one. detail 0: not a mouse
-function clicks(e) {
-  if (!e.detail || !e.target.closest('.work .btn.go')) return; const pane = e.currentTarget; look(pane);
-  if (performance.now() - seen.up < CALM) { e.preventDefault(); e.stopImmediatePropagation(); say(pane, 'This one has just come up. Look at it, then click again.'); } else seen.at = seen.up = performance.now();
+if (typeof document !== 'undefined') {
+  for (const type of ['click', 'submit']) addEventListener(type, guard, true); addEventListener('keydown', digits, true); document.addEventListener('keydown', keys); // on the window, so before every tool
+  addEventListener('pointerdown', e => { down = soon() ? null : e.target.closest?.(ACTS) ?? null; }, true);
+  document.addEventListener('visibilitychange', () => { last = now0(); });
 }
-if (typeof document !== 'undefined') { document.addEventListener('keydown', keys); document.addEventListener('visibilitychange', () => { const pane = document.querySelector('#app .br'); if (pane) look(pane); }); }
 
 // ---------- doing ----------
 export async function show(el, sub, ctx) {
@@ -115,17 +133,19 @@ export async function show(el, sub, ctx) {
   const data = await ctx.api('briefing'); if (!el.isConnected) return;
   if (data.error) { plain(wrong(data.error)); el.onclick = e => { if (e.target.closest('[data-a="again"]')) ctx.refresh(); }; return; }
   const all = data.items.map(stopOf); ctx.counted(all.filter(x => !x.proposal || ctx.tools.some(t => t.id === 'manager' && t.on)).map(x => (x.proposal ? { ...x, group: 'approve' } : x)));
-  const now = data.now, kept = read(dayKey(ctx)), tab = tabOf(ctx), was = { ...kept, open: tab.open ?? null, at: tab.at ?? 0 }, want = sub.slice('start/'.length), stops = brandJobs(all, ctx.brand), did = !!was.open && ctx.did === at(was.open.id);
-  const { st: { open, at: since, ...st }, cur } = walk(was, { on: dateOf(now), stops, want, now, did, leave: tab.leave }), moved = was.open && was.open.id !== cur?.id && was.open.id === want;
-  ctx.did = ''; write(dayKey(ctx), st); setTab(ctx, { open, at: since }); if (want !== (cur?.id ?? '')) history.replaceState(null, '', at(cur?.id ?? '')); // the one it named is dealt with
+  const now = data.now, kept = read(dayKey(ctx)), tab = tabOf(ctx), was = { ...kept, open: tab.open ?? null, at: tab.at ?? 0, parts: tab.parts }, want = sub.slice('start/'.length), stops = brandJobs(all, ctx.brand), did = [...ctx.did.keys()].filter(x => x.startsWith('/today/start/')).map(x => decodeURIComponent(x.split('/').pop()));
+  const { st: { open, at: since, parts, ...st }, cur } = walk(was, { on: dateOf(now), stops, want, now, did, leave: tab.leave }), moved = was.open && was.open.id !== cur?.id && was.open.id === want;
+  // What is gone was counted. What still stands there after an action may go by somebody else's hand, so it is soon forgotten
+  for (const [x, t] of ctx.did) if (x === at(cur?.id ?? '') || Date.now() - t > 10_000 || !stops.some(y => at(y.id) === x)) ctx.did.delete(x);
+  write(dayKey(ctx), st); setTab(ctx, { open, at: since, parts });
+  if (tab.typed) sayKept(all.some(x => x.id === tab.leave)); if (want !== (cur?.id ?? '')) history.replaceState(null, '', at(cur?.id ?? '')); // the one it named is dealt with
   if (!cur) return theEnd(el, ctx, st, stops, data);
   el.className = 'open full'; el.innerHTML = shellHtml({ stops, st, cur, more: ctx.brand ? 0 : data.more ?? 0, name: cur.name ?? toolName(ctx, cur.tool), now });
-  const pane = el.querySelector('.br'), work = el.querySelector('.work'), head = el.querySelector('template'), watch = () => { if (pane.isConnected) look(pane); };
-  new MutationObserver(watch).observe(work, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'disabled', 'hidden', 'style'] }); work.addEventListener('scroll', watch, { passive: true });
-  pane.addEventListener('click', clicks, true);
+  const pane = el.querySelector('.br'), work = el.querySelector('.work'), head = el.querySelector('template'); last = now0(); eye.disconnect(); for (const x of [work, document.getElementById('ask')]) eye.observe(x, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'open'] });
   pane.addEventListener('click', e => {
     const off = e.target.closest('[data-a="br-leave"]'), stop = e.target.closest('.hd a'); if (!off && !stop) return;
-    if (!leave(pane)) return e.preventDefault(); if (off) { setTab(ctx, { ...tabOf(ctx), leave: cur.id }); ctx.go('/today/start'); }
+    if (stop) { e.preventDefault(); return ctx.shut(); }
+    const went = leave(pane); if (went) { setTab(ctx, { ...tabOf(ctx), leave: cur.id, typed: went.typed }); ctx.go('/today/start'); }
   });
   work.append(head.content); head.remove(); const box = document.createElement('div'); work.append(box);
   if (cur.proposal && !ctx.tools.some(t => t.id === 'manager' && t.on)) box.innerHTML = `<h2 tabindex="-1">A proposal waits</h2><p>The Manager shows proposals, and it is switched off.</p><div class="acts">${btn('Open Settings', { href: '/settings' })}</div>`;

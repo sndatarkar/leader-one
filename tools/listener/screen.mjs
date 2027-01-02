@@ -299,7 +299,7 @@ async function mount(el, ctx, url) {
       const to = j.x ? replyLink(j.link, r.text) : j.link;
       Object.assign(st(), { error: '', manual: !taken, blocked: !taken || !(web(to) && outside.open(to)) });
       draw();
-      if (taken) return focus('[data-a="yes"]');
+      if (taken) return focus('h2'); // not onto "Yes, I posted it": a second Enter would say so
       el.querySelector('#ls-copy')?.focus();
       el.querySelector('#ls-copy')?.select();
     } finally { busy.delete(id); }

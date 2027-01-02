@@ -35,7 +35,7 @@ function api(path, body, method) {
   const url = path.startsWith('/api/') ? path : '/api/base/' + path, from = location.pathname;
   if (body === undefined && !method) return request(url);
   // did: where the person last did something that counts. "Start the day" asks for it
-  return once(`${method || 'POST'} ${url} ${JSON.stringify(body)}`, async () => { const r = await request(url, body, method); if (!r.error && !/\/(open|save|preview|undo)$/.test(url)) ctx.did = from; return r; });
+  return once(`${method || 'POST'} ${url} ${JSON.stringify(body)}`, async () => { const r = await request(url, body, method); if (!r.error && !/\/(open|save|preview|undo)$/.test(url)) ctx.did.set(from, Date.now()); return r; });
 }
 
 function act(path, body = {}) {
@@ -105,7 +105,9 @@ function phoneMenu(on) {
 // The details: closing them goes back to the list, and to the row they came from
 function shut() {
   const main = $('#app main');
-  if (!drafts.leave(main.querySelector('.pane'))) return;
+  const went = drafts.leave(main.querySelector('.pane')), id = openId(parse(location.pathname, ids()).sub), job = jobs.some(j => j.id === id);
+  if (!went) return;
+  if (went.typed) (job ? counts() : Promise.resolve()).then(() => drafts.sayKept(!job || jobs.some(j => j.id === id)));
   left = main.querySelector('.pane').dataset.job;
   out(main.querySelector('.pane'));
   closePane(main);
@@ -297,7 +299,7 @@ async function load() {
 
 async function boot() {
   ctx = {
-    name: document.querySelector('meta[name="app"]').content, parts: { ...parts, ...drafts, foundHtml, questionHtml, questionOn, runLine, stateLine }, api, act, go, instead, counted, menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
+    name: document.querySelector('meta[name="app"]').content, parts: { ...parts, ...drafts, foundHtml, questionHtml, questionOn, runLine, stateLine }, api, act, go, instead, counted, shut, did: new Map(), menu: () => loadScreens(), refresh, title, here: () => parse(location.pathname, ids()),
     reload: async () => { const s = await load(); if (s.error) return toast(s.error); await refresh(); loadScreens(); },
     setBrand(id) {
       ctx.brand = Number(id) || 0;

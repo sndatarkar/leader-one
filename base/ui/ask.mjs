@@ -6,12 +6,15 @@ import { also, btn, chip, esc, field, fieldError, toast } from './parts.mjs';
 const words0 = new Map();
 export const kept = { get: key => words0.get(key), put: (key, text) => { text.trim() ? words0.set(key, { text }) : words0.delete(key); }, mark: (key, how) => { const w = words0.get(key); if (w) Object.assign(w, how); }, drop: key => words0.delete(key) };
 if (typeof window !== 'undefined') window.addEventListener('beforeunload', e => { if ([...words0.values()].some(w => !w.sent)) e.preventDefault(); });
-// May the person leave these details? Words that are kept are said to be. Others are lost, so the first time it stays and says so
+// A box that somebody changed, also a day or a choice, whose value says nothing about that
+const TEXT = ':is(textarea, input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"])', CHOICE = 'form :is(select, input[type="date"], input[type="time"], input[type="datetime-local"], input[type="checkbox"], input[type="radio"])', touched = new WeakSet();
+if (typeof window !== 'undefined') for (const type of ['input', 'change']) window.addEventListener(type, e => touched.add(e.target), true);
+export const sayKept = (there) => (there ? also('What you typed is still there when you come back') : toast('This was dealt with meanwhile, so what you typed there was not used'));
+// May the person leave these details? What nobody keeps would be lost, so the first time it stays and says so: null. Else { typed }: something is kept, which is said with sayKept() once it is known that it can be opened again
 export function leave(pane) {
-  const typed = [...pane.querySelectorAll('.work :is(textarea, input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"])')].filter(b => b.checkVisibility() && !b.readOnly && b.value.trim() && b.value !== b.defaultValue), stays = b => (b.closest('.askc') ?? b.closest('[data-kept]'))?.dataset.kept !== undefined;
-  if (typed.some(b => !stays(b)) && !pane.warned) { pane.warned = true; toast('You typed something here that is not saved. Do it once more to leave it'); return false; }
-  if (typed.some(stays)) also('What you typed is still there when you come back');
-  return true;
+  const typed = [...pane.querySelectorAll(`.work ${TEXT}, .work ${CHOICE}`)].filter(b => b.checkVisibility() && !b.readOnly && (b.matches(CHOICE) ? touched.has(b) : b.value.trim() && b.value !== b.defaultValue)), stays = b => (b.closest('.askc') ?? b.closest('[data-kept]'))?.dataset.kept !== undefined;
+  if (typed.some(b => !stays(b)) && !pane.warned) { pane.warned = true; toast('You typed something here that is not saved. Do it once more to leave it'); return null; }
+  return { typed: typed.some(stays) };
 }
 
 // Marathi and Hindi text says so, for the screen reader and the line height
