@@ -73,6 +73,14 @@ test('a plan: only the owner starts, changes and ends it, never above the limits
   assert.match(w.undo(one).error, /changed again/); assert.match((await w.post('plan/end', { brandId: RAJ, id: one.id })).error, /Another plan/); const end = w.good(await w.post('plan/end', { brandId: RAJ, id: planId })); assert.equal(w.b.agents.planNow(RAJ), null); w.good(w.undo(end)); assert.equal(w.b.agents.planNow(RAJ).calls, 9); w.clock.t += 8 * DAY; const x = await w.get('plan'); assert.equal(x.plan, null); assert.equal(x.last.calls, 9); assert.deepEqual(x.last.lines, [GYM]);
   assert.match(w.b.agents.putPlan(w.plan(), w.gita).error, /Only the owner/);
 });
+test('a plan that begins later is not replaced by a page that showed none', async () => {
+  const w = office(), later = w.good(await w.post('plan', w.plan({ from: dayOf('2027-01-18'), to: dayOf('2027-01-25') }))); assert.equal((await w.get('plan')).plan, null); assert.match((await w.post('plan', w.plan())).error, /begins later stands already/); assert.equal(w.db.prepare('SELECT id FROM agent_plans WHERE ended_at IS NULL').get().id, later.id);
+  w.good(await w.post('plan', w.plan({ planId: later.id }))); w.clock.t += 8 * DAY; w.good(await w.post('plan', w.plan({ from: dayOf('2027-01-22'), to: dayOf('2027-01-29') }))); // the days of that one are over
+});
+test('a goal goes by the same first day as the page, also when only Prospector knows an earlier one', async () => {
+  const w = office(); w.clock.t = at('2027-01-10T12:00'); const p = w.prospect('coach.example'); w.b.customers.fill(); w.b.history.add({ customerId: w.of('prospector', p), brandId: MEET, tool: 'prospector', what: 'reply', user: w.owner }); w.clock.t = NOON; const { id } = w.add(); w.b.history.add({ customerId: id, brandId: RAJ, tool: 'caller', what: 'note', text: 'x', user: w.owner });
+  assert.equal((await w.get('plan')).since, NOON); assert.ok((await w.post('goal', w.goal({ from: dayOf('2027-01-11') }))).error); w.good(await w.post('goal', w.goal({ from: dayOf('2027-01-14') })));
+});
 test('the notebook: the page of the brand and of each agent, 2,000 letters, the owner only', async () => {
   const w = office(), r = w.good(await w.post('notes', { brandId: RAJ, agent: 'mailer', text: 'Be kind' })); assert.equal(w.b.agents.notebook.read(RAJ, 'mailer').text, 'Be kind'); w.good(w.undo(r)); assert.equal(w.b.agents.notebook.read(RAJ, 'mailer').text, '');
   assert.match((await w.post('notes', { brandId: RAJ, agent: '', text: 'x'.repeat(2001) })).error, /1 letter too many/); assert.match((await w.post('notes', { brandId: RAJ, agent: 'leader', text: 'x' })).error, /no page/); assert.match((await w.post('notes', { brandId: RAJ, text: 'x' })).error, /no page/);

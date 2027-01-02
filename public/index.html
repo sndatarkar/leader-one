@@ -995,12 +995,12 @@ async function loadEmails(){
 }
 // what is being typed is always saved before anything else happens
 function emSave(){ clearTimeout(emTimer); if(!emDirty) return emSaving;
-  const id=EMID, b={to:$('#emTo').value,subject:$('#emSubj').value,body:$('#emBody').value}; emDirty=false;
-  return emSaving=emSaving.then(()=>emApi(`/messages/${id}/save`,b)).then(r=>{ if(r.failed){ if(id===EMID) emDirty=true; toast(r.error); } if(id===EMID&&$('#emSaved')) $('#emSaved').textContent=r.failed?'Not saved':'Saved'; return !r.failed; }); }
+  const id=EMID, o=EMOPEN, b={to:$('#emTo').value,subject:$('#emSubj').value,body:$('#emBody').value}; emDirty=false;
+  return emSaving=emSaving.then(()=>emApi(`/messages/${id}/save`,{...b,was:o.was})).then(r=>{ if(!r.failed) o.was=b; if(r.failed){ if(id===EMID) emDirty=true; toast(r.error); } if(id===EMID&&$('#emSaved')) $('#emSaved').textContent=r.failed?'Not saved':'Saved'; return !r.failed; }); }
 async function emPreview(){ const id=EMID, r=await emApi('/preview',{body:$('#emBody')?$('#emBody').value:EMOPEN.email.body}); if(id===EMID&&!r.failed&&$('#emFrame')) $('#emFrame').srcdoc=r.html; }
 async function emShow(id){
   if(!await emSave()) return; const r=await emApi('/messages/'+id); if(r.failed){ toast(r.error); return; }
-  EMID=r.email.id; EMOPEN=r; emDirty=false; emSaving=Promise.resolve(true); renderEmail(); emMark(); $('#em').classList.add('open'); $('#em').scrollTop=0;
+  EMID=r.email.id; EMOPEN=r; r.was={to:r.email.to_email||'',subject:r.email.subject||'',body:r.email.body||''}; emDirty=false; emSaving=Promise.resolve(true); renderEmail(); emMark(); $('#em').classList.add('open'); $('#em').scrollTop=0;
 }
 async function emWrite(key){ const r=await emApi(EMTAB==='follow'?'/followups':'/drafts',{leadKey:key}); if(r.failed){ toast(r.error); loadEmails(); return; } await emShow(r.id); }
 function emClear(){ EMID=0; EMOPEN=null; emDirty=false; $('#em').classList.remove('open'); $('#em').innerHTML='<p class="dim">Choose a business on the left.</p>'; }
@@ -1031,7 +1031,7 @@ function renderEmail(){
   if(edit){
     $('#emForm').oninput=e=>{ if(e.target.id==='emAck') return; emDirty=true; $('#emWarn').innerHTML=''; $('#emSaved').textContent='Saving…'; clearTimeout(emTimer); emTimer=setTimeout(()=>{ emSave(); emPreview(); },600); };
     $('#emForm').onsubmit=async e=>{ e.preventDefault(); const ack=$('#emAck')?.checked===true, b=$('#emOk'); b.disabled=true;
-      if(await emSave()){ const r=await emApi(`/messages/${m.id}/approve`,{warningsAck:ack});
+      if(await emSave()){ const r=await emApi(`/messages/${m.id}/approve`,{...EMOPEN.was,warningsAck:ack});
         if(!r.failed){ toast(SEND.live?'Approved. It goes to the business.':'Approved. It goes to the owner as a test.'); emNext(); return; }
         $('#emWarn').innerHTML=`<p><strong>${esc(r.error)}</strong></p>${(r.warnings||[]).map(w=>`<p>${esc(w)}</p>`).join('')}${r.warnings?'<label class="check"><input type="checkbox" id="emAck"> I checked this and it is right</label>':''}`; }
       b.disabled=false; };

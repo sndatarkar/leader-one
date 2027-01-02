@@ -2,14 +2,17 @@
 // The app and Claude's connection are two sets of tools on one database. Nothing here starts Claude or reaches the internet.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { printOf } from '../base/agents/checks.mjs';
 import { claim, end, leftToday } from '../base/agents/runs.mjs';
 import { openDb, runChanges } from '../base/changes.mjs';
 import { allTools, makeTools } from '../base/tools.mjs';
 import { asksForCall } from '../tools/mailer/asking.mjs';
+import { hide } from '../tools/mailer/hide.mjs';
 import { readRef } from '../tools/mailer/written.mjs';
 import { mailOffice } from './helpers/mail.mjs';
 import { upgrade } from './helpers/outreach.mjs';
+import { startApp } from './helpers/server.mjs';
 
 const MIN = 60_000, DAY = 86_400_000, RAJ = 1, { found, all: TOOLS } = await allTools(), only = found.filter(f => f.id === 'mailer');
 const SITE = 'Smile Dental. We let children sit in the chair before any treatment. Open since 1998. Parking is behind the clinic, off the lane.', Q = 'let children sit in the chair before any treatment';
@@ -132,9 +135,14 @@ test('only a plain wish to be called counts, and one "no" anywhere in the reply 
   const no = [['Stop calling me.', 'calling me'], ['Please avoid calling us.', 'calling us'], ['I hate phone calls. Write here.', 'phone calls'], ['Why did you call?', 'you call'], ['I will call you if we need it.', 'I will call you'], ['Calls are unwelcome.', 'Calls are unwelcome'], ['Nobody should call us', 'should call us'], ['I do not want Mr. Patil to call me', 'to call me'], ['Do NOT, e.g. on Sunday, call me', 'call me'],
     ['We talked to another company already', 'We talked to another company'], ['We are on WhatsApp only, calling is useless', 'calling is useless'], ['Without my permission you may call? Dont call', 'Dont call'], ['Dont call me', 'call me'], ['call mat karo', 'call mat karo'], ['phone mat karna', 'phone mat karna'], ['phone nako', 'phone nako'], ['mala call karu naka', 'call karu naka'], ['call nahi chahiye', 'call nahi chahiye'],
     ['कृपया फोन न करें', 'फोन न करें'], ['फोन ना करें', 'फोन ना करें'], ['फोन करना बंद करें', 'फोन करना बंद करें'], ['कृपया फोन करू नये', 'फोन करू नये'], ['फोन करणे टाळा', 'फोन करणे टाळा'], ['कॉल करणे बंद करा', 'कॉल करणे बंद करा'], ['फोन करू नका', 'फोन करू नका'], ['आम्ही बोलणार नाही', 'बोलणार'], ['कॉल मत करो', 'कॉल'], ['यह बात गलत है', 'बात गलत है'], ['You can reach me by phone', 'by phone'], ['Ring ceremony is on', 'Ring ceremony'],
-    ['Call me. Just never on my old number', 'Call me'], ['Write to me.\n\nPlease don’t send more, call me', 'call me'], ['Call me a taxi', 'Call me'], ['Please call your lawyer', 'Please call'], ['He told you to call me', 'call me'], ['Call me once more and I go to the police', 'Call me'], ['फोन करें?', 'फोन करें तो'], ['Who asked you to call me?', 'call me'], ['Call us stupid', 'Call us'], ['मुझे फ़ोन कीजिए, पर कल नहीं', 'मुझे फ़ोन कीजिए']];
+    ['Call me. Just never on my old number', 'Call me'], ['Write to me.\n\nPlease don’t send more, call me', 'call me'], ['Call me a taxi', 'Call me'], ['Please call your lawyer', 'Please call'], ['He told you to call me', 'call me'], ['Call me once more and I go to the police', 'Call me'], ['फोन करें?', 'फोन करें तो'], ['Who asked you to call me?', 'call me'], ['Call us stupid', 'Call us'], ['मुझे फ़ोन कीजिए, पर कल नहीं', 'मुझे फ़ोन कीजिए'],
+    ['We need a call back button on our website. Can you add it?', 'We need a call back'], ...['I want a call now button on my page, how much?', 'We need a call for action on the home page.', 'Thanks for your email.\n\nSample Dental\nCall us on 0712 255 1234 for appointments', 'Got it, will read.\n-- \nSample Clinic. For appointments, call us at 0712-2551234', 'Out of clinic till Monday. In an emergency please call on 90000 12345.', 'The last company used to\ncall me in the evening. Please send details by email.',
+      'Other agencies always\ncall us at dinner time. We prefer email.', 'Call me when you lower your price.', 'Please call only the office, I am retired.', 'Please call back after Diwali, we are closed.', 'Call me next month, we have exams in the house.', 'Who told you to call me? I have a website.', 'You people call me every day, it is too much.', 'Interested nhi hu. Aap call karo ya email, farak padta nhi', 'Aap log roz call karte ho, pareshan ho gaya hu', 'मुझे रोज कॉल करते हैं ये लोग, ईमेल भेजिए',
+      'Call karke time waste karu naye', 'तुम्ही रोज फोन करता, कंटाळा आला आहे', 'फोन करा म्हणणारे खूप आहेत, ईमेल पाठवा', 'Website nhi chahiye. Call karna ho to dusre ko karo', 'Please call it a day, we are fine with our site.', 'Mala phone kara ase sangitle hote ka mi?', 'Customers say: please call us back. That is our problem with the old site.', 'Customers say, please call us back', 'Our old site says "Call us now" in red. Is that bad?', 'Phone karu nka, email kara', 'Call nhi, email karo', 'Kripya call na karen', 'I will call you when I am free.',
+      'Call me about the price', 'Please call me on 15 January', 'Call me after 6 months', 'For booking, please call us on 90000 10001', 'Regards\nSample Clinic\nCall us today', 'The red one reads “Please call me”', 'Call me next week', 'Please call me regarding the website', 'Yes, give me a call on Monday morning', 'I already have a site but want a new one. Please call me.' /* a day that isn't tomorrow, and "already", stay a hint */].map(s => [s, s])];
   for (const [said, theirs] of no) assert.equal(asksForCall(said, theirs), false, said);
-  for (const said of ['Call me', 'Please call me tomorrow at 5 pm', 'Could you please call us?', 'Thanks, looks good. Please call', 'Yes, call me back', 'Can we have a call?', 'I would like you to call me', 'Interested\nCall me on [phone]', 'We like it and please ring me', 'मुझे फ़ोन कीजिए', 'कृपया कल फोन करें', 'कल शाम को फ़ोन करना, वेबसाइट के बारे में बात करनी है।', 'क्या आप फोन कर सकते हैं?', 'वेबसाइटबद्दल माहिती हवी आहे. मला फोन करा.', 'उद्या सकाळी कॉल करा', 'तुम्ही फोन करू शकता का?', 'Mala phone kara', 'Mujhe phone kijiye', 'udya call kara please']) assert.equal(asksForCall(said, said), true, said);
+  for (const said of ['Call me', 'Please call me tomorrow at 5 pm', 'Could you please call us?', 'Thanks, looks good. Please call', 'Yes, call me back', 'Can we have a call?', 'I would like you to call me', 'Interested.\nCall me on [phone]', 'Please call me tomorrow at 5.', 'Can you call me on this number 90000 12345?', 'Interested. Please call me on this no. 90000 12345', 'Hi, please call. Thanks', 'मुझे कल सुबह फोन कीजिए', 'कृपया कॉल करें', 'मला उद्या फोन करा', 'Mala udya sakali phone kara', 'Kal subah call kijiye', 'Haan ji, call karo', 'Sounds good, could we talk on the phone?', 'Ring me after 6', 'Please call us\nafter 6 pm', 'Call kar lijiye shaam ko', 'Please give a call', 'Pls call on 90000 12345 sir', 'Need your call tomorrow', 'मला कॉल करा, माझी वेबसाइट जुनी झाली आहे',
+    'We like it and please ring me', 'मुझे फ़ोन कीजिए', 'कृपया कल फोन करें', 'कल शाम को फ़ोन करना, वेबसाइट के बारे में बात करनी है।', 'क्या आप फोन कर सकते हैं?', 'वेबसाइटबद्दल माहिती हवी आहे. मला फोन करा.', 'उद्या सकाळी कॉल करा', 'तुम्ही फोन करू शकता का?', 'Mala phone kara', 'Mujhe phone kijiye', 'udya call kara please']) assert.equal(asksForCall(said, said), true, said);
 });
 test('Take back is there only while nobody has changed the call', async () => {
   for (const change of [(w, s) => w.b.next.move(s.id, w.clock.t + DAY, 'at', w.gita), (w, s) => w.b.next.add({ type: 'call', customerId: s.customerId, brandId: RAJ, dueAt: w.clock.t, when: 'day', note: 'Ask for Asha', user: w.gita })]) {
@@ -172,6 +180,13 @@ test('nor after the customer wrote or said no, and not after a person approved i
   for (const [back, gap] of [[(w, id, r) => w.undo(r), 0], [(w, id) => w.post(`/emails/m${id}/back`), MIN]]) { const w = office(), { id } = await w.first(); w.agent.drafts.wrong(`m${id}`, 'x'); const r = good(await w.post(`/emails/m${id}/approve`)); w.clock.add(gap); good(await back(w, id, r)); assert.equal(w.msg(id).status, 'draft'); assert.deepEqual([w.work('first'), w.msg(id).back_why], [[], null]); }
 });
 
+test('nor after a person skipped it and took that back', async () => {
+  for (const [verb, body] of [['skip', { reason: 'other' }], ['never', {}]]) { const w = office(), { id } = await w.first(); w.agent.drafts.wrong(`m${id}`, 'x'); assert.equal(w.work('first').length, 1); const r = good(await w.post(`/emails/m${id}/${verb}`, body)); assert.equal(w.undo(r).said, 'Undone'); assert.deepEqual([w.msg(id).status, w.msg(id).back_why, w.work('first')], ['draft', null, []], verb); }
+});
+test('a save says whether the words that stand there now were checked', async () => {
+  const w = office(), { id } = await w.first(), { body } = w.msg(id); good(await w.check(id, true)); const other = good(await w.post(`/emails/m${id}/save`, { body: body + ' Mine.' })); assert.equal('check' in other, false); assert.deepEqual(good(await w.post(`/emails/m${id}/save`, { body, version: other.version })).check, { holds: true, why: '' });
+});
+
 // ---------- Ask for changes ----------
 const SHORT = { subject: 'The chair first', body: 'Hello,\n\nYour website says you let children sit in the chair before any treatment.\n\n1. Move that line to the top of your first page.\n\n2. ' + NOTES[1].note };
 test('a comment gives a new text, its pointers are read again, and the earlier text comes back with all it rested on', async () => {
@@ -195,7 +210,7 @@ test('a draft that a person wants to be different is left alone, by the agent an
 });
 test('words typed into an old text never go over the new one, and an approval needs the words that were seen', async () => {
   const w = office(), { id } = await w.first(), old = await w.get(`/emails/m${id}`); await w.comment(id, 'Two points'); const r = w.rewriting(); await r.call('comments_to_answer', {}); good(await r.call('save_rewrite', { id: 1, fields: SHORT })); r.stop();
-  for (const verb of ['save', 'approve']) { const x = await w.post(`/emails/m${id}/${verb}`, { subject: old.subject, body: old.body + ' Mine.', version: old.version }); fails(x, /written again meanwhile/); assert.equal(x.newer, true); } assert.equal(w.msg(id).body, SHORT.body);
+  for (const verb of ['save', 'approve']) { const x = await w.post(`/emails/m${id}/${verb}`, { subject: old.subject, body: old.body + ' Mine.', version: old.version }); fails(x, /changed meanwhile/); assert.equal(x.newer, true); } assert.equal(w.msg(id).body, SHORT.body);
   for (const body of [{}, { subject: 'x' }, { body: 'x' }]) fails(await w.ask(w.gita, 'POST', `/emails/m${id}/approve`, body), /Load this page again/); const now = await w.get(`/emails/m${id}`); assert.notEqual(now.version, old.version); good(await w.post(`/emails/m${id}/save`, { body: 'Hello, mine.', version: now.version })); good(await w.post(`/emails/m${id}/approve`, { version: now.version }));
 });
 test('a number or an address in an odd spelling never reaches the agent, in no text', async () => {
@@ -226,6 +241,27 @@ test('one sent back counts as that, also when the earlier text was put back', as
 });
 test('approved, taken back and approved again: only the first decision is kept, and nothing stands in the way', async () => {
   const w = office(), { id } = await w.first(); good(await w.post(`/emails/m${id}/approve`)); w.clock.add(MIN); good(await w.post(`/emails/m${id}/back`)); good(await w.comment(id, 'x')); good(await w.post(`/emails/m${id}/approve`)); assert.equal(w.count('agent_decisions'), 1); assert.equal(w.count('agent_comments', 'done_at IS NULL'), 0); const s = office(), b2 = await s.first(); good(await s.post(`/emails/m${b2.id}/approve`)); s.clock.add(MIN); await s.post(`/emails/m${b2.id}/back`); good(await s.post(`/emails/m${b2.id}/skip`, { reason: 'bad draft' }));
+});
+
+test('a person is never made to approve what Claude saves in the same moment: the lock comes before the look', { timeout: 60_000 }, async (t) => {
+  const app = await startApp(), as = await app.owner(); t.after(() => app.stop());
+  const put = (d, n, subject, body) => d.prepare(`INSERT INTO analyses (id,lead_key,reason,facts_json,status) VALUES (?,'place:1','Why',?,'claude')`).run(n, JSON.stringify({ notes: [], site: '', original: { subject, body }, by: { draft: 1, agent: 'mailer', run: n } }));
+  app.open(d => { d.exec(`INSERT INTO gmaps_leads (key,name,category,email,website,outreach_status) VALUES ('place:1','Sample Gym','Gym','hello@demo1.example','','new')`); put(d, 1, 'A website', 'Hello, I saw your page.'); d.exec(`INSERT INTO messages (id,lead_key,kind,to_email,subject,body,status,analysis_id,agent,agent_run) VALUES (1,'place:1','first','hello@demo1.example','A website','Hello, I saw your page.','draft',1,'mailer',1)`); });
+  const ask = async (verb, body) => (await app.req(`/api/mailer/emails/m1${verb}`, { as, ...(body && { method: 'POST', body }) })).json(), row = () => app.open(d => ({ ...d.prepare('SELECT status, body, edited FROM messages').get() }));
+  let n = 1; for (const verb of ['/approve', '/save']) {
+    const page = await ask(''), words = `Hello, new text ${++n} that nobody saw.`, claude = new DatabaseSync(app.file); claude.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE'); put(claude, n, 'New', words); claude.prepare(`UPDATE messages SET subject='New', body=?, analysis_id=? WHERE id=1`).run(words, n);
+    const said = ask(verb, { to: page.to, subject: page.subject, body: page.body + (verb === '/save' ? ' Mine.' : ''), version: page.version }); await new Promise(r => setTimeout(r, 300)); claude.exec('COMMIT'); claude.close(); const r = await said; assert.equal(r.newer, true, `${verb}: ${JSON.stringify(r)}`); assert.deepEqual(row(), { status: 'draft', body: words, edited: 0 }, verb);
+  }
+});
+test('an old page never goes over what a colleague wrote by hand, and its own saves are no conflict', async () => {
+  const w = office(), { id } = await w.first(), page = await w.get(`/emails/m${id}`), mine = { to: page.to, subject: page.subject, body: page.body, version: page.version }, raw = (verb, d, as) => w.ask(as ?? w.gita, 'POST', `/emails/m${id}/${verb}`, d);
+  const ravi = good(await raw('save', { ...mine, body: 'Hello, Ravi wrote this.' }, w.ravi)); assert.notEqual(ravi.version, page.version); for (const verb of ['approve', 'save']) assert.equal((await raw(verb, { ...mine, body: 'Hello, from an old page.' })).newer, true, verb); assert.equal((await raw('approve', mine)).newer, true); assert.equal(w.msg(id).body, 'Hello, Ravi wrote this.');
+  const to = good(await raw('save', { to: 'other@demo.example', version: ravi.version }, w.ravi)); assert.equal((await raw('approve', { ...mine, body: 'Hello, Ravi wrote this.', version: ravi.version })).newer, true, 'nor over another address'); const more = good(await raw('save', { body: 'Hello, Ravi wrote this too.', version: to.version }, w.ravi));
+  const no = await raw('approve', { to: 'other@demo.example', subject: page.subject, body: 'Hello, it costs 4999.', version: more.version }); assert.ok(no.warnings); good(await raw('approve', { to: 'other@demo.example', subject: page.subject, body: 'Hello, it costs 4999.', version: no.version, warningsAck: true }));
+});
+test('prices, years and hours stay, and every number and address of a person goes', () => {
+  for (const s of ['Websites ₹15,000-25,000', '₹15,000-₹25,000, upkeep ₹2,000', 'Rs. 75,000 - 90,000 a year', '₹1,00,000-1,50,000', '2019-2021, 2022-2024', 'In 2023, 2024, 2025 we built', 'Sample Cafe (2019-2024), 120 tables', 'Mon-Sat 10:00-13:00, 17:00-21:00', '१०:००-१३:००, १७:००-२१:००', '₹१५,०००-२५,०००', 'Look at Sample.in', 'We looked at sample.com']) assert.equal(hide(s), s);
+  for (const s of ['₹90000 10001', 'Rs 98765-43210', '₹98,765-43,210', '₹15,000-25,000, 90000 10001', '2021, 90000 10001', '2019 2020 2021', '201920202021', '+2019-2021, 2022-2024', '10:12:13:14:15', '98,765 43,210', '₹98,765 43,210', '90,00,01,00,01', '9000,010,001', '₹15,000-25,000-90,001', '98:76 54:32 10:10', '10:00-13:00 90000', '₹900,001,000,1', 'Rs.9000010001', '2019-2021, 2022-2024, 9000', 'asha at sample.in', 'look@sample.in', 'look at sample dot in', 'info at Sample.in', 'look at example.com or ravi at example.com']) assert.match(hide(s), /\[(?:number|phone|email)\]/, s);
 });
 
 // ---------- numbers, rehearsals, Today, and an old database ----------

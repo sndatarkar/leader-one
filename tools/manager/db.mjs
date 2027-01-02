@@ -2,6 +2,7 @@
 // A goal gives nobody a right to do anything, so an old backup may bring one back. The base ends the plan and closes the proposals then.
 import { notOwner } from '../../base/agents/about.mjs';
 import { boxOfBrand } from '../../base/email/boxes.mjs';
+import { TEAM } from './numbers.mjs'; // the page says from which day it counts, so a goal goes by the same person
 import { goalWrong } from './rules.mjs';
 
 const refuse = (name, on, when, why) => `CREATE TRIGGER manager_goals_${name} BEFORE ${on} ON manager_goals WHEN ${when} BEGIN SELECT RAISE(ABORT, '${why}'); END;`;
@@ -27,7 +28,7 @@ const endRow = (b, r, user) => b.db.prepare('UPDATE manager_goals SET ended_at=?
 // Takes the place of the one before. d: { brandId, what, n, from, by, guesses }. { ok, id, said, undo } or { error, box }
 export function setGoal(b, d, user) {
   const no = notOwner(b, user); if (no) return no; const brand = goalBrand(b); if (!brand || Number(d?.brandId) !== brand.id) return { error: brand ? `Only ${brand.name} can have a goal for now.` : 'No brand can have a goal for now.' };
-  const wrong = goalWrong(d, { now: b.now(), since: b.history.since() }); if (wrong) return wrong; let had, id;
+  const wrong = goalWrong(d, { now: b.now(), since: b.history.since(TEAM) }); if (wrong) return wrong; let had, id;
   return b.undo.around(user, () => {
     had = openRow(b, brand.id); if (had) endRow(b, had, user);
     id = Number(b.db.prepare('INSERT INTO manager_goals (brand_id,what,n,from_at,by_at,guesses_json,set_by,set_at) VALUES (?,?,?,?,?,?,?,?)').run(brand.id, d.what, d.n, d.from, d.by, JSON.stringify(d.guesses ?? {}), user.id, b.now()).lastInsertRowid);

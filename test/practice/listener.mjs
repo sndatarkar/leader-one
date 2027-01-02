@@ -4,7 +4,7 @@ import { DAY, now } from './shared.mjs';
 // Listener: a question in every state, places with each rule and one without, and a problem asked often enough to be a job
 export function listenerWork(db) {
   const put = (table, row) => Number(db.prepare(`INSERT INTO ${table} (${Object.keys(row)}) VALUES (${Object.keys(row).map(() => '?')})`).run(...Object.values(row)).lastInsertRowid);
-  put('settings', { key: 'listener', value_json: JSON.stringify({ searches: [['UPI booking', 'https://forum.example/search?q=upi&sort=new', 2, now - DAY], ['client did not come', 'https://forum.example/search?q=no+show&sort=new', 2, now - DAY], ['need a website', 'https://www.reddit.com/r/SampleCity/search/?q=website&sort=new', 1, null]].map(([name, link, brandId, openedAt]) => ({ name, link, brandId, openedAt })) }) });
+  put('settings', { key: 'listener', value_json: JSON.stringify({ searches: [['UPI booking', 'https://forum.example/search?q=upi&sort=new', 2, now - DAY], ['client did not come', 'https://forum.example/search?q=no+show&sort=new', 2, now - DAY], ['need a website', 'https://www.reddit.com/r/SampleCity/search/?q=website&sort=new', 1, null]].map(([name, link, brandId, openedAt]) => ({ name, link, brandId, openedAt })), x: { on: false, accounts: ['sample_one', 'sample_two'], topics: ['late clients', 'first invoice'], rivals: [{ name: 'Sample Tool', account: 'sampletool' }] } }) });
   const [free, city, coach, forum] = [['r/SampleFreelancers', 'ask'], ['r/SampleCity', 'no'], ['r/SampleCoaches', 'yes'], ['forum.example', null]].map(([name, may_name]) => put('listener_places', { name, may_name, ...(may_name && { read_at: now - 9 * DAY, user_id: 1 }) }));
   const [late, unpaid, map] = [[2, 'Clients cancel at the last minute'], [2, 'Clients book and do not pay'], [1, 'Nobody can find the clinic on the map']].map(([brand_id, name]) => put('listener_problems', { brand_id, name }));
   const day = dayStart(now);
@@ -29,5 +29,14 @@ export function listenerWork(db) {
   ask(city, 1, 'People say they cannot find our clinic. How do we fix the map?', 3, { problem_id: map, wants_reply: 0, closed_at: now - 3 * DAY, why_closed: 'counted' });
   ask(free, 2, 'Which bank is best for a freelancer?', 2, { closed_at: now - DAY, why_closed: 'skipped', skip_reason: 'not us' });
   ask(city, 1, 'Who can make a menu card by tonight?', 9, { closed_at: now - 2 * DAY, why_closed: 'late' });
+  // found on X: one with a reply of the agent that names us, one of an account, one about a competitor, one answered four days ago. Reading itself is off here, because there are no keys
+  const x = put('listener_places', { name: 'X' }), look = put('listener_looks', { day, part: 'morning', started_at: now - 40 * 60_000, ended_at: now - 40 * 60_000, usd: 0.04, found: 8 });
+  const found = (number, found_in, asked, d = {}, reply = {}) => ask(x, 2, asked, 0, { link: `https://x.com/i/status/${number}`, link_key: `x:${number}`, found_by: 'x', found_in, there_at: now - 80 * 60_000, late_at: now + 15 * 3_600_000, author_key: `practice-${number}`, look_id: look, ...d }, reply);
+  const mine = (text) => ({ text, claude_text: text, agent: 'listener' });
+  found(7000000001, 'competitors', 'Thinking of trying Sample Tool for my paid calls. Or should I just keep sending a payment link?', {}, mine('We make one of these, so yes, biased. Meeticulous is free to start. Compare both before printing the visiting card.'));
+  found(7000000002, 'accounts', 'Client no-showed again. Third time this month.', {}, mine("Take the fee when they book. People remember appointments they've already paid for."));
+  found(7000000003, 'mentions', 'Is @sample_brand also for a yoga class with ten people?'); found(7000000004, 'accounts', 'पाच मिनिटांचं काम आहे म्हणाले. आता दोन तास झाले.');
+  for (let i = 5; i < 9; i++) found(7000000000 + i, 'accounts', `Sample post number ${i} about a client who wanted one more small change.`);
+  found(7000000009, 'accounts', '', { asked_deleted_at: now - 3 * DAY, added_at: now - 4 * DAY, closed_at: now - 4 * DAY, why_closed: 'posted', author_key: null, look_id: null }, { ...mine('Click seven is acceptance.'), copied: now - 4 * DAY, posted: now - 4 * DAY });
   ask(forum, 1, '', 40, { asked_deleted_at: now - DAY, closed_at: now - 32 * DAY, why_closed: 'skipped', skip_reason: 'other' });
 }

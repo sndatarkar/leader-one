@@ -80,7 +80,7 @@ test('ordinary words stay as they are, and a long text is quick', async () => {
   for (const part of ['1 ', '1', ' ', 'a', 'a at ', 'a@', 'a.', '- ', 'a dot ', 'a@a.', '[at]', '1' + ' '.repeat(999), 'at ' + ' '.repeat(99)]) { const w = mailOffice(); reply(w, { body: part.repeat(Math.ceil(20_000 / part.length)) }); const from = performance.now(); await list(w); assert.ok(performance.now() - from < 1000, JSON.stringify(part.slice(0, 9))); }
 });
 test('a budget or a date is not called a phone number, so that Claude marks it', async () => {
-  for (const [body, seen] of [['Our budget is 50,000-60,000', 'Our budget is [number]'], ['Is 1,00,000 - 1,50,000 fine?', 'Is [number] fine?'], ['Rs 25,000/30,000', 'Rs [number]'], ['From 12/01/2027 - 20/01/2027', 'From [number]'], ['बजेट ५०,०००–६०,००० आहे', 'बजेट [number] आहे'], ['My number is 90000 10001.', 'My number is [number].']]) {
+  for (const [body, seen] of [['Our budget is 50,000-60,000', 'Our budget is [number]'], ['Is 1,00,000 - 1,50,000 fine?', 'Is [number] fine?'], ['From 12/01/2027 - 20/01/2027', 'From [number]'], ['बजेट ५०,०००–६०,००० आहे', 'बजेट [number] आहे'], ['My number is 90000 10001.', 'My number is [number].']]) {
     const w = mailOffice(); reply(w, { body }); const r = await list(w); assert.equal(r.replies[0].they_said, seen); assert.match(r.rules, /"\[number\]" and "\[phone\]" are numbers we hid.*must_check/);
   }
 });

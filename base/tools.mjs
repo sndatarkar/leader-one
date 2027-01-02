@@ -26,7 +26,7 @@ export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)),
 const ORDER = ['manager', 'leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder']; // in the menu
 const GROUPS = ['lead', 'find', 'talk', 'sell', 'keep'], ACCESS = ['team', 'owner', 'named'], NEEDS = ['mailbox', 'docker', 'chrome', 'papertrail', 'x'], METHODS = ['GET', 'POST', 'DELETE'];
 const TAKEN = ['base', 'gmaps', 'outreach', 'prospects', 'me', 'login', 'logout', 'setup', 'backup', 'ingest', 'start', 'rows', 'progress', 'export', 'reset', CHECKER]; // ids in use, and addresses that server.mjs answers
-const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'start'], PARTS = ['today', 'note', 'running', 'history', 'health', 'evening', 'routes', 'jobs', 'claude', 'agent'];
+const KEYS = ['id', 'name', 'group', 'job', 'access', 'needs', 'takes', 'offer', 'changes', 'restored', 'off', 'start'], PARTS = ['today', 'note', 'running', 'history', 'health', 'evening', 'routes', 'jobs', 'claude', 'agent'];
 const AGENT = ['job', 'kinds', 'runs', 'drafts', 'results', 'rewrite', 'rehearse', 'earn', 'doing'], KIND = ['id', 'says', 'most', 'list', 'uses', 'saves', 'web', 'drafts', 'lane', 'hours', 'gather', 'limit', 'asks', 'about', 'work'];
 const text = (s) => typeof s === 'string' && s.trim() !== '', fn = (f) => typeof f === 'function', words = (a) => Array.isArray(a) && a.every(text), object = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const BASE = OLD.find(t => t.id === 'base');
@@ -48,6 +48,7 @@ function checkTool(t, folder) {
   if (!words(t.takes)) return 'takes must be a list of words';
   if (t.offer !== undefined && !fn(t.offer)) return 'offer must be a function';
   if (t.restored !== undefined && !fn(t.restored)) return 'restored must be a function';
+  if (t.off !== undefined && !fn(t.off)) return 'off must be a function';
   if (!Array.isArray(t.changes) || t.changes.some((c, i) => c?.n !== i + 1 || !text(c.name) || !fn(c.up))) return 'its changes must be numbered 1, 2, 3, each with a name and up()';
   return fn(t.start) ? null : 'start() is missing';
 }
@@ -221,7 +222,14 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     try { await j.run(); } catch (e) { error = reason(e); log(`${t.name}, ${j.name}:`, e); } finally { tidy(t); }
     try { wrote(t.id, j.name, at, error ? 0 : 1, error); } catch (e) { log(`${t.name}, ${j.name}:`, e); } finally { running.delete(key); }
   }
+  // A tool that is off runs no jobs, so what it must do then, such as forgetting other people's words, is done for it: once, and again after a new start. If that fails it is tried again once a minute, and said once
+  const left = new Map(); // 'done', or when it failed last
+  function leave(t) {
+    const had = left.get(t.id); if (had === 'done' || (had !== undefined && Math.abs(now() - had) < 60_000)) return;
+    try { base.together(() => t.tool.off(db, { now: now() })); left.set(t.id, 'done'); } catch (e) { left.set(t.id, now()); if (had === undefined) log(`${t.name}, off:`, e); }
+  }
   function runJobs() {
+    for (const t of all) if (isOn(t.id)) left.delete(t.id); else if (t.tool?.off && !t.why) leave(t);
     const due = [];
     for (const t of all) for (const j of parts(t)?.jobs ?? []) {
       const key = `${t.id} ${j.name}`, last = lastRun(t.id, j.name); if (running.has(key)) continue;
