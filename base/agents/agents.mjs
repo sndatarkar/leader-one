@@ -267,8 +267,9 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     return rows(`${RUNS} WHERE r.state='running' ORDER BY r.id`).filter(r => tools.some(t => t.id === r.tool)).map(r => ({ id: r.id, tool: r.tool, name: nameOf(tools, r.tool), things: r.things, says: saysOf(tools, r), since: r.started_at, mayStop: isOwner(user) }));
   }
   // One line for all that are on, or null when there are none. Paused by hand isn't broken, and isn't "works" either
-  function health() {
-    const on = toolsWithAgent().map(t => ({ name: t.name, ...rowOf(t) })).filter(t => t.on_at && t.paused_why !== BY_HAND), say = (why, those, error = null) => ({ ok: !why, why, tools: those.map(t => t.name), error }); if (!on.length) return null;
+  // user: who reads it. What only named people may open isn't named to anybody else
+  function health(user) {
+    const on = toolsWithAgent().filter(t => !user || mayOpen(b.db, user, t)).map(t => ({ name: t.name, ...rowOf(t) })).filter(t => t.on_at && t.paused_why !== BY_HAND), say = (why, those, error = null) => ({ ok: !why, why, tools: those.map(t => t.name), error }); if (!on.length) return null;
     const bad = on.filter(t => t.paused_at), needs = bad.filter(t => NEEDS.includes(t.paused_why)); if (needs.length) return say(needs[0].paused_why, needs);
     return bad.length ? say('failed', bad, bad[0].paused_why) : restartAt !== null ? say('restart', on) : offline() > b.now() ? say('offline', on) : say(null, on);
   }

@@ -131,7 +131,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
   const all = found.map(f => ({ ...f, parts: null })); for (const f of found) if (f.tool?.access === 'named') NAMED.add(f.id);
   base.today = today; base.evening = evening;
   Object.assign(base.agents, { results: (when) => results(base, agentsNow(), when), mayWork: (tool) => agents.mayWork(tool), waits: (tool, draft) => agents.commentWaits(tool, draft) });
-  base.health = () => health(base, all.map(t => ({ id: t.id, name: t.name, why: t.why, on: isOn(t.id), needs: t.tool?.needs ?? [], parts: parts(t) })), base.owner.person(), () => agents.health());
+  base.health = (user = base.owner.person()) => health(base, all.filter(t => t.tool?.access !== 'named' || (user && mayOpen(db, user, t.tool))).map(t => ({ id: t.id, name: t.name, why: t.why, on: isOn(t.id), needs: t.tool?.needs ?? [], parts: parts(t) })), user, () => agents.health(user)); // for the owner who gets the messages, or for the one who looks
   const broken = (t, why) => { t.why = why; t.parts = null; log(`${t.name} couldn't start: ${why}`); return null; };
 
   // Work a tool began in the database and never finished. Left open, everything saved after it by anyone would be lost
