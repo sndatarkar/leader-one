@@ -25,8 +25,10 @@ const YEAR = '(?:,? (20\\d\\d))?';
 
 const parts = (ts) => { const d = new Date(ts + INDIA); return [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()]; };
 const start = (y, m, d) => Date.UTC(y, m, d) - INDIA;
-const noSunday = (ts) => (new Date(ts + INDIA).getUTCDay() === 0 ? ts + DAY : ts);
+export const noSunday = (ts) => (new Date(ts + INDIA).getUTCDay() === 0 ? ts + DAY : ts);
 export const inDays = (now, n) => noSunday(startOfIndiaDay(now) + n * DAY);
+// From tomorrow on, and at most a year away
+export const isLater = (ts, now) => Number.isFinite(ts) && ts >= startOfIndiaDay(now) + DAY && ts < startOfIndiaDay(now) + (MOST + 1) * DAY;
 
 // Every day that the text names. null stands for a time that is named and says no day
 function named(text, at) {
@@ -57,6 +59,6 @@ function named(text, at) {
 
 // at: when they wrote, because "in ten days" counts from then. found: whether one clear day was named that is still to come
 export function dayFrom(text, { at, now }) {
-  const days = new Set(named(text, at).map(x => x && noSunday(x))), [dueAt] = days, today = startOfIndiaDay(now);
-  return days.size === 1 && dueAt && dueAt > today && dueAt <= today + MOST * DAY ? { dueAt, found: true } : { dueAt: inDays(now, WITHOUT), found: false };
+  const days = new Set(named(text, at).map(x => x && noSunday(x))), [dueAt] = days;
+  return days.size === 1 && dueAt && isLater(dueAt, now) ? { dueAt, found: true } : { dueAt: inDays(now, WITHOUT), found: false };
 }
