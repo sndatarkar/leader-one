@@ -47,8 +47,9 @@ export async function lookOnX(b) {
     if (list === 'mentions' && b.x.unknownOurs().length) continue; // X gives only a number for who wrote it, and one of our own accounts would be taken for somebody else
     const query = list === 'mentions' ? null : searchOf(b, list); if (list !== 'mentions' && !query) continue;
     const r = await b.x.read(ON_X, query ? `/2/tweets/search/recent?query=${encodeURIComponent(query)}&max_results=${atMost}${more}` : `/2/users/:me/mentions?max_results=${atMost}${more}`, { tool: 'listener', atMost });
-    b.together(() => { const n = r.posts ? take(b, look.id, list, r.posts, from) : 0; found += n; run(b, 'UPDATE listener_looks SET usd=usd+?, found=found+? WHERE id=?', r.usd, n, look.id); });
-    if (r.error) { error = r.error; break; }
+    const gone = b.getSetting('toolsOff', []).includes('listener'); // switched off while X was answering: only what it cost is kept
+    b.together(() => { const n = r.posts && !gone ? take(b, look.id, list, r.posts, from) : 0; found += n; run(b, 'UPDATE listener_looks SET usd=usd+?, found=found+? WHERE id=?', r.usd, n, look.id); });
+    if (r.error) error = r.error; if (r.error || gone) break;
   }
   run(b, 'UPDATE listener_looks SET ended_at=?, error=? WHERE id=?', b.now(), error, look.id);
 }

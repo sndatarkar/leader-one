@@ -45,7 +45,7 @@ export const RULES_X = `The list "on_x" holds posts of other people on X. You wr
 - The account says who we are, so "we built it" isn't needed in a joke. Every pitch says that it is ours.
 - Leave alone, with not_useful: grief, health, politics, religion, attacks on a group of people, a quarrel, lost money, a legal fight, abuse, profits from trading or betting, and answers inside another company's support talk. No tax, legal or health advice.
 - Use only the facts in "brands". Prices come from there and from nowhere else. Never make up a number, a feature, a client or an experience.
-- In a reply that says our name, we or our, every price and percentage stands in digits exactly as in the facts, and nothing says how many people use us.
+- In a reply that says our name, we or our, every price and percentage stands in digits exactly as in the facts, for the same plan, and nothing says how many people use us or how good we are. "Free" is only "free to start", and 0% is only "on appointments with Pro".
 - At most ${X.letters} letters. No links, account names, hashtags, emoji, exclamation marks or long dashes.
 - Never a sentence from "our_last_replies" again, and not the same trick as the last ones. "a_person_made_it" shows what was changed in yours: learn from it.
 

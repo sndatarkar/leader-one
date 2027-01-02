@@ -222,10 +222,14 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     try { await j.run(); } catch (e) { error = reason(e); log(`${t.name}, ${j.name}:`, e); } finally { tidy(t); }
     try { wrote(t.id, j.name, at, error ? 0 : 1, error); } catch (e) { log(`${t.name}, ${j.name}:`, e); } finally { running.delete(key); }
   }
-  // A tool that is off runs no jobs, so what it must do then, such as forgetting other people's words, is done for it: once, and again after a new start
-  const left = new Set();
+  // A tool that is off runs no jobs, so what it must do then, such as forgetting other people's words, is done for it: once, and again after a new start. If that fails it is tried again once a minute, and said once
+  const left = new Map(); // 'done', or when it failed last
+  function leave(t) {
+    const had = left.get(t.id); if (had === 'done' || (had !== undefined && Math.abs(now() - had) < 60_000)) return;
+    try { base.together(() => t.tool.off(db, { now: now() })); left.set(t.id, 'done'); } catch (e) { left.set(t.id, now()); if (had === undefined) log(`${t.name}, off:`, e); }
+  }
   function runJobs() {
-    for (const t of all) if (isOn(t.id)) left.delete(t.id); else if (t.tool?.off && !t.why && !left.has(t.id)) { left.add(t.id); try { base.together(() => t.tool.off(db, { now: now() })); } catch (e) { log(`${t.name}, off:`, e); } }
+    for (const t of all) if (isOn(t.id)) left.delete(t.id); else if (t.tool?.off && !t.why) leave(t);
     const due = [];
     for (const t of all) for (const j of parts(t)?.jobs ?? []) {
       const key = `${t.id} ${j.name}`, last = lastRun(t.id, j.name); if (running.has(key)) continue;

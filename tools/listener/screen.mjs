@@ -99,7 +99,7 @@ function doneHtml(P, j) {
   const what = posted ? `You replied on ${P.day(j.postedAt)}.${j.result ? ` ${RESULTS[j.result]}.` : ''}`
     : j.why === 'skipped' ? `Skipped: ${SKIPS[j.skipReason] ?? CLOSED[j.skipReason] ?? 'Another reason'}.` : j.why === 'late' ? 'Too late' : 'Counted';
   return `<p style="margin-top:18px">${esc(what)}</p>${j.problem ? `<p class="s">Problem: <span${lang(j.problem.name)}>${esc(j.problem.name)}</span> (${Number(j.problem.count)})</p>` : ''}`
-    + (posted && j.text ? `<h3>Your reply</h3><div class="paper"${lang(j.text)}><p>${esc(j.text)}</p></div>` : '')
+    + ((posted || !j.by) && j.text ? `<h3>${posted ? 'Your reply' : 'What you wrote'}</h3><div class="paper"${lang(j.text)}><p>${esc(j.text)}</p></div>` : '')
     + (j.x ? (j.x.mayQuiet ? `<div class="acts">${btn('Never this person again', { a: 'never' })}</div>` : '') : posted ? '' : `<div class="acts">${btn('Put it back on the list', { a: 'again-list' })}</div>`);
 }
 

@@ -103,7 +103,7 @@ export function again(b, id, { asked, brandId, problem, idea: wanted }, user) {
   const now = b.now(), brand = b.brands.get(brandId)?.id ?? q.brand_id, name = line(problem, LIMITS.problem), known = b.db.prepare('SELECT id FROM listener_problems WHERE brand_id=? AND name=?').get(brand, name)?.id;
   return change(b, user, 'On your list again', [...both(b, q), ['listener_problems', known]], () => {
     const p = name ? problemFor(b, brand, problem) : { id: brand === q.brand_id ? q.problem_id : null }; if (p.error) return p;
-    set(b, 'listener_questions', q.id, { brand_id: brand, problem_id: p.id, asked: text, asked_deleted_at: null, wants_reply: 1, closed_at: null, why_closed: null, skip_reason: null, due_at: dayStart(now), late_at: now + settings(b).days * DAY, times_again: q.times_again + 1, ...(found && { found_by: 'person', found_in: null, look_id: null, author_key: null, added_by: user.id, added_at: now }) }); if (!r) insert(b, 'listener_replies', { question_id: q.id }); else set(b, 'listener_replies', r.id, { claude_no: 0, ...(found && { text: '', claude_text: null, agent: null, agent_run: null, tool_ok: 0, link_ok: 0 }), ...(r.from_backup && { copied_text: r.copied_text ?? r.text, copied_at: now }) });
+    set(b, 'listener_questions', q.id, { brand_id: brand, problem_id: p.id, asked: text, asked_deleted_at: null, wants_reply: 1, closed_at: null, why_closed: null, skip_reason: null, due_at: dayStart(now), late_at: now + settings(b).days * DAY, times_again: q.times_again + 1, ...(found && { found_by: 'person', found_in: null, look_id: null, author_key: null, added_by: user.id, added_at: now }) }); if (!r) insert(b, 'listener_replies', { question_id: q.id }); else set(b, 'listener_replies', r.id, { claude_no: 0, ...(found && { ...(r.text === r.claude_text && { text: '' }), claude_text: null, agent: null, agent_run: null, tool_ok: 0, link_ok: 0 }), ...(r.from_backup && { copied_text: r.copied_text ?? r.text, copied_at: now }) });
     if (name && wanted && !q.idea_at) { const x = ideaFor(b, one(b, 'listener_questions', q.id), user); if (x.error) return x; } return { job: `q-${q.id}` };
   });
 }
@@ -239,7 +239,8 @@ export function note(b) {
 export const closeLate = (b) => b.together(() => { for (const q of openRows(b)) if (tooLate(b, q)) set(b, 'listener_questions', q.id, { closed_at: b.now(), why_closed: 'late' }); });
 // The words of a question go 30 days after it closed, and Claude's words about it. The link, our reply and the count stay
 export const forget = (b) => b.together(() => {
-  const old = b.now() - KEEP * DAY; b.db.prepare(`UPDATE listener_replies SET claude_text=NULL WHERE claude_text IS NOT NULL AND question_id IN (SELECT id FROM listener_questions WHERE closed_at<=?)`).run(old);
+  const old = b.now() - KEEP * DAY; b.db.prepare(`UPDATE listener_replies SET text='' WHERE posted_at IS NULL AND text=claude_text AND question_id IN (SELECT id FROM listener_questions WHERE closed_at<=? AND found_by='x')`).run(old); // or it would look like a person's
+  b.db.prepare(`UPDATE listener_replies SET claude_text=NULL WHERE claude_text IS NOT NULL AND question_id IN (SELECT id FROM listener_questions WHERE closed_at<=?)`).run(old);
   b.db.prepare(`UPDATE listener_questions SET asked='', asked_deleted_at=? WHERE closed_at<=? AND asked<>''`).run(b.now(), old);
 });
 const noReply = (b) => openRows(b).filter(q => !tooLate(b, q) && !q.copied_at && !q.text && !q.claude_text);
