@@ -58,3 +58,12 @@ test('an email that was approved before the no does not leave, and one that may 
   const a = await ready(); a.w.clock.add(1000); a.w.b.customers.setStatus(a.r.customer, RAJ, 'lost', a.w.gita); a.w.clock.add(60_000); await a.w.go(3); assert.equal(a.w.box.out.length, 0); assert.match(a.w.db.prepare('SELECT error FROM emails_out').get().error, /stopped/);
   const { w, r } = await ready(); w.db.prepare(`UPDATE emails_out SET state='unsure', sent_at=?`).run(w.clock.t); w.b.customers.setStatus(r.customer, RAJ, 'lost', w.gita); assert.deepEqual(w.jobs().filter(j => j.customerId === r.customer && /^problem-o/.test(j.id)).map(j => j.mark), ['Check']);
 });
+
+// ---------- Today ----------
+test('Today says what a reply reads like, and one to read yourself stands first', async () => {
+  const w = replyOffice(), a = w.replied('Busy. Ask me in March', { received_at: w.clock.t - 5 * 60_000 }), b = w.replied('Tell me more', { received_at: w.clock.t - 4 * 60_000 }), c = w.replied('I will go to the police', { received_at: w.clock.t - 3 * 60_000 }); const rows = () => w.jobs().filter(j => j.type === 'reply').map(j => [j.id, j.line]), id = (r) => `reply-${r.id}`;
+  assert.deepEqual(rows(), [[id(a), 'They replied'], [id(b), 'They replied'], [id(c), 'They replied']]); const NONE = { answer_needed: false, reason: 'None is needed.' };
+  good(await w.says(a, { ...NONE, meaning: 'later', meaning_words: 'Ask me in March' })); good(await w.says(c, { ...NONE, meaning: 'careful', meaning_words: 'the police' }));
+  assert.deepEqual(rows(), [[id(c), 'They replied. Reads like: Read this yourself'], [id(a), 'They replied. Reads like: Later'], [id(b), 'They replied']]); assert.equal(w.jobs().find(j => j.id === id(c)).weight, 99);
+  good(await w.post(`/replies/${c.id}/label`, { label: 'interested' })); assert.deepEqual(rows().map(r => r[1]), ['They replied. Reads like: Later', 'They replied', 'They replied'], 'the label of a person wins');
+});

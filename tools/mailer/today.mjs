@@ -7,6 +7,7 @@ import { startOfIndiaDay } from '../../base/policy.mjs';
 import { listEmails } from './drafts.mjs';
 import { followupsDue, nth, numberOf, openFollowup } from './followups.mjs';
 import { draftOf, mailOf, message, notOurs, openStep, read, readReply, STATE } from './mails.mjs';
+import { meaningOf } from './meaning.mjs';
 import { canSend, isHeld, sendingState, sentToday, todaysCap } from './queue.mjs';
 import { listReplies, reachable } from './replies.mjs';
 
@@ -14,6 +15,9 @@ const DAY = 86_400_000, OPEN = 5, LIMIT = 100; // so many emails to approve have
 // For the briefing: how far this customer is, from 0 for somebody new. rows: their entries that this person may see
 const far = (b, rows, brandId) => (rows.length ? Math.max(0, STEPS.indexOf(statusOf(b, rows.map(c => c.id), brandId))) : 0);
 const ours = (kind) => kind === 'first' || kind.startsWith('followup');
+
+// What the agent says a reply means. One that a person should read first stands first
+const readsLike = (id) => { const m = meaningOf(id); return { line: m ? `They replied. Reads like: ${m.name}` : 'They replied', ...(m?.id === 'careful' && { rank: -1, weight: 99 }) }; };
 
 export function jobs(b, user) {
   const now = b.now(), may = reachable(b, user), { live } = sendingState(b), out = [];
@@ -27,14 +31,14 @@ export function jobs(b, user) {
 
   const mails = b.db.prepare(`SELECT id, lead_key, kind, to_email, subject, status, error, test FROM messages WHERE status='draft' AND kind IN ('first','followup1','followup2','followup3')
     OR (status IN ('failed','unsure') AND kind<>'whatsapp' AND (test=0 OR approved_at>?1)) OR (status='cancelled' AND kind<>'whatsapp' AND approved_at>?1) ORDER BY id`).all(now - 14 * DAY);
-  const replies = b.db.prepare(`SELECT id, lead_key, from_email, body, received_at, test, email_id FROM replies WHERE handled_at IS NULL AND label NOT IN ('auto','stop') ORDER BY received_at`).all();
+  const replies = b.db.prepare(`SELECT r.id, r.lead_key, r.from_email, r.body, r.received_at, r.test, r.email_id, CASE WHEN r.label='unsure' THEN s.meaning END meaning FROM replies r LEFT JOIN mailer_suggestions s ON s.reply_id=r.id WHERE r.handled_at IS NULL AND r.label NOT IN ('auto','stop') ORDER BY r.received_at`).all();
   const due = followupsDue(b, now).filter(f => !live || f.due_at < startOfIndiaDay(now) + DAY), finds = findsOf(b, [...mails, ...replies, ...due].map(x => x.lead_key));
   // the customer or the find, or null: someone who said no waits for nothing
   const who = (key, email, brandId = RAJMUDRA) => {
     const l = finds.get(key), rows = may(key, email, l);
     return rows && { customerId: rows[0]?.id ?? null, brandId, title: rows[0]?.name ?? l?.name ?? email, weight: far(b, rows, brandId) };
   };
-  for (const r of replies) { const c = who(r.lead_key, r.from_email, b.email.answers(r)?.brand_id); if (c) out.push({ id: `reply-${r.id}`, type: 'reply', ...c, line: 'They replied', mark: 'Reply', said: String(r.body ?? '').slice(0, 2000), dueAt: r.received_at, when: 'day', ...(r.test && { folded: 'Answers to your tests', idle: true }) }); }
+  for (const r of replies) { const c = who(r.lead_key, r.from_email, b.email.answers(r)?.brand_id); if (c) out.push({ id: `reply-${r.id}`, type: 'reply', ...c, ...readsLike(r.meaning), mark: 'Reply', said: String(r.body ?? '').slice(0, 2000), dueAt: r.received_at, when: 'day', ...(r.test && { folded: 'Answers to your tests', idle: true }) }); }
 
   const first = b.db.prepare(`SELECT MAX(id) id FROM messages WHERE lead_key=? AND kind='first' AND status='sent' AND test=?`); let shown = 0;
   for (const m of mails) {

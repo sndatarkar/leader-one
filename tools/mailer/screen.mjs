@@ -1,6 +1,8 @@
 // Mailer's screens: one email or one reply on the work side, its pages, and its part of Settings.
 // What a person typed or opened lives in S, not in the page, so drawing again never loses it.
 
+import { meaningOf } from './meaning.mjs';
+
 export const S = { typed: {}, saving: {}, timers: {}, mail: {}, replies: {}, q: { write: '', sent: '' }, settings: {}, api: null };
 const busy = new Set(); // one change for one email or reply at a time, also through a redraw
 const API = '/api/mailer/';
@@ -148,26 +150,43 @@ function notHere(P, next, tools) {
   return `<p class="s">${P.esc(all)} not here yet, so this is saved as a reminder in Today.</p>`;
 }
 
-// Which button is green: Send answer once something is written, else the step Claude suggests, else Call. Never two
+// What the agent says they mean. A label that a person gave wins, and once an answer is leaving it is over
+const meant = j => (j.label === 'unsure' && !going(j) && meaningOf(j.suggestion?.meaning)) || null;
+const dayOpen = (j, st) => !!j.later && (st.later ?? meant(j)?.id === 'later');
+// Which button is green: Send answer once something is written, else the one that fits what they mean, else the step Claude suggests, else Call. Never two. '' is none
 export function greenOne(j, st) {
-  if (st.call) return 'save';
+  if (st.call || dayOpen(j, st)) return 'save';
+  const fits = { none: '', save: null, use: j.suggestion?.text ? 'use' : null }, m = meant(j)?.green, green = m && m in fits ? fits[m] : m ?? null;
+  if (green !== null && !String(st.body ?? j.draft ?? '').trim()) return green;
   const open = j.label !== 'stop', step = (open && [j.suggestion?.next, 'call'].find(t => j.next.includes(t))) || '';
   if (open && !going(j) && (!step || String(st.body ?? j.draft ?? '').trim())) return 'send';
   return step;
 }
 
 // What Claude suggests. It only stands here: a person puts it into the box, and sends it
-function suggested(P, s) {
-  if (!s) return '';
+function suggested(P, s, green, named) {
+  if (!s || (s.none && ['later', 'careful'].includes(named))) return '';
   const by = s.agent ? cap(s.agent) : 'Claude', step = s.step ? P.STEP[s.step] ?? s.step : '';
   if (s.none) return `<div class="po">${P.msg('info', 'No answer needed', s.none)}<p class="s">${by} thinks so. You decide below.</p></div>`;
   const theirs = s.language === 'mr' || s.language === 'hi';
-  return `<div class="po"><h3>Suggested</h3>${s.agent ? `<p>${P.writtenByChip(by)}</p>` : ''}<div class="say"><p${theirs ? ` lang="${s.language}"` : ''}>${P.esc(s.text)}</p></div>${theirs ? `<p class="s">In English: ${P.esc(s.english)}</p>` : ''}<p class="s">${s.agent ? '' : 'Claude wrote this. '}Nothing is sent before you press Send answer.</p>${s.next && !step ? `<p class="s">It suggests next: ${P.esc(P.STEP[s.next] ?? s.next)}.</p>` : ''}<div class="fl">${P.btn('Use this', { a: 'use' })}</div>${step ? `<div class="fl"><span>${P.esc(by)} put this in Today, because they ask for it: ${P.esc(step)}</span>${P.btn('Take back', { a: 'stepback' })}</div>` : ''}</div>`;
+  return `<div class="po"><h3>Suggested</h3>${s.agent && !named ? `<p>${P.writtenByChip(by)}</p>` : ''}<div class="say"><p${theirs ? ` lang="${s.language}"` : ''}>${P.esc(s.text)}</p></div>${theirs ? `<p class="s">In English: ${P.esc(s.english)}</p>` : ''}<p class="s">${s.agent ? '' : 'Claude wrote this. '}Nothing is sent before you press Send answer.</p>${s.next && !step ? `<p class="s">It suggests next: ${P.esc(P.STEP[s.next] ?? s.next)}.</p>` : ''}<div class="fl">${P.btn('Use this', { a: 'use', kind: green === 'use' ? 'go' : '' })}</div>${step ? `<div class="fl"><span>${P.esc(by)} put this in Today, because they ask for it: ${P.esc(step)}</span>${P.btn('Take back', { a: 'stepback' })}</div>` : ''}</div>`;
+}
+
+// What it means, above everything that can be done. It only says so: the buttons are a person's
+function meaningHtml(P, j, m) {
+  const s = j.suggestion, words = s.meaningWords ? `<p class="s">They wrote: "<span${lang(s.meaningWords)}>${P.esc(s.meaningWords)}</span>"</p>` : '';
+  const more = m.id === 'careful' ? P.msg('warn', 'Read this yourself', s.none || 'Nothing was written for it.') : m.id === 'booked' ? '<p class="s">Look in your calendar before you put this away.</p>' : '';
+  return `<h3>Reads like</h3><p><b>${P.esc(m.name)}</b>${s.agent ? ` ${P.writtenByChip(cap(s.agent))}` : ''}</p>${words}${more}`;
+}
+const iso = ts => new Date(ts + IST).toISOString().slice(0, 10);
+function laterHtml(P, j, st, now) {
+  const why = j.later.found ? '' : 'No day found, so 30 days. ';
+  return `<form novalidate class="f" data-f="later">${P.field({ id: 'ml-back', label: 'Write to them again on', type: 'date', value: st.back ?? iso(j.later.dueAt), help: `${why}They come back in Today, with a text ready.`, more: `min="${iso(now + DAY)}" max="${iso(now + 366 * DAY)}"` })}${j.call ? `<p class="s">The call on ${P.esc(at(P, j.call))} stays.</p>` : ''}<div class="fl">${P.btn('Save', { kind: 'go' })}${P.btn('Go back', { a: 'nolater' })}</div></form>`;
 }
 
 export function replyHtml(j, st, env) {
   const P = env.parts, { esc, btn, field } = P, c = j.customer ?? {}, stopped = j.label === 'stop', onWay = going(j);
-  const open = st.open ?? new Set(), green = greenOne(j, st), body = st.body ?? j.draft ?? '';
+  const open = st.open ?? new Set(), green = greenOne(j, st), body = st.body ?? j.draft ?? '', m = meant(j), day = !st.call && !stopped && dayOpen(j, st) ? laterHtml(P, j, st, env.now) : '';
   let h = '';
   h += `<h2 tabindex="-1">Reply from ${esc(c.name || j.from)}</h2>`;
   h += `<p>${j.brand ? `About ${esc(j.brand)}. ` : ''}${place(c) ? `${esc(place(c))}. ` : ''}${c.id != null ? `<a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a>` : ''}</p>`;
@@ -180,13 +199,14 @@ export function replyHtml(j, st, env) {
   h += `<h3>The whole talk</h3>${older.length ? `<details data-d="older"${open.has('older') ? ' open' : ''}><summary>Earlier messages (${older.length})</summary>${older.map(item).join('')}</details>` : ''}${j.items.slice(older.length).map(item).join('')}`;
   if (j.notes?.length) h += `<details data-d="notes"${open.has('notes') ? ' open' : ''}><summary>${j.ending === 'three_pointers' ? 'The notes they already got' : 'Three notes for them'}</summary><ol class="know">${j.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ol></details>`;
   h += red(P, st.error);
+  if (m) h += meaningHtml(P, j, m) + (m.id === 'later' ? day : '');
   if (stopped) h += P.msg('late', 'They asked us to stop', 'Nobody can email them from here.');
   else if (onWay) h += `<p>Your answer is on its way.</p>${onWay.status === 'approved' ? `<div class="acts">${btn('Take back', { a: 'back' })}</div>` : ''}`;
   else {
-    h += `<form novalidate class="po" data-f="answer">${suggested(P, j.suggestion)}${field({ id: 'ml-answer', label: 'Your answer', type: 'textarea', value: body, help: 'Your signature is added at the end.', more: `maxlength="10000" rows="8" placeholder="Hello,"${lang(body)}` })}<div class="fl">${btn('Send answer', { a: 'send', kind: green === 'send' ? 'go' : '' })}${web(j.booking) ? btn('Offer a call', { a: 'book' }) : ''}${j.notes?.length && j.ending !== 'three_pointers' ? btn('Put in the three notes', { a: 'notes' }) : ''}</div></form>`;
+    h += `<form novalidate class="po" data-f="answer">${suggested(P, j.suggestion, green, m?.id)}${field({ id: 'ml-answer', label: 'Your answer', type: 'textarea', value: body, help: 'Your signature is added at the end.', more: `maxlength="10000" rows="8" placeholder="Hello,"${lang(body)}` })}<div class="fl">${btn('Send answer', { a: 'send', kind: green === 'send' ? 'go' : '' })}${web(j.booking) ? btn('Offer a call', { a: 'book' }) : ''}${j.notes?.length && j.ending !== 'three_pointers' ? btn('Put in the three notes', { a: 'notes' }) : ''}</div></form>`;
     if (j.notes?.length && j.ending === 'offer_notes') h += '<p class="s">Your email offered them three notes. Check them against the website before you send.</p>';
   }
-  h += `<h3>What did they mean?</h3><div class="fl" role="group" aria-label="What did they mean">${LABELS.map(([v, t]) => btn(t, { a: 'label', v, more: v === 'done' ? '' : `aria-pressed="${j.label === v}"` })).join('')}</div>`;
+  h += `<h3>What did they mean?</h3><div class="fl" role="group" aria-label="What did they mean">${LABELS.map(([v, t]) => btn(t, { a: 'label', v, kind: green === v ? 'go' : '', more: v === 'done' ? '' : `aria-pressed="${j.label === v}"` })).join('')}</div>${m?.id === 'later' ? '' : day}`;
   if (!stopped && j.next.length) {
     h += `<h3>What happens next?</h3><div class="fl">${j.next.map(t => btn(P.STEP[t] ?? t, { a: 'next', v: t, kind: green === t ? 'go' : '' })).join('')}</div>${notHere(P, j.next, env.tools)}`;
     if (st.call) {
@@ -489,7 +509,7 @@ function reply(el, j, ctx, o) {
       st = S.replies[id] = kept;
       st.error = r.error;
       if (el.isConnected) { draw(); focus('.err[tabindex]'); }
-    } else { kept.error = ''; kept.call = false; }
+    } else { kept.error = ''; kept.call = false; delete kept.later; }
     return r;
   }
   const label = v => change(url + 'label', { label: v });
@@ -500,14 +520,21 @@ function reply(el, j, ctx, o) {
     const { id: box, value } = e.target;
     if (box === 'ml-day') st.date = value;
     if (box === 'ml-time') st.time = value;
+    if (box === 'ml-back') st.back = value;
     if (box !== 'ml-answer') return;
     st.body = value;
     const green = greenOne(j, st); // the colour moves without drawing again, so the cursor stays
     el.querySelector('[data-a="send"]')?.classList.toggle('go', green === 'send');
     for (const t of j.next) el.querySelector(`[data-a="next"][data-v="${t}"]`)?.classList.toggle('go', green === t);
+    for (const b of el.querySelectorAll?.('[data-a="label"], [data-a="use"]') ?? []) b.classList.toggle('go', green === (b.dataset.v ?? 'use'));
   };
   el.onsubmit = e => {
     e.preventDefault();
+    if (e.target.dataset.f === 'later') {
+      const day = el.querySelector('#ml-back').value, ok = day >= iso(Date.now() + DAY) && day <= iso(Date.now() + 366 * DAY);
+      P.fieldError(el, 'ml-back', ok ? '' : 'Choose a day from tomorrow on, at most a year away.');
+      return ok ? change(url + 'later', { dueAt: P.toTime(day, '00:00') }) : undefined;
+    }
     if (e.target.dataset.f !== 'call') return;
     const date = el.querySelector('#ml-day').value, time = el.querySelector('#ml-time').value, t = callTime(P, date, time, Date.now());
     ['ml-day', 'ml-time'].forEach(box => P.fieldError(el, box, t.box === box ? t.error : ''));
@@ -542,6 +569,7 @@ function reply(el, j, ctx, o) {
     }
     if (a === 'stepback') return change(url + 'step-back', {});
     if (a === 'label') {
+      if (v === 'later' && j.later) { st.later = true; st.call = false; draw(); return focus('#ml-back'); }
       if (v !== 'stop') return label(v);
       return P.ask({
         title: `Never email ${j.customer?.name || j.from} again?`, body: '<p>This also blocks their phone number.</p>', yes: 'Asked to stop', kind: 'bad',
@@ -550,8 +578,9 @@ function reply(el, j, ctx, o) {
     }
     if (a === 'next') {
       if (v !== 'call') return change(url + 'next', { type: v });
-      st.call = true; draw(); return focus('#ml-day');
+      st.call = true; st.later = false; draw(); return focus('#ml-day');
     }
+    if (a === 'nolater') { st.later = false; draw(); return focus('[data-a="label"][data-v="later"]'); }
     if (a === 'nocall') { st.call = false; draw(); return focus('[data-a="next"][data-v="call"]'); }
   };
   draw();
