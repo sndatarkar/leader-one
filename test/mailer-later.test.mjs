@@ -45,3 +45,16 @@ test('refused without a good day, and nothing changes', async () => {
   const v = replyOffice(), q = v.replied(); v.b.dnc.block(q.customer, 'Asked us', v.gita); fails(await later(v, q), /Never contact/); fails(await v.post('/replies/999/later', { dueAt: MARCH }), /Can't find/); assert.deepEqual([v.steps(), v.db.prepare('SELECT handled_at h FROM replies').get().h], [[], null]); assert.equal((await v.open(q)).later, null);
 });
 test('the answer to a test is only put away', async () => { const w = replyOffice(), r = w.replied('Not now', { test: 1 }); assert.equal((await w.open(r)).later, null); good(await w.post(`/replies/${r.id}/label`, { label: 'later' })); assert.deepEqual(w.steps(), []); assert.equal(w.db.prepare('SELECT label FROM replies').get().label, 'later'); });
+
+// ---------- a no ends it ----------
+const again = (w, r, body) => ({ ...r, id: Number(w.db.prepare(`INSERT INTO replies (lead_key,message_id,from_email,subject,body,received_at,label,history_id) SELECT lead_key, '<again@x>', from_email, subject, ?, ?, 'unsure', 0 FROM replies WHERE id=?`).run(body, w.clock.t, r.id).lastInsertRowid) });
+test('a no, a stop and Never contact leave nothing planned, wherever they come from', async () => {
+  const ends = { 'a no here': (w, r) => w.post(`/replies/${again(w, r, 'No thanks').id}/label`, { label: 'no' }), 'a stop here': (w, r) => w.post(`/replies/${again(w, r, 'Please stop').id}/label`, { label: 'stop' }), 'a no on the phone': (w, r) => w.b.undo.around(w.gita, () => w.b.customers.setStatus(r.customer, RAJ, 'lost', w.gita, { tool: 'caller' })), 'never contact': (w, r) => w.b.dnc.block(r.customer, 'Asked us', w.gita) };
+  for (const [what, end] of Object.entries(ends)) { const w = replyOffice(), r = w.replied(); good(await later(w, r)); assert.equal(w.steps().length, 1, what); good(await end(w, r)); assert.deepEqual(w.steps(), [], what); w.clock.t = MARCH + 11 * HOUR; assert.deepEqual(w.jobs().filter(j => j.id.startsWith('step-')), [], what); }
+});
+test('after a no a person may still plan an email by hand', async () => { const w = replyOffice(), r = w.replied(); good(await later(w, r)); w.b.customers.setStatus(r.customer, RAJ, 'lost', w.gita); const id = w.step(r.customer); assert.deepEqual(w.steps().map(s => s.id), [id]); });
+test('an email that was approved before the no does not leave, and one that may have left is still asked about', async () => {
+  const ready = async () => { const w = replyOffice(), r = w.replied(), m = await w.post(`/jobs/step-${w.step(r.customer)}/open`); await w.post(`/emails/${m.ref}/save`, { subject: 'Hi', body: 'Hello there' }); good(await w.post(`/emails/${m.ref}/approve`)); return { w, r }; };
+  const a = await ready(); a.w.clock.add(1000); a.w.b.customers.setStatus(a.r.customer, RAJ, 'lost', a.w.gita); a.w.clock.add(60_000); await a.w.go(3); assert.equal(a.w.box.out.length, 0); assert.match(a.w.db.prepare('SELECT error FROM emails_out').get().error, /stopped/);
+  const { w, r } = await ready(); w.db.prepare(`UPDATE emails_out SET state='unsure', sent_at=?`).run(w.clock.t); w.b.customers.setStatus(r.customer, RAJ, 'lost', w.gita); assert.deepEqual(w.jobs().filter(j => j.customerId === r.customer && /^problem-o/.test(j.id)).map(j => j.mark), ['Check']);
+});
