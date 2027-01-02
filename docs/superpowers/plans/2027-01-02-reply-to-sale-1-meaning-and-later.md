@@ -37,7 +37,7 @@
 | File | Job |
 |---|---|
 | `tools/mailer/day.mjs` (new, pure) | Words to a day. Owns the names of the months |
-| `tools/mailer/meaning.mjs` (new, pure, the browser loads it too) | The list of meanings, their words, their button, and what is wrong with one |
+| `tools/mailer/rules.mjs` (new, pure, the browser loads it too) | The list of meanings, their words, their button, and what is wrong with one |
 | `tools/mailer/again.mjs` (new, pure) | Subject and text of "Write to them again" in three languages |
 | `tools/mailer/asking.mjs` | Takes the months from `day.mjs`. Nothing else changes |
 | `tools/mailer/db.mjs` | Change 5 |
@@ -96,7 +96,7 @@ test('it counts from when they wrote, and a day that is over is no day', () => {
 
 ### Task 2: A meaning, and where it is kept
 
-**Files:** Create `tools/mailer/meaning.mjs`, `test/mailer-meaning.test.mjs`. Modify `tools/mailer/db.mjs`, `answers.mjs`, `replies.mjs`.
+**Files:** Create `tools/mailer/rules.mjs`, `test/mailer-meaning.test.mjs`. Modify `tools/mailer/db.mjs`, `answers.mjs`, `replies.mjs`.
 
 **Interfaces:**
 - Consumes: `dayFrom` (Task 1).

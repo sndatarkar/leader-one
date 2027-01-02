@@ -1,7 +1,7 @@
 // Mailer's screens: one email or one reply on the work side, its pages, and its part of Settings.
 // What a person typed or opened lives in S, not in the page, so drawing again never loses it.
 
-import { meaningOf } from './meaning.mjs';
+import { meaningOf } from './rules.mjs';
 
 export const S = { typed: {}, saving: {}, timers: {}, mail: {}, replies: {}, q: { write: '', sent: '' }, settings: {}, api: null };
 const busy = new Set(); // one change for one email or reply at a time, also through a redraw
@@ -164,19 +164,19 @@ export function greenOne(j, st) {
 }
 
 // What Claude suggests. It only stands here: a person puts it into the box, and sends it
-function suggested(P, s, green, named) {
-  if (!s || (s.none && ['later', 'careful'].includes(named))) return '';
+function suggested(P, s, green, meaning) {
+  if (!s || (s.none && ['later', 'careful'].includes(meaning))) return '';
   const by = s.agent ? cap(s.agent) : 'Claude', step = s.step ? P.STEP[s.step] ?? s.step : '';
   if (s.none) return `<div class="po">${P.msg('info', 'No answer needed', s.none)}<p class="s">${by} thinks so. You decide below.</p></div>`;
   const theirs = s.language === 'mr' || s.language === 'hi';
-  return `<div class="po"><h3>Suggested</h3>${s.agent && !named ? `<p>${P.writtenByChip(by)}</p>` : ''}<div class="say"><p${theirs ? ` lang="${s.language}"` : ''}>${P.esc(s.text)}</p></div>${theirs ? `<p class="s">In English: ${P.esc(s.english)}</p>` : ''}<p class="s">${s.agent ? '' : 'Claude wrote this. '}Nothing is sent before you press Send answer.</p>${s.next && !step ? `<p class="s">It suggests next: ${P.esc(P.STEP[s.next] ?? s.next)}.</p>` : ''}<div class="fl">${P.btn('Use this', { a: 'use', kind: green === 'use' ? 'go' : '' })}</div>${step ? `<div class="fl"><span>${P.esc(by)} put this in Today, because they ask for it: ${P.esc(step)}</span>${P.btn('Take back', { a: 'stepback' })}</div>` : ''}</div>`;
+  return `<div class="po"><h3>Suggested</h3>${s.agent ? `<p>${P.writtenByChip(by)}</p>` : ''}<div class="say"><p${theirs ? ` lang="${s.language}"` : ''}>${P.esc(s.text)}</p></div>${theirs ? `<p class="s">In English: ${P.esc(s.english)}</p>` : ''}<p class="s">${s.agent ? '' : 'Claude wrote this. '}Nothing is sent before you press Send answer.</p>${s.next && !step ? `<p class="s">It suggests next: ${P.esc(P.STEP[s.next] ?? s.next)}.</p>` : ''}<div class="fl">${P.btn('Use this', { a: 'use', kind: green === 'use' ? 'go' : '' })}</div>${step ? `<div class="fl"><span>${P.esc(by)} put this in Today, because they ask for it: ${P.esc(step)}</span>${P.btn('Take back', { a: 'stepback' })}</div>` : ''}</div>`;
 }
 
 // What it means, above everything that can be done. It only says so: the buttons are a person's
 function meaningHtml(P, j, m) {
-  const s = j.suggestion, words = s.meaningWords ? `<p class="s">They wrote: "<span${lang(s.meaningWords)}>${P.esc(s.meaningWords)}</span>"</p>` : '';
-  const more = m.id === 'careful' ? P.msg('warn', 'Read this yourself', s.none || 'Nothing was written for it.') : m.id === 'booked' ? '<p class="s">Look in your calendar before you put this away.</p>' : '';
-  return `<h3>Reads like</h3><p><b>${P.esc(m.name)}</b>${s.agent ? ` ${P.writtenByChip(cap(s.agent))}` : ''}</p>${words}${more}`;
+  const s = j.suggestion, words = s.meaningWords ? `<p class="s">They wrote: "<span${lang(s.meaningWords)}>${P.esc(s.meaningWords)}</span>"</p>` : '', who = `${s.agent ? cap(s.agent) : 'Claude'} thinks so. You decide.`;
+  if (m.id === 'careful') return `<h3>${P.esc(m.name)}</h3><div class="po">${words}${P.msg('warn', 'It reads like anger, a complaint or the law', s.none || 'Nothing was written for it.')}</div>`;
+  return `<h3>Reads like</h3><p><b>${P.esc(m.name)}</b></p>${words}<p class="s">${m.id === 'booked' ? 'Look in your calendar before you put this away. ' : ''}${who}</p>`;
 }
 const iso = ts => new Date(ts + IST).toISOString().slice(0, 10);
 function laterHtml(P, j, st, now) {

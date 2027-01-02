@@ -9,7 +9,7 @@ import { flat, obj } from '../../base/writing.mjs';
 import { bare, hide } from './hide.mjs';
 import { readReply } from './mails.mjs';
 import { OPEN, reachable } from './replies.mjs';
-import { MEANINGS } from './meaning.mjs';
+import { MEANINGS } from './rules.mjs';
 import { LANGUAGES, wrongAnswer, wrongMeaning } from './words.mjs';
 import { isMine, replyRef } from './written.mjs';
 

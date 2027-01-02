@@ -3,7 +3,7 @@ import { plain, madeUpNumber, pushy, LINK, inScript, countWords } from '../../ba
 import { flat, GUILT, SIGN_OFF, noise } from '../../base/writing.mjs';
 import { hidePeople } from '../../base/text.mjs';
 import { hide } from './hide.mjs';
-import { meaningOf, MEANINGS } from './meaning.mjs';
+import { meaningOf, MEANINGS } from './rules.mjs';
 
 // The owner approved these three sentences on 1 January 2027. Change one only with their yes
 export const CHECK = { en: 'I will check this and write to you.', hi: 'हम यह देखकर आपको लिखेंगे।', mr: 'आम्ही हे तपासून तुम्हाला लिहू.' }; // "we" in Hindi and Marathi, because "I" would say whether a man or a woman writes

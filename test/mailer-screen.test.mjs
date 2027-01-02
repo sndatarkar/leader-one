@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as ask from '../base/ui/ask.mjs';
 import * as parts from '../base/ui/parts.mjs';
 import { whyPlain } from '../base/ui/today.mjs';
@@ -215,7 +216,8 @@ test('the button that fits the meaning is green, and never two', () => {
   assert.equal(greenOne(meant('later'), { later: false }), 'call', 'after Go back it is as without a meaning'); assert.equal(greenOne(meant('no', { suggestion: { meaning: 'question', meaningWords: 'x', none: 'None' } }), {}), 'call', 'nothing to use');
 });
 test('each meaning has its name and their words on the page, and a label that a person gave wins', () => {
-  for (const [meaning, name] of [['interested', 'Interested'], ['question', 'Asks something'], ['worry', 'Has a worry'], ['later', 'Later'], ['other', 'Someone else'], ['booked', 'Has booked'], ['no', 'No'], ['stop', 'Stop'], ['careful', 'Read this yourself']]) { const html = replyHtml(meant(meaning), {}, dayEnv); assert.match(html, new RegExp(`Reads like</h3><p><b>${name}</b>`), meaning); assert.match(html, /They wrote: "<span>in March</); }
+  for (const [meaning, name] of [['interested', 'Interested'], ['question', 'Asks something'], ['worry', 'Has a worry'], ['later', 'Later'], ['other', 'Someone else'], ['booked', 'Has booked'], ['no', 'No'], ['stop', 'Stop']]) { const html = replyHtml(meant(meaning), {}, dayEnv); assert.match(html, new RegExp(`Reads like</h3><p><b>${name}</b>`), meaning); assert.match(html, /They wrote: "<span>in March</); }
+  const careful = replyHtml(meant('careful'), {}, dayEnv); assert.match(careful, /<h3>Read this yourself<\/h3>[\s\S]*in March[\s\S]*anger, a complaint or the law/); assert.doesNotMatch(careful, /Reads like<|No answer needed/);
   for (const more of [{ label: 'interested' }, { label: 'stop' }, { items: [{ from: 'us', id: 3, at: now, body: 'ok', status: 'approved' }] }, { suggestion: null }]) assert.doesNotMatch(replyHtml(meant('later', more), {}, dayEnv), /Reads like|ml-back/);
 });
 test('Later shows its day, says when none was found, and names a promised call', () => {
@@ -230,4 +232,7 @@ test('Later by hand opens the day, Go back closes it, and Save sends the day', a
   await x.click('label', 'later'); assert.match(x.el.innerHTML, /value="2027-03-01"/); const box = { value: '2027-03-01', closest: () => null, setAttribute() {}, removeAttribute() {}, focus() {} }; x.el.querySelector = (q) => (q === '#ml-back' ? box : null); const save = () => x.el.onsubmit({ preventDefault() {}, target: { dataset: { f: 'later' } } });
   for (const value of ['', '2020-01-01']) { box.value = value; await save(); assert.deepEqual(x.acts, []); } box.value = '2027-03-01'; await save(); assert.deepEqual(x.acts, [['/api/mailer/replies/9/later', { dueAt: FIRST_MARCH }]]);
   const test_ = await open(talk({ later: null, call: null })); await test_.click('label', 'later'); assert.deepEqual(test_.acts, [['/api/mailer/replies/9/label', { label: 'later' }]], 'without a day there is nothing to choose');
+});
+test('every screen loads only files that the app gives to a browser', () => {
+  for (const id of fs.readdirSync(new URL('../tools/', import.meta.url))) { const at = new URL(`../tools/${id}/`, import.meta.url), read = (f) => fs.existsSync(new URL(f, at)) ? fs.readFileSync(new URL(f, at), 'utf8') : ''; for (const f of ['screen.mjs', 'rules.mjs']) assert.deepEqual([...read(f).matchAll(/^import .* from '(\.\/[^']+)'/gm)].map(m => m[1]).filter(x => x !== './rules.mjs'), [], `${id}/${f}`); }
 });

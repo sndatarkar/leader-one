@@ -73,7 +73,7 @@ export function mailerWork(db) {
   // and one of each other meaning, so every button that can be green is there
   const means = (name, words, body, meaning, d = {}) => { const id = `<${meaning}@sample.example>`; email(name, 'sent', { ...left(7), kind: 'followup1', subject: `Re: ${name} online`, message_id: id }); suggest(reply(name, `<${meaning}-1@sample.example>`, id, body, 1, 'unsure', false), name, { meaning, meaning_words: words, ...(d.text ? {} : { none_why: 'No answer is needed.' }), ...d }); };
   means('Sample Law Office', 'मार्चमध्ये लिहा', 'आत्ता खूप काम आहे. मार्चमध्ये लिहा.', 'later', { language: 'mr' });
-  means('Demo Car Care', 'I will complain about this', 'Who gave you my address? I will complain about this.', 'careful');
+  means('Demo Car Care', 'I will complain about this', 'Who gave you my address? I will complain about this.', 'careful', { none_why: 'They ask where we have their address from, and want to complain.' });
   means('Sample Physio Care', 'बहुत महंगा होगा', 'अच्छा है, पर बहुत महंगा होगा।', 'worry', { text: 'लिखने के लिए धन्यवाद। क्या आप बताएंगे कि आपको क्या चाहिए?', english: 'Thank you for writing. Could you tell us what you need?', language: 'hi' });
   means('Sample Skin Clinic', 'My sister decides about the website', 'My sister decides about the website.', 'other', { text: 'Thank you for telling me. How can I write to your sister?', language: 'en' });
   means('Sample Strength Gym', "Please don't send me such emails", "Please don't send me such emails any more, thank you very much.", 'stop');

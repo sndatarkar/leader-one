@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, runChanges } from '../base/changes.mjs';
 import { allTools } from '../base/tools.mjs';
-import { MEANINGS, meaningOf } from '../tools/mailer/meaning.mjs';
+import { MEANINGS, meaningOf } from '../tools/mailer/rules.mjs';
 import { wrongMeaning } from '../tools/mailer/words.mjs';
 import { ANSWER, fails, good, replyOffice } from './helpers/mailer-agent.mjs';
 import { upgrade } from './helpers/outreach.mjs';

@@ -7,7 +7,7 @@ import { startOfIndiaDay } from '../../base/policy.mjs';
 import { listEmails } from './drafts.mjs';
 import { followupsDue, nth, numberOf, openFollowup } from './followups.mjs';
 import { draftOf, mailOf, message, notOurs, openStep, read, readReply, STATE } from './mails.mjs';
-import { meaningOf } from './meaning.mjs';
+import { meaningOf } from './rules.mjs';
 import { canSend, isHeld, sendingState, sentToday, todaysCap } from './queue.mjs';
 import { listReplies, reachable } from './replies.mjs';
 
@@ -17,7 +17,7 @@ const far = (b, rows, brandId) => (rows.length ? Math.max(0, STEPS.indexOf(statu
 const ours = (kind) => kind === 'first' || kind.startsWith('followup');
 
 // What the agent says a reply means. One that a person should read first stands first
-const readsLike = (id) => { const m = meaningOf(id); return { line: m ? `They replied. Reads like: ${m.name}` : 'They replied', ...(m?.id === 'careful' && { rank: -1, weight: 99 }) }; };
+const readsLike = (id) => { const m = meaningOf(id); return !m ? { line: 'They replied' } : m.id === 'careful' ? { line: 'They replied. Read this yourself', rank: -1, weight: 99 } : { line: `They replied. Reads like: ${m.name}` }; };
 
 export function jobs(b, user) {
   const now = b.now(), may = reachable(b, user), { live } = sendingState(b), out = [];
