@@ -27,7 +27,7 @@ export function readPage(html, url) {
   const heads = [], images = [], links = [], meta = {}, data = { blocks: 0, broken: 0 };
   let text = [], size = 0, title, base, canonical, head = null, script = false, hidden = null, at = 0;
   const add = (s) => { if (size < TEXT * 5) { text.push(s); size += s.length; } if (head && head.size < 500) { const part = s.slice(0, 500); head.parts.push(part); head.size += part.length; } };
-  const endHead = () => { if (head) heads.push([head.level, oneLine(decode(head.parts.join('')))]); head = null; };
+  const endHead = () => { if (head) heads.push([head.level, oneLine(decode(head.parts.join(''))) || value(head.label ?? '')]); head = null; }; // a label is the words when there are no others
   while (at < src.length) {
     TAG.lastIndex = at; const lt = TAG.exec(src)?.index ?? src.length;
     if (lt > at) add(src.slice(at, Math.min(lt, at + TEXT * 10)).replace(/\s+/g, ' ').replace(/</g, '&lt;')); // indenting takes none of the room
@@ -46,6 +46,7 @@ export function readPage(html, url) {
     if (!done) break; // the page ends inside a tag
     at = ATTR.lastIndex;
     if (name === 'script' && !/ld\+json/i.test(a.type ?? '')) script = true;
+    if (head && !/^h[1-6]$/.test(name)) head.label ||= a['aria-label']; // before an svg in the heading is skipped
     if (name === 'svg' && src[at - 2] === '/') continue; // <svg/> is closed already, and takes nothing with it
     if (SKIP.has(name)) {
       const end = unclosed.has(name) ? -1 : low.indexOf(`</${name}`, at);
@@ -55,10 +56,10 @@ export function readPage(html, url) {
       const gt = src.indexOf('>', end); if (gt < 0) break; at = gt + 1; continue;
     }
     if (BLOCK.has(name)) add('<br>');
-    if (/^h[1-6]$/.test(name)) { endHead(); if (heads.length < HEADS) head = { level: Number(name[1]), parts: [], size: 0 }; }
+    if (/^h[1-6]$/.test(name)) { endHead(); if (heads.length < HEADS) head = { level: Number(name[1]), parts: [], size: 0, label: a['aria-label'] }; }
     else if (name === 'a') { if (a.href !== undefined && links.length < LINKS * 5) links.push(a.href); }
     else if (name === 'img') {
-      const alt = decoration(a) ? '' : a.alt ?? (a['aria-label'] || null);
+      const alt = a.alt ?? (decoration(a) ? '' : a['aria-label'] || null);
       if (head && head.size < 500 && alt) { const part = ` ${alt.slice(0, 500).replace(/</g, '&lt;')} `; head.parts.push(part); head.size += part.length; } // a logo's text is the heading
       if (images.length < IMAGES) images.push({ src: a.src, lazy: a['data-src'], alt: alt === null ? null : value(alt) });
     }
@@ -81,7 +82,7 @@ export function readPage(html, url) {
     images: images.flatMap(i => { const s = to(i.src) ?? to(i.lazy); return s ? [{ src: s, alt: i.alt }] : []; }),
     links: [...seen], canonical: to(canonical), hidden,
     share: { title: meta['og:title'] || meta['twitter:title'] || null, image: to(meta['og:image'] || meta['twitter:image']) },
-    data, text: words, words: words.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length, bare: (script && words.length < LITTLE) || src.includes('BAILOUT_TO_CLIENT_SIDE_RENDERING'),
+    data, text: words, words: words.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length, bare: (script && words.length < LITTLE) || (src.includes('BAILOUT_TO_CLIENT_SIDE_RENDERING') && !heads.some(x => x[0] === 1 && x[1])), // the mark alone may stand for one part of a page
   };
 }
 

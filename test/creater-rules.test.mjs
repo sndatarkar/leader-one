@@ -220,3 +220,18 @@ test('many pages go through findings quickly', () => {
     if (process.env.TIMINGS) console.error(n, 'pages', ms.toFixed(0), 'ms');
   }
 });
+test('the mark of a page drawn by the browser counts only without a main heading', () => {
+  const mark = '<template data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"></template>', url = `${O}/a`;
+  const page1 = { url, state: 'ok', code: 200, inSitemap: true, facts: readPage(html({ title: null, canonical: url, body: `<h1>Sample heading</h1><p>${'word '.repeat(60)}</p>${mark}` }), url) };
+  assert.equal(page1.facts.bare, false); assert.equal(one([page1]).kind, 'title-missing');
+  assert.equal(readPage(`<ul>${'<li><a href="/x">Sample menu entry</a></li>'.repeat(30)}</ul>${mark}`, O).bare, true);
+});
+test('a real text of a logo wins over its being decoration', () => {
+  assert.deepEqual(readPage('<h1><img src=/l.png alt="Brand" width="0" height="0"></h1>', O).heads, [[1, 'Brand']]);
+  assert.deepEqual(findings([page('/a', { body: `<h1>H</h1><p>${words}</p><img src="/d.gif" width="1" height="1">` })]), []);
+});
+test('a label of the heading, or of something in it, is its words when it has no others', () => {
+  for (const h of ['<h1 aria-label="Brand"><svg></svg></h1>', '<h1><a href="/" aria-label="Brand"><svg></svg></a></h1>']) assert.deepEqual(readPage(h, O).heads, [[1, 'Brand']], h);
+  assert.deepEqual(readPage('<h1 aria-label="Label">Words</h1>', O).heads, [[1, 'Words']]);
+  assert.equal(one([page('/a', { body: `<h1><svg></svg></h1><p>${words}</p>` })]).kind, 'heading-missing');
+});
