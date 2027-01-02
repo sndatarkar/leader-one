@@ -77,12 +77,19 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     const used = (what) => t.agent.kinds.filter(k => sort(k) === what).reduce((n, k) => n + (kinds[k.id] ?? 0), 0);
     return { brandId, start, end, mayStart, runs, checks, kinds, used: used('write'), usedChecks: used('check'), tokens, limited: hit !== null && hit >= start && hit < end };
   }
-  // Whether this thing is of the brand of the shift s. When nobody can tell, it is not
+  // Whether this thing is of the brand of the shift s. When nobody can tell, it is not. It is asked inside a save too, so about() may leave nothing open and end nothing
   function ofBrand(t, kind, ref, s) {
-    const key = `${t.id} ${ref}`; try { const { brandId } = whoIs(b, kind, ref); if (brandId === null) throw new Error('it has no brand'); told.delete(key); return brandId === s.brandId; } catch (e) { fault(key, t.name, 'asking for the brand of its work failed', e); return false; }
+    const key = `${t.id} ${ref}`, open = b.db.isTransaction;
+    try {
+      const { brandId } = whoIs(b, kind, ref); if (b.db.isTransaction !== open) throw new Error('about() may not begin or end work in the database');
+      if (!Number.isInteger(brandId) && !(kind.id === COMMENT && !kind.about(ref).fields)) throw new Error('it has no brand, or not as a whole number'); // a comment whose draft was approved or is gone meanwhile: that is no fault
+      told.delete(key); return brandId === s.brandId;
+    } catch (e) { if (!open && b.db.isTransaction) b.db.exec('ROLLBACK'); fault(key, t.name, 'asking for the brand of its work failed', e); return false; }
   }
-  // Whether this thing may be worked on now. Without shifts always, otherwise only in a shift of its brand, to its last minute. The lock in base/tools.mjs asks it too. s: that shift, for who has it already
-  const inShift = (t, kind, ref, s = openShift(t)) => s === undefined || (s !== null && ofBrand(t, kind, ref, s));
+  // Which of these things may be worked on now. Without shifts all, otherwise only in an open shift and of its brand, to its last minute. The lock in base/tools.mjs asks it too. s: that shift, for who has it already
+  const inShift = (t, kind, refs, s = openShift(t)) => (s === undefined ? refs : s === null ? [] : refs.filter(ref => ofBrand(t, kind, ref, s)));
+  // What a tool does in work can only read, and leaves nothing open
+  function readOnly(work) { b.db.exec('PRAGMA query_only=ON'); try { return work(); } finally { try { if (b.db.isTransaction) b.db.exec('ROLLBACK'); } finally { b.db.exec('PRAGMA query_only=OFF'); } } }
   // With shifts the hours and the number are those of the open one, whatever the caller says
   function may(t, kind, row, { hours = hoursOf(kind, row), ...more } = {}) {
     const s = shiftOf(t), own = s && SHIFT[sort(kind)], why = mayStart({ state: { ...row, runs_a_day: own ? s[own.most] : limitOf(kind, row), hours: s === undefined ? hours : s?.mayStart ? 'always' : NEVER }, now: b.now(), limitedUntil: s?.limited ? s.end : limited(), ...more });
@@ -124,12 +131,11 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   function waits(t, kind, byHand = false) {
     const key = `${t.id} ${kind.id}`, s = openShift(t); if (s === null) return [];
     try {
-      let found; b.db.exec('PRAGMA query_only=ON');
-      try { found = kind.work(); } finally { try { if (b.db.isTransaction) b.db.exec('ROLLBACK'); } finally { b.db.exec('PRAGMA query_only=OFF'); } }
+      const found = readOnly(() => kind.work());
       if (typeof found?.then === 'function') { found.then(null, () => {}); throw new Error('work() must finish at once'); }
       if (!Array.isArray(found) || found.some(x => typeof x?.ref !== 'string' || !x.ref.trim())) throw new Error('work() must return a list, each with a text as ref');
       const left = found.length ? kind.asks ? leftToday(b, t.id).union(refsWaiting(b, t.id)) : leftToday(b, t.id) : null; told.delete(key);
-      const day = startOfIndiaDay(b.now()); return [...new Set(found.map(x => x.ref))].filter(ref => !left.has(ref) && (byHand || stopped.get(`${t.id} ${ref}`) !== day) && inShift(t, kind, ref, s));
+      const day = startOfIndiaDay(b.now()), refs = [...new Set(found.map(x => x.ref))].filter(ref => !left.has(ref) && (byHand || stopped.get(`${t.id} ${ref}`) !== day)); return s ? readOnly(() => inShift(t, kind, refs, s)) : refs;
     } catch (e) { fault(key, t.name, `${kind.id}: looking for work failed`, e); return null; }
   }
 
@@ -151,7 +157,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     const row = rowOf(t), lane = laneOf(kind), n = countOf(t, kind), s = openShift(t), why = may(t, kind, row, { hours, counts: n }); if (why) return why;
     if (restartAt !== null && Math.abs(b.now() - restartAt) < MINUTE) return 'restart'; // looking reads every file
     restartAt = version() !== b.getSetting('appVersion', null) ? b.now() : null; if (restartAt !== null) return 'restart'; // its connector would load the new files
-    const held = takenRefs(b, t.id), refs = wanted().filter(ref => !held.has(ref) && inShift(t, kind, ref, s)); if (!refs.length) return 'none'; // the other lane may hold some. The brand is asked once more, so that what it holds and what it hears are of the same one
+    const held = takenRefs(b, t.id), free = wanted().filter(ref => !held.has(ref)), refs = s === undefined ? free : readOnly(() => inShift(t, kind, free, s)); if (!refs.length) return 'none'; // the other lane may hold some. The brand is asked once more, so that what it holds and what it hears are of the same one
     const file = claude.find(); if (!file) { pauseAs('missing', ...needsClaude()); return 'missing'; }
     const mine = refs.slice(0, kind.drafts ? Math.min(kind.most, row.drafts_a_day - n.drafts) : kind.most), r = claim(b, { tool: t.id, kind: kind.id, lane, why: `${mine.length} ${kind.says[mine.length === 1 ? 0 : 1]}`, userId: user?.id ?? null, refs: mine }); if (!r) return 'busy';
     const g = { id: r.id, tool: t.id, lane, stop() {}, result: null }, over = (result) => { g.result = result; finish(g); }, broken = (e) => over({ state: 'failed', why: 'broken', error: reason(e) }); // the next run waits for the next look

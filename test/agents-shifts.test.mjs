@@ -124,14 +124,25 @@ test('the 60 runs of all agents come before those of the shift, and a comment go
 });
 test('an agent whose shift is used up, or whose shifts break in the middle, does not hold up the next one', async () => {
   const letter = (w) => w.db.prepare(`INSERT INTO writer_letters (customer_id,state) VALUES (?,'empty')`).run(w.add({ phone: '90000 55555' }).id), both = { found: [shifter, writer], on: ['shifter', 'writer'] };
-  const w = office({ ...both, shifts: [{ ...LIST[0], runs: 1 }] }); w.past(1, 'find', at(10)); w.thing(2); letter(w); await w.look(); await w.look(2 * MINUTE); assert.deepEqual(w.runs().slice(1), ['writer letter work running']);
+  const w = office({ ...both, shifts: [{ ...LIST[0], runs: 1 }] }); w.past(1, 'find', at(10)); w.past(1, 'letter', at(10), { tool: 'writer' }); w.thing(2); letter(w); await w.look(); // the writer worked last, so the shifter is asked first
+  await w.look(2 * MINUTE); assert.deepEqual(w.runs().slice(2), ['writer letter work running']);
   let armed = false, broken = false; const breaks = other(({ kinds }) => ({ shifts: () => { if (broken) throw new Error('gone'); return LIST; }, kinds: kinds.map(k => ({ ...k, work: () => { broken = armed; return k.work(); } })) })), w2 = office({ ...both, found: [breaks, writer] });
   letter(w2); await w2.look(); w2.thing(2); armed = true; await w2.look(2 * MINUTE); assert.deepEqual(w2.runs(), ['writer letter work running'], 'in the same look');
   assert.equal(w2.said.filter(x => /shifts failed/.test(x)).length, 1); w2.started[0].finish(GOOD); await settle(); assert.equal(w2.a.runNow('shifter', w2.owner).error, "The app couldn't read its shifts.");
 });
+test('the shift changes between looking and starting: nothing of the other brand starts', async () => {
+  let brandId = 2; const turns = other(({ kinds }) => ({ shifts: () => [{ ...LIST[0], brandId }], kinds: kinds.map(k => ({ ...k, work: () => { brandId = 1; return k.work(); } })) })), w = office({ found: [turns] }); w.thing(2);
+  await w.look(); assert.deepEqual(w.runs(), []); brandId = 2; assert.equal(w.a.runNow('shifter', w.owner).said, 'There is nothing to do'); assert.deepEqual(w.runs(), []); const r = w.thing(1); await w.look(MINUTE); assert.deepEqual(w.things(1), [`1:find:${r} taken`]);
+});
+test('asking for the brand of a thing leaves nothing open and writes nothing, and the next agent starts', async () => {
+  for (const [sql, re] of [['BEGIN', /begin or end/], ["UPDATE shifter_things SET text='written'", /readonly/]]) for (const late of [false, true]) { // late: only when it is asked again, right before the start
+    let asked = 0; const w = office({ found: [other(({ kinds }) => ({ kinds: kinds.map(k => ({ ...k, about: (ref) => { if (asked++ || !late) w.db.exec(sql); return k.about(ref); } })) })), writer], on: ['shifter', 'writer'] }), m = w.thing(2); w.db.exec(`INSERT INTO writer_talk (question) VALUES ('x')`);
+    await w.look(); assert.equal(w.db.isTransaction, false); assert.deepEqual(w.runs(), ['writer talk talk running'], `${sql} ${late}`); assert.deepEqual(w.row(m), { state: 'open', text: null }); assert.equal(w.said.length, 1); assert.match(w.said[0], re); w.b.setSetting('x', 1); assert.equal(w.b.getSetting('x'), 1, 'the app can write again');
+  }
+});
 test('a thing whose brand nobody can tell never starts a run and is said once, and the others start', async () => {
-  const bad = other(({ kinds }) => ({ kinds: kinds.map(k => ({ ...k, about: (ref) => { if (ref === '2:find:1') throw new Error('call 90000 12345'); return ref === '2:find:2' ? {} : k.about(ref); } })) })), w = office({ found: [bad] }); for (let i = 0; i < 3; i++) w.thing(2);
-  await w.look(); assert.deepEqual(w.things(1), ['2:find:3 taken']); w.started[0].finish(GOOD); await settle(); await w.look(MINUTE); assert.deepEqual(w.things(2), ['2:find:3 taken']); assert.equal(w.said.length, 2); assert.match(w.said[0], /^Shifter, .*\[phone\]/); assert.match(w.said[1], /^Shifter, .*no brand/);
+  const bad = other(({ kinds }) => ({ kinds: kinds.map(k => ({ ...k, about: (ref) => { if (ref === '2:find:1') throw new Error('call 90000 12345'); return ref === '2:find:2' ? {} : ref === '2:find:3' ? { brandId: '2' } : k.about(ref); } })) })), w = office({ found: [bad] }); for (let i = 0; i < 4; i++) w.thing(2);
+  await w.look(); assert.deepEqual(w.things(1), ['2:find:4 taken']); w.started[0].finish(GOOD); await settle(); await w.look(MINUTE); assert.deepEqual(w.things(2), ['2:find:4 taken']); assert.equal(w.said.length, 3); assert.match(w.said[2], /whole number/); assert.match(w.said[0], /^Shifter, .*\[phone\]/); assert.match(w.said[1], /^Shifter, .*no brand/);
 });
 test('a run that lasts into the other shift saves nothing, also when the PC slept', async () => {
   const w = office(), m = w.thing(2), run = w.work('find', [`2:find:${m}`]); w.clock.t = at(12, 30); fails(await run.call('save_find', { id: m, text: 'x' }), /ended/); assert.equal(w.row(m).state, 'open');
@@ -146,9 +157,20 @@ test('a young run ends with its shift, when the next begins at once and when non
 test('the shift is asked again after a read, and in the same step as the save', async () => {
   const wait = other(({ kinds }) => ({ kinds: kinds.map(k => ({ ...k, asks: true, uses: k.id === 'find' ? { things_to_check: () => null } : {} })) })), slow = { ...wait, tool: { ...wait.tool, start(b) { const p = wait.tool.start(b), t = p.claude.find(c => c.name === 'things_to_check'), l = p.claude.find(c => c.name === 'things_to_find'); for (const c of [t, l]) c.run = async () => { b.setSetting('shifter', [LIST[1]]); return { secret: 1 }; }; return p; } } };
   for (const name of ['things_to_check', 'things_to_find']) { const w = office({ found: [slow] }), m = w.thing(2), run = w.work('find', [`2:find:${m}`]); const r = await run.call(name); fails(r, /ended/); assert.equal(r.secret, undefined); fails(await run.call('ask_person', { ref: `2:find:${m}`, question: 'Why?' }), /ended/); assert.equal(w.count('agent_questions'), 0); }
+  let asked = 0; const count = office({ found: [other(({ shifts }) => ({ shifts: () => { asked++; return shifts(); } }))] }), ids = [1, 2, 3, 4, 5].map(() => count.thing(2)), five = count.work('find', ids.map(id => `2:find:${id}`)); asked = 0; five.names(); assert.equal(asked, 1, 'once for all five things');
   // Another program takes the brand away after the last question before the save, and before its step begins
   const w = office(), m = w.thing(2), run = w.work('find', [`2:find:${m}`]), exec = w.db.exec.bind(w.db); w.db.exec = (sql) => { if (/^BEGIN/.test(sql)) { w.db.exec = exec; w.b.setSetting('shifter', [LIST[1]]); } return exec(sql); };
   fails(await run.call('save_find', { id: m, text: 'x' }), /ended/); assert.equal(w.row(m).state, 'open');
+});
+test('a list or a read that lasts into the other shift is not given, also when the run holds a thing of that brand', async () => {
+  for (const name of ['things_to_find', 'things_to_check']) for (const of of ['2', null]) {
+    const slow = other(({ kinds }) => ({ kinds: kinds.map(k => ({ ...k, uses: k.id === 'find' ? { things_to_check: () => of && '2:find:1' } : {} })) })), start = slow.tool.start; slow.tool.start = (b) => { const p = start(b); for (const c of p.claude) c.run = async () => { w.clock.t += 6 * MINUTE; return { secret: 1 }; }; return p; };
+    const w = office({ shifts: ONE_BY_ONE, found: [slow] }); w.thing(2); w.thing(1); w.clock.t = at(12, 20); const run = w.work('find', ['2:find:1', '1:find:2']); assert.equal(good(await run.call(name)).secret, 1, 'within the shift'); const r = await run.call(name); fails(r, /ended/); assert.equal(r.secret, undefined);
+  }
+});
+test('a run whose tool or kind of work is gone reaches nothing', async () => {
+  const w = office(), m = w.thing(2), run = w.work('find', [`2:find:${m}`]); w.O.setSetting('toolsOff', ['shifter']); assert.deepEqual(run.names(), []); assert.equal(await run.call('save_find', { id: m, text: 'x' }), null); assert.equal(w.row(m).state, 'open'); // only the setting, as another program may have written it a moment ago
+  w.O.setSetting('toolsOff', []); run.stop(); const other = w.work('gone', [`2:find:${m}`]); assert.deepEqual(other.names(), []); assert.equal(await other.call('save_find', { id: m, text: 'x' }), null); assert.equal(w.row(m).state, 'open');
 });
 test('a brand that is switched off in the middle ends the saving', async () => {
   const w = office(), m = w.thing(2), run = w.work('find', [`2:find:${m}`]); w.b.setSetting('shifter', [LIST[1]]); fails(await run.call('save_find', { id: m, text: 'x' }), /ended/); assert.equal(w.row(m).state, 'open');
@@ -159,7 +181,7 @@ test('a thing of the other brand in the same run is never shown or saved, and th
   const d = [w.draft(2), w.draft(1)]; for (const id of d) await w.comment(id); const c = w.work('comment', ['comment:1:7', 'comment:2:7'], { lane: 'talk' }), list = good(await c.call('comments_to_answer')).drafts; assert.deepEqual(list.map(x => x.id), [1]); fails(await c.call('save_rewrite', { id: 2, fields: { text: 'x' } }), /not part of your work/); good(await c.call('save_rewrite', { id: 1, fields: { text: 'Short' } }));
   assert.deepEqual(d.map(id => w.row(id).text), ['Short', 'A long text']);
   const n = office(), two = [n.draft(2), n.draft(2)]; for (const id of two) await n.comment(id); const t = n.work('comment', ['comment:1:7', 'comment:2:7'], { lane: 'talk' }); good(await t.call('comments_to_answer')); n.save(two[0]); // a person decided about this one meanwhile
-  fails(await t.call('save_rewrite', { id: 1, fields: { text: 'x' } }), /not part of your work/); good(await t.call('save_rewrite', { id: 2, fields: { text: 'Short' } })); assert.equal(n.row(two[1]).text, 'Short');
+  fails(await t.call('save_rewrite', { id: 1, fields: { text: 'x' } }), /not part of your work/); good(await t.call('save_rewrite', { id: 2, fields: { text: 'Short' } })); assert.equal(n.row(two[1]).text, 'Short'); assert.deepEqual(n.said, [], 'that is no fault');
 });
 test('the limit of the plan ends the shift, also after a restart', async () => {
   const w = office(); w.thing(2); await w.look(); w.started[0].finish(LIMIT); await settle(); const again = w.make(); again.agents.look(); await settle(); w.clock.t = at(12); again.agents.look(); await settle(); assert.equal(w.started.length, 1); assert.equal(again.agents.shift('shifter').limited, true); assert.equal(again.agents.runNow('shifter', w.owner).error, 'The limit of your Claude plan is reached. This shift is over.');
