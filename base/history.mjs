@@ -48,7 +48,8 @@ export function latest(b, ids, from, user) {
 }
 
 // Who wrote to us since then, and when last, for everyone at once. By every entry a joined customer has. Without tests and what this person may not see
-// brandId: only answers to this brand. to: up to this moment. first: only those who never answered before, with their first time and not their last
+// brandId: only answers to this brand. to: up to this moment. first: only those who never answered before, with their first time and not their last. With one of these it is for
+// counting, so a joined customer is in it once, by the first of its entries that this person may see
 export function replies(b, from, user, { brandId = null, to = Infinity, first = false } = {}) {
   if (brandId !== null || to !== Infinity || first) return repliesIn(b, from, user, { brandId, to, first });
   const closed = JSON.stringify(closedTo(b.db, user)), root = new Map(), last = new Map(), out = new Map();
@@ -62,7 +63,7 @@ function repliesIn(b, from, user, { brandId, to, first }) {
   const closed = JSON.stringify(closedTo(b.db, user)), times = new Map(), out = new Map(), root = new Map(b.db.prepare('SELECT id, COALESCE(joined_to,id) root FROM customers WHERE tool NOT IN (SELECT value FROM json_each(?))').all(closed).map(c => [c.id, c.root]));
   const own = b.db.prepare(`SELECT customer_id id, at, brand_id brandId FROM history WHERE what='reply' AND test=0 AND undone_at IS NULL AND customer_id IS NOT NULL AND tool NOT IN (SELECT value FROM json_each(?))`).all(closed), old = [...new Set(oldLast(b).filter(x => x.what === 'reply' && root.has(x.id)).map(x => x.id))].flatMap(id => oldHistory(b, [id]).filter(h => h.what === 'reply').map(h => ({ ...h, id })));
   for (const x of [...own, ...old]) { const r = root.get(x.id); if (r != null && x.at < to && (brandId === null || x.brandId === brandId)) times.set(r, [...(times.get(r) ?? []), x.at]); }
-  for (const [id, r] of root) { const at = times.get(r)?.reduce((a, t) => (first ? Math.min(a, t) : Math.max(a, t))); if (at >= from) out.set(id, at); } return out;
+  for (const [id, r] of root) { const at = times.get(r)?.reduce((a, t) => (first ? Math.min(a, t) : Math.max(a, t))); times.delete(r); if (at >= from) out.set(root.has(r) ? r : id, at); } return out;
 }
 
 // The day this history began. What is older was never counted here. user: without the lines this person may not see

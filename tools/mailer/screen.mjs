@@ -265,12 +265,13 @@ export function save(m, api) {
   if (!t) return S.saving[m.ref] ?? Promise.resolve();
   const st = (S.mail[m.ref] ??= {});
   if (mustChoose(m, st)) return Promise.resolve({ error: 'Choose which text goes on first.' });
-  const snap = JSON.stringify(t), body = { ...t }, { base } = st;
+  const snap = JSON.stringify(t), body = { ...t };
   return (S.saving[m.ref] = (S.saving[m.ref] ?? Promise.resolve()).then(async () => {
-    const r = await api(refUrl(m.ref, 'save'), { ...body, ...(base !== undefined && { version: base }) });
+    const r = await api(refUrl(m.ref, 'save'), { ...body, ...(st.base !== undefined && { version: st.base }) }); // asked now, because the save before this one gave another version
     st.unsaved = r.error || '';
     if (!r.error) {
-      Object.assign(m, body);
+      Object.assign(m, body, r.version !== undefined && { version: r.version });
+      if (r.version !== undefined) st.base = r.version; // whoever typed on meanwhile typed into these words
       if (JSON.stringify(S.typed[m.ref]) === snap) delete S.typed[m.ref];
     }
     return r;
@@ -390,10 +391,11 @@ function email(el, m, ctx, o) {
       if (what === 'approve') await S.saving[ref];
       else if (m.state === 'draft') await save(m, ctx.api); // so Undo brings back the words as typed
       o.leave?.();
-      r = await ctx.act(refUrl(ref, what), body);
+      r = await ctx.act(refUrl(ref, what), typeof body === 'function' ? body() : body);
     } finally { busy.delete(ref); }
     if (r.newer && el.isConnected) { o.stay?.(); st.error = ''; await renew(); return r; }
     if (r.error) {
+      if (r.version !== undefined) st.base = m.version = r.version; // refused, but the words are saved
       o.stay?.();
       st.error = r.warnings ? '' : r.error;
       st.warnings = r.warnings; st.ack = false;
@@ -435,7 +437,7 @@ function email(el, m, ctx, o) {
       catch { P.toast('Not copied. Select the notes and copy them.'); }
       return;
     }
-    if (a === 'approve') return change('approve', { ...fields(m), ...(m.version !== undefined && { version: S.typed[ref] ? st.base : m.version }), ...(st.warnings && st.ack && { warningsAck: true }) });
+    if (a === 'approve') { const words = fields(m), ack = st.warnings && st.ack; return change('approve', () => ({ ...words, ...(m.version !== undefined && { version: S.typed[ref] ? st.base : m.version }), ...(ack && { warningsAck: true }) })); }
     if (a === 'back') return change('back', {});
     if (a === 'close') return change('skip', { reason: 'did not go' });
     if (a === 'settle') return change('settle', { sent: v === 'yes' });
