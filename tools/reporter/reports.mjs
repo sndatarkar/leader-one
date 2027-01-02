@@ -12,6 +12,7 @@ import { before, byClaude, decide, decisionOf, draftOf, earlier, fieldsOf, same,
 
 const GONE = { error: "Can't find that report." }, LEFT = { error: 'Too late. This report has already left.' }, NEVER = { error: 'This customer is on the Never contact list.' }, CHANGED = { error: 'Something was changed since you read it. Read the page again first.' };
 const TWICE = { error: 'They have a report for this month already.' }, LATE = { error: 'Too late to undo. This was changed again since.' };
+export const mayWrite = (b, user) => user.role === 'owner' || settings(b).teamWrites; // also who comments on what Claude offers
 export const TEAM = { id: -1, role: 'gtm_engineer', active: 1 }; // the whole team sees a report, so it rests only on what all of them may see
 const DAY = 86_400_000, TRY = 7 * DAY, hash = (s) => crypto.createHash('sha256').update(s).digest('hex'), IN = '(SELECT value FROM json_each(?))';
 const CLEAR = `state='draft', approved_by=NULL, approved_at=NULL, approved_for=NULL, made_from=NULL, file=NULL, email_id=NULL, how=NULL, sent_at=NULL`;
@@ -105,7 +106,7 @@ export function show(b, s, user) {
   const why = !brand.mailbox ? `${brand.name} has no mailbox here, so you get a file to send yourself.` : !contacts.length ? 'No email address, so you get a file to send yourself.' : null, said = s.claude_json && JSON.parse(s.claude_json);
   return { id: s.id, state: at.state, how: s.how, sentAt: s.sent_at, error: at.error, did: s.did, next: s.next, extras: JSON.parse(s.extra_json), numbers: s.numbers_json && JSON.parse(s.numbers_json), html: html && withFonts(html), made: html && hash(html), ...letter(s, lang, c.name), lang, step: { id: s.action_id, line: step?.line ?? null, note: step?.note ?? null },
     customer: { id: c.id, name: c.name }, brand: { id: brand.id, name: brand.name }, contacts, byHand: !!why, why, test: !b.email.live(s.brand_id), claude: said && (said.did !== s.did || said.next !== s.next) ? { did: said.did, next: said.next, ...(at.state === 'draft' && agentsPart(b, s, said)) } : null, promised: last && last.id !== s.id && last.next ? last.next : null,
-    may: { approve: user.role === 'owner', write: user.role === 'owner' || settings(b).teamWrites } };
+    may: { approve: user.role === 'owner', write: mayWrite(b, user) } };
 }
 // What the page shows of the agents: who wrote the words that are offered, what the checker said about exactly these, and what a person asked to be different
 function agentsPart(b, s, said) {
@@ -167,7 +168,7 @@ function changed(b, s, x, user) {
 }
 // Any change clears the approval. One that waits to leave is taken back first
 export function save(b, id, x, user) {
-  const s = mine(b, id, user); if (!s) return GONE; if (user.role !== 'owner' && !settings(b).teamWrites) return { error: 'Only the owner writes the reports.' }; const at = whereIs(b, s); if (at.state === 'skipped') return { error: 'This report was skipped.' }; if (!['draft', 'approved', 'waiting'].includes(at.state)) return LEFT;
+  const s = mine(b, id, user); if (!s) return GONE; if (!mayWrite(b, user)) return { error: 'Only the owner writes the reports.' }; const at = whereIs(b, s); if (at.state === 'skipped') return { error: 'This report was skipped.' }; if (!['draft', 'approved', 'waiting'].includes(at.state)) return LEFT;
   if (b.next.get(s.action_id, user)?.doneAt) return { error: 'This job was closed meanwhile. Say whether you sent the PDF, or skip it.' };
   const out = changed(b, s, x, user); if (out.error) return out; const keys = Object.keys(out).filter(k => out[k] !== s[k]); if (!keys.length) return show(b, s, user);
   if (at.out && b.email.takeBack(at.out.id).error) return LEFT;

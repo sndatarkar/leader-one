@@ -1,7 +1,7 @@
 // Caller's rules by themselves: calling days and hours, and what Claude may not write in three languages.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countWords, inScript, LINK, madeUpNumber, pushy } from '../base/words.mjs';
+import { countWords, inScript, LINK, madeUpNumber, noLinks, pushy } from '../base/words.mjs';
 import { addNote, ANSWERS, callingDay, clockOf, DAY, daysLeft, fillIn, HOURS, LANGUAGES, NOTES, openNow, quickTimes, RESULTS, sayWhen, STANDARD, startsAgain, telOf, weekStart } from '../tools/caller/rules.mjs';
 
 const at = (s) => Date.parse(s + '+05:30');
@@ -80,6 +80,9 @@ test('21 to 99 in Hindi and Marathi are numbers with a value, for every tool', (
 test('a half, a quarter and three quarters belong to the number beside them', () => {
   for (const [t, known] of [['साडेतीन तास', ['3']], ['साढ़े तीन घंटे', ['तीन']], ['सव्वा दोन', ['2']], ['सवा सौ लोग', ['100']], ['पावणे दोन', ['दोन']], ['पौने चार बजे', ['4']], ['साडेतीनशे', ['3']], ['पाव किलो', []], ['पाव टक्का', ['टक्का']], ['तीन चौथाई', ['3']], ['पाऊण तास', []]]) assert.ok(madeUpNumber(t, known), t);
   for (const [t, known] of [['साडेतीन तास', ['3.5']], ['साढ़े तीन घंटे', ['साडेतीन']], ['सव्वा दोन', ['2.25']], ['पावणे दोन', ['1.75']], ['दोनच', ['2']], ['पस्तीसही', ['35']]]) assert.equal(madeUpNumber(t, known), null, t);
+});
+test('a note loses its web addresses and nothing else', () => {
+  for (const [t, is] of [['See https://a.example/x?k=1 now', 'See [link] now'], ['www.sample.example', '[link]'], ['sample-gym.in and docs.sample.example/a/b', '[link] and [link]'], ['5.5 stars at 10.30. In the morning', null], ['a/b and 24/7, 1.5 lakh', null], ['[email] and [phone]', null], ['वेबसाइट. नवीन', null]]) assert.equal(noLinks(t), is ?? t);
 });
 test('ordinary words that only look like a number stay', () => {
   for (const t of ['वडा पाव आणि पाव भाजी', 'ताजा पाव रोज मिळतो', 'पावणे येणार आहेत', 'साडी आणि साड्या', 'साडेसाती', 'छत्तीसगढ मध्ये', 'बावनकशी सोनं', 'पाऊस आणि पावती', 'सवाल और जवाब', 'सत्तेत आणि सातत्य', 'पचास्पद', 'चौथा मजला', 'पौर्णिमा', 'साठवण']) assert.equal(madeUpNumber(t, []), null, t);

@@ -126,6 +126,10 @@ test('words that change at the last moment are never approved, sent or lost', as
   }
   assert.ok(hit >= 3, String(hit));
 });
+test('what they said to another brand, and web addresses, are not given to Claude', async () => {
+  const w = studio(), a = w.wish({}); w.clock.add(1000); w.b.history.add({ customerId: a.customer, brandId: 2, tool: 'caller', what: 'call', text: 'Talked', said: 'MEETICULOUS private: the coaching fee is high', user: w.gita }); w.db.prepare("UPDATE next_actions SET note='Wants the batches on it. See www.sample.example/x?key=SECRET' WHERE id=?").run(a.step);
+  for (const c of [w.tools.claude, w.run('sample', [`sample:${a.step}`])]) { const l = JSON.stringify((await c.call('samples_to_write', {})).samples); if (c !== w.tools.claude) assert.match(l, /morning yoga.*|\[link\]/); assert.doesNotMatch(l, /MEETICULOUS|SECRET/); }
+});
 test('words with a number or an address are never given to the agent', async () => { const w = studio(), a = w.wish(), o = await w.open(a.step); good(await w.post(o.id, '', { body: 'Hello, call 90000 12345.' })); assert.match((await w.open(a.step)).asked.no, /a phone number/); fails(await w.comment(o, 'Shorter'), /phone number/); });
 test('Skip ends what the run is writing', async () => { const w = studio(), s = await w.wrote(); good(await w.comment(s, 'x')); const r = w.rewriting(); await r.call('comments_to_answer'); good(await w.post(s.id, '/skip', { reason: 'other' })); assert.ok((await r.call('save_rewrite', { id: 1, fields: SHORT })).error); assert.equal(w.count('agent_comments', 'done_at IS NULL'), 0); assert.deepEqual([w.decision(s).result, w.decision(s).reason], ['skipped', 'customer']); });
 

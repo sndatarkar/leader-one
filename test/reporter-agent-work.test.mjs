@@ -103,6 +103,12 @@ test('words from the Claude app come back as nobody\'s, and new notes do not wri
 test('the earlier text comes back also when what Claude gave ended with a space or an empty line', async () => {
   for (const [k, more] of [['did', '\n'], ['next', ' ']]) { const w = office(), a = await w.wrote(); await w.again(a, 'Shorter', { ...SHORT, [k]: SHORT[k] + more }); const back = good(await w.back(1)); assert.equal(JSON.parse(w.row(a.step).claude_json).did, WORDS.did); good(w.undo(back, w.owner)); assert.equal(JSON.parse(w.row(a.step).claude_json).did, SHORT.did); }
 });
+test('where only the owner writes, a team member asks for nothing, takes nothing back and puts nothing back', async () => {
+  const w = office(), a = await w.wrote(), as = (p, body, user = w.gita) => w.call('POST', 'base/agents/comments' + p, body, user), ask = { tool: 'reporter', ref: `r${a.id}`, text: 'Shorter' }; good(await w.call('POST', 'reporter/settings', { hour: 9, teamWrites: false }));
+  fails(await as('', ask), /can't do this/); assert.equal(w.count('agent_comments'), 0); good(await as('', ask, w.owner)); fails(await as('/1/back'), /can't do this/); const r = w.rewriting(); await r.call('comments_to_answer'); good(await r.call('save_rewrite', { id: 1, fields: SHORT })); r.stop(); fails(await as('/1/earlier'), /can't do this/); assert.equal(JSON.parse(w.row(a.step).claude_json).did, SHORT.did); good(await as('/1/earlier', undefined, w.owner));
+  good(await w.call('POST', 'reporter/settings', { hour: 9, teamWrites: true })); good(await as('', ask)); good(await as('/2/back'));
+});
+test('a web address in the notes is not given to Claude', async () => { const w = office(), a = await w.report({ did: 'new timings, see https://docs.sample.example/x?key=SECRET', next: 'ask for reviews' }), r = w.run('words', [`report:${a.step}`]), l = (await r.call('reports_to_write')).reports[0]; assert.equal(l.notes_did, 'new timings, see [link]'); });
 test('using the words or skipping the report ends what the run is writing', async () => { for (const go of [use, (w, a) => w.post(a.id, '/skip', { reason: 'other' })]) { const w = office(), a = await w.wrote(); good(await w.comment(a, 'x')); const r = w.rewriting(); await r.call('comments_to_answer'); good(await go(w, a)); assert.ok((await r.call('save_rewrite', { id: 1, fields: SHORT })).error); assert.equal(w.count('agent_comments', 'done_at IS NULL'), 0); } });
 
 // ---------- what people decide ----------

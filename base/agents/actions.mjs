@@ -30,6 +30,7 @@ export function readDraft(rewrite, draft) {
 const commentOf = (b, ref) => { const id = /^comment:(\d+):\d+$/.exec(ref)?.[1]; return id ? ask(b, 'SELECT id, tool, ref FROM agent_comments WHERE id=?').get(Number(id)) ?? null : null; };
 // What a comment is called as work, or null when it is closed
 export const workOf = (b, id) => { const c = ask(b, 'SELECT id, length(text) n FROM agent_comments WHERE id=? AND done_at IS NULL').get(id); return c ? `comment:${c.id}:${c.n}` : null; };
+// rewrite.may(user): who may comment and put a text back, for a tool where not everyone writes. rewrite.hear(text, draft): a comment as Claude gets it, such as without amounts.
 // The tool says with rewrite.asks whether its agent may ask about a comment. fault: see checker()
 export const commentKind = (b, tool, name, rewrite, fault = () => {}) => ({ id: COMMENT, asks: rewrite.asks === true, says: ['comment to answer', 'comments to answer'], most: 5, list: 'comments_to_answer', uses: {}, saves: { save_rewrite: (a, run) => inOrder(b, run)[a.id - 1] }, lane: 'talk', limit: 'comment', hours: 'always', gather: false,
   about(ref) { const c = commentOf(b, ref); return (c && rewrite.read(c.ref)) ?? {}; },
@@ -71,7 +72,7 @@ export function baseActions(b, { agentOf }) {
         const list = inOrder(b, runId).flatMap((ref, i) => {
           const c = commentOf(b, ref), rewrite = c && agentOf(c.tool)?.rewrite, d = (rewrite && sound(() => readDraft(rewrite, c.ref))) || GONE; if (d.error) { refused(b, runId, ref, GONE.error); return []; }
           const [mine] = comments.take(b, runId, [c.ref]); if (!mine) return []; shown.set(ref, printOf(d.fields));
-          return [{ id: i + 1, a_person_says: mine.text, fields: d.fields, facts: hideAll(d.facts ?? null), rules: hideAll(d.rules ?? null) }];
+          return [{ id: i + 1, a_person_says: rewrite.hear ? rewrite.hear(mine.text, c.ref) : mine.text, fields: d.fields, facts: hideAll(d.facts ?? null), rules: hideAll(d.rules ?? null) }];
         }); return nothing('drafts', list, REWRITING);
       } },
     { name: 'save_rewrite', description: 'Saves the new text of one draft, for a person to read. Nothing is sent. If it is refused, fix what it says and try again.', inputSchema: obj({ id: { type: 'integer', description: 'The id from comments_to_answer.' }, fields: { type: 'object', additionalProperties: { type: 'string' }, description: 'The same names as in "fields", with the new text of each.' } }, ['id', 'fields']),

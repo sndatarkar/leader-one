@@ -30,7 +30,7 @@ export function baseRoutes(b, tools) {
   // The draft a person wants changed, or { error }. The tool says who it is about, never the page that asks
   const closed = bad("You can't do this."), rewriteOf = (tool, user) => (!tools.opens(user, tool) ? closed : tools.agentOf(tool)?.rewrite ?? bad("The agent can't write this again."));
   function draftOf(tool, ref, user) {
-    const w = rewriteOf(tool, user); if (w.error) return w; if (typeof ref !== 'string' || !ref) return bad('Choose a draft.'); const d = readDraft(w, ref); return d.error || (d.customerId && !b.customers.get(d.customerId, user)) ? bad(d.error ?? "Can't find that draft. Load this page again.") : { ...d, rewrite: w };
+    const w = rewriteOf(tool, user); if (w.error) return w; if (w.may && !w.may(user)) return closed; if (typeof ref !== 'string' || !ref) return bad('Choose a draft.'); const d = readDraft(w, ref); return d.error || (d.customerId && !b.customers.get(d.customerId, user)) ? bad(d.error ?? "Can't find that draft. Load this page again.") : { ...d, rewrite: w };
   }
   // What only some may know stays hidden in comments and questions too. Without a customer the right to open the tool decides
   const sees = (customerId, user) => customerId == null || !!b.customers.get(customerId, user);
@@ -123,7 +123,7 @@ export function baseRoutes(b, tools) {
     team('POST', '/agents/comments', ({ user, body: { tool, ref, text: words } }) => {
       const d = draftOf(tool, ref, user); if (d.error) return d; const r = b.agents.comment({ tool, ref, text: words, customerId: d.customerId, leadKey: d.leadKey }, user); if (r.error) return r; agents.wake(tool, 'comment'); return { ...r, ...saidOf(tool, ref) };
     }),
-    team('POST', '/agents/comments/:id/back', ({ user, params }) => { const c = commentRow(params.id, user); return !c ? noComment : !tools.opens(user, c.tool) ? closed : b.agents.takeBack(c.id, user); }),
+    team('POST', '/agents/comments/:id/back', ({ user, params }) => { const c = commentRow(params.id, user); return !c ? noComment : !tools.opens(user, c.tool) || tools.agentOf(c.tool)?.rewrite?.may?.(user) === false ? closed : b.agents.takeBack(c.id, user); }),
     team('POST', '/agents/comments/:id/earlier', ({ user, params }) => { const c = commentRow(params.id, user); return !c ? noComment : earlier(c, user); }),
     team('GET', '/agents/questions', ({ user }) => ({ questions: questionsOf(user) })),
     team('POST', '/agents/questions/:id/answer', ({ user, params, body }) => (questionsOf(user).some(q => q.id === Number(params.id)) ? b.agents.answerQuestion(params.id, body.text, user) : bad("Can't find that question. It may be answered already."))),

@@ -2,8 +2,9 @@
 // It only offers words beside the person's notes. Every number on the page is looked up by code, and the owner approves every report. Nothing here approves or sends.
 import { printOf } from '../../base/agents/checks.mjs';
 import { RAJMUDRA } from '../../base/brands.mjs';
+import { noLinks } from '../../base/words.mjs';
 import { KEEP, notesOf, reader } from './claude.mjs';
-import { earlierOffer, offer, openOffer, TEAM } from './reports.mjs';
+import { earlierOffer, mayWrite, offer, openOffer, TEAM } from './reports.mjs';
 import { draftOf, fieldsOf, finder, offerOf, reportRef, same, sentBack, waiting } from './written.mjs';
 
 const GONE = { error: 'These words are not waiting any more. Leave them out.' };
@@ -27,7 +28,7 @@ export function reporterAgent(b) {
       // Once. If it is wrong again, or a person has touched it, a person gets it with the reason
       wrong(draft, why) { const s = open(draft)?.s; if (s && s.state === 'draft' && s.agent && !s.touched_at && !sentBack(s)) b.db.prepare('UPDATE reports SET back_why=? WHERE id=?').run(String(why).slice(0, 1000), s.id); },
     },
-    rewrite: { read, save },
+    rewrite: { read, save, may: (user) => mayWrite(b, user), hear: noLinks },
     earn: [], // the owner approves every report, ever
   };
 }

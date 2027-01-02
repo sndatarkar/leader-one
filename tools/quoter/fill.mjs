@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { RAJMUDRA } from '../../base/brands.mjs';
 import { reached } from '../../base/history.mjs';
-import { LINK, madeUpNumber, plain } from '../../base/words.mjs';
+import { LINK, madeUpNumber, noLinks, plain } from '../../base/words.mjs';
 import { isNumber, MONEY, noMoney, priced, WORTH, worths } from './money.mjs';
 import { addressWrong, draftFor, itemsText, linesOf, notOurs, ofStep, parted, pricesOf, save, sync, TEAM } from './quotes.mjs';
 import { gstWrong, LIMITS, longDay, PRICE, ranOut, stateNamed } from './rules.mjs';
@@ -53,7 +53,7 @@ function look(b, step, shelves = new Map(), quick = false) {
   if (step.type !== 'quote' || notOurs(b, step) || step.madeAt <= b.getSetting('quoterRestoredAt', 0)) return null; const c = b.customers.get(step.customerId, TEAM), brandId = step.brandId ?? RAJMUDRA; if (!c || c.never || !b.brands.own(brandId)?.quotes) return null;
   const q = ofStep(b, step.id); if (!shelves.has(brandId)) shelves.set(brandId, shelf(b, brandId)); const { items, some, named, prices } = shelves.get(brandId);
   if (!some || (q && begun(b, q, c)) || filled(b, c.ids, brandId)) return null;
-  const clean = (s) => cut(noMoney(line(b.hidePeople(cut(String(s ?? ''), RAW))), named, prices), LETTERS);
+  const clean = (s) => cut(noMoney(noLinks(line(b.hidePeople(cut(String(s ?? ''), RAW)))), named, prices), LETTERS);
   const ours = /^(Write the quote|New version of quote .*)$/.test(step.line ?? '') ? [step.note] : [step.line, step.note];
   const past = () => b.history.of(c.id, TEAM).filter(h => !h.test && (h.brandId == null || h.brandId === brandId)).flatMap(h => [['customer', h.said], ['we', (['note', 'interested'].includes(h.what) || reached(h)) && h.text]].map(([who, text]) => ({ who, at: h.at, text: text || '' }))).filter(x => line(x.text)).slice(0, LINES);
   const why = gstWrong(c.gstin ?? '', stateNamed(c.state) ?? '') ?? addressWrong(c.billingAddress ?? c.address) ?? (items.length ? null : 'Every item on the price list has a price in its name, or nearly the same name as another one.'), ref = fillRef(step.id);
@@ -93,7 +93,7 @@ function choose(b, x, { items, missing = [] }) {
   for (const i of items) {
     const at = x.items.find(y => y.item === i?.item), no = (what) => ({ error: `item ${at?.item ?? (['number', 'string'].includes(typeof i?.item) ? String(i.item).slice(0, 20) : '')}${what}`.replace('  ', ' ') }), because = typeof i?.because === 'string' ? line(i.because) : ''; if (!at) return no(' is not on the list. Use a number from "items", or leave it out.'); if (chosen.some(y => y.p === at.p)) return no(' is in here twice. Keep one.');
     if (!Number.isInteger(i.qty) || i.qty < 1 || i.qty > LIMITS.qty) return no(`: qty is a whole number from 1 to ${LIMITS.qty}.`);
-    if (because.length < 3 || because.length > BECAUSE || !/\p{L}/u.test(because.replace(/\[(amount|phone|email)\]/g, '')) || !texts.some(t => places(because, t).length)) return no(`: because must be 3 to ${BECAUSE} letters, copied word for word from one text in "said". Or leave the item out.`);
+    if (because.length < 3 || because.length > BECAUSE || !/\p{L}/u.test(because.replace(/\[(amount|phone|email|link)\]/g, '')) || !texts.some(t => places(because, t).length)) return no(`: because must be 3 to ${BECAUSE} letters, copied word for word from one text in "said". Or leave the item out.`);
     // "5 sites" is not the 5 of "Site with 5 pages". A word we don't know may be "pages" in another language: then no number of a twin may stand there with such a word either
     const here = counted(wordsOf(because)), around = sentences(because, texts), other = (of, unit) => unit && of !== unit && at.words.includes(of), exact = [...at.own].every(([n, unit]) => unit && here.some(h => h.n === n && h.of === unit));
     if (!at.tells.every(([n, unit]) => here.some(h => h.n === n && !other(h.of, unit)))) return no(': because must hold the number that tells it from an item with nearly the same name. Nobody said it? Then put what they want in missing.');

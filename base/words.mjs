@@ -53,6 +53,8 @@ const PUSHY = [
 ];
 export function pushy(text) { const t = plain(text).replace(POLITE, ' '); for (const re of PUSHY) { const m = t.match(re); if (m) return m[0]; } return null; }
 export const LINK = /https?:|www\.|\b[\w-]{1,63}\.(com|in|org|net|co|io|app|dev)\b/i;
+// A note without its web addresses, for what Claude gets: one can hold a secret, or lead to a private page
+export const noLinks = (s) => String(s ?? '').replace(/(?:https?:\/\/|www\.)\S+|(?<![\w@.-])(?:[\w-]{1,63}\.)+[a-z]{2,24}\/\S*|(?<![\w@.-])(?:[\w-]{1,63}\.)+(?:com|in|org|net|co|io|app|dev|info|shop|online|site)(?![\w-])/gi, '[link]');
 const letters = (s, re) => (String(s).match(re) || []).length;
 // Marathi and Hindi in their own letters, because a person reads it aloud
 export const inScript = (text, lang) => { const own = letters(text, /\p{Script=Devanagari}/gu), latin = letters(text, /[A-Za-z]/g); return lang === 'en' ? own === 0 && latin > 0 : own > latin; };

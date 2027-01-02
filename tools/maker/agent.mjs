@@ -2,7 +2,7 @@
 // It writes words. Name, phone, hours, rating and look come from data, the pictures are made when a person opens the sample, and nothing here approves, sends or puts anything online.
 import { printOf } from '../../base/agents/checks.mjs';
 import { RAJMUDRA } from '../../base/brands.mjs';
-import { plain } from '../../base/words.mjs';
+import { noLinks, plain } from '../../base/words.mjs';
 import { KEEP, reader } from './claude.mjs';
 import { LANGUAGE } from './rules.mjs';
 import { earlierWords, openSample, TEAM, wordsOf, writeAgain } from './samples.mjs';
@@ -36,7 +36,7 @@ export function makerAgent(b) {
       // Once. If it is wrong again, or a person has touched it, a person gets it with the reason
       wrong(draft, why) { const s = open(draft)?.s; if (s && s.state === 'draft' && s.agent && wordsOf(s).by === 'claude' && !s.touched_at && !sentBack(s)) b.db.prepare('UPDATE samples SET back_why=? WHERE id=?').run(String(why).slice(0, 1000), s.id); },
     },
-    rewrite: { read, save },
+    rewrite: { read, save, hear: noLinks },
     earn: [], // a person looks at every sample
   };
 }

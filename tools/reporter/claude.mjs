@@ -1,6 +1,6 @@
 // What the Claude app may do in Reporter: read the notes for a report, and offer clearer words. It never sees a phone number or
 // an address, can't change a number, approve or send. A person takes the words or leaves them.
-import { countWords, inScript, LINK, madeUpNumber, pushy } from '../../base/words.mjs';
+import { countWords, inScript, LINK, madeUpNumber, noLinks, pushy } from '../../base/words.mjs';
 import { langOf, notOurs, offer, ofStep, TEAM, whereIs } from './reports.mjs';
 import { claims, LANGUAGE, LIMITS, NUMBERS } from './rules.mjs';
 import { isAsked, isMine, isTaken, offerOf, reportRef } from './written.mjs';
@@ -25,7 +25,7 @@ const BACK = `
 export const notesOf = (s, step) => JSON.stringify([s.did, s.next, step.note]);
 // What may be known of each report, and the checks of its words. Claude's actions and the agent both use these, so they never disagree
 export function reader(b) {
-  const hide = (s) => (s == null ? '' : b.hidePeople(s));
+  const hide = (s) => (s == null ? '' : b.hidePeople(s)), clean = (s) => noLinks(hide(s));
   // Null when there is nothing for Claude to do: no notes yet, or it wrote for these notes already. agent: also what the checker sent back, and nothing that a person uses already. quick: only whether it waits
   function read(step, { agent = false, quick = false } = {}) {
     const s = !notOurs(b, step) && ofStep(b, step.id), c = s && whereIs(b, s).state === 'draft' && b.customers.get(s.customer_id, TEAM); if (!c || c.never || !(s.did || s.next || step.note)) return null;
@@ -35,7 +35,7 @@ export function reader(b) {
   }
   function knownOf(s, c, step) {
     const lang = langOf(c), n = s.numbers_json && JSON.parse(s.numbers_json);
-    return { s, notes: notesOf(s, step), lang, name: c.name, shown: { id: step.id, name: hide(c.name), language: LANGUAGE[lang], job: hide(step.note), notes_did: hide(s.did), notes_next: hide(s.next), numbers: n ? Object.fromEntries(NUMBERS.map(k => [k, { first: n[k].first?.value ?? 'not known', now: n[k].now.value ?? 'not checked' }])) : 'not checked yet' } };
+    return { s, notes: notesOf(s, step), lang, name: c.name, shown: { id: step.id, name: hide(c.name), language: LANGUAGE[lang], job: clean(step.note), notes_did: clean(s.did), notes_next: clean(s.next), numbers: n ? Object.fromEntries(NUMBERS.map(k => [k, { first: n[k].first?.value ?? 'not known', now: n[k].now.value ?? 'not checked' }])) : 'not checked yet' } };
   }
   const list = (task) => b.next.open({ tool: 'reporter', user: TEAM }).filter(s => s.type === 'report' && isMine(task, reportRef(s.id))).map(s => read(s, { agent: !!task?.refs })).filter(Boolean);
   // inRun: the reason is kept with the run, so it never repeats what Claude wrote: that may hold a name. again: a person asked for it, so it may have more words

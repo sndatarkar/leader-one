@@ -1,7 +1,7 @@
 // What the Claude app may do in Caller: read which calls have no words yet, and save two opening lines and a WhatsApp message.
 // It never sees a number or an address, and can't add people, save results or send anything. A person reads every line first.
 import { facts, lastSaid, lastTalk, prepared, unprepared } from './calls.mjs';
-import { countWords, inScript, LINK, madeUpNumber, plain, pushy } from '../../base/words.mjs';
+import { countWords, inScript, LINK, madeUpNumber, noLinks, plain, pushy } from '../../base/words.mjs';
 import { LANGUAGE, LANGUAGES } from './rules.mjs';
 import { byClaude, earlier, fieldsOf, refOf } from './written.mjs';
 
@@ -46,9 +46,9 @@ function reader(b) {
   const open = () => b.next.open({ tool: 'caller', user: TEAM }).filter(s => s.type === 'call');
   function look(s) {
     const c = b.customers.get(s.customerId, TEAM), brand = b.brands.get(s.brandId); if (!c || c.never || !brand) return null;
-    const history = b.history.of(c.id, TEAM), said = lastSaid(history), talk = lastTalk(history), about = [brand.services, brand.facts].filter(Boolean).join('\n');
+    const clean = (s) => (s == null ? null : noLinks(hide(s))), history = b.history.of(c.id, TEAM).filter(h => h.brandId == null || h.brandId === s.brandId), said = lastSaid(history), talk = lastTalk(history), about = [brand.services, brand.facts].filter(Boolean).join('\n');
     return { c, brand,
-      shown: { id: s.id, name: hide(c.name), kind: hide(c.kind), area: hide(c.area), language: LANGUAGE[c.language] ?? null, why: hide(s.fill.why ?? s.line), note: hide(s.note), what_they_last_said: hide(said?.said), our_last_call: hide(talk?.text), facts: facts(c).map(hide), we_are: hide(brand.name), about_us: hide(about) || null } };
+      shown: { id: s.id, name: hide(c.name), kind: hide(c.kind), area: hide(c.area), language: LANGUAGE[c.language] ?? null, why: clean(s.fill.why ?? s.line), note: clean(s.note), what_they_last_said: clean(said?.said), our_last_call: clean(talk?.text), facts: facts(c).map(hide), we_are: hide(brand.name), about_us: hide(about) || null } };
   }
   return { hide, open, look, waiting: () => unprepared(b, open(), TEAM) };
 }
@@ -113,5 +113,5 @@ export function callerAgent(b) {
     if (task.earlier) { const old = earlier(n, fields); if (!old) return { error: 'The earlier lines are not there any more.' }; put(b, n, old); return { ok: true }; }
     const lines = Object.fromEntries(Object.entries(fieldsOf(fields)).map(([k, v]) => [k, v.trim()])), wrong = check(x, { ...lines, language: n.language }, true, true); if (wrong) return { error: wrong }; put(b, n, byClaude(n, lines, task, true)); return { ok: true };
   }
-  return { job: 'Prepares your calls. You make them', runs: 25, kinds: [{ id: 'call', says: ['call to prepare', 'calls to prepare'], most: 5, list: 'calls_to_prepare', uses: {}, saves: { save_call_notes: refOf }, work: () => waiting().map(s => ({ ref: refOf(s) })) }], rewrite: { read, save } };
+  return { job: 'Prepares your calls. You make them', runs: 25, kinds: [{ id: 'call', says: ['call to prepare', 'calls to prepare'], most: 5, list: 'calls_to_prepare', uses: {}, saves: { save_call_notes: refOf }, work: () => waiting().map(s => ({ ref: refOf(s) })) }], rewrite: { read, save, hear: noLinks } };
 }

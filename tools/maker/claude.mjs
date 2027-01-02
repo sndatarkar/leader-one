@@ -1,7 +1,7 @@
 // What the Claude app may do in Maker: read which samples have no words yet, and save words for one. It never sees a number
 // or an address, and can't choose who gets a sample, make pictures, approve or send. A person reads every word first.
 import { RAJMUDRA } from '../../base/brands.mjs';
-import { countWords, inScript, LINK, madeUpNumber, plain, pushy } from '../../base/words.mjs';
+import { countWords, inScript, LINK, madeUpNumber, noLinks, plain, pushy } from '../../base/words.mjs';
 import { notOurs, ofStep, TEAM, whereIs, wordsOf, write } from './samples.mjs';
 import { BODY, LANGUAGE, LANGUAGES, LIMITS, ratingLine, SERVICES, SUBJECT } from './rules.mjs';
 import { fieldsOf, isAsked, isMine, sampleRef } from './written.mjs';
@@ -49,9 +49,9 @@ export function reader(b) {
     return { ...x, back, written: ours && !back, shown: { ...x.shown, ...(back && { a_checker_says: hide(s.back_why), your_last_text: hide(Object.entries(fieldsOf(s)).map(([k, v]) => `${k}: ${v}`).join('\n\n')) }) } };
   }
   function knownOf(c, step) {
-    const { rating } = c.facts, said = b.history.of(c.id, TEAM).filter(h => h.said && !h.test).slice(0, 3).map(h => h.said), language = LANGUAGES.includes(c.language) ? c.language : 'en';
+    const { rating } = c.facts, said = b.history.of(c.id, TEAM).filter(h => h.said && !h.test && (h.brandId == null || h.brandId === (step.brandId ?? RAJMUDRA))).slice(0, 3).map(h => h.said), language = LANGUAGES.includes(c.language) ? c.language : 'en';
     const known = [c.kind, [c.area, c.city].filter(Boolean).join(', '), rating?.source === 'Google' && ratingLine('en', rating.value, rating.at)].filter(Boolean).map(hide);
-    const told = [step.line, step.note, ...said].filter(Boolean).map(hide); // what somebody said, so not the kind, the area or the rating
+    const told = [step.line, step.note, ...said].filter(Boolean).map(s => noLinks(hide(s))); // never what they said to another brand. What somebody said, so not the kind, the area or the rating
     return { name: c.name, language, told, shown: { id: step.id, name: hide(c.name), language: LANGUAGE[language], known: [...known, ...told] } };
   }
   // inRun: the reason is kept with the run, so it never repeats what Claude wrote: that may hold a name

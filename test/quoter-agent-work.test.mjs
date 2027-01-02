@@ -174,6 +174,11 @@ test('a quote that changes at the last moment is not approved and gets no number
   }
   assert.ok(hit >= 2, String(hit));
 });
+test('an amount or a web address in a comment or a note is not given to Claude', async () => {
+  const w = await desk(), q = await w.sent('See https://docs.sample.example/private?key=SECRET'), m = await w.wrote(q); good(await w.comment(m, 'Do the 5 pages for ₹12,000 instead of 22142.70, or fifteen hundred less. See portal.sample.in/login?u=asha')); const r = w.rewriting(), l = JSON.stringify((await r.call('comments_to_answer')).drafts); r.stop();
+  assert.match(l, /Do the 5 pages for \[amount\] instead of \[amount\], or \[amount\] less\. See \[link\]/); assert.doesNotMatch(l, /12,000|22142|fifteen|SECRET|portal/); assert.match((await w.base('GET', `/agents/comments?tool=quoter&ref=m${m.id}`)).comments[0].text, /₹12,000/, 'people still see it');
+  const a = w.wish('We want a website. See https://docs.sample.example/private?key=SECRET'), f = w.run('fill', [`quote:${a.step}`]), s = JSON.stringify((await f.call('quotes_to_fill')).quotes); assert.match(s, /We want a website\. See \[link\]/); assert.doesNotMatch(s, /SECRET/);
+});
 test('an email that names a price, a number or an address is never given to the agent', async () => {
   const w = await desk(), a = await w.sent(); await w.open(a.step); for (const [body, re] of [['Hello, ₹18,765 is the price.', /a price/], ['Hello, 18,765 is all.', /a price/], ['Hello, call 90000 12345.', /a phone number/]]) { good(await w.quote(a.id, '/mail', { subject: 'Your quote', body })); const m = w.mail(a.id), o = (await w.open(a.step)).mail; assert.match(o.asked.no, re); assert.ok((await w.comment(m, 'Shorter')).error, body); }
 });

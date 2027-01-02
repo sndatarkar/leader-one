@@ -1,9 +1,9 @@
 // What the Claude app may do in Quoter: write the email that asks about a quote, and choose the items of one nobody began (fill.mjs). It never sees a price, a phone number or an address,
 // can't change a quote a person began, approve or send. A person approves every email. Quoter's agent uses the same actions (agent.mjs).
-import { countWords, inScript, LINK, madeUpNumber, plain, pushy } from '../../base/words.mjs';
+import { countWords, inScript, LINK, madeUpNumber, noLinks, plain, pushy } from '../../base/words.mjs';
 import { counted, fillTools, SMALL, wordsOf } from './fill.mjs';
 import { noMoney, worths } from './money.mjs';
-import { langOf, nextMail, notOurs, pricey, rowOf, TEAM, textsOf, writeMail } from './quotes.mjs';
+import { langOf, linesOf, nextMail, notOurs, pricey, rowOf, TEAM, textsOf, writeMail } from './quotes.mjs';
 import { dayStart, LIMITS, longDay, PRICE } from './rules.mjs';
 import { askRef, isAsked, isMine } from './written.mjs';
 
@@ -27,8 +27,10 @@ const BACK = `
 const hider = (b) => (s) => (s == null ? '' : b.hidePeople(s));
 // What may be known of one quote. note: of the step that asks about it
 export function factsOf(b, q, c, note, agent) {
-  const hide = hider(b), { items, asked } = textsOf(b, q), said = hide(note); return { id: q.id, name: hide(c.name), language: LANGUAGE[langOf(c)], items: items.map(hide), valid_until: longDay(q.valid_until), asked_before: asked, note: agent ? noMoney(said, new Set(items.flatMap(worths))) : said };
+  const hide = hider(b), { items, asked } = textsOf(b, q), said = noLinks(hide(note)); return { id: q.id, name: hide(c.name), language: LANGUAGE[langOf(c)], items: items.map(hide), valid_until: longDay(q.valid_until), asked_before: asked, note: agent ? noMoney(said, new Set(items.flatMap(worths))) : said };
 }
+// A comment as the agent gets it: without an amount, also when a person wrote one. They type a price themselves
+export const heard = (b, q, text) => noMoney(noLinks(hider(b)(text)), new Set(textsOf(b, q).items.flatMap(worths)), new Set([...linesOf(b, q.id).map(l => l.price_paise), q.total_paise].map(p => p / 100).filter(n => n >= 100)));
 // Only what has to be asked today, and only while the standard words are still in it. Reading writes nothing. ref: the quote, and which time we ask
 // agent: also what the checker sent back, and nobody who asked for no more emails or said no since. only: these refs
 export function quotesToAsk(b, { agent = false, only = () => true } = {}) {

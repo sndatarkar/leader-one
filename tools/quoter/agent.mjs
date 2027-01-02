@@ -2,7 +2,7 @@
 // It chooses items and writes questions. Every price comes from the price list, and the owner approves every quote. Nothing here approves, numbers or sends.
 import { printOf } from '../../base/agents/checks.mjs';
 import { RAJMUDRA } from '../../base/brands.mjs';
-import { askWork, factsOf, KEEP, wrongWords } from './claude.mjs';
+import { askWork, factsOf, heard, KEEP, wrongWords } from './claude.mjs';
 import { fillWork } from './fill.mjs';
 import { earlierMail, langOf, openMail, pricey, rowOf, stepFor, TEAM, writeMail } from './quotes.mjs';
 import { askRef, fillRef, finder, sentBack, timeOf } from './written.mjs';
@@ -30,7 +30,7 @@ export function quoterAgent(b) {
       // Once. If it is wrong again, or a person has touched it, a person gets it with the reason
       wrong(draft, why) { const m = open(draft)?.m; if (m && m.state === 'draft' && m.by === 'claude' && m.agent && !m.touched_at && !sentBack(m)) b.db.prepare('UPDATE quote_mails SET back_why=? WHERE id=?').run(String(why).slice(0, 1000), m.id); },
     },
-    rewrite: { read, save },
+    rewrite: { read, save, hear: (text, draft) => heard(b, open(draft).q, text) },
     earn: [], // the owner approves every quote, ever
   };
 }
