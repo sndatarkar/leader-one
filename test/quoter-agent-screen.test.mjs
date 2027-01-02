@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as ask from '../base/ui/ask.mjs';
 import * as parts from '../base/ui/parts.mjs';
-import { quoteHtml, S, work, workHtml } from '../tools/quoter/screen.mjs';
+import { askOf, mustChoose, pendingMail, quoteHtml, S, work, workHtml } from '../tools/quoter/screen.mjs';
 
 const NOW = Date.parse('2027-01-03T15:00:00+05:30');
 const price = (id, name) => ({ id, name, pricePaise: 500000 });
@@ -80,4 +81,37 @@ test('after a save it is gone, without drawing the page again, and the cursor st
   assert.match(found['#qt-p-row-a'].innerHTML, /value="2"/);
   assert.doesNotMatch(found['#qt-p-row-a'].innerHTML, /Because:|Check the number/);
   assert.deepEqual(cursor.slice(-3), ['focus', 1, 1]);
+});
+
+// ---------- the email that asks about a quote ----------
+const P = { ...parts, ...ask };
+const mail = (more = {}) => ({ id: 7, subject: 'Your quote', body: 'Did you look at it?', by: 'claude', state: 'draft', error: null, version: 1, agent: 'quoter', check: null, asked: { comments: [], why: null, no: null }, ...more });
+const asks = (m, st = {}) => workHtml(sample({ kind: 'quote_answer', state: 'sent', number: 'S1', totalPaise: 590000, sentAt: NOW, chosen: null, mail: mail(m) }), st, { parts: P, now: NOW });
+const said = (state, more = {}) => ({ comments: [{ id: 3, text: 'Make it shorter', state, before: null, putBack: false, ...more }], why: null, no: null });
+
+test("the quote names Quoter's agent when a run chose the items", () => assert.match(html({ chosenBy: 'quoter' }), /Chosen by Quoter&#39;s agent<\/b>/));
+test('the email says who wrote it, whether it was checked, and offers Ask for changes', () => {
+  assert.match(asks(), /Written by Quoter[\s\S]*Not checked yet[\s\S]*Approve and send[\s\S]*Ask for changes/);
+  assert.match(asks({ check: { holds: false, why: '<b>' } }), /Wrong: &lt;b&gt;/);
+  assert.match(asks({ agent: null, check: undefined }), /Claude wrote this/);
+  assert.doesNotMatch(asks({ by: 'person', agent: null, check: undefined }), /Claude wrote|Written by|class="chip/);
+  assert.match(asks({ asked: { comments: [], why: null, no: 'This text holds a price' } }), /This text holds a price/);
+  assert.doesNotMatch(asks({ asked: { comments: [], why: null, no: 'This text holds a price' } }), /Ask for changes/);
+});
+test('nobody types or approves while it is written again, and the answer buttons still work', () => {
+  const h = asks({ asked: said('working') });
+  assert.match(h, /Being written again[\s\S]*data-ask="stop"/);
+  assert.equal((h.match(/ readonly/g) ?? []).length, 2);
+  assert.match(h, /data-a="approvemail"[^>]*disabled/);
+  assert.doesNotMatch(h, /data-a="(yes|no)"[^>]*disabled/);
+  assert.match(asks({ asked: { ...said('waits'), why: "Quoter's agent is off." } }), /Make it shorter[\s\S]*agent is off\.[\s\S]*Take back/);
+  assert.match(asks({ asked: said('written', { before: { subject: 'Old', body: 'The old words' } }) }), /Written again[\s\S]*The old words[\s\S]*Put it back/);
+  for (const c of [said('written', { putBack: true }), said('closed'), undefined]) assert.deepEqual(askOf(c), {});
+});
+test('words typed into the text from before wait for a choice', () => {
+  const j = sample({ kind: 'quote_answer', state: 'sent', mail: mail({ version: 2 }) }), st = { mail: { body: 'My own words' }, mailBase: 1 };
+  assert.equal(mustChoose(j, st), true); assert.equal(pendingMail(j, st).version, 1);
+  const h = workHtml({ ...j, totalPaise: 1, sentAt: NOW }, st, { parts: P, now: NOW });
+  assert.match(h, /There is a new version[\s\S]*Did you look at it\?[\s\S]*Keep my words[\s\S]*My own words/); assert.match(h, /data-a="approvemail"[^>]*disabled/); assert.doesNotMatch(h, /Ask for changes/);
+  assert.equal(mustChoose(j, { mail: { body: 'My own words' }, mailBase: 2 }), false);
 });

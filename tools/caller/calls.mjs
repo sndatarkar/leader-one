@@ -5,6 +5,7 @@ import { samePhone } from '../../base/text.mjs';
 import { settings } from './db.mjs';
 import { held, isPromised, press, quiet, stopFor, used } from './pace.mjs';
 import { callingDay, DAY, daysLeft, fillIn, LANGUAGES, LIMITS, openNow, RESULTS, sayWhen, shortTime, startOfDay, startsAgain, telOf, TRIES, UNANSWERED, weekStart } from './rules.mjs';
+import { decisionOf, refOf, TOOL } from './written.mjs';
 
 const byId = new Map(RESULTS.map(r => [r.id, r])), STEP = { call: 'Call', email: 'Write email', sample: 'Make sample', quote: 'Write quote' };
 const calls = (b, where, ...a) => b.db.prepare(`SELECT * FROM calls WHERE undone_at IS NULL AND ${where}`).all(...a);
@@ -63,13 +64,15 @@ function find(b, id, user) {
   if (s.doneAt) { const saved = calls(b, 'action_id=?', s.id)[0]; return { error: saved ? `${byId.get(saved.result)?.name ?? 'A result'} was saved for this call already.` : 'This call was already done.' }; }
   const c = b.customers.get(s.customerId, user), brand = b.brands.own(s.brandId); return c && brand ? { s, c, brand } : GONE;
 }
+// What a person asked to be different in the lines of this call
+function saidOf(b, s) { const comments = b.agents.comments(TOOL, refOf(s)); return { asked: { comments, why: comments[0]?.state === 'waits' ? b.agents.waits(TOOL, refOf(s)) : null, no: null } }; }
 export function job(b, id, user) {
   const f = find(b, id, user); if (f.error) return f; const { s, c, brand } = f, history = b.history.of(c.id, user), said = lastSaid(history), talk = lastTalk(history), note = prepared(b, c, brand.id, history), st = settings(b), words = st.words(brand.id), wrote = history.find(h => h.what === 'reply' && !h.test && daysLeft(h.at, b.now())), of = (kind) => c.contacts.filter(x => !x.wrong && x.kind === kind).map(x => x.value);
-  const filled = (texts) => Object.fromEntries(LANGUAGES.map(l => [l, fillIn(texts[l], { name: c.name, brand: brand.name })])), message = filled(words.message); if (note) message[note.language] = note.whatsapp;
+  const filled = (texts) => Object.fromEntries(LANGUAGES.map(l => [l, fillIn(texts[l], { name: c.name, brand: brand.name })])), message = filled(words.message); if (note) message[note.language] = note.whatsapp; if (note) b.agents.opened(decisionOf(s, note), user); // a person has them in front of them
   return { id: s.id, why: s.fill.why ?? null, line: s.line, note: s.note, tries: s.fill.tries ?? 0, promised: isPromised(s), customer: { id: c.id, name: c.name, kind: c.kind, area: c.area }, brand: { id: brand.id, name: brand.name },
     numbers: phones(c).map(x => ({ id: x.id, value: x.value, person: x.person, mobile: isMobile(x.value) })), whatsapp: mobileOf(c), email: hasEmail(c),
     said: said && { at: said.at, text: said.said, language: said.language }, talk: talk && { at: talk.at, text: talk.text }, language: [c.language, said?.language].find(l => LANGUAGES.includes(l)) ?? null,
-    say: note ? { mr: note.say_mr, hi: note.say_hi, en: note.say_en } : filled(words.say), message, from: note ? 'claude' : 'standard', facts: facts(c), next: NEXT(c, brand),
+    say: note ? { mr: note.say_mr, hi: note.say_hi, en: note.say_en } : filled(words.say), message, from: note ? 'claude' : 'standard', lines: note ? { agent: note.agent, ...saidOf(b, s) } : null, facts: facts(c), next: NEXT(c, brand),
     wrote: wrote ? { at: wrote.at, left: daysLeft(wrote.at, b.now()) } : null, client: c.brands[brand.id].status === 'client', triedAt: s.fill.triedAt ?? null, pace: { used: used(b, user), most: st.most, stop: stopFor(b, user, isPromised(s)), held: held(b) && used(b, user) < st.most, quiet: quiet(b, user) },
     answers: st.answers(brand.id), hours: { days: st.days, start: st.start, end: st.end }, about: { person: c.contacts.find(x => !x.wrong && x.person)?.person ?? null, emails: of('email'), website: siteOf(c) }, sofar: history.filter(h => !h.test).slice(0, 5) };
 }
@@ -106,6 +109,8 @@ export function saveResult(b, id, d, user) {
 
     // Before the customer is marked: afterwards the database refuses a call to someone who said never
     callId = Number(b.db.prepare('INSERT INTO calls (action_id,customer_id,brand_id,user_id,contact_id,result,note,at,seconds) VALUES (?,?,?,?,?,?,?,?,?)').run(s.id, s.customerId, brand.id, user.id, number?.id ?? null, r.id, words || null, now, d.seconds ?? null).lastInsertRowid);
+    // The lines were said, or nobody heard them. Asked first: after this talk they count as old
+    const lines = prepared(b, c, brand.id, b.history.of(c.id, user)); if (lines) must(b.agents.decided({ ...decisionOf(s, lines), ...(number && !UNANSWERED.includes(r.id) ? { result: 'approved' } : { result: 'skipped', reason: 'customer' }) }, user));
     must(b.next.done(s.id, r.name, user)); must(b.history.add({ customerId: c.id, brandId: brand.id, tool: 'caller', what: 'call', text: [r.name, words].filter(Boolean).join('. '), user }));
     if (r.status) must(b.customers.setStatus(c.id, brand.id, r.status, user, { tool: 'caller' })); if (r.stop) must(b.customers.stopEmails(c.id, brand.id, `Phone call: ${r.name}`, user));
     const fill = { why: s.fill.why ?? 'We talked on the phone' }, again = (dueAt, when, more = {}) => must(b.next.add({ type: 'call', customerId: c.id, brandId: brand.id, dueAt, when, line: r.name, note: [s.note, words].filter(Boolean).join('\n') || null, fill, user, ...more }));

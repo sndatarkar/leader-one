@@ -62,14 +62,74 @@ export function pending(P, j, st, all = true) {
 export function pendingMail(j, st) {
   if (j.mail?.state !== 'draft') return null;
   const subject = st.mail?.subject ?? j.mail.subject, body = st.mail?.body ?? j.mail.body;
-  return oneLine(subject) !== oneLine(j.mail.subject) || text(body) !== text(j.mail.body) ? { subject, body } : null;
+  return oneLine(subject) !== oneLine(j.mail.subject) || text(body) !== text(j.mail.body) ? { subject, body, ...(j.mail.version !== undefined && { version: st.mailBase ?? j.mail.version }) } : null;
 }
+// Somebody typed into the email from before, and another one stands there now. Their words stay in the box until they choose
+export const mustChoose = (j, st) => !!pendingMail(j, st) && st.mailBase !== undefined && st.mailBase !== j.mail.version;
 // The sums of what is in the boxes. Null while they don't make sense
 export function sumsOf(P, j, st) {
   const { items, discount } = form(P, j, st, true);
   if (discount === null || discount > 100) return null;
   const lines = items.map(x => (x.own ? x : { ...x, ...j.prices.find(p => p.id === x.priceId) }));
   return lines.every(l => l.qty >= 1 && l.qty <= LIMITS.qty && l.pricePaise > 0) ? { ...amounts(lines, discount), discount } : null;
+}
+
+// ---------- Ask for changes. The same lines stand in Maker, Quoter, Reporter and Caller, because a screen may load only its own files and gets the parts from the frame ----------
+const COMMENTS = '/api/base/agents/comments';
+// asked: { comments: newest first, why, no }. What askHtml draws
+export function askOf({ comments = [], why } = {}) {
+  const c = comments[0], comment = c?.text ?? '';
+  if (c?.state === 'waits') return { state: 'waiting', comment, why };
+  if (c?.state === 'working') return { state: 'writing', comment };
+  if (c?.state === 'written' && !c.putBack) return { state: 'again', comment, earlier: c.before };
+  return {};
+}
+export const writing = asked => askOf(asked).state === 'writing'; // nobody types in it or approves it meanwhile
+const askPart = (P, asked) => (!asked ? '' : asked.no && !['waiting', 'writing'].includes(askOf(asked).state) ? `<p class="s">${P.esc(asked.no)}</p>` : P.askHtml(askOf(asked)));
+const chipsOf = (P, name, x) => [x.agent && P.writtenByChip(name), writing(x.asked) ? P.chip('Being written again', '', 'Time') : x.check !== undefined && P.checkedChip(x.check)].filter(Boolean).join(' ');
+// d(): { ref, asked } of what the agent can write again, or null. save(): what was typed goes first, so the agent starts from it. Resolves to the mistake, or ''.
+// renew(said): other words may stand there now. redraw(): only the comment is different
+function asking(el, ctx, tool, { d, save = async () => '', renew, redraw }) {
+  const P = ctx.parts, mine = el.asking = {}, act = what => ctx.act(`${COMMENTS}/${d().asked.comments[0]?.id}/${what}`);
+  const on = () => {
+    if (!d()?.asked) return;
+    P.askOn(el, { key: `${tool} ${d().ref}`,
+      send: async text => { const error = await save(); return error ? { error } : ctx.act(COMMENTS, { tool, ref: d().ref, text }); },
+      back: () => act('back'),
+      stop: () => act('back'), // what the run saves after this is refused
+      earlier: async () => { const error = await save(); return error ? P.toast(error) : act('earlier'); },
+    });
+    // the last buttons stay in view and would lie over the new box
+    el.querySelector('.askc')?.addEventListener?.('click', e => { if (e.target.closest('[data-ask="open"]')) el.querySelector('.askc form')?.scrollIntoView({ block: 'center' }); });
+  };
+  // A drawing takes the box away, so what somebody is asking for goes into the new one
+  const hold = () => {
+    const text = el.querySelector('#askc-t')?.value;
+    return () => {
+      on();
+      if (!text || writing(d()?.asked)) return;
+      el.querySelector('[data-ask="open"]')?.click();
+      const box = el.querySelector('#askc-t');
+      if (box) box.value = text;
+    };
+  };
+  // While a comment waits or is worked on, the page looks by itself what became of it. It asks for the comment and not for the whole job, because opening that is counted
+  const watch = () => {
+    if (!['waiting', 'writing'].includes(askOf(d()?.asked ?? undefined).state)) return;
+    setTimeout(async () => {
+      const here = () => el.isConnected && el.asking === mine && d()?.asked;
+      if (!here()) return;
+      const x = d(), r = await ctx.api(`${COMMENTS}?tool=${tool}&ref=${encodeURIComponent(x.ref)}`);
+      if (!here()) return;
+      const was = askOf(x.asked);
+      if (!r.error) { r.no = x.asked.no; if (r.why !== null && r.no) r.why = r.no; }
+      const now = r.error ? was : askOf(r);
+      if (now.state === 'again' || (was.state === 'writing' && now.state !== 'writing' && now.state !== 'waiting')) await renew(now.state === 'again');
+      else if (now.state !== was.state || now.comment !== was.comment || now.why !== was.why) { x.asked = r; redraw(); }
+      watch();
+    }, 3000);
+  };
+  return { hold, watch };
 }
 
 // ---------- pieces (pure) ----------
@@ -97,7 +157,7 @@ const readSums = (P, j) => sumsHtml(P, j, j.validUntil);
 const chosenOf = (j, id) => j.chosen?.items.find(x => x.id === id);
 function chosenHtml(P, j) {
   const c = j.chosen, missing = c?.missing.join(', ');
-  return (c?.items.length ? P.msg('info', 'Chosen by the agent', 'The reason stands under each item.') : '')
+  return (c?.items.length ? P.msg('info', j.chosenBy ? "Chosen by Quoter's agent" : 'Chosen by the agent', 'The reason stands under each item.') : '')
     // not P.msg: what is missing may be Marathi, and the title is not
     + (missing ? `<div class="msg warn">${P.icon('Warning')}<div class="g"><b>Missing from this quote</b><span${lang(missing)}>${P.esc(missing)}</span></div></div>` : '')
     + (j.gstProblem ? P.msg('warn', 'Check their GST number', j.gstProblem) : '') + (j.addressProblem ? P.msg('warn', 'Check their address', j.addressProblem) : '');
@@ -215,15 +275,18 @@ function onWayHtml(P, j, st) {
 function answerParts(P, j, st) {
   const m = j.mail, { field } = P;
   if (m?.state !== 'draft') return {};
-  const value = k => st.mail?.[k] ?? m[k];
+  const value = k => st.mail?.[k] ?? m[k], lock = writing(m.asked), choose = !lock && mustChoose(j, st), shut = lock ? ' readonly' : '';
   return {
-    claude: claudeNote(m),
-    'mail-subject': field({ id: 'qt-mail-subject', label: 'Subject', value: value('subject'), more: `maxlength="${LIMITS.subject}"${lang(value('subject'))}` }),
-    'mail-body': field({ id: 'qt-mail-body', label: 'Email', type: 'textarea', value: value('body'), more: `rows="8" maxlength="${LIMITS.body}"${lang(value('body'))}` }),
-    mailgo: pendingMail(j, st) ? P.btn('Save', { a: 'savemail' }) : P.btn('Approve and send', { a: 'approvemail' }),
+    claude: claudeNote(P, m),
+    choose: choose ? chooser(P, m) : '',
+    'mail-subject': field({ id: 'qt-mail-subject', label: 'Subject', value: value('subject'), more: `maxlength="${LIMITS.subject}"${lang(value('subject'))}${shut}` }),
+    'mail-body': field({ id: 'qt-mail-body', label: 'Email', type: 'textarea', value: value('body'), more: `rows="8" maxlength="${LIMITS.body}"${lang(value('body'))}${shut}` }),
+    mailgo: lock || choose ? P.btn('Approve and send', { a: 'approvemail', more: 'disabled' }) : pendingMail(j, st) ? P.btn('Save', { a: 'savemail' }) : P.btn('Approve and send', { a: 'approvemail' }),
+    asked: choose ? '' : askPart(P, m.asked),
   };
 }
-const claudeNote = m => (m.by === 'claude' ? '<p class="s">Claude wrote this</p>' : '');
+const claudeNote = (P, m) => { const chips = chipsOf(P, 'Quoter', m); return (m.by === 'claude' && !m.agent ? '<p class="s">Claude wrote this</p>' : '') + (chips ? `<p class="fl" style="margin:0 0 12px">${chips}</p>` : ''); };
+const chooser = (P, m) => `<div class="po" id="qt-choose" tabindex="-1">${P.msg('warn', 'There is a new version of this email', 'The box still has the words that you typed. Choose which text goes on.')}<div class="say"><p${lang(m.subject)}>${P.esc(m.subject)}</p><p style="white-space:pre-line"${lang(m.body)}>${P.esc(m.body)}</p></div><div class="fl">${P.btn('Use the new version', { a: 'newer' })}${P.btn('Keep my words', { a: 'mine' })}</div></div>`;
 const itemsLine = j => j.lines.map(l => `${l.name} x ${l.qty}`).join(', ');
 function answerHtml(P, j, st, env) {
   const { esc, btn } = P, m = j.mail, out = j.state === 'ran out';
@@ -233,12 +296,12 @@ function answerHtml(P, j, st, env) {
   h += `<p class="s"${lang(itemsLine(j))}>${esc(itemsLine(j))}</p>${j.file ? `<div class="fl">${btn('Save the PDF', { a: 'pdf' })}</div>` : ''}`;
   h += `<h3 style="margin-top:22px">What did they say?</h3><div class="fl">${btn('They said yes', { a: 'yes', kind: 'go' })}${btn('They said no', { a: 'no' })}</div>`;
   if (m) {
-    h += `<h3 style="margin-top:22px">Ask by email</h3>${part('claude', claudeNote(m))}${j.lookFirst ? P.msg('warn', 'This came back with an old copy', 'This email may have left already. Look in the Sent folder of the mailbox first.') : ''}${m.error ? P.msg('late', `It did not go: ${m.error}`, '') : ''}`;
+    h += `<h3 style="margin-top:22px">Ask by email</h3>${part('claude', claudeNote(P, m))}${j.lookFirst ? P.msg('warn', 'This came back with an old copy', 'This email may have left already. Look in the Sent folder of the mailbox first.') : ''}${m.error ? P.msg('late', `It did not go: ${m.error}`, '') : ''}`;
     if (m.state === 'unsure') h += unsureHtml(P);
     else if (m.state !== 'draft') h += '<p role="status">On its way</p>';
     else {
       const all = answerParts(P, j, st);
-      h += `<form novalidate class="po" data-f="mail">${toHtml(P, j, st)}${part('mail-subject', all['mail-subject'])}${part('mail-body', all['mail-body'])}<div class="fl">${part('mailgo', all.mailgo)}</div></form>`;
+      h += `<form novalidate class="po" data-f="mail">${part('choose', all.choose)}${toHtml(P, j, st)}${part('mail-subject', all['mail-subject'])}${part('mail-body', all['mail-body'])}<div class="fl">${part('mailgo', all.mailgo)}</div></form>${part('asked', all.asked)}`;
     }
   } else if (j.why) h += `<p class="s" style="margin-top:22px">${esc(j.why)}</p>`;
   return h + part('error', footError(P, st, h)) + acts(btn('Make a new version', { a: 'newversion' }) + later(P)) + (st.panel === 'later' ? laterForm(P, st, env.now) : '');
@@ -312,7 +375,7 @@ export async function work(el, job, ctx) {
   const focus = sel => { const x = el.querySelector(sel); x?.focus(); return x; };
   const focusError = () => focus(st.box === 'items' ? '[id^="qt-on-"]' : `#qt-${st.box}`) ?? focus('.err[tabindex]');
   const active = () => (typeof document === 'undefined' ? null : document.activeElement);
-  const keyOf = a => (!a ? '' : a.id ? '#' + a.id : a.dataset?.a ? `[data-a="${a.dataset.a}"]${a.dataset.v === undefined ? '' : `[data-v="${a.dataset.v}"]`}` : '');
+  const keyOf = a => (!a ? '' : a.id ? '#' + a.id : a.dataset?.a ? `[data-a="${a.dataset.a}"]${a.dataset.v === undefined ? '' : `[data-v="${a.dataset.v}"]`}` : a.dataset?.ask ? `[data-ask="${a.dataset.ask}"]` : '');
   // the cursor goes back to where it was, in the same box
   const keep = (a, other) => {
     const key = keyOf(a), from = a.selectionStart, to = a.selectionEnd;
@@ -330,10 +393,10 @@ export async function work(el, job, ctx) {
   const fits = () => { if (j.kind !== 'quote' || st.madeFrom === j.seen) return; for (const k of ['number', 'total', 'pdf', 'copied']) delete st[k]; st.madeFrom = j.seen; };
   const draw = () => {
     fits();
-    const a = active(), back = a && el.contains?.(a) ? keep(a, 'h2') : null;
+    const a = active(), back = a && el.contains?.(a) ? keep(a, 'h2') : null, again = ask.hold();
     el.innerHTML = workHtml(j, st, { parts: P, now: Date.now() });
     shown = parts();
-    back?.();
+    again(); back?.();
   };
   // only what is different is drawn again, so typing goes on in the other boxes
   const paint = () => {
@@ -341,13 +404,13 @@ export async function work(el, job, ctx) {
     for (const [id, html] of Object.entries(parts())) {
       const box = shown[id] === html ? null : el.querySelector('#qt-p-' + id);
       if (!box) continue;
-      const back = a && box.contains?.(a) ? keep(a, '.acts .btn') : null;
+      const back = a && box.contains?.(a) ? keep(a, id === 'asked' ? '.askc button, .askc summary' : '.acts .btn') : null, again = id === 'asked' ? ask.hold() : null;
       box.innerHTML = shown[id] = html;
-      back?.();
+      again?.(); back?.();
     }
   };
   // what a person typed is in its box already
-  const inBoxes = () => { for (const [id, html] of Object.entries(parts())) if (!['go', 'problem', 'sums', 'mailgo'].includes(id)) shown[id] = html; };
+  const inBoxes = () => { for (const [id, html] of Object.entries(parts())) if (!['go', 'problem', 'sums', 'mailgo', 'claude', 'choose', 'asked'].includes(id)) shown[id] = html; };
   const shape = () => JSON.stringify([j.kind, j.state, j.byHand, j.terms, j.test, j.prices?.map(p => p.id), j.lines.filter(l => l.gone).map(l => l.priceId), j.mail?.state]);
 
   const refused = r => {
@@ -386,17 +449,30 @@ export async function work(el, job, ctx) {
   function saveMail() {
     st.chain = (st.chain ?? Promise.resolve()).then(async () => {
       const body = pendingMail(j, st);
-      if (!body) return '';
+      if (!body || writing(j.mail.asked) || mustChoose(j, st)) return ''; // saved when the agent is done, or when they have chosen
       const typed = JSON.stringify(st.mail);
       const r = await ctx.api(`${url()}/mail`, body);
+      if (r.newer) { await renew(); return r.error; }
       if (!r.ok) { st.error = r.error; st.box = r.box && 'mail-' + r.box; if (el.isConnected) paint(); return r.error; }
       const was = shape();
-      if (JSON.stringify(st.mail) === typed) delete st.mail;
+      if (JSON.stringify(st.mail) === typed) { delete st.mail; delete st.mailBase; } else st.mailBase = r.mail?.version; // what they typed since goes on from their own save
       took(r, was);
       return '';
     });
     return st.chain;
   }
+  // Another email stands there now. What somebody typed stays in the box, and they choose
+  async function renew(again) {
+    const now = await ctx.api(jobUrl);
+    if (!el.isConnected) return;
+    if (now.error && !now.id) return pendingMail(j, st) ? refused(now) : ctx.refresh();
+    j = now; st.error = st.box = '';
+    const choose = mustChoose(j, st);
+    if (choose || again) P.toast(choose ? 'There is a new version. Your words are still in the box' : 'The email was written again');
+    draw();
+    if (choose) focus('#qt-choose'); else if (pendingMail(j, st) && !writing(j.mail?.asked)) saveMail(); // the run left the text as it was
+  }
+  const ask = asking(el, ctx, 'quoter', { d: () => (j.mail?.asked ? Object.assign(j.mail, { ref: `m${j.mail.id}` }) : null), save: () => saveMail(), renew, redraw: paint });
   // an action that moves the quote on. What it used is forgotten before the call, because the page is drawn again before the answer
   async function send(path, body, used = []) {
     if (busy.has(job.id)) return {};
@@ -471,10 +547,12 @@ export async function work(el, job, ctx) {
       onYes: async f => (await send(`${url()}/answer`, { answer: 'no', why: f.querySelector('#qt-why').value })).error,
     });
     if (a === 'savemail') { const error = await saveMail(); return error ? focusError() : focus('[data-a="approvemail"]'); }
+    if (a === 'newer') { delete st.mail; delete st.mailBase; draw(); return focus('#qt-mail-body'); }
+    if (a === 'mine') { st.mailBase = j.mail.version; draw(); focus('#qt-mail-body'); return saveMail(); }
     if (a === 'approvemail') {
       await st.chain;
       if (pendingMail(j, st)) return saveMail();
-      return send(`${url()}/mail/approve`, { subject: j.mail.subject, body: j.mail.body, contactId: contactOf(j, st)?.id }, ['mail']);
+      return send(`${url()}/mail/approve`, { subject: j.mail.subject, body: j.mail.body, contactId: contactOf(j, st)?.id }, ['mail', 'mailBase']);
     }
     if (a === 'newversion') return newVersion();
     if (a === 'invoice') return send(`${url()}/invoice`, { number: (st.number ?? '').trim(), dueAt: P.toTime(st.due ?? india(Date.now() + 14 * DAY), '00:00') }, ['number', 'due']);
@@ -508,7 +586,7 @@ export async function work(el, job, ctx) {
     }
     if (own) st.own = { ...ownOf(P, j, st), [own[1]]: value };
     else if (k.startsWith('qty-') || WORDS.includes(k)) (st.typed ??= {})[k] = value;
-    else if (k === 'mail-subject' || k === 'mail-body') (st.mail ??= {})[k.slice(5)] = value;
+    else if (k === 'mail-subject' || k === 'mail-body') { if (!st.mail) st.mailBase = j.mail?.version; (st.mail ??= {})[k.slice(5)] = value; }
     else return;
     inBoxes(); paint();
   };
@@ -536,7 +614,7 @@ export async function work(el, job, ctx) {
     if (j.kind === 'quote' && isDraft(j)) return save().then(error => error && focusError());
   };
   el.addEventListener?.('toggle', e => { const d = e.target.dataset?.d; if (d) st.open[d] = e.target.open; }, true);
-  draw();
+  draw(); ask.watch();
 }
 
 // ---------- all quotes ----------

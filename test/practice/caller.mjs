@@ -1,4 +1,5 @@
 // npm run try: Caller's invented data
+import { printOf } from '../../base/agents/checks.mjs';
 import { DAY, customerOf, now } from './shared.mjs';
 export function callerWork(db) {
   const at = (key) => customerOf(db, key);
@@ -21,6 +22,12 @@ export function callerWork(db) {
   ]) {
     const id = Number(customer.run(name, kind, area, language, now - 2 * DAY).lastInsertRowid);
     for (const p of phones) contact.run(id, 'phone', p, p.replace(/\D/g, '').slice(-10), null, now); if (email) contact.run(id, 'email', email, email, null, now);
-    call.run(id, line, note, JSON.stringify(more), due, when, now - DAY);
+    const step = Number(call.run(id, line, note, JSON.stringify(more), due, when, now - DAY).lastInsertRowid);
+    if (name !== 'Demo Dance Studio' && name !== 'Sample Sweets') continue;
+    // What Caller's agent wrote for these two. One of them was written again after a comment
+    const words = { say_mr: 'नमस्कार, मी Sample Web Studio कडून बोलत आहे.\nतुम्ही आम्हाला फोन करायला सांगितलं होतं, आत्ता बोलायला वेळ आहे का?', say_hi: 'नमस्ते, हम Sample Web Studio से बोल रहे हैं।\nआपने फ़ोन करने को कहा था, क्या अभी बात कर सकते हैं?', say_en: 'Hello, this is Sample Web Studio.\nYou asked us to call. Is this a good time?', whatsapp: 'नमस्कार, आमच्याशी बोलल्याबद्दल धन्यवाद. तुम्हाला काय हवं आहे ते इथे लिहा.' }, first = { agent: 'caller', run: 2 }, old = { ...words, say_en: 'Hello, this is Sample Web Studio.\nYou asked us to call you about a page for the studio, and we wanted to hear what you need. Is this a good time to talk?' }, again = name === 'Demo Dance Studio';
+    const put = (table, row) => db.prepare(`INSERT INTO ${table} (${Object.keys(row)}) VALUES (${Object.keys(row).map(() => '?')})`).run(...Object.values(row));
+    put('call_notes', { customer_id: id, brand_id: 1, ...words, language: 'mr', written_at: now, agent: 'caller', agent_run: 2, version: 1, written_json: JSON.stringify({ first, original: words, ...(again && { before: { fields: old, ...first, original: old } }) }) });
+    if (again) put('agent_comments', { tool: 'caller', ref: `call:${step}`, customer_id: id, text: 'Make the English one shorter', user_id: 1, at: now, run_id: 3, done_at: now, done_how: 'written', before_json: JSON.stringify(old), after_print: printOf(words) });
   }
 }

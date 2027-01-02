@@ -117,7 +117,7 @@ test('a box saves when it is left, and approve sends the new answer, once for a 
   const p = await open();
   p.type('rp-did', 'Better words.');
   await p.leave('rp-did');
-  assert.deepEqual(p.posts(), [['/api/reporter/reports/4', { did: 'Better words.' }]]);
+  assert.deepEqual(p.posts(), [['/api/reporter/reports/4', { did: 'Better words.', was: { did: 'Kept the website running.' } }]]);
   await Promise.all([p.click('approve'), p.click('approve')]);
   assert.deepEqual(p.sent, [['/api/reporter/reports/4/approve', { made: 'm2', contactId: 7, subject: 'Your report', body: 'Hello' }]]);
 });
@@ -127,7 +127,7 @@ test('approve pressed on typed words saves them first and approves nothing', asy
   p.type('rp-did', 'Not saved yet');
   await p.click('approve');
   assert.equal(p.sent.length, 0);
-  assert.deepEqual(p.posts()[0][1], { did: 'Not saved yet' });
+  assert.deepEqual(p.posts()[0][1], { did: 'Not saved yet', was: { did: 'Kept the website running.' } });
   const refused = await open({}, { saved: { error: 'What we did: use at most 600 letters.', box: 'did' } });
   refused.type('rp-did', 'Kept');
   await refused.click('approve');
@@ -159,10 +159,10 @@ test('lines, Claude words, look again and the other answers are posted', async (
   assert.equal(p.posts().length, 0, 'a line without a name waits');
   p.type('rp-x0-name', 'Clicks');
   await p.leave('rp-x0-name');
-  assert.deepEqual(p.posts()[0][1], { extras: [{ name: 'Clicks', last: '', now: '', from: 'Search Console' }] });
+  assert.deepEqual(p.posts()[0][1], { extras: [{ name: 'Clicks', last: '', now: '', from: 'Search Console' }], was: { extras: [] } });
   const claude = await open({ claude: { did: 'Claude did', next: 'Claude next' } });
   await claude.click('use');
-  assert.deepEqual(claude.posts()[0][1], { did: 'Claude did', next: 'Claude next' });
+  assert.deepEqual(claude.posts()[0][1], { did: 'Claude did', next: 'Claude next', was: { did: 'Kept the website running.', next: '' } });
   const look = await open();
   await look.click('look');
   assert.deepEqual(look.posts()[0], ['/api/reporter/reports/4/look-again', {}]);

@@ -1,5 +1,6 @@
 // npm run try: Quoter's invented data
 import crypto from 'node:crypto';
+import { printOf } from '../../base/agents/checks.mjs';
 import { dayStart } from '../../tools/listener/rules.mjs';
 import { DAY, now } from './shared.mjs';
 // Quoter: a price list, and a quote in every state. The numbers and the prices are invented
@@ -34,5 +35,16 @@ export function quoterWork(db) {
   quote('Demo Physio Room', 'en', 'hello@physioroom.example', [['site', 1], ['booking', 1]], { state: 'sent', number: 'DEMO-097', total_paise: 2_832_000, days: 4, sent_at: now - 3 * DAY }, ready);
   quote('Sample Music School', 'mr', 'hello@musicschool.example', [['site', 1]], { state: 'sent', number: 'DEMO-090', total_paise: 2_124_000, days: 16, sent_at: now - 16 * DAY }, ready); // ran out
   quote('Example Skin Room', 'en', 'hello@skinroom.example', [['site', 1], ['care', 1]], { state: 'sent', number: 'DEMO-095', total_paise: 3_540_000, days: 8, sent_at: now - 8 * DAY, answer: 'yes' }, ready);
+  // What Quoter's agent did: items it chose for two quotes, one of them in Marathi, and emails that ask: checked, found wrong, with a comment that waits, and written again after one
+  const filled = (q, items, missing = []) => db.prepare('UPDATE quotes SET chosen_json=?, agent=\'quoter\', agent_run=1, filled_text=? WHERE id=?').run(JSON.stringify({ at: now, ids: [q.customer], items, missing }), items.map(i => prices.find(p => p.id === i.id).name).join('\n'), q.id);
+  filled(quote('Example Craft Studio', 'en', 'hello@craft.example', [['site', 1], ['booking', 1]], { note: 'We want a website, and people should book a class on it. A logo too' }, ready), [{ id: 'site', because: 'We want a website', check: true }, { id: 'booking', because: 'people should book a class on it', check: true }], ['A logo']);
+  filled(quote('नमुना फुलांचे दुकान', 'mr', 'hello@phule.example', [['listing', 1]], { note: 'गुगलवर दुकान दिसायला हवं' }, ready), [{ id: 'listing', because: 'गुगलवर दुकान दिसायला हवं', check: false }]);
+  const words = (body) => ({ subject: 'Your quote', body: `Hello,\n\n${body}` }), asked = (name, language, w, d = {}) => { const q = quote(name, language, `hello@${name.split(' ')[1].toLowerCase()}.example`, [['site', 1]], { state: 'sent', number: `DEMO-${name.split(' ')[1]}`, total_paise: 2_124_000, days: 4, sent_at: now - 3 * DAY }, ready); return { customer: q.customer, words: w, id: put('quote_mails', { quote_id: q.id, ...w, by: 'claude', agent: 'quoter', agent_run: 2, version: 1, written_json: JSON.stringify({ first: { agent: 'quoter', run: 2 }, original: w }), created_at: now, ...d }) }; };
+  const checked = (m, wrong = []) => put('agent_checks', { tool: 'quoter', draft: `m${m.id}`, print: printOf(m.words), holds: wrong.length ? 0 : 1, wrong_json: JSON.stringify(wrong), run_id: 2, customer_id: m.customer, at: now }), comment = (m, text, d = {}) => put('agent_comments', { tool: 'quoter', ref: `m${m.id}`, customer_id: m.customer, text, user_id: 1, at: now, ...d });
+  checked(asked('Demo Pottery Room', 'en', words('Did you have a moment for the quote for the website with 5 pages? Shall we start with the first page?')));
+  checked(asked('Sample Aquarium Shop', 'en', words('The quote for your new website waits for you. Shall we start on Monday?')), [{ quote: 'on Monday', why: 'Nobody agreed on a day.' }]);
+  comment(asked('Example Candle Maker', 'en', words('Did you look at the quote for the website with 5 pages? You can ask for fewer pages too. Which ones do you need?')), 'Shorter, and ask only one thing.');
+  const before = words('This is the text from before. It was much longer, and it said the same thing twice.'), again = words('Is the quote for the website with 5 pages right for you?');
+  comment(asked('Sample Kite Shop', 'en', again, { touched_at: now, version: 2, written_json: JSON.stringify({ first: { agent: 'quoter', run: 2 }, original: again, before: { ...before, by: 'claude', agent: 'quoter', run: 2, original: before } }) }), 'Make it shorter', { run_id: 3, done_at: now, done_how: 'written', before_json: JSON.stringify(before), after_print: printOf(again) });
   quote('Demo Tuition Point', 'en', 'hello@tuition.example', [['listing', 1]], { state: 'sent', number: 'DEMO-094', total_paise: 295_000, days: 9, sent_at: now - 9 * DAY, answer: 'no' }, ready);
 }
