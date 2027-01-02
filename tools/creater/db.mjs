@@ -25,7 +25,7 @@ export const changes = [{ n: 1, name: 'websites', up(db) {
     CREATE TABLE IF NOT EXISTS creater_problem_pages (brand_id INTEGER NOT NULL, problem_id INTEGER NOT NULL, page_id INTEGER NOT NULL, proof TEXT, now_text TEXT, new_text TEXT, live_text TEXT, page_print TEXT, gone_at INTEGER, PRIMARY KEY (problem_id, page_id),
       FOREIGN KEY (brand_id, problem_id) REFERENCES creater_problems (brand_id, id), FOREIGN KEY (brand_id, page_id) REFERENCES creater_pages (brand_id, id)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS creater_steps (id INTEGER PRIMARY KEY AUTOINCREMENT, brand_id INTEGER NOT NULL REFERENCES brands(id), problem_id INTEGER, at INTEGER NOT NULL, what TEXT NOT NULL, detail_json TEXT, user_id INTEGER, FOREIGN KEY (brand_id, problem_id) REFERENCES creater_problems (brand_id, id));
-    CREATE INDEX IF NOT EXISTS idx_creater_steps ON creater_steps(brand_id, problem_id); CREATE INDEX IF NOT EXISTS idx_creater_page_problems ON creater_problem_pages(brand_id, page_id);
+    CREATE INDEX IF NOT EXISTS idx_creater_steps ON creater_steps(brand_id, problem_id); CREATE INDEX IF NOT EXISTS idx_creater_page_problems ON creater_problem_pages(brand_id, page_id); CREATE INDEX IF NOT EXISTS idx_creater_pages_next ON creater_pages(brand_id, read_at);
     ${refuse('brands_stay', 'brands', moved('brand_id'), 'a line never changes its brand')}
     ${refuse('shifts_stay', 'shifts', moved('id', 'brand_id', 'start_at'), 'a shift stays with its brand and its start')} ${again('shifts')}
     ${refuse('pages_stay', 'pages', moved('id', 'brand_id', 'url'), 'a page stays with its brand and its address')} ${again('pages')}
