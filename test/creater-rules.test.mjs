@@ -25,12 +25,12 @@ test('what stands on a page', () => {
   const f = readPage(html({ body: '<h1>Main <em>head</em></h1><h3>Lower</h3><img src="p.png"><img src="/d.png" alt=""><a href="/x#y">x</a><a href="/x#y">again</a><a href="mailto:a@example.com">m</a><a href="tel:9000000000">t</a><p>One two</p>', head: '<script type="application/ld+json">{"@type":"Thing"}</script><script type="application/ld+json">{oops</script>' }), `${O}/dir/a`);
   assert.equal(f.title, 'Sample page'); assert.equal(f.description, 'A sample description.'); assert.deepEqual(f.heads, [[1, 'Main head'], [3, 'Lower']]);
   assert.deepEqual(f.images, [{ src: `${O}/dir/p.png`, alt: null }, { src: `${O}/d.png`, alt: '' }]); assert.deepEqual(f.links, [`${O}/x#y`]);
-  assert.equal(f.canonical, `${O}/a`); assert.equal(f.hidden, false); assert.deepEqual(f.share, { title: 'Sample share', image: `${O}/s.png` }); assert.deepEqual(f.data, { blocks: 2, broken: 1 });
+  assert.equal(f.canonical, `${O}/a`); assert.equal(f.hidden, null); assert.deepEqual(f.share, { title: 'Sample share', image: `${O}/s.png` }); assert.deepEqual(f.data, { blocks: 2, broken: 1 });
   assert.match(f.text, /Main head/); assert.match(f.text, /One two/); assert.equal(f.bare, false);
 });
 test('what is not there is null, and an empty page has nothing', () => {
   const f = readPage('', `${O}/`);
-  assert.deepEqual(f, { title: null, description: null, heads: [], images: [], links: [], canonical: null, hidden: false, share: { title: null, image: null }, data: { blocks: 0, broken: 0 }, text: '', words: 0, bare: false });
+  assert.deepEqual(f, { title: null, description: null, heads: [], images: [], links: [], canonical: null, hidden: null, share: { title: null, image: null }, data: { blocks: 0, broken: 0 }, text: '', words: 0, bare: false });
   assert.equal(readPage('<title>  </title><meta name=description content="">', `${O}/`).title, null); assert.equal(readPage('<meta name=description content="">', `${O}/`).description, null);
 });
 test('addresses are absolute, with a base, and what is no address is left out', () => {
@@ -42,9 +42,30 @@ test('attributes in any order, quotes, capitals and lines, and a > inside quotes
   const f = readPage(`<META\nCONTENT='Say "a > b"'\nNAME=Description><A data-x="1>2" HREF=/q>q</A><IMG ALT='x > y' SRC = "/i.png"><LINK HREF="/a" REL="CANONICAL">`, `${O}/a`);
   assert.equal(f.description, 'Say "a > b"'); assert.deepEqual(f.links, [`${O}/q`]); assert.deepEqual(f.images, [{ src: `${O}/i.png`, alt: 'x > y' }]); assert.equal(f.canonical, `${O}/a`);
 });
-test('hidden from search', () => {
-  for (const [name, content, is] of [['robots', 'noindex', true], ['ROBOTS', 'NoIndex, nofollow', true], ['googlebot', 'none', true], ['robots', 'max-image-preview:none', false], ['robots', 'index, follow', false]])
-    assert.equal(readPage(`<meta name="${name}" content="${content}">`, O).hidden, is, content);
+test('hidden from search, with the words that say so', () => {
+  for (const [name, content, is] of [['robots', 'noindex', true], ['ROBOTS', 'NoIndex, nofollow', true], ['googlebot', 'follow , none', true], ['robots', 'max-image-preview:none', false], ['robots', 'max-image-preview: none', false], ['robots', 'index, follow', false]])
+    assert.deepEqual(readPage(`<meta name="${name}" content="${content}">`, O).hidden, is ? { name, content } : null, content);
+});
+test('a meta is known by its name or by its property, and by its other writings', () => {
+  assert.equal(readPage('<meta name="image" property="og:image" content="/s.png">', O).share.image, `${O}/s.png`);
+  for (const key of ['og:image:url', 'og:image:secure_url', 'twitter:image:src']) assert.equal(readPage(`<meta property="${key}" content="/s.png">`, O).share.image, `${O}/s.png`, key);
+});
+test('decoration pictures have an empty text, and a label is a text', () => {
+  const f = readPage('<img src=/a role=presentation><img src=/b role="none"><img src=/c aria-hidden="true"><img src=/d width=1 height="1"><img src=/e width=0 height=0><img src=/f aria-label="A sample"><img src=/g width=1 height=40><img src=/h aria-hidden="false">', O);
+  assert.deepEqual(f.images.map(i => i.alt), ['', '', '', '', '', 'A sample', null, null]);
+});
+test('a closed svg swallows nothing', () => assert.deepEqual(readPage('<svg class="i" /><h1>Head</h1><svg></svg>', O).heads, [[1, 'Head']]));
+test('a page that says it is drawn by the browser is bare', () => assert.equal(readPage(`<p>${words}</p><template data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"></template>`, O).bare, true));
+test('structured data in its old wrappers is read', () => {
+  for (const [a, b] of [['<!--', '-->'], ['//<![CDATA[', '//]]>'], ['/*<![CDATA[*/', '/*]]>*/'], ['<![CDATA[', ']]>'], ['<!--', '//-->']])
+    assert.deepEqual(readPage(`<script type="application/ld+json">\n${a}\n{"a":[[1]]}\n${b}\n</script>`, O).data, { blocks: 1, broken: 0 }, a);
+});
+test('the named marks of Latin-1 are read, once', () => assert.equal(readPage('<title>Caf&eacute; &raquo; &laquo; 2&times;3 &Eacute; &frac12; &amp;eacute; &nosuch;</title>', O).title, 'Café » « 2×3 É ½ &eacute; &nosuch;'));
+test('an empty main heading is none, and a picture\'s text is a heading', () => {
+  const p = `<p>${words}</p>`, f = one([page('/a', { body: `<h1> </h1>${p}` })]); assert.equal(f.kind, 'heading-missing'); assert.match(f.pages[0].proof, /no words/);
+  assert.deepEqual(readPage('<h1><img src=/l.png alt="Brand &amp;amp; Co"></h1>', O).heads, [[1, 'Brand &amp; Co']]);
+  assert.deepEqual(findings([page('/a', { body: `<h1><img src=/l.png alt="Brand"></h1>${p}` })]), []);
+  assert.deepEqual(findings([page('/a', { body: `<h1></h1><h1>Real</h1>${p}` })]), []);
 });
 test('text is decoded once, tags do not appear, and scripts and comments are not the page', () => {
   const f = readPage('<svg><title>Icon</title></svg><!-- <title>Old</title> --><title>A &amp;lt;b&gt; &ndash; &lt;script&gt;x&lt;/script&gt;</title><h1>Big <span>bold</span><br>news</h1>', O);
@@ -89,17 +110,27 @@ test('image-text lists the pictures, at most ten', () => {
   assert.deepEqual(findings([page('/a', { body: `<h1>H</h1><p>${words}</p><img src="/d.png" alt="">` })]), []);
 });
 test('link-gone: where a link to a gone page stands', () => {
-  const body = `<h1>H</h1><p>${words}</p><a href="http://www.one.example/old/?x=1#y">old</a>`;
+  const body = `<h1>H</h1><p>${words}</p><a href="http://www.one.example/old/#y">old</a>`;
   const f = one([page('/a', { body }), page('/b', { body }), gone('/old')]); row(f, 'link-gone', 'todo', 'mistake', 2);
   assert.equal(f.key, `${O}/old`); assert.deepEqual(f.pages.map(p => p.url), [`${O}/a`, `${O}/b`]); assert.match(f.pages[0].proof, /www\.one\.example\/old/);
   assert.equal(one([page('/a', { body }), gone('/old', { code: 410 })]).kind, 'link-gone');
   assert.deepEqual(findings([page('/a', { body }), page('/old'), gone('/old/')]), [], 'the same page answers under another writing');
 });
+test('a link with a "?" is not judged', () => {
+  const body = `<h1>H</h1><p>${words}</p><a href="/?p=5">a</a><a href="/item.php?id=2">b</a><a href="/old?x=1#y">c</a><a href="/">d</a>`;
+  assert.deepEqual(findings([page('/a', { body }), gone('/?p=5'), gone('/item.php?id=1'), gone('/old')]), []);
+  assert.equal(one([page('/a', { body: `<h1>H</h1><p>${words}</p><a href="/old#a?b">o</a>` }), gone('/old')]).kind, 'link-gone');
+});
+test('a dead link on more than ten pages is probably in the template', () => {
+  const body = `<h1>H</h1><p>${words}</p><a href="/old">o</a>`, over = (n) => one([...many(n, { body }), gone('/old')]);
+  assert.doesNotMatch(over(10).todo, /template/); assert.match(over(11).todo, /menu, the footer or the template/);
+});
 test('page-gone', () => { const f = one([gone('/x', { inSitemap: true })]); row(f, 'page-gone', 'todo', 'mistake', 1); assert.equal(f.key, `${O}/x`); assert.deepEqual(findings([gone('/x')]), []); });
 test('hidden', () => {
   const f = one([page('/a', { robots: 'noindex' })]); row(f, 'hidden', 'todo', 'mistake', 1); assert.deepEqual(findings([page('/a', { robots: 'noindex' }, { inSitemap: false })]), []);
-  // a page hidden from search is not also told it misses what only matters in a search
-  assert.deepEqual(kinds([page('/a', { robots: 'noindex', title: null, description: null, canonical: null, og: false, head: '<script type="application/ld+json">{x</script>', body: `<p>${words}</p><img src="/i.png"><a href="/old">o</a>` }), gone('/old')]), ['heading-missing', 'hidden', 'link-gone']);
+  // a page hidden from search is told everything else too, or its other problems would look fixed
+  assert.deepEqual(kinds([page('/a', { robots: 'noindex', title: null, og: false, body: `<h1>H</h1><p>${words}</p><img src="/i.png">` })]), ['hidden', 'image-text', 'share-missing', 'title-missing']);
+  assert.match(one([page('/a', { robots: 'NOINDEX, follow' })]).pages[0].proof, /<meta name="robots" content="NOINDEX, follow">/);
 });
 test('canonical-foreign and canonical-missing', () => {
   for (const canonical of [`${O}/other`, 'https://two.example/a']) row(one([page('/a', { canonical })]), 'canonical-foreign', 'todo', 'mistake', 2);
@@ -120,7 +151,7 @@ test('a silent, new or unread page gives nothing', () => {
 test('a page drawn by the browser is not told what it misses', () => {
   const app = (path, over = {}) => ({ url: O + path, state: 'ok', code: 200, inSitemap: true, facts: readPage(`<title>App</title>${over.head ?? ''}<div id=root></div><script src=a.js></script>`, O + path) });
   assert.deepEqual(findings([app('/a'), app('/b')]), []);
-  assert.deepEqual(kinds([app('/a', { head: '<meta name=robots content=noindex><script type="application/ld+json">{x</script>' })]), ['hidden']);
+  assert.deepEqual(kinds([app('/a', { head: '<meta name=robots content=noindex><script type="application/ld+json">{x</script>' })]), ['data-broken', 'hidden']);
   assert.deepEqual(kinds([app('/a', { head: '<script type="application/ld+json">{x</script>' })]), ['data-broken']);
 });
 
@@ -132,6 +163,13 @@ test('five in a folder are five, six are one, eleven are a To do', () => {
   const eleven = one(many(11)); assert.deepEqual([eleven.form, eleven.pages.length], ['todo', 11]); assert.match(eleven.todo, /template/i);
   assert.equal(one(many(6, { description: null }, '/')).key, 'folder:/');
   assert.equal(findings([...many(3), ...many(3, { description: null }, '/docs/')]).length, 6);
+});
+test('the folder is taken without the "/" at the end', () => {
+  const pages = Array.from({ length: 8 }, (_, i) => page(`/blog/p${i}/`, { description: null }));
+  assert.equal(one(pages).key, 'folder:/blog/'); assert.equal(one(many(6, { description: null }, '/')).key, 'folder:/');
+});
+test('above ten pages the to do still says what to do', () => {
+  assert.match(one(many(11)).todo, /template.*Write a description/); assert.match(one(many(11, { og: false })).todo, /template.*og:title/);
 });
 test('more than ten pages with the same title or description are a To do', () => {
   for (const over of [{ title: 'One title' }, { description: 'One text' }]) { const f = one(many(11, over)); assert.equal(f.form, 'todo'); assert.match(f.todo, /template/i); assert.equal(one(many(10, over)).form, 'words'); }
@@ -157,7 +195,7 @@ test('the words of rules', () => {
 
 test('hostile pages end in well under a second', () => {
   const size = 1_500_000, fill = (s) => s.repeat(Math.ceil(size / s.length));
-  for (const [name, h] of Object.entries({ lt: fill('<'), a: fill('<a href="'), meta: fill('<meta '), h1: fill('<h1>'), comment: fill('<!--'), quotes: `<a href="${fill('"')}`, single: `<a x='${fill(' y=')}`, divs: fill('<div>'), svg: fill('<svg>'), script: fill('<script>'), title: fill('<title>'), unclosed: `<div ${fill('a ')}`, spaces: `<a ${fill(' ')}`, close: fill('</'), bang: fill('<!'), many: fill('<a href=/x>y</a><img src=/i>'), entities: fill('&amp;'), empty: '' })) {
+  for (const [name, h] of Object.entries({ lt: fill('<'), a: fill('<a href="'), meta: fill('<meta '), h1: fill('<h1>'), comment: fill('<!--'), quotes: `<a href="${fill('"')}`, single: `<a x='${fill(' y=')}`, divs: fill('<div>'), svg: fill('<svg>'), script: fill('<script>'), title: fill('<title>'), unclosed: `<div ${fill('a ')}`, spaces: `<a ${fill(' ')}`, close: fill('</'), bang: fill('<!'), closedSvg: fill('<svg/>'), headImg: `<h1>${fill('<img alt=x src=/i>')}`, wrap: `<script type="application/ld+json">${fill('//      ')}</script>`,  many: fill('<a href=/x>y</a><img src=/i>'), entities: fill('&amp;'), empty: '' })) {
     const t = performance.now(); readPage(h, O); const ms = performance.now() - t; assert.ok(ms < 1000, `${name}: ${ms.toFixed(0)} ms`);
     if (process.env.TIMINGS) console.error(name, ms.toFixed(0), 'ms');
   }
@@ -165,6 +203,13 @@ test('hostile pages end in well under a second', () => {
 test('long addresses full of slashes do not slow findings down', () => {
   const links = Array.from({ length: 2000 }, (_, i) => `${O}${'/'.repeat(1900)}${i}`), facts = { ...readPage(html(), `${O}/a`), links };
   const t = performance.now(); findings([{ ...page('/a'), facts }, gone('/old'), ...[0, 1, 2, 3, 4, 5].map(i => page(`/${'s'.repeat(1900)}${i}`, { description: null }))]); assert.ok(performance.now() - t < 2000);
+});
+test('links that differ on every page do not slow findings down', () => {
+  const facts = readPage(html(), `${O}/a`);
+  const pages = Array.from({ length: 5000 }, (_, i) => ({ url: `${O}/p${i}`, state: 'ok', code: 200, inSitemap: true, facts: { ...facts, canonical: `${O}/p${i}`, links: Array.from({ length: 100 }, (_, j) => (j % 2 ? `https://two.example/${i}/${j}` : `${O}/x/${i}/${j}/`)) } }));
+  pages.push(gone('/old'), gone('/x/7/8'));
+  const t = performance.now(), out = findings(pages), ms = performance.now() - t; assert.ok(ms < 2000, `${ms.toFixed(0)} ms`); assert.ok(out.some(f => f.kind === 'link-gone'));
+  if (process.env.TIMINGS) console.error('unique links', ms.toFixed(0), 'ms');
 });
 test('many pages go through findings quickly', () => {
   for (const [n, links] of [[200, 200], [5000, 200]]) {
