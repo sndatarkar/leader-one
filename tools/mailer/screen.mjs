@@ -47,9 +47,13 @@ export function askOf({ comments = [], why } = {}) {
 }
 const locked = m => askOf(m.asked).state === 'writing'; // nobody types in it or approves it meanwhile
 // Somebody typed into the text from before, and another one stands there now. Their words stay in the box until they choose. st.base: the text that they typed into
-export const mustChoose = (m, st) => m.state === 'draft' && !!S.typed[m.ref] && m.version !== undefined && st.base !== undefined && st.base !== m.version;
+// st.sent: what this page sent without hearing back. When one of those, or what stands in the box, is what stands there now, there is nothing to choose
+const plainly = x => ['to', 'subject', 'body'].map(k => (k === 'body' ? String(x[k] ?? '').replace(/\r\n?/g, '\n') : String(x[k] ?? '').replace(/\s+/g, ' ').trim())).join('\n');
+export const mustChoose = (m, st) => m.state === 'draft' && !!S.typed[m.ref] && m.version !== undefined && st.base !== undefined && st.base !== m.version && ![S.typed[m.ref], ...(st.sent ?? [])].some(x => plainly(x) === plainly(m));
+// The text that stands there is known, so what somebody typed was typed into it
+const settled = (m, st) => { if (S.typed[m.ref] && m.version !== undefined && !mustChoose(m, st)) st.base = m.version; };
 function chooser(P, m) {
-  return `<div class="po" id="ml-choose" tabindex="-1" style="margin:12px 0 18px">${P.msg('warn', 'There is a new version of this email', 'The box still has the words that you typed. Choose which text goes on.')}<div class="say"><p${lang(m.subject)}>${P.esc(m.subject)}</p><p${lang(m.body)}>${P.esc(m.body)}</p></div><div class="fl">${P.btn('Use the new version', { a: 'newer' })}${P.btn('Keep my words', { a: 'mine' })}</div></div>`;
+  return `<div class="po" id="ml-choose" tabindex="-1" style="margin:12px 0 18px">${P.msg('warn', 'There is a new version of this email', 'The box still has the words that you typed. Choose which text goes on.')}<div class="say">${(S.typed[m.ref].to ?? m.to) !== m.to ? `<p>To: ${P.esc(m.to)}</p>` : ''}<p${lang(m.subject)}>${P.esc(m.subject)}</p><p${lang(m.body)}>${P.esc(m.body)}</p></div><div class="fl">${P.btn('Use the new version', { a: 'newer' })}${P.btn('Keep my words', { a: 'mine' })}</div></div>`;
 }
 const chips = (P, m) => [m.agent && P.writtenByChip(cap(m.agent)), locked(m) ? P.chip('Being written again', '', 'Time') : m.check !== undefined && P.checkedChip(m.check)].filter(Boolean).join(' ');
 
@@ -267,9 +271,12 @@ export function save(m, api) {
   if (mustChoose(m, st)) return Promise.resolve({ error: 'Choose which text goes on first.' });
   const snap = JSON.stringify(t), body = { ...t };
   return (S.saving[m.ref] = (S.saving[m.ref] ?? Promise.resolve()).then(async () => {
-    const r = await api(refUrl(m.ref, 'save'), { ...body, ...(st.base !== undefined && { version: st.base }) }); // asked now, because the save before this one gave another version
+    const before = st.sent ?? [], said = { ...body, ...(st.base !== undefined && { version: st.base }), ...(before.length && { sent: before }) }; // asked now, because the save before this one gave another version
+    st.sent = [...before, body].slice(-5);
+    const r = await api(refUrl(m.ref, 'save'), said);
     st.unsaved = r.error || '';
     if (!r.error) {
+      st.sent = [];
       Object.assign(m, body, r.version !== undefined && { version: r.version });
       if (r.version !== undefined) st.base = r.version; // whoever typed on meanwhile typed into these words
       m.check = S.typed[m.ref] && JSON.stringify(S.typed[m.ref]) !== snap ? undefined : r.check; // only what the app says about the words that stand there
@@ -282,7 +289,7 @@ if (typeof window !== 'undefined') window.addEventListener('beforeunload', e => 
   const left = Object.keys(S.typed);
   if (Object.values(S.replies).some(r => r.body?.trim()) || Object.keys(S.settings).length) e.preventDefault(); // these are only here until they are sent or saved
   if (!left.length || !S.api) return;
-  for (const ref of left) S.api(refUrl(ref, 'save'), { ...S.typed[ref], version: S.mail[ref]?.base });
+  for (const ref of left) S.api(refUrl(ref, 'save'), { ...S.typed[ref], version: S.mail[ref]?.base, sent: S.mail[ref]?.sent });
   e.preventDefault();
 });
 
@@ -328,6 +335,7 @@ function email(el, m, ctx, o) {
     clearTimeout(S.timers[ref]);
     Object.assign(m, { check: undefined }, fresh); // an answer leaves out what isn't known
     st.unsaved = ''; st.warnings = undefined; st.ack = false;
+    settled(m, st);
     const at = document.activeElement?.id, inside = el.contains(document.activeElement), choose = mustChoose(m, st);
     if (choose) P.toast('There is a new version. Your words are still in the box'); else if (words) P.toast(words);
     draw(); preview();
@@ -432,8 +440,8 @@ function email(el, m, ctx, o) {
     if (!t) return;
     const { a, v } = t.dataset;
     if (a === 'preview') return preview();
-    if (a === 'newer') { delete S.typed[ref]; st.base = undefined; draw(); preview(); return focus('#ml-body'); }
-    if (a === 'mine') { st.base = m.version; draw(); preview(); focus('#ml-body'); return keep(); }
+    if (a === 'newer') { delete S.typed[ref]; st.base = undefined; st.sent = []; draw(); preview(); return focus('#ml-body'); }
+    if (a === 'mine') { st.base = m.version; st.sent = []; draw(); preview(); focus('#ml-body'); return keep(); }
     if (a === 'alt') return use({ subject: m.claude.alternate });
     if (a === 'version') { const { subject, body } = m.claude.versions[v]; return use({ subject, body }); }
     if (a === 'copy') {
@@ -441,7 +449,7 @@ function email(el, m, ctx, o) {
       catch { P.toast('Not copied. Select the notes and copy them.'); }
       return;
     }
-    if (a === 'approve') { const words = fields(m), ack = st.warnings && st.ack; return change('approve', () => ({ ...words, ...(m.version !== undefined && { version: S.typed[ref] ? st.base : m.version }), ...(ack && { warningsAck: true }) })); }
+    if (a === 'approve') { const words = fields(m), ack = st.warnings && st.ack; return change('approve', () => ({ ...words, ...(m.version !== undefined && { version: S.typed[ref] ? st.base : m.version }), ...(st.sent?.length && { sent: st.sent }), ...(ack && { warningsAck: true }) })); }
     if (a === 'back') return change('back', {});
     if (a === 'close') return change('skip', { reason: 'did not go' });
     if (a === 'settle') return change('settle', { sent: v === 'yes' });
@@ -455,6 +463,7 @@ function email(el, m, ctx, o) {
       onYes: async () => (await change('never', {})).error,
     });
   };
+  settled(m, st);
   draw(); watch();
   if (S.typed[ref] && m.state === 'draft' && !mustChoose(m, st)) S.timers[ref] = setTimeout(keep, 1000);
   return preview();
