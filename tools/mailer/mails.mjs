@@ -42,7 +42,7 @@ function undoing(b, user, said, rows, work, back = () => null) {
 const open = (m) => ['draft', 'manual'].includes(m?.status), ofAgent = (m) => m.kind === 'first' || m.kind.startsWith('followup'); // the emails an agent writes, and may write again
 // A person has this email in front of them. r: what read() gave
 export function wasOpened(b, r, user) { const m = r.kind === 'email' && r.ref[0] === 'm' && message(b, r.ref.slice(1)); if (open(m) && ofAgent(m)) b.agents.opened(decisionOf(b, m), user); return r; }
-// What a person decided about a draft, inside undoable(). It also closes what was asked about it. One that came back after its approval was decided then, and only the first time counts
+// What a person decided about a draft, inside undoable(). It also closes what was asked about it. One that came back by itself after its approval, such as an email that may not have left, was decided then, and only that counts. back() opens it again
 function decide(b, m, d, user) {
   if (!ofAgent(m)) return { ok: true }; b.db.prepare('UPDATE messages SET back_why=NULL WHERE id=?').run(m.id); // it never goes back to the agent after that, also not after Undo
   const x = decisionOf(b, m), r = b.agents.decided({ ...x, ...d }, user); if (r.error !== 'This draft was decided already.') return r;
@@ -206,7 +206,7 @@ function approving(b, ref, x, user) {
 export function back(b, ref, user) {
   const [list, id] = parts(ref), m = list === 'm' && message(b, id), OK = { ok: true, said: 'Back in your drafts' };
   if (m) {
-    if (m.status === 'approved') { const r = undoApprove(b, id, user); return r.error ? r : OK; }
+    if (m.status === 'approved') return b.together(() => { const r = undoApprove(b, id, user); if (r.error) return r; b.agents.reopen({ tool: TOOL, draft: ref }); return OK; }); // the next decision counts
     if (!['failed', 'cancelled'].includes(m.status)) return { error: 'Too late to undo. This email has already left the queue.' };
     if (m.kind !== 'reply' && b.db.prepare(`SELECT 1 FROM messages WHERE lead_key=? AND kind=? AND id>? AND status NOT IN ('failed','cancelled')`).get(m.lead_key, m.kind, m.id)) return { error: 'There is a newer email to them already.' };
     b.together(() => {

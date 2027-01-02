@@ -251,21 +251,19 @@ export async function openPerson(el, id, ctx, o = {}) {
   };
   const comments = '/api/base/agents/comments';
   const draw = () => {
-    const asking = el.querySelector('#askc-t')?.value; // what somebody is asking for stays, whatever is drawn again around it
     el.innerHTML = personHtml(P, d, st, { first: o.first, now: Date.now(), name: ctx.name, templates, tpl: S.tpl[d.id], found: S.found[d.id], copied: S.copied[d.id], folds: S.folds });
     preview();
-    bindAsk(asking);
+    bindAsk();
   };
-  const bindAsk = asking => {
+  const bindAsk = () => {
     const m = open(), id = m?.asked?.comments[0]?.id;
     if (!m?.asked) return;
-    P.askOn(el, {
+    P.askOn(el, { key: `prospector e${m.id}`, // what somebody is asking for stays, whatever is drawn again around it
       send: async text => (await kept() ? ctx.act(comments, { tool: 'prospector', ref: `e${m.id}`, text }) : { error: 'Your words are not saved yet.' }), // it starts from the words that stand there
       back: () => ctx.act(`${comments}/${id}/back`),
       stop: () => ctx.act(`${comments}/${id}/back`), // what the run saves after this is refused
       earlier: async () => { if (await kept()) { const r = await ctx.act(`${comments}/${id}/earlier`); if (r?.error) P.toast(r.error); } },
     });
-    if (asking && !locked(m)) { el.querySelector('[data-ask="open"]')?.click(); const box = el.querySelector('#askc-t'); if (box) box.value = asking; }
   };
 
   // one thing at a time, with the buttons off while it runs
@@ -298,8 +296,8 @@ export async function openPerson(el, id, ctx, o = {}) {
   };
   // Another first name can change whether the agent may have this email. Only that part is drawn again
   const askedAnew = async () => { const m = open(), r = m?.asked && await ctx.api(`${API}people/${d.id}`), now = r?.emails?.find(e => e.id === m.id)?.asked; await letGo(); if (!now || gone() || turn !== el.turn || open() !== m) return;
-    const part = el.querySelector('[data-asked]'), inside = part?.contains(document.activeElement), asking = part?.querySelector('#askc-t')?.value; if (!part || (now.no === m.asked.no && part.querySelector('form'))) return;
-    m.asked = now; part.innerHTML = askPart(P, m, d.contact); bindAsk(asking); if (inside) (part.querySelector('textarea, button') ?? el.querySelector('h2'))?.focus({ preventScroll: true });
+    const part = el.querySelector('[data-asked]'), inside = part?.contains(document.activeElement); if (!part || (now.no === m.asked.no && part.querySelector('form'))) return;
+    m.asked = now; part.innerHTML = askPart(P, m, d.contact); bindAsk(); if (inside) (part.querySelector('textarea, button') ?? el.querySelector('h2'))?.focus({ preventScroll: true });
   };
   // While a comment waits or is worked on, the page looks by itself what became of it. It asks for the comment and not for the person, because opening an email is counted
   const turn = el.turn = (el.turn ?? 0) + 1;

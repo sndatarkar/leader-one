@@ -4,7 +4,7 @@ import { ask } from '../together.mjs';
 import { noteRow } from '../undo.mjs';
 import { about, noPerson } from './about.mjs';
 
-const QUICK = 5, FEW = 0.1, WHY = ['draft', 'customer']; // QUICK: seconds. Approved faster than that wasn't read. FEW: 1 word in 10
+export const QUICK = 5, FEW = 0.1; const WHY = ['draft', 'customer']; // QUICK: seconds. Approved faster than that wasn't read. FEW: 1 word in 10
 const listOf = (s) => String(s ?? '').normalize('NFC').split(/\s+/).filter(Boolean);
 // The share of its words that a person changed, 0 to 1. A word that was added, taken out or replaced counts once. Capitals and commas count too
 export function shareChanged(before, after) {
@@ -39,6 +39,11 @@ export function decided(b, { result, before, after, reason = null, ...d }, user)
     ask(b, 'UPDATE agent_decisions SET result=?, reason=?, share=?, seconds=?, commented=?, test=MAX(test,?), decided_at=?, decided_by=? WHERE id=?').run(is, result === 'skipped' ? reason : null, share, seconds, commented, d.test ? 1 : 0, now, user.id, r.id);
     if (!was) noteRow(b, 'agent_decisions', r.id, null); return { ok: true, result: is, share, seconds };
   });
+}
+// A person approved it and took it back before it left, so it waits again and the next decision counts. Inside undo.around its Undo brings the old one back
+export function reopen(b, { tool, draft }) {
+  const r = rowOf(b, { tool, draft }); if (!r?.result) return; noteRow(b, 'agent_decisions', r.id);
+  ask(b, 'UPDATE agent_decisions SET result=NULL, reason=NULL, share=NULL, seconds=NULL, commented=0, decided_at=NULL, decided_by=NULL WHERE id=?').run(r.id);
 }
 // The last n that count, newest first: [{ draft, result, reason, share, seconds, commented, good, at, by, runId }]. good: approved with at most 1 word in 10 changed, and never sent back.
 // Not counted: tests, skipped because of the customer, and approved without reading. One that was sent back always counts, however it ended

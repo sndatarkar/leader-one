@@ -15,6 +15,64 @@ export const S = { jobs: {}, pics: {}, typed: {} };
 export const WAIT = { slow: 400, every: 3000 };
 const busy = new Set(); // one change for one sample at a time, also through a redraw
 
+// ---------- Ask for changes. The same lines stand in Maker, Quoter, Reporter and Caller, because a screen may load only its own files and gets the parts from the frame ----------
+const COMMENTS = '/api/base/agents/comments';
+// asked: { comments: newest first, why, no }. What askHtml draws
+export function askOf({ comments = [], why } = {}) {
+  const c = comments[0], comment = c?.text ?? '';
+  if (c?.state === 'waits') return { state: 'waiting', comment, why };
+  if (c?.state === 'working') return { state: 'writing', comment };
+  if (c?.state === 'written' && !c.putBack) return { state: 'again', comment, earlier: c.before };
+  return {};
+}
+export const writing = asked => askOf(asked).state === 'writing'; // nobody types in it or approves it meanwhile
+const askPart = (P, asked) => (!asked ? '' : asked.no && !['waiting', 'writing'].includes(askOf(asked).state) ? `<p class="s">${P.esc(asked.no)}</p>` : P.askHtml(askOf(asked)));
+const chipsOf = (P, name, x) => [x.agent && P.writtenByChip(name), writing(x.asked) ? P.chip('Being written again', '', 'Time') : x.check !== undefined && P.checkedChip(x.check)].filter(Boolean).join(' ');
+// d(): { ref, asked } of what the agent can write again, or null. save(): what was typed goes first, so the agent starts from it. Resolves to the mistake, or ''.
+// renew(said): other words may stand there now. redraw(): only the comment is different
+function asking(el, ctx, tool, { d, save = async () => '', renew, redraw }) {
+  const P = ctx.parts, mine = el.asking = {}, act = what => ctx.act(`${COMMENTS}/${d().asked.comments[0]?.id}/${what}`);
+  const on = () => {
+    if (!d()?.asked) return;
+    P.askOn(el, { key: `${tool} ${d().ref}`,
+      send: async text => { const error = await save(); return error ? { error } : ctx.act(COMMENTS, { tool, ref: d().ref, text }); },
+      back: () => act('back'),
+      stop: () => act('back'), // what the run saves after this is refused
+      earlier: async () => { const error = await save(); return error ? P.toast(error) : act('earlier'); },
+    });
+    // the last buttons stay in view and would lie over the new box
+    el.querySelector('.askc')?.addEventListener?.('click', e => { if (e.target.closest('[data-ask="open"]')) el.querySelector('.askc form')?.scrollIntoView({ block: 'center' }); });
+  };
+  // A drawing takes the box away, so what somebody is asking for goes into the new one
+  const hold = () => {
+    const text = el.querySelector('#askc-t')?.value;
+    return () => {
+      on();
+      if (!text || writing(d()?.asked)) return;
+      el.querySelector('[data-ask="open"]')?.click();
+      const box = el.querySelector('#askc-t');
+      if (box) box.value = text;
+    };
+  };
+  // While a comment waits or is worked on, the page looks by itself what became of it. It asks for the comment and not for the whole job, because opening that is counted
+  const watch = () => {
+    if (!['waiting', 'writing'].includes(askOf(d()?.asked ?? undefined).state)) return;
+    setTimeout(async () => {
+      const here = () => el.isConnected && el.asking === mine && d()?.asked;
+      if (!here()) return;
+      const x = d(), r = await ctx.api(`${COMMENTS}?tool=${tool}&ref=${encodeURIComponent(x.ref)}`);
+      if (!here()) return;
+      const was = askOf(x.asked);
+      if (!r.error) { r.no = x.asked.no; if (r.why !== null && r.no) r.why = r.no; }
+      const now = r.error ? was : askOf(r);
+      if (now.state === 'again' || (was.state === 'writing' && now.state !== 'writing' && now.state !== 'waiting')) await renew(now.state === 'again');
+      else if (now.state !== was.state || now.comment !== was.comment || now.why !== was.why) { x.asked = r; redraw(); }
+      watch();
+    }, 3000);
+  };
+  return { hold, watch };
+}
+
 // ---------- what is shown and sent (pure) ----------
 const lookName = id => LOOKS.find(l => l.id === id)?.name ?? id;
 const attr = l => (l === 'mr' || l === 'hi' ? ` lang="${l}"` : '');
@@ -72,6 +130,9 @@ function whenForm(P, st, now) {
   return `<h3>Move to when?</h3><form novalidate class="f" data-f="later"><div class="fr">${P.field({ id: 'wd', label: 'Day', type: 'date', value: st.date ?? first, more: `min="${first}"` })}${P.field({ id: 'wt', label: 'Time, if it matters', type: 'time', value: st.time })}</div><div class="fl">${P.btn('Save', { kind: 'go' })}${P.btn('Go back', { a: 'back' })}</div></form>`;
 }
 
+// Somebody typed into the words from before, and other ones stand there now. Theirs stay in the boxes until they choose
+export const mustChoose = (j, st) => st.panel === 'edit' && Object.keys(st.typed ?? {}).length > 0 && st.base !== undefined && j.version !== undefined && st.base !== j.version;
+const chooser = (P, j) => { const now = current(j); return `<div class="po" id="mk-choose" tabindex="-1">${P.msg('warn', 'There is a new version of these words', 'The boxes still have what you typed. Choose which words go on.')}<div class="say">${['heading', 'line', 'services', 'subject', 'body'].filter(k => now[k]).map(k => `<p style="white-space:pre-line"${attr(j.words?.lang)}>${P.esc(now[k])}</p>`).join('')}</div><div class="fl">${P.btn('Use the new version', { a: 'newer' })}${P.btn('Keep my words', { a: 'mine' })}</div></div>`; };
 function changeForm(P, j, st) {
   const v = { ...current(j), ...st.typed }, w = j.words ?? {}, bad = st.bad ?? {};
   const source = k => (k === 'services' ? [...new Set((w.services ?? []).map(s => s.source))].join('; ') : w[k]?.source);
@@ -81,21 +142,22 @@ function changeForm(P, j, st) {
       more: `${area ? `rows="${k === 'body' ? 8 : SERVICES}"` : ''}${langOfText(v[k]) || attr(w.lang)}${bad[k] ? ' aria-invalid="true"' : ''}` });
     return bad[k] ? html.replace(`id="mk-${k}-e" role="alert" hidden>`, `id="mk-${k}-e" role="alert">${P.icon('Warning')}${P.esc(bad[k])}`) : html;
   };
-  return `<h3>Change the sample</h3><form novalidate class="po" data-f="change">${KEYS.map(box).join('')}<div class="fl">${P.btn('Save', { kind: 'go' })}${P.btn('Go back', { a: 'back' })}</div></form>`;
+  return `<h3>Change the sample</h3>${mustChoose(j, st) ? chooser(P, j) : ''}<form novalidate class="po" data-f="change">${KEYS.map(box).join('')}<div class="fl">${P.btn('Save', { kind: 'go' })}${P.btn('Go back', { a: 'back' })}</div></form>`;
 }
 
 export function workHtml(j, st, pics, env) {
-  const P = env.parts, { esc, btn } = P, c = j.customer, draft = j.state === 'draft', edit = st.panel === 'edit';
+  const P = env.parts, { esc, btn } = P, c = j.customer, draft = j.state === 'draft', lock = draft && writing(j.asked), edit = st.panel === 'edit' && !lock, chips = draft ? chipsOf(P, 'Maker', j) : '';
   const at = [c.kind, c.area].filter(Boolean).join(' in '), lang = attr(j.words?.lang);
-  const need = pics.state === 'ok' && !st.saving ? '' : ' disabled';
+  const need = pics.state === 'ok' && !st.saving && !lock ? '' : ' disabled';
   const pictured = (text, a, kind = '') => btn(text, { a, kind, more: `data-need${need}` });
   let h = `<h2 tabindex="-1">Sample for ${esc(c.name)}</h2><p>${at ? `${esc(at)}. ` : ''}<a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a></p>`;
   h += [j.step?.line, j.step?.note].filter(Boolean).map(x => `<p class="s">${esc(x)}</p>`).join('');
+  if (chips) h += `<p class="fl" style="margin:12px 0">${chips}</p>`;
   if (j.test) h += P.msg('info', 'Test mode: this goes to the owner, not to the customer.', '');
   if (draft && j.error) h += P.msg('late', `It did not go: ${j.error}`, '');
   if (draft) {
     const chosen = st.look ?? j.look;
-    h += `<fieldset style="border:0;padding:0;min-width:0;margin-top:18px"><legend class="lab">Look</legend><div class="fl" style="gap:4px 18px">${LOOKS.map(l => `<label class="ck"><input type="radio" name="mk-look" id="mk-look-${l.id}" value="${l.id}"${l.id === chosen ? ' checked' : ''}><span>${esc(l.name)}</span></label>`).join('')}</div></fieldset>`;
+    h += `<fieldset style="border:0;padding:0;min-width:0;margin-top:18px"><legend class="lab">Look</legend><div class="fl" style="gap:4px 18px">${LOOKS.map(l => `<label class="ck"><input type="radio" name="mk-look" id="mk-look-${l.id}" value="${l.id}"${l.id === chosen ? ' checked' : ''}${lock ? ' disabled' : ''}><span>${esc(l.name)}</span></label>`).join('')}</div></fieldset>`;
   }
   h += `<div id="mk-pics" style="margin-top:14px">${picsHtml(P, j, pics)}</div>`;
   if (draft && !edit && j.by === 'claude') { // so a person sees at once what each line rests on
@@ -112,10 +174,11 @@ export function workHtml(j, st, pics, env) {
       : contactOf(j, st) ? `<p class="s">To ${esc(contactOf(j, st).value)}</p>` : '';
   }
   h += `<div class="paper"${lang}>${j.byHand ? '' : `<b class="big">${esc(j.subject)}</b>`}<p>${esc(j.body)}</p></div>`;
+  if (draft) h += askPart(P, j.asked);
   h += error;
 
   if (draft) {
-    h += `<div class="acts stay">${pictured(j.byHand ? 'Approve and save pictures' : 'Approve', 'approve', 'go')}${btn('Change', { a: 'change' })}${btn('Skip', { a: 'skip' })}${btn('Move to later', { a: 'later' })}</div>`;
+    h += `<div class="acts stay">${pictured(j.byHand ? 'Approve and save pictures' : 'Approve', 'approve', 'go')}${btn('Change', { a: 'change', more: lock ? 'disabled' : '' })}${btn('Skip', { a: 'skip' })}${btn('Move to later', { a: 'later' })}</div>`;
     h += st.panel === 'later' ? whenForm(P, st, env.now)
       : `<p class="s">${j.byHand ? `${j.why ? esc(j.why) + ' ' : ''}Nothing is put online.` : `Goes to ${esc(contactOf(j, st)?.value)} as two pictures. Nothing is put online.`}</p>`;
   } else if (j.state === 'approved') {
@@ -188,8 +251,9 @@ export async function work(el, job, ctx) {
   const focus = sel => el.querySelector(sel)?.focus();
   const draw = () => {
     const a = typeof document === 'undefined' ? null : document.activeElement, mine = a && el.contains?.(a);
-    const key = !mine ? '' : a.id ? '#' + a.id : a.dataset?.a ? `[data-a="${a.dataset.a}"]` : '';
+    const key = !mine ? '' : a.id ? '#' + a.id : a.dataset?.a ? `[data-a="${a.dataset.a}"]` : a.closest?.('.askc') ? '.askc button, .askc summary' : '', again = ask.hold();
     el.innerHTML = workHtml(j, st, pics, { parts: P, now: Date.now() });
+    again();
     if (key) focus(key);
   };
   // only the pictures and the buttons that need them change, so the cursor and an open picture stay
@@ -197,7 +261,7 @@ export async function work(el, job, ctx) {
     const box = el.querySelector('#mk-pics');
     if (!box) return draw();
     box.innerHTML = picsHtml(P, j, pics);
-    el.querySelectorAll('[data-need]').forEach(b => { b.disabled = pics.state !== 'ok' || !!st.saving; });
+    el.querySelectorAll('[data-need]').forEach(b => { b.disabled = pics.state !== 'ok' || !!st.saving || writing(j.asked); });
   };
 
   async function load(again = false, mixed = false) {
@@ -231,10 +295,24 @@ export async function work(el, job, ctx) {
   // saves a change and shows the sample as the app gives it back
   async function save(body) {
     const r = await ctx.api(url, body);
-    if (!r.error || r.id) { j = r; return ''; }
+    if (!r.error || r.id) { if (st.base === j.version) st.base = r.version; j = r; return ''; } // their own save is no other version
+    if (r.newer) { await renew(); return r.error; }
     if (r.box) st.bad = { [r.box]: r.error }; // said beside that box
     return r.error;
   }
+  // Other words stand there now. What somebody typed stays in the boxes, and they choose
+  async function renew(again) {
+    const now = await ctx.api(`${API}jobs/${encodeURIComponent(n)}`);
+    if (!el.isConnected) return;
+    if (now.error && !now.id) return ctx.refresh();
+    j = now; st.error = '';
+    const choose = mustChoose(j, st);
+    if (choose || again) P.toast(choose ? 'There is a new version. Your words are still in the boxes' : 'The words were written again');
+    draw();
+    if (choose) focus('#mk-choose');
+    load();
+  }
+  const ask = asking(el, ctx, 'maker', { d: () => (j.asked ? Object.assign(j, { ref: `s${j.id}` }) : null), renew, redraw: () => draw() });
   async function change(body) {
     if (busy.has(job.id)) return;
     busy.add(job.id);
@@ -242,6 +320,7 @@ export async function work(el, job, ctx) {
     el.querySelectorAll?.('button').forEach(b => { if (b.type === 'submit') b.disabled = true; });
     const error = await save(body).finally(() => { busy.delete(job.id); st.saving = false; });
     if (!el.isConnected) return;
+    if (error && mustChoose(j, st)) return focus('#mk-choose');
     if (error) {
       const box = Object.keys(st.bad ?? {})[0];
       st.error = box ? '' : error; draw(); focus(box ? '#mk-' + box : '.err[tabindex]');
@@ -297,7 +376,9 @@ export async function work(el, job, ctx) {
       return d.showModal();
     }
     if (a === 'closebig') return el.querySelector('#mk-big').close();
-    if (a === 'change') return open('edit', '#mk-heading');
+    if (a === 'change') { st.base = j.version; return open('edit', '#mk-heading'); }
+    if (a === 'newer') { st.typed = {}; st.bad = {}; st.base = j.version; draw(); return focus('#mk-heading'); }
+    if (a === 'mine') { st.base = j.version; draw(); return focus('#mk-heading'); }
     if (a === 'later') return open('later', '#wd');
     if (a === 'back') { const was = st.panel; st.typed = {}; st.bad = {}; return open('', `[data-a="${was === 'later' ? 'later' : 'change'}"]`); }
     if (a === 'approve') {
@@ -341,9 +422,10 @@ export async function work(el, job, ctx) {
     if (wrong) { draw(); return focus('#mk-' + wrong); }
     const body = changes(j, st.typed ?? {});
     if (!Object.keys(body).length) { st.typed = {}; return open('', '[data-a="change"]'); }
-    return change(body);
+    if (mustChoose(j, st)) return focus('#mk-choose');
+    return change(j.version === undefined ? body : { ...body, version: st.base ?? j.version });
   };
-  draw();
+  draw(); ask.watch();
   load(); // not awaited: an action ends when the next job shows, not when its pictures are made
 }
 

@@ -1,4 +1,5 @@
 // Maker: a sample website for a customer, as two pictures. What the parts of a tool are: ARCHITECTURE.md, "A tool describes itself".
+import { makerAgent } from './agent.mjs';
 import { makerTools } from './claude.mjs';
 import { changes, restored, saveSettings, showSettings } from './db.mjs';
 import { approve, closeSent, exportPage, job, jobs, list, picture, save, sentByHand, settle, skip, tidyUp } from './samples.mjs';
@@ -24,6 +25,7 @@ export default {
       ],
       jobs: [{ name: 'close steps whose sample has left', every: 60_000, run: () => closeSent(b) }, { name: 'delete old pictures', every: 86_400_000, run: () => tidyUp(b) }],
       claude: makerTools(b),
+      agent: makerAgent(b),
     };
   },
 };

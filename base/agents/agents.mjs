@@ -254,7 +254,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   // Each agent and the last runs. waiting: the things it named when it was last asked
   function list(user) {
     if (!isOwner(user)) return OWNER; const tools = shownTo(user);
-    return { agents: tools.map(t => { const row = rowOf(t); return { tool: t.id, name: t.name, job: t.agent.job, ...(!t.agent.kinds.length && { code: true }), ...stateOf(tools, t, row), waiting: t.agent.kinds.reduce((sum, k) => sum + (seen.get(`${t.id} ${k.id}`)?.times.size ?? 0), 0), runs: countOf(t, {}).agent, most: row.runs_a_day, model: row.model, rules: row.rules,
+    return { agents: tools.map(t => { const row = rowOf(t); return { tool: t.id, name: t.name, job: t.agent.job, ...(!t.agent.kinds.length && { code: true }), ...stateOf(tools, t, row), waiting: t.agent.kinds.reduce((sum, k) => sum + (seen.get(`${t.id} ${k.id}`)?.times.size ?? 0), 0), runs: countOf(t, {}).agent, most: row.runs_a_day, model: row.model, rules: row.rules, ...(t.id === CHECKER && { found: b.agents.checked(user) }),
       ...(drafting(t).length && { drafts: draftsToday(b, t.id, drafting(t)), draftsMost: row.drafts_a_day }), ...(row.hours_json && { hours: JSON.parse(row.hours_json) }) }; }),
       runs: rows(`${RUNS} WHERE ${NOT_CLOSED} ORDER BY r.id DESC LIMIT 20`, JSON.stringify(closedTo(b.db, user))).map(r => lineOf(tools, r)) };
   }

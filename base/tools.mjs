@@ -20,7 +20,7 @@ import { TOOLS as OLD } from './old-tools.mjs';
 import { baseRoutes } from './routes.mjs';
 import { tidy as tidyText } from './text.mjs';
 import { sortJobs } from './today.mjs';
-import { workLine } from './ui/agents.mjs';
+import { askJob, workLine } from './ui/agents.mjs';
 
 export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools');
 const ORDER = ['manager', 'leader', 'prospector', 'poster', 'listener', 'mailer', 'caller', 'maker', 'quoter', 'reporter', 'reminder']; // in the menu
@@ -76,7 +76,7 @@ function checkAgent(a, names, id) {
   const extra = Object.keys(a).find(k => !AGENT.includes(k)); if (extra) return `"${extra}" is not part of an agent`;
   if (a.runs !== undefined && !(Number.isInteger(a.runs) && a.runs >= 1 && a.runs <= 30)) return 'runs of its agent must be a whole number from 1 to 30';
   if (!Array.isArray(a.kinds)) return 'the kinds of work of its agent must be a list, empty for one that is only code';
-  for (const [k, parts] of [['drafts', ['unchecked', 'read', 'wrong']], ['rewrite', ['read', 'save']]]) if (a[k] !== undefined && !(object(a[k]) && Object.keys(a[k]).every(x => parts.includes(x) || (k === 'rewrite' && x === 'asks' && typeof a[k].asks === 'boolean')) && parts.every(x => fn(a[k][x])))) return `${k} of its agent needs the functions ${parts.join(', ')}, and nothing else`;
+  for (const [k, parts] of [['drafts', ['unchecked', 'read', 'wrong']], ['rewrite', ['read', 'save']]]) if (a[k] !== undefined && !(object(a[k]) && Object.keys(a[k]).every(x => parts.includes(x) || (k === 'rewrite' && (x === 'asks' ? typeof a[k].asks === 'boolean' : ['may', 'hear'].includes(x) && fn(a[k][x])))) && parts.every(x => fn(a[k][x])))) return `${k} of its agent needs the functions ${parts.join(', ')}, and nothing else`;
   if (a.doing !== undefined && a.kinds.length) return 'doing of its agent is only for one that is only code'; for (const k of ['results', 'rehearse', 'doing']) if (a[k] !== undefined && !fn(a[k])) return `${k} of its agent must be a function`;
   if (a.earn !== undefined && !(words(a.earn) && a.earn.every(x => a.kinds.some(k => k?.id === x)))) return 'earn of its agent must be a list of ids of its kinds of work'; const actions = (o) => object(o) && Object.values(o).every(fn);
   for (const k of a.kinds) {
@@ -189,8 +189,12 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
       const t = all.find(x => x.id === s.tool); if (t && (able.has(t.id) || parts(t) || !mayOpen(db, user, t.tool ?? { id: t.id, access: 'owner' }))) continue; 
       jobs.push({ id: `step-${s.id}`, tool: s.tool, type: s.type, customerId: s.customerId, brandId: s.brandId, title: s.name ?? s.line ?? '', line: s.line ?? '', note: s.note, dueAt: s.dueAt, when: s.when, reminder: true });
     }
+    try { jobs.push(...questionsFor(user).map(askJob)); } catch (e) { log('Questions of agents, today:', e); }
     return sortJobs(jobs, now());
   }
+  const nameOf = (id) => (id === CHECKER ? 'Checker' : all.find(t => t.id === id)?.name ?? id), opens = (user, id) => { const t = [...all, ...agentsNow()].find(x => x.id === id); return !!t && mayOpen(db, user, t.tool ?? { id, access: t.access ?? 'owner' }); };
+  // What agents ask this person: about a tool that they may open, and a customer that they may see. Leader's key stays here
+  const questionsFor = (user) => base.agents.questions(user).flatMap(({ leadKey, ...q }) => { const c = q.customerId ? base.customers.get(q.customerId, user) : null; return opens(user, q.tool) && (q.customerId == null || c) ? [{ ...q, toolName: nameOf(q.tool), name: c?.name ?? null, customerId: c?.id ?? null }] : []; });
 
   // One line at the top of a tool's own list, such as "12 of 30 calls today"
   function notes(user) {
@@ -331,7 +335,7 @@ export function makeTools({ O, found, now = Date.now, outside, log = console.err
     if (!on) agents.toolOff(id, user); // off means off: what its agent is doing ends too
     parts(t); return { ok: true };
   }
-  own.parts = { routes: baseRoutes(base, { menu, able, today, notes, running: runningNow, switchTool, agents, about, agentOf, opens: (user, id) => { const t = [...all, ...agentsNow()].find(x => x.id === id); return !!t && mayOpen(db, user, t.tool ?? { id, access: t.access ?? 'owner' }); }, nameOf: (id) => (id === CHECKER ? 'Checker' : all.find(t => t.id === id)?.name ?? id) }) };
+  own.parts = { routes: baseRoutes(base, { menu, able, today, notes, running: runningNow, switchTool, agents, about, agentOf, questions: questionsFor, opens, nameOf }) };
 
   return { base, answer, runJobs, claude, agents, today, menu, screen, switchTool,
     list: () => all.map(t => ({ id: t.id, name: t.name, on: isOn(t.id), why: t.why || null })) };

@@ -17,6 +17,64 @@ const sending = new Set(); // one result for one job at a time, also through a r
 const india = t => new Date(t + IST).toISOString().slice(0, 10);
 const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 
+// ---------- Ask for changes. The same lines stand in Maker, Quoter, Reporter and Caller, because a screen may load only its own files and gets the parts from the frame ----------
+const COMMENTS = '/api/base/agents/comments';
+// asked: { comments: newest first, why, no }. What askHtml draws
+export function askOf({ comments = [], why } = {}) {
+  const c = comments[0], comment = c?.text ?? '';
+  if (c?.state === 'waits') return { state: 'waiting', comment, why };
+  if (c?.state === 'working') return { state: 'writing', comment };
+  if (c?.state === 'written' && !c.putBack) return { state: 'again', comment, earlier: c.before };
+  return {};
+}
+export const writing = asked => askOf(asked).state === 'writing'; // nobody types in it or approves it meanwhile
+const askPart = (P, asked) => (!asked ? '' : asked.no && !['waiting', 'writing'].includes(askOf(asked).state) ? `<p class="s">${P.esc(asked.no)}</p>` : P.askHtml(askOf(asked)));
+const chipsOf = (P, name, x) => [x.agent && P.writtenByChip(name), writing(x.asked) ? P.chip('Being written again', '', 'Time') : x.check !== undefined && P.checkedChip(x.check)].filter(Boolean).join(' ');
+// d(): { ref, asked } of what the agent can write again, or null. save(): what was typed goes first, so the agent starts from it. Resolves to the mistake, or ''.
+// renew(said): other words may stand there now. redraw(): only the comment is different
+function asking(el, ctx, tool, { d, save = async () => '', renew, redraw }) {
+  const P = ctx.parts, mine = el.asking = {}, act = what => ctx.act(`${COMMENTS}/${d().asked.comments[0]?.id}/${what}`);
+  const on = () => {
+    if (!d()?.asked) return;
+    P.askOn(el, { key: `${tool} ${d().ref}`,
+      send: async text => { const error = await save(); return error ? { error } : ctx.act(COMMENTS, { tool, ref: d().ref, text }); },
+      back: () => act('back'),
+      stop: () => act('back'), // what the run saves after this is refused
+      earlier: async () => { const error = await save(); return error ? P.toast(error) : act('earlier'); },
+    });
+    // the last buttons stay in view and would lie over the new box
+    el.querySelector('.askc')?.addEventListener?.('click', e => { if (e.target.closest('[data-ask="open"]')) el.querySelector('.askc form')?.scrollIntoView({ block: 'center' }); });
+  };
+  // A drawing takes the box away, so what somebody is asking for goes into the new one
+  const hold = () => {
+    const text = el.querySelector('#askc-t')?.value;
+    return () => {
+      on();
+      if (!text || writing(d()?.asked)) return;
+      el.querySelector('[data-ask="open"]')?.click();
+      const box = el.querySelector('#askc-t');
+      if (box) box.value = text;
+    };
+  };
+  // While a comment waits or is worked on, the page looks by itself what became of it. It asks for the comment and not for the whole job, because opening that is counted
+  const watch = () => {
+    if (!['waiting', 'writing'].includes(askOf(d()?.asked ?? undefined).state)) return;
+    setTimeout(async () => {
+      const here = () => el.isConnected && el.asking === mine && d()?.asked;
+      if (!here()) return;
+      const x = d(), r = await ctx.api(`${COMMENTS}?tool=${tool}&ref=${encodeURIComponent(x.ref)}`);
+      if (!here()) return;
+      const was = askOf(x.asked);
+      if (!r.error) { r.no = x.asked.no; if (r.why !== null && r.no) r.why = r.no; }
+      const now = r.error ? was : askOf(r);
+      if (now.state === 'again' || (was.state === 'writing' && now.state !== 'writing' && now.state !== 'waiting')) await renew(now.state === 'again');
+      else if (now.state !== was.state || now.comment !== was.comment || now.why !== was.why) { x.asked = r; redraw(); }
+      watch();
+    }, 3000);
+  };
+  return { hold, watch };
+}
+
 // ---------- what is shown and sent (pure) ----------
 export const langOf = (j, st) => st.lang || (CODE[j.language] ?? (S.lang || 'mr'));
 
@@ -131,11 +189,12 @@ export function workHtml(j, st, env) {
   if (j.triedAt) h += `<p class="s">Last try: ${P.day(j.triedAt)}, ${P.time(j.triedAt)}</p>`;
   h += first ? callHtml(j, st, env) : P.msg('warn', 'No phone number', 'Add it to the customer first.', btn('Open customer', { href: here })) + `<div class="acts">${btn('Move to later', { a: 'later' })}</div>`;
   if (panel === 'later') h += `<h3>Move to when?</h3>${whenForm(P, st, env.now, j.hours)}`;
+  const chips = j.lines ? chipsOf(P, 'Caller', j.lines) : '';
   // 3: what to say. How it went stands before it, in reach beside the list
   let talk = '';
   if (j.said?.text) talk = `<h3>What they last said</h3>${say(P, j.said.text, CODE[String(j.said.language).toLowerCase()] ?? (/[\u0900-\u097f]/.test(j.said.text) ? 'mr' : ''), P.day(j.said.at))}`;
   else if (j.talk?.text) talk = `<h3>Last phone talk</h3>${say(P, j.talk.text, '', P.day(j.talk.at))}`;
-  talk += `<h3>What to say</h3><div class="fl" role="group" aria-label="Language">${LANGS.map(([v, t]) => btn(t, { a: 'lang', v, more: `aria-pressed="${v === lang}"` })).join('')}</div>${say(P, j.say[lang], lang)}<p class="s">${j.from === 'claude' ? `Claude wrote this from what ${esc(env.name)} knows. Read it before you say it.` : 'This is your standard opening.'}</p>`;
+  talk += `<h3>What to say</h3><div class="fl" role="group" aria-label="Language">${LANGS.map(([v, t]) => btn(t, { a: 'lang', v, more: `aria-pressed="${v === lang}"` })).join('')}</div>${say(P, j.say[lang], lang)}${chips ? `<p class="fl" style="margin:8px 0">${chips}</p>` : ''}<p class="s">${j.from === 'claude' ? `${chips ? 'It rests on' : 'Claude wrote this from'} what ${esc(env.name)} knows. Read it before you say it.` : 'This is your standard opening.'}</p>${askPart(P, j.lines?.asked)}`;
 
   // 2: how it went. Without a number there is nothing to report, only Never contact
   let went = `<h3>How did the call go?</h3>${st.error ? `<p class="err" role="alert" tabindex="-1">${P.icon('Warning')}${esc(st.error)}</p>` : ''}`;
@@ -219,9 +278,20 @@ export async function work(el, job, ctx) {
   const drawn = Date.now();
   let st = S.jobs[job.id] ??= {};
   const focus = sel => el.querySelector(sel)?.focus();
+  // Other lines stand there now. What a person typed in the message stays
+  const ask = asking(el, ctx, 'caller', { d: () => (j.lines?.asked ? Object.assign(j.lines, { ref: `call:${j.id}` }) : null), redraw: () => draw(), renew: async again => {
+    const now = await ctx.api(url);
+    if (!el.isConnected) return;
+    if (now.error) return ctx.refresh();
+    j = now;
+    if (again) P.toast('The lines were written again');
+    draw();
+  } });
   const draw = () => { // someone may be typing: the cursor stays where it is
-    const a = typeof document === 'undefined' ? null : document.activeElement, id = a?.id && el.contains(a) ? a.id : '', at = id ? [a.selectionStart, a.selectionEnd] : [];
+    const a = typeof document === 'undefined' ? null : document.activeElement, id = a?.id && el.contains(a) ? a.id : '', at = id ? [a.selectionStart, a.selectionEnd] : [], again = ask.hold(), asks = a?.closest?.('.askc') && el.contains(a);
     el.innerHTML = workHtml(j, st, { parts: P, name: ctx.name, tools: ctx.tools, owner: ctx.owner, now: Date.now() });
+    again();
+    if (asks && !id) return el.querySelector('.askc button, .askc summary')?.focus({ preventScroll: true });
     const box = id && el.querySelector(`#${CSS.escape(id)}`);
     if (!box) return;
     box.focus({ preventScroll: true });
@@ -403,7 +473,7 @@ export async function work(el, job, ctx) {
     const id = keyResult(e, !!document.querySelector('dialog[open]'));
     if (id) { e.preventDefault(); choose(id); }
   };
-  draw();
+  draw(); ask.watch();
 }
 
 // ---------- Done lately ----------

@@ -92,9 +92,9 @@ test('the details of a call, by mouse, by keyboard and on a phone', { skip: exe 
     await p.size(1366, 768); assert.equal(await p.run('getComputedStyle(document.querySelector("#live")).bottom'), '24px'); await p.click('#pane-shut'); await closed();
   });
 
-  await t.test('on Today the cursor stays on the first row when the page draws itself again, also though the band has a button with the same address', async () => {
+  await t.test('on Today the cursor stays on the first row when the page draws itself again', async () => {
     await p.go(app.base + '/today'); await p.until('document.querySelector(".list .row") && document.querySelector(".band .btn") && document.activeElement.tagName === "H1"'); // the first drawing is done
-    assert.equal(await p.run('document.querySelector(".list .row").getAttribute("href") === document.querySelector(".band .btn").getAttribute("href")'), true);
+    assert.equal(await p.run('document.querySelector(".band .btn").getAttribute("href")'), '/today/start');
     for (const css of ['.list .row', '.band .btn']) {
       await p.run(`(() => { document.querySelector("main").old = 1; document.querySelector(${JSON.stringify(css)}).focus(); document.querySelector("#brand").dispatchEvent(new Event("change", { bubbles: true })); })()`);
       await p.until(`!document.querySelector("main").old && document.activeElement === document.querySelector(${JSON.stringify(css)})`, `the cursor on ${css}`); await settled(); assert.equal(await p.run(`document.activeElement === document.querySelector(${JSON.stringify(css)})`), true, css);

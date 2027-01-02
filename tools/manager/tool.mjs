@@ -41,7 +41,7 @@ export default {
     return {
       today, evening,
       routes: [
-        owner('GET', '/room', () => { const l = lastLook(b); return { now: b.now(), decisions: decisions(b), permissions: permissions(b), lookedAt: l?.at ?? null, nextLook: lookDue(b.now()).next }; }),
+        owner('GET', '/room', ({ user }) => { const l = lastLook(b); return { now: b.now(), decisions: decisions(b), permissions: permissions(b), checker: b.agents.checked(user), lookedAt: l?.at ?? null, nextLook: lookDue(b.now()).next }; }),
         owner('GET', '/plan', () => ({ ...numbers(b), groups: KINDS, lookedAt: lastLook(b)?.at ?? null, nextLook: lookDue(b.now()).next })),
         owner('GET', '/way', ({ query }) => way(b, Number(query.brand) || null)),
         owner('GET', '/notes', ({ user }) => ({ brands: notes(b, agents(user)) })),

@@ -12,7 +12,7 @@ import * as questions from './questions.mjs';
 import { handed, inOrder, refused } from './runs.mjs';
 
 export const COMMENT = 'comment', NAMES = ['ask_person', 'drafts_to_check', 'save_verdict', 'comments_to_answer', 'save_rewrite'];
-const CHANGED = { error: 'This draft was changed meanwhile. Leave it out.' }, GONE = { error: 'This draft is not waiting any more. Leave it out.' }, NO_ONE = { error: 'Nobody can be asked about this one. Leave it out.' };
+const CHANGED = { error: 'This draft was changed meanwhile. Leave it out.' }, GONE = { error: 'This draft is not waiting any more. Leave it out.' }, SAME = { error: 'Nothing is different. Change what the person asks for.' }, NO_ONE = { error: 'Nobody can be asked about this one. Leave it out.' };
 
 // Every text inside, also in lists. A long number can be a phone number too
 export const hideAll = (v) => (typeof v === 'string' ? hidePeople(v) : typeof v === 'number' ? (hidePeople(String(v)) === String(v) ? v : '[phone]') : Array.isArray(v) ? v.map(hideAll) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, hideAll(x)])) : v);
@@ -30,11 +30,12 @@ export function readDraft(rewrite, draft) {
 const commentOf = (b, ref) => { const id = /^comment:(\d+):\d+$/.exec(ref)?.[1]; return id ? ask(b, 'SELECT id, tool, ref FROM agent_comments WHERE id=?').get(Number(id)) ?? null : null; };
 // What a comment is called as work, or null when it is closed
 export const workOf = (b, id) => { const c = ask(b, 'SELECT id, length(text) n FROM agent_comments WHERE id=? AND done_at IS NULL').get(id); return c ? `comment:${c.id}:${c.n}` : null; };
+// rewrite.may(user): who may comment and put a text back, for a tool where not everyone writes. rewrite.hear(text, draft): a comment as Claude gets it, such as without amounts.
 // The tool says with rewrite.asks whether its agent may ask about a comment. fault: see checker()
 export const commentKind = (b, tool, name, rewrite, fault = () => {}) => ({ id: COMMENT, asks: rewrite.asks === true, says: ['comment to answer', 'comments to answer'], most: 5, list: 'comments_to_answer', uses: {}, saves: { save_rewrite: (a, run) => inOrder(b, run)[a.id - 1] }, lane: 'talk', limit: 'comment', hours: 'always', gather: false,
   about(ref) { const c = commentOf(b, ref); return (c && rewrite.read(c.ref)) ?? {}; },
   work: () => comments.waiting(b, tool).filter(c => { const key = `comment ${tool} ${c.ref}`; try { const ok = !readDraft(rewrite, c.ref).error; fault(key); return ok; } catch (e) { fault(key, name, e); return false; } }).map(c => ({ ref: workOf(b, c.id) })) });
-const closeLike = (b, tool, start) => { for (const q of ask(b, 'SELECT DISTINCT ref FROM agent_questions WHERE tool=?1 AND substr(ref,1,length(?2))=?2 AND closed_at IS NULL').all(tool, start)) questions.close(b, { tool, ref: q.ref }); };
+const closeLike = (b, tool, start) => { for (const q of ask(b, 'SELECT DISTINCT ref FROM agent_questions WHERE tool=?1 AND substr(ref,1,length(?2))=?2').all(tool, start)) questions.close(b, { tool, ref: q.ref }); };
 // The questions about any comment on this draft
 export function closeComments(b, { tool, ref }) { for (const c of ask(b, 'SELECT id FROM agent_comments WHERE tool=? AND ref=?').all(tool, ref)) closeLike(b, tool, `comment:${c.id}:`); }
 // Those, and the checker's questions about its words
@@ -56,22 +57,29 @@ export function baseActions(b, { agentOf }) {
   const readCheck = (ref) => { const r = readRef(ref), d = r && agentOf(r.tool)?.drafts?.read(r.draft); return d && printOf(d.fields) === r.print ? { ...r, ...d } : null; };
   // A draft that broke since it was taken is left out, and the others go on
   const sound = (read) => { try { return read(); } catch (e) { console.error('Reading a draft:', hidePeople(String(e?.message ?? e))); return null; } };
+  const answered = (tool, ref) => { const a = questions.answerFor(b, tool, ref); return a ? { a_person_answered: a } : {}; }; // beside the draft, because its ref says who wrote it
+  // A question as a person sees it: { tool, asker, find, words, … }. tool: of the draft, which decides who may answer. asker: when it isn't the agent of that tool. find: the name of somebody who is no customer yet.
+  // draft: as its tool names it. words: as they stand. When those are gone, the question is too
+  b.agents.shown = (q) => {
+    const r = q.tool === CHECKER ? readRef(q.ref) : null, c = r ? null : commentOf(b, q.ref), d = r ? sound(() => readCheck(q.ref)) : c ? sound(() => agentOf(c.tool)?.rewrite?.read(c.ref)) : null; if ((r || c) && !d) return [];
+    return [{ ...q, ...(r && { tool: r.tool, asker: 'Checker' }), find: q.leadKey ? ask(b, 'SELECT name FROM gmaps_leads WHERE key=?').get(q.leadKey)?.name ?? null : null, ...(d && { draft: r?.draft ?? c.ref, words: d.fields }) }];
+  };
   const actions = [
     { name: 'drafts_to_check', description: 'Lists the drafts to check, with what each rests on and the rules. Then call save_verdict for each one.', inputSchema: obj({}),
-      run: (_, { runId }) => nothing('drafts', inOrder(b, runId).flatMap((ref, i) => { const d = sound(() => readCheck(ref)); return d ? [{ id: i + 1, text: hideAll(d.fields), facts: hideAll(d.facts ?? null), rules: hideAll(d.rules ?? null) }] : []; }), CHECKING) },
+      run: (_, { runId }) => nothing('drafts', inOrder(b, runId).flatMap((ref, i) => { const d = sound(() => readCheck(ref)); return d ? [{ id: i + 1, text: hideAll(d.fields), facts: hideAll(d.facts ?? null), rules: hideAll(d.rules ?? null), ...answered(CHECKER, ref) }] : []; }), CHECKING) },
     { name: 'save_verdict', description: 'Saves whether one draft holds. It changes nothing in the draft.', inputSchema: obj({ id: { type: 'integer', description: 'The id from drafts_to_check.' }, holds: { type: 'boolean', description: 'true when nothing is wrong.' },
       wrong: { type: 'array', items: obj({ quote: { type: 'string', description: 'The words from the draft, copied exactly.' }, why: { type: 'string', description: 'One sentence.' } }, ['quote', 'why']), description: 'Empty when it holds.' } }, ['id', 'holds', 'wrong']),
       run({ id, holds, wrong }, task) {
         const d = readCheck(inOrder(b, task.runId)[id - 1]); if (!d) return CHANGED; const { tool, draft, print } = d;
         const r = saveVerdict(b, task.runId, { tool, draft, words: d.fields, holds, wrong, customerId: d.customerId, leadKey: d.leadKey }); if (r.error) return r;
-        judged(b, { tool, draft, print, holds, wrong, agent: agentOf(tool), task }); review(b); return r;
+        judged(b, { tool, draft, print, holds, agent: agentOf(tool), task }); review(b); return r;
       } },
     { name: 'comments_to_answer', description: 'Lists the drafts that a person wants to be different, what they ask for, and the rules. Then call save_rewrite for each one.', inputSchema: obj({}),
       run(_, { runId }) {
         const list = inOrder(b, runId).flatMap((ref, i) => {
           const c = commentOf(b, ref), rewrite = c && agentOf(c.tool)?.rewrite, d = (rewrite && sound(() => readDraft(rewrite, c.ref))) || GONE; if (d.error) { refused(b, runId, ref, GONE.error); return []; }
           const [mine] = comments.take(b, runId, [c.ref]); if (!mine) return []; shown.set(ref, printOf(d.fields));
-          return [{ id: i + 1, a_person_says: mine.text, fields: d.fields, facts: hideAll(d.facts ?? null), rules: hideAll(d.rules ?? null) }];
+          return [{ id: i + 1, a_person_says: rewrite.hear ? rewrite.hear(mine.text, c.ref) : mine.text, fields: d.fields, facts: hideAll(d.facts ?? null), rules: hideAll(d.rules ?? null), ...answered(c.tool, ref) }];
         }); return nothing('drafts', list, REWRITING);
       } },
     { name: 'save_rewrite', description: 'Saves the new text of one draft, for a person to read. Nothing is sent. If it is refused, fix what it says and try again.', inputSchema: obj({ id: { type: 'integer', description: 'The id from comments_to_answer.' }, fields: { type: 'object', additionalProperties: { type: 'string' }, description: 'The same names as in "fields", with the new text of each.' } }, ['id', 'fields']),
@@ -79,9 +87,10 @@ export function baseActions(b, { agentOf }) {
         const ref = inOrder(b, task.runId)[id - 1], c = commentOf(b, ref), rewrite = c && agentOf(c.tool)?.rewrite, d = rewrite ? readDraft(rewrite, c.ref) : GONE; if (d.error) return GONE;
         if (!shown.has(ref)) return { error: 'Call comments_to_answer first.' }; if (shown.get(ref) !== printOf(d.fields)) return CHANGED;
         const names = Object.keys(d.fields); if (!texts(fields) || Object.keys(fields).sort().join() !== [...names].sort().join()) return { error: `Give fields with exactly these names, each a text: ${names.join(', ')}.` };
-        if (!clean(fields)) return { error: 'Leave out phone numbers and email addresses.' }; if (printOf(fields) === printOf(d.fields)) return { error: 'Nothing is different. Change what the person asks for.' };
+        if (!clean(fields)) return { error: 'Leave out phone numbers and email addresses.' }; if (printOf(fields) === printOf(d.fields)) return SAME;
         const r = rewrite.save(c.ref, fields, task); if (r?.error || typeof r?.then === 'function') return r; // a promise is refused by the lock
-        if (!comments.done(b, task.runId, c.ref, d.fields, fields)) return GONE; closeWords(b, c); return { ok: true }; // false undoes the save too
+        const saved = rewrite.read(c.ref)?.fields ?? fields; if (printOf(saved) === printOf(d.fields)) return SAME; // a tool may tidy the words, so the fingerprint is of what stands there now
+        if (!comments.done(b, task.runId, c.ref, d.fields, saved)) return GONE; closeWords(b, c); return { ok: true }; // false undoes the save too
       } },
   ];
   // Offered only in work with asks: true. names: how its things may be called
@@ -101,5 +110,5 @@ export function askPerson(b, runId, { kind, ref, question, named }) {
     const r = questions.ask(b, runId, { ref, question, customerId: who.customerId, leadKey: who.leadKey }); if (!r.error) handed(b, runId, ref, 'A person was asked.'); return r;
   });
 }
-// What a person answered about the things of this run. It stands beside the tool's own list, so no tool can forget it
-export const answersFor = (b, tool, refs) => [...refs].flatMap(ref => { const a = questions.answerFor(b, tool, ref); return a ? [{ ref, ...a }] : []; });
+// What a person answered about the things of this run. It stands beside the tool's own list, so no tool can forget it. The base's own lists have it beside each draft
+export const answersFor = (b, tool, refs) => [...refs].filter(ref => !readRef(ref) && !/^comment:\d+:\d+$/.test(ref)).flatMap(ref => { const a = questions.answerFor(b, tool, ref); return a ? [{ ref, ...a }] : []; });

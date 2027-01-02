@@ -28,36 +28,15 @@ const CSS = `<style>
 const page = (inside) => `<div class="mg">${CSS}${inside}</div>`, card = (title, inside, more = '') => `<section class="card pad"${more}><h2>${title}</h2>${inside}</section>`;
 const points = (P, rows) => `<ul class="mg-list">${rows.map(([pic, text, right = '']) => `<li>${pic}<span>${text}</span>${right ? `<span class="s">${right}</span>` : ''}</li>`).join('')}</ul>`;
 
-// ---------- what the base says of an agent and of a run ----------
-// The same sentences as in Settings, Agents. A screen can't load base/ui/agents.mjs, so they stand here too, and a test holds them together
-const NEEDS = { 'signed-out': 'Claude Code is signed out. Open a terminal, type claude, then /login.', missing: "Claude Code isn't on this PC. Install it and sign in once.", key: 'Claude Code would use a paid key, so nothing starts. Open a terminal, type claude, then /login, and choose your Claude plan.' };
 const soFar = (ms) => { const n = Math.floor(ms / MINUTE); return n < 1 ? 'less than a minute' : many(n, ['minute', 'minutes']); };
-export function stateWords(P, a, now) {
-  const at = (ts) => P.when(ts, 'at', now).replace('Tomorrow', 'tomorrow');
-  switch (a.state) {
-    case 'working': return a.line ?? `Working: ${a.things} ${a.says ?? (a.things === 1 ? 'thing' : 'things')}, for ${soFar(now - a.since)}`;
-    case 'off': return 'Off';
-    case 'needs you': return `Needs you: ${NEEDS[a.why] ?? NEEDS['signed-out']} Then press Look again.`;
-    case 'paused': return a.why === 'Paused by hand.' ? 'Paused. Nothing starts until you resume it.' : `Paused. ${a.why} Press Resume to try again.`;
-    case 'restart needed': return 'The app was updated. Close its window and start it again.';
-    case 'resting': return a.why === 'offline' ? `No connection. Tries again at ${at(a.until)}` : a.why === 'plan-limit' ? `The limit of your Claude plan is reached. Looks again at ${at(a.until)}` : a.why === 'agent-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} runs`
-      : a.why === 'day-limit' ? `Resting until tomorrow: all agents together had their ${a.of} runs` : a.why === 'draft-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} drafts` : `Resting until ${at(a.until)}`;
-    default: return a.line ? a.line : a.waiting ? `Starts soon: ${a.waiting} ${a.waiting === 1 ? 'thing waits' : 'things wait'}` : 'Nothing to do';
-  }
-}
 const plain = (note) => String(note).replace(/ Leave it out\.$/, '');
-export function runWords(r) {
-  const done = r.saved ? `${r.saved} done` : '', what = r.says ? `${r.says[0].toUpperCase()}${r.says.slice(1)}: ` : '', stop = (text) => `${text}${/[.!?]$/.test(text) ? '' : '.'}${done ? ` ${done} before that.` : ''}`;
-  if (r.state === 'running') return `${what}working now`; if (r.state === 'failed') return stop(`Failed: ${r.error ?? 'nobody knows why'}`); if (r.state === 'stopped') return stop(r.error ?? 'Stopped');
-  return what + ([done, r.left ? `${r.left} left${r.note ? `: ${plain(r.note)}` : ''}` : ''].filter(Boolean).join(', ') || 'nothing done');
-}
 
 // ---------- control room (pure) ----------
 // Only what this person may open: an agent of a tool that isn't in their menu isn't shown
 export const mine = (agents, tools) => agents.filter(a => a.tool === 'checker' || tools.some(t => t.id === a.tool && t.on));
 function cardHtml(P, a, now, line) {
   const [pic, word, kind] = shortState(a), open = `/manager/room/${a.tool}`;
-  return `<a class="row mg-ag" style="${P.own(a.tool)}" href="${P.esc(open)}">${P.mod(a.tool, 32, a.state !== 'working')}<span><b>${P.esc(a.name)}</b><span class="mg-do ${kind}">${P.icon(pic)}${word}</span></span><span class="last">${P.esc(line ?? (a.state === 'off' ? a.job : stateWords(P, a, now)))}</span></a>`;
+  return `<a class="row mg-ag" style="${P.own(a.tool)}" href="${P.esc(open)}">${P.mod(a.tool, 32, a.state !== 'working')}<span><b>${P.esc(a.name)}</b><span class="mg-do ${kind}">${P.icon(pic)}${word}</span></span><span class="last">${P.esc(line ?? (a.state === 'off' ? a.job : P.stateLine(a, now)[1]))}</span></a>`;
 }
 export function teamHtml(P, { agents, tools, room, goal, now }) {
   const all = mine(agents, tools), of = (id) => all.find(a => a.tool === id), boss = of('manager'), looked = room.lookedAt ? `Looked at the numbers ${small(P.when(room.lookedAt, 'at', now))}` : goal ? 'Looks at the numbers in a few minutes' : 'Looks at the numbers once there is a goal';
@@ -67,8 +46,8 @@ export function teamHtml(P, { agents, tools, room, goal, now }) {
 }
 export function waitsHtml(P, { proposals, questions, tools, room, now }) {
   const rows = [...proposals.map(p => P.row({ href: `/manager/room/proposal-${p.id}`, tool: p.tool, title: proposalTitle(p), line: p.proof?.why ?? p.name ?? 'Look at it, and say yes or no', time: P.when(p.madeAt, 'day', now), current: false })),
-    ...questions.map(q => P.row({ href: `/manager/room/question-${q.id}`, tool: q.tool, title: q.name ? `${q.toolName} asks about ${q.name}` : `${q.toolName} asks you something`, line: q.question, time: P.when(q.at, 'day', now), current: false }))];
-  return `<h2>Waits for you${rows.length ? ` <span class="n">${rows.length}</span>` : ''}</h2>${rows.join('') || `<p class="quiet">No proposal and no question. The Manager looks at the numbers again ${small(P.when(room.nextLook, 'at', now))}.</p>`}`;
+    ...questions.map(q => P.row({ href: `/manager/room/question-${q.id}`, tool: q.asker ? 'checker' : q.tool, title: q.name ?? q.find ? `${q.asker ?? q.toolName} asks about ${q.name ?? q.find}` : `${q.asker ?? q.toolName} has a question`, line: q.question, time: P.when(q.at, 'day', now), current: false }))];
+  return `<h2>Waits for you${rows.length ? ` <span class="n">${rows.length}</span>` : ''}</h2>${rows.join('') || `<p class="quiet">No proposal and no question. The Manager looks at the numbers again ${small(P.when(room.nextLook, 'at', now))}.</p>`}<div class="acts">${P.btn('Start the day', { href: '/today/start' })}</div>`;
 }
 // n null is "not known", and never 0
 export function farHtml(P, x) {
@@ -79,7 +58,7 @@ export function farHtml(P, x) {
   };
   return `<p class="mg-big">${P.esc(goalWords(x.goal, x.have))}</p>${x.reached ? P.chip('Reached', 'ok') : ''}<p class="s">${P.esc(leftWords(x.goal, x.now))}. Counted since ${P.esc(P.day(x.goal.from, x.now))}.</p>${x.off.map(o => P.msg('warn', o.text, '')).join('')}<ul class="mg-far" style="margin-top:16px">${x.steps.map(tile).join('')}</ul><div class="fl" style="margin-top:16px">${P.btn('Open the goal and the plan', { href: '/manager/plan' })}</div>`;
 }
-export const feedHtml = (P, { runs, tools, now }) => { const rows = mine(runs, tools).slice(0, 8); return `<h2>What just happened</h2>${rows.map(r => P.row({ href: `/manager/room/run-${Number(r.id)}`, tool: r.tool, title: r.name, line: runWords(r), time: P.day(r.startedAt) === P.day(now) ? P.time(r.startedAt) : P.day(r.startedAt, now), current: false })).join('') || '<p class="quiet">No agent has worked yet.</p>'}`; };
+export const feedHtml = (P, { runs, tools, now }) => { const rows = mine(runs, tools).slice(0, 8); return `<h2>What just happened</h2>${rows.map(r => P.row({ href: `/manager/room/run-${Number(r.id)}`, tool: r.tool, title: r.name, line: P.runLine(r), time: P.day(r.startedAt) === P.day(now) ? P.time(r.startedAt) : P.day(r.startedAt, now), current: false })).join('') || '<p class="quiet">No agent has worked yet.</p>'}`; };
 const NO_RIGHT = 'No agent can be given this yet. Until then everything waits for you.';
 const rightRow = (P, g, now, name) => [P.icon('Done'), `${P.esc([name, g.kind].filter(Boolean).join(': '))}<small>${P.esc(g.brand)}, since ${P.esc(P.day(g.from, now))}</small>`, P.btn('Take it back', { a: 'right', v: g.id, more: `aria-label="${P.esc(`Take it back: ${g.kind}`)}"` })];
 export function rightsHtml(P, { permissions, tools, now }) {
@@ -88,20 +67,21 @@ export function rightsHtml(P, { permissions, tools, now }) {
 }
 
 // ---------- one thing of the control room (pure) ----------
-export function agentHtml(P, a, { room, runs, now }) {
+export function agentHtml(P, a, { room, runs, now, names }) {
   const may = AGENTS[a.tool] ?? { own: [], ask: [], never: [] }, [pic, , kind] = shortState(a), one = (text, act, go) => P.btn(text, { a: act, v: a.tool, kind: go ? 'go' : '' }), rights = room.permissions.filter(g => g.tool === a.tool), decided = room.decisions[a.tool] ?? [], last = runs.filter(r => r.tool === a.tool).slice(0, 5);
   const keys = a.state === 'off' ? P.btn('Turn it on in Settings', { href: '/settings/agents', kind: 'go' }) : a.code && a.state !== 'paused' ? one('Pause', 'pause') : a.state === 'working' ? one('Stop', 'stop') + one('Pause', 'pause') : a.state === 'needs you' ? one('Look again', 'look-again', true) : a.state === 'paused' ? one('Resume', 'resume', true) : (a.state === 'nothing to do' || ['hours', 'offline'].includes(a.why) ? one('Run now', 'run') : '') + one('Pause', 'pause');
   const list = (rows, icon, word) => rows.map(t => [P.icon(icon), P.esc(t), word]);
-  return `<h2 tabindex="-1">${P.esc(a.name)}</h2><p>${P.esc(a.job)}</p><div class="mg-box"><div class="mg-now ${kind === 'late' ? 'late' : ''}" style="${P.own(a.tool)}">${P.icon(pic)}<span>${P.esc(stateWords(P, a, now))}${a.state === 'off' || a.code ? '' : `<br><span class="s n">${a.runs} of ${many(a.most, ['run', 'runs'])} today${a.draftsMost === undefined ? '' : `, ${a.drafts} of ${many(a.draftsMost, ['draft', 'drafts'])}`}</span>`}</span></div>`
+  return `<h2 tabindex="-1">${P.esc(a.name)}</h2><p>${P.esc(a.job)}</p><div class="mg-box"><div class="mg-now ${kind === 'late' ? 'late' : ''}" style="${P.own(a.tool)}">${P.icon(pic)}<span>${P.esc(P.stateLine(a, now)[1])}${a.state === 'off' || a.code ? '' : `<br><span class="s n">${a.runs} of ${many(a.most, ['run', 'runs'])} today${a.draftsMost === undefined ? '' : `, ${a.drafts} of ${many(a.draftsMost, ['draft', 'drafts'])}`}</span>`}</span></div>`
     + `<section><h3>What it may do</h3>${points(P, [...list(may.own, 'Done', 'By itself'), ...list(may.ask, 'Person', 'Asks you'), ...list(may.never, 'Lock', 'Never')])}</section>`
     + (may.ask.length && a.tool !== 'manager' ? `<section><h3>What may leave without you</h3>${rights.length ? points(P, rights.map(g => rightRow(P, g, now))) : `<p>Nothing. ${NO_RIGHT}</p>`}</section>` : '')
     + (Object.keys(may.kinds ?? {}).length ? `<section><h3>What you did with its drafts</h3>${decided.length ? points(P, decided.map(d => [P.icon('Edit'), `${P.esc(d.name)}, ${P.esc(d.brand)}<small>Of the last ${d.of}: ${d.same} approved as they were, ${d.changed} changed, ${d.skipped} skipped${d.sentBack ? `. You asked for changes in ${d.sentBack}` : ''}</small>`])) + '<p class="s" style="margin-top:8px">Not counted: tests, skipped because of the customer, and approved too quickly to have been read.</p>' : '<p>Nobody has decided about one yet.</p>'}</section>` : '')
-    + `${a.code ? '' : `<section><h3>Its last runs</h3>${last.length ? points(P, last.map(r => [P.icon(r.state === 'failed' ? 'Warning' : 'Time'), `<a class="lnk" href="/manager/room/run-${Number(r.id)}">${P.esc(runWords(r))}</a>`, P.esc(P.when(r.startedAt, 'at', now))])) : '<p>None among the last 20 of the team.</p>'}</section>`}</div><div class="acts stay">${keys}${WRITERS.includes(a.tool) ? P.btn('Write it a note', { href: '/manager/notes' }) : ''}</div>`;
+    + (a.tool === 'checker' && room.checker ? `<section>${P.foundHtml(room.checker, now, names)}</section>` : '')
+    + `${a.code ? '' : `<section><h3>Its last runs</h3>${last.length ? points(P, last.map(r => [P.icon(r.state === 'failed' ? 'Warning' : 'Time'), `<a class="lnk" href="/manager/room/run-${Number(r.id)}">${P.esc(P.runLine(r))}</a>`, P.esc(P.when(r.startedAt, 'at', now))])) : '<p>None among the last 20 of the team.</p>'}</section>`}</div><div class="acts stay">${keys}${WRITERS.includes(a.tool) ? P.btn('Write it a note', { href: '/manager/notes' }) : ''}</div>`;
 }
 const CAME = { saved: ['Done', 'Done'], left: ['Info', 'Left'], back: ['Undo', 'Waits again'], taken: ['Edit', 'Being done'] };
 export function runHtml(P, r) {
   const thing = (x) => { const [pic, word] = CAME[x.state] ?? ['Info', x.state]; return [P.icon(pic), `${x.customerId ? `<a class="lnk" href="/customers/${Number(x.customerId)}">${P.esc(x.name)}</a>` : 'No customer named'}${x.note ? `<small>${P.esc(plain(x.note))}</small>` : ''}`, P.esc(word)]; };
-  return `<h2 tabindex="-1">${P.esc(r.name)}</h2><p>${P.esc(runWords(r))}</p><div class="mg-box"><p class="s">${r.byHand ? 'Started by hand' : 'Started by itself'} ${P.esc(small(P.when(r.startedAt, 'at')))}${r.endedAt ? `, took ${soFar(r.endedAt - r.startedAt)}` : ''}.</p><section><h3>What it held</h3>${points(P, r.things.map(thing))}</section>${r.said ? `<section><h3>Claude's last words</h3><p>${P.esc(r.said)}</p></section>` : ''}</div>`;
+  return `<h2 tabindex="-1">${P.esc(r.name)}</h2><p>${P.esc(P.runLine(r))}</p><div class="mg-box"><p class="s">${r.byHand ? 'Started by hand' : 'Started by itself'} ${P.esc(small(P.when(r.startedAt, 'at')))}${r.endedAt ? `, took ${soFar(r.endedAt - r.startedAt)}` : ''}.</p><section><h3>What it held</h3>${points(P, r.things.map(thing))}</section>${r.said ? `<section><h3>Claude's last words</h3><p>${P.esc(r.said)}</p></section>` : ''}</div>`;
 }
 // What is asked, by kind. What a later kind brings is shown as it is, and the base refuses a yes until it can be carried out
 export function proposalHtml(P, p) {
@@ -111,7 +91,6 @@ export function proposalHtml(P, p) {
   const rests = (proof.kinds ?? []).map(k => [P.icon('Info'), `${P.esc(k.kind)}: ${num(k.answered)} of ${num(k.of)} answered<small>${P.esc(String(k.is_it_known).replace(/^./, x => x.toUpperCase()))}</small>`]);
   return `<h2 tabindex="-1">${P.esc(proposalTitle(p))}</h2><p class="s">${P.esc([p.name, p.brand, `proposed ${small(P.when(p.madeAt, 'day'))}`].filter(Boolean).join(', '))}</p><div class="mg-box">${over ? P.msg('warn', 'The days of this plan are over.', 'It can no longer be approved.') : ''}${other ? P.msg('warn', p.now ? 'Another plan is in force now.' : 'The plan this was made for is no longer in force.', 'So this can no longer be approved.') : ''}${asked}${proof.why ? section('Why', `<p>${P.esc(proof.why)}</p>`) : ''}${rests.length ? section('What it rests on', points(P, rests)) : ''}<p class="s">${P.esc(PROPOSALS[p.kind]?.[1] ?? '')}</p></div><div class="acts stay">${over || other ? '' : P.btn('Approve', { a: 'yes', v: p.id, kind: 'go' })}${P.btn('Not now', { a: 'no', v: p.id })}</div>`;
 }
-export const questionHtml = (P, q) => `<h2 tabindex="-1">${P.esc(q.name ?? `${q.toolName} asks you something`)}</h2><p class="s" style="margin-bottom:12px">${P.esc(q.toolName)} asks</p><div class="say"><p>${P.esc(q.question)}</p></div>${q.forPerson ? '<p style="margin-top:12px">It asked twice about this, so a person does it. The agent leaves it alone.</p>' : `<form novalidate data-f="answer" style="margin-top:18px">${P.field({ id: 'mg-answer', label: 'Your answer', type: 'textarea', help: 'The agent goes on with it. Phone numbers and email addresses are taken out.', more: 'maxlength="1000" rows="4"' })}${P.btn('Send the answer', { kind: 'go' })}</form>`}${q.customerId ? `<div class="acts">${P.btn('Open customer', { href: `/customers/${Number(q.customerId)}` })}</div>` : ''}`;
 
 // ---------- goal and plan (pure) ----------
 export function planHtml(P, x) {
@@ -208,10 +187,9 @@ async function thing(el, ctx, id) {
   if (kind === 'proposal') return proposal(el, ctx, n, true);
   if (kind === 'run') return void await load(el, ctx, [`agents/runs/${n}`], r => CSS + runHtml(P, r));
   if (kind === 'question') {
-    const got = await load(el, ctx, ['agents/questions'], () => ''); if (!got) return; const q = got[0].questions.find(x => x.id === Number(n)); if (!q) return gone('This was answered already'); el.innerHTML = questionHtml(P, q);
-    el.onsubmit = (e) => { e.preventDefault(); const text = el.querySelector('#mg-answer').value.trim(); P.fieldError(el, 'mg-answer', text ? '' : 'Write your answer.'); if (text) once('answer', async () => { const r = await closing(ctx, '/manager', `agents/questions/${n}/answer`, { text }); if (r.error) P.fieldError(el, 'mg-answer', r.error); }); }; return;
+    const got = await load(el, ctx, ['agents/questions'], () => ''); if (!got) return; const q = got[0].questions.find(x => x.id === Number(n)); if (!q) return gone('This was answered already'); el.innerHTML = P.questionHtml(q); return P.questionOn(el, q, ctx, (path, body) => closing(ctx, '/manager', path, body));
   }
-  const draw = (list, r) => { const a = mine(list.agents, ctx.tools).find(x => x.tool === id); return a ? CSS + agentHtml(P, a, { room: r, runs: list.runs, now: r.now }) : ''; };
+  const draw = (list, r) => { const a = mine(list.agents, ctx.tools).find(x => x.tool === id); return a ? CSS + agentHtml(P, a, { room: r, runs: list.runs, now: r.now, names: Object.fromEntries(ctx.tools.map(t => [t.id, t.name])) }) : ''; };
   const got = await load(el, ctx, ['agents', `${API}room`], draw); if (!got) return; if (!el.innerHTML) return gone('This agent is not here');
   el.onclick = (e) => {
     const t = e.target.closest('[data-a]'), a = t?.dataset.a; if (!a) return; if (a === 'right') return takeBack(ctx, t.dataset.v);
