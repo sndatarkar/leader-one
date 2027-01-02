@@ -17,6 +17,8 @@ const good = (r) => { assert.ok(!r.error, r.error); return r; }, fails = (r, re)
 const ASK = 'Hello, did you look at the quote for the website with 5 pages? It is valid until 4 January 2027. Shall I change something in it?';
 const raw = (db) => { const c = db.prepare(`INSERT INTO customers (name,kind,state,address,tool,added_at) VALUES (?,'Gym','Goa','1 Sample Road','base',1)`), e = db.prepare(`INSERT INTO customer_contacts (customer_id,kind,value,same,tool,added_at) VALUES (?1,'email',?2,?2,'base',1)`), s = db.prepare(`INSERT INTO next_actions (tool,type,ref,customer_id,brand_id,line,note,due_at,"when",made_at,done_at) VALUES (?,?,?,?,1,?,?,?,'day',?,?)`); let n = 0;
   return { who(email = true) { const id = Number(c.run(`Sample Row ${++n}`).lastInsertRowid); if (email) e.run(id, `row${n}@sample.example`); return id; }, step: (tool, type, who, at, { ref = '', line = null, note = null, done = null } = {}) => Number(s.run(tool, type, ref, who, line, note, at, at, done).lastInsertRowid) }; }; // thousands of rows, put in without asking the base each time
+// Another program changes something at the n-th moment that this one takes the lock: as if it had been a little quicker
+const quicker = (db, n, change) => { const real = db.exec.bind(db); let left = n; db.exec = (s) => { if (s === 'BEGIN IMMEDIATE' && --left === 0) change(); return real(s); }; return () => { delete db.exec; return left <= 0; }; };
 async function desk(d = {}) {
   const w = mailOffice({ only, ...d }), { b } = w, call = (method, p, body, as = w.owner) => w.tools.answer(as, method, new URL('http://localhost/api/' + p), async () => JSON.stringify(body ?? {})).then(r => ({ code: r.code, ...r.data }));
   const mine = only.find(f => f.id === 'quoter').tool.start(b).agent, work = (id) => { w.db.exec('PRAGMA query_only=ON'); try { return mine.kinds.find(k => k.id === id).work().map(x => x.ref); } finally { w.db.exec('PRAGMA query_only=OFF'); } };
@@ -148,8 +150,29 @@ test('the earlier text comes back also when what Claude gave ended with a space 
   const w = await desk(), q = await w.sent(), m = await w.wrote(q); good(await w.comment(m, 'x')); const r = w.rewriting(); await r.call('comments_to_answer'); fails(await r.call('save_rewrite', { id: 1, fields: { subject: m.subject, body: m.body + '\n' } }), /Nothing is different/); r.stop(); assert.deepEqual([w.mail(q.id).version, w.count('agent_comments', 'done_at IS NULL')], [m.version, 1]);
 });
 test('words typed into an old text never go over the new one', async () => {
-  const w = await desk(), a = await w.sent(), m = await w.wrote(a), old = (await w.open(a.step)).mail; await w.again(m, 'Shorter', 'Hello, is it still right for you?'); const r = await w.quote(a.id, '/mail', { subject: old.subject, body: old.body + ' Mine.', version: old.version }); fails(r, /written again meanwhile/); assert.equal(r.newer, true); fails(await w.quote(a.id, '/mail/approve', { subject: old.subject, body: old.body, contactId: w.contact(a.customer) }), /changed since/); assert.equal(w.mail(a.id).body, 'Hello, is it still right for you?');
-  const now = (await w.open(a.step)).mail; assert.notEqual(now.version, old.version); const s = good(await w.quote(a.id, '/mail', { subject: now.subject, body: 'Mine', version: now.version })); assert.deepEqual([s.mail.by, s.mail.version, s.mail.agent], ['person', now.version, null]);
+  const w = await desk(), a = await w.sent(), m = await w.wrote(a), old = (await w.open(a.step)).mail; await w.again(m, 'Shorter', 'Hello, is it still right for you?'); const r = await w.quote(a.id, '/mail', { subject: old.subject, body: old.body + ' Mine.', version: old.version }); fails(r, /changed meanwhile/); assert.equal(r.newer, true); fails(await w.quote(a.id, '/mail/approve', { subject: old.subject, body: old.body, contactId: w.contact(a.customer) }), /changed since/); assert.equal(w.mail(a.id).body, 'Hello, is it still right for you?');
+  const now = (await w.open(a.step)).mail; assert.notEqual(now.version, old.version); const s = good(await w.quote(a.id, '/mail', { subject: now.subject, body: 'Mine', version: now.version })); assert.deepEqual([s.mail.by, s.mail.version, s.mail.agent], ['person', now.version + 1, null]);
+});
+test('two people type on the same text: the second one chooses', async () => {
+  const w = await desk(), q = await w.sent(), m = await w.wrote(q), say = (body, version, as) => w.quote(q.id, '/mail', { subject: m.subject, body, version }, as); const a = good(await say('Words of the first', m.version, w.owner)), b = await say('Words of the second', m.version, w.gita); fails(b, /changed meanwhile/); assert.equal(b.newer, true); assert.equal(w.mail(q.id).body, 'Words of the first');
+  good(await say('Words of the first', a.mail.version, w.owner)); assert.equal(w.mail(q.id).version, a.mail.version, 'the same words are no other version'); good(await say('Both agree', a.mail.version, w.gita)); assert.equal(w.mail(q.id).body, 'Both agree');
+});
+test('words that change at the last moment are never approved, sent or lost', async () => {
+  let hit = 0; for (let n = 1; n <= 5; n++) for (const what of ['approve', 'save']) {
+    const w = await desk(), q = await w.sent(), m = await w.wrote(q), to = w.contact(q.customer), stop = quicker(w.db, n, () => w.db.prepare("UPDATE quote_mails SET body='Nobody has read this', version=version+1 WHERE id=?").run(m.id));
+    const r = await (what === 'approve' ? w.quote(q.id, '/mail/approve', { subject: m.subject, body: m.body, contactId: to }) : w.quote(q.id, '/mail', { subject: m.subject, body: 'Mine', version: m.version })); if (!stop()) { good(r); continue; }
+    if (what === 'save' && !r.error) continue; hit++; fails(r, /changed meanwhile|changed since/); assert.equal(w.count('emails_out'), 0, `${what} ${n}`); assert.deepEqual([w.mail(q.id).body, w.mail(q.id).state], ['Nobody has read this', 'draft']); assert.equal(w.count('agent_decisions', 'result IS NOT NULL'), 0);
+  }
+  assert.ok(hit >= 3, String(hit));
+});
+test('a quote that changes at the last moment is not approved and gets no number', async () => {
+  let hit = 0; for (let n = 1; n <= 6; n++) for (const what of ['approve', 'number']) {
+    const w = await desk(), a = w.wish(), o = await w.open(a.step), s = good(await w.quote(o.id, '', { items: [{ priceId: w.list()[0].id, qty: 1 }], discount: 0, state: 'Goa', gstin: '', address: '1 Sample Road' })); if (what === 'number') good(await w.quote(o.id, '/approve', { seen: s.seen }));
+    const stop = quicker(w.db, n, () => { w.db.prepare("UPDATE quotes SET state='draft', approved_by=NULL, approved_at=NULL, approved_for=NULL WHERE id=?").run(o.id); w.db.prepare("UPDATE quotes SET discount=50, print='other' WHERE id=?").run(o.id); });
+    const r = await (what === 'approve' ? w.quote(o.id, '/approve', { seen: s.seen }) : w.quote(o.id, '/number', { seen: s.seen, number: 'N1', totalPaise: 2_214_270, byHand: true })); if (!stop()) { good(r); continue; } if (!r.error) continue; // it was done before the other one came
+    hit++; const q = w.row(o.id); assert.deepEqual([q.state, q.number, q.discount, q.total_paise], ['draft', null, 50, null], `${what} ${n}`);
+  }
+  assert.ok(hit >= 2, String(hit));
 });
 test('an email that names a price, a number or an address is never given to the agent', async () => {
   const w = await desk(), a = await w.sent(); await w.open(a.step); for (const [body, re] of [['Hello, ₹18,765 is the price.', /a price/], ['Hello, 18,765 is all.', /a price/], ['Hello, call 90000 12345.', /a phone number/]]) { good(await w.quote(a.id, '/mail', { subject: 'Your quote', body })); const m = w.mail(a.id), o = (await w.open(a.step)).mail; assert.match(o.asked.no, re); assert.ok((await w.comment(m, 'Shorter')).error, body); }
