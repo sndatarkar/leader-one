@@ -1,6 +1,6 @@
 // Listener's screens: the jobs, adding a question, the problems, all questions, and its part of Settings.
-// Nothing here reads a website or posts anything. What a person typed or opened lives in S, so drawing again never loses it.
-import { checkReply, KEEP, LIMITS, mayCopy, MAY, readLink, RESULTS, SKIPS } from './rules.mjs';
+// Nothing here reads a website or posts anything: on X a person presses Reply. What a person typed or opened lives in S, so drawing again never loses it.
+import { checkOnX, checkReply, CLOSED, FOUND_IN, KEEP, LIMITS, mayCopy, MAY, readLink, replyLink, RESULTS, SKIPS, X } from './rules.mjs';
 
 const IST = 19_800_000, DAY = 86_400_000;
 const API = '/api/listener/';
@@ -10,7 +10,7 @@ const NUMBERS = [['hour', 'Time to look, as an hour from 6 to 20'], ['days', 'Da
   ['times', 'Times a problem is asked before it is a job'], ['perDay', 'Replies in one day']];
 
 const fresh = () => ({ link: '', asked: '', place: '', placeTyped: false, brandId: '', wantsReply: true, count: false, problem: '', idea: false });
-export const S = { ui: {}, typed: {}, new: fresh(), settings: null, problem: null };
+export const S = { ui: {}, typed: {}, new: fresh(), settings: null, reading: null, problem: null };
 const busy = new Set(); // one change for one thing at a time, also through a redraw
 
 export const outside = {
@@ -30,11 +30,13 @@ const errorLine = (P, text) => (text ? `<p class="err" role="alert" tabindex="-1
 const withError = (P, html, id, text) => (text ? html.replace(`id="${id}-e" role="alert" hidden>`, `id="${id}-e" role="alert">${P.icon('Warning')}${P.esc(text)}`) : html);
 const datalist = (P, id, names) => `<datalist id="${id}">${names.map(n => `<option value="${P.esc(n)}"></option>`).join('')}</datalist>`;
 
-const wordsOf = (j, typed) => ({ text: typed?.text ?? j.text, linkOk: typed?.linkOk ?? j.linkOk });
+const wordsOf = (j, typed) => ({ text: typed?.text ?? j.text, linkOk: typed?.linkOk ?? j.linkOk, ...(j.x && { toolOk: typed?.toolOk ?? j.x.toolOk }) });
 export function checksFor(j, typed) {
-  const d = { ...wordsOf(j, typed), may: j.place.may, names: j.names, today: j.today, perDay: j.perDay };
-  return { list: checkReply(d), hasLink: checkReply({ ...d, linkOk: false }).length !== checkReply({ ...d, linkOk: true }).length };
+  const d = { ...wordsOf(j, typed), may: j.place.may, names: j.names, today: j.today, perDay: j.perDay, ...(j.x && { rivals: j.x.rivals, used: j.x.used, pitched: j.x.pitched, rival: j.x.foundIn === 'competitors', rivalsToday: j.x.rivalsToday, mention: j.x.foundIn === 'mentions' }) }, check = j.x ? checkOnX : checkReply, stops = more => check({ ...d, ...more }).filter(c => c.kind === 'stop').length;
+  return { list: check(d), hasLink: stops({ linkOk: false }) !== stops({ linkOk: true }), hasPitch: !!j.x && stops({ toolOk: false }) !== stops({ toolOk: true }) };
 }
+const by = who => (who === 'claude' ? 'Claude' : who.charAt(0).toUpperCase() + who.slice(1));
+const ago = (t, now) => { const m = Math.max(0, Math.floor((now - t) / 60_000)), h = Math.floor(m / 60), d = Math.floor(h / 24), say = (n, x) => `${n} ${x}${n === 1 ? '' : 's'} ago`; return d ? say(d, 'day') : h ? say(h, 'hour') : m ? `${m} min ago` : 'just now'; };
 const checkItems = (P, list) => list.map(c => `<li class="${c.kind}">${P.icon(CHECK_ICON[c.kind])}<span>${P.esc(c.text)}</span></li>`).join('');
 
 function mayHtml(P, j, st) {
@@ -59,24 +61,25 @@ function replyHtml(P, j, st, env) {
     const words = st.manual
       ? `<textarea class="in" id="ls-copy" rows="7" aria-label="Your reply" readonly${lang(j.text)}>\n${esc(j.text)}</textarea><p role="status">Press Ctrl + C to copy</p>`
       : `<div class="paper"${lang(j.text)}><p>${esc(j.text)}</p></div>`;
-    const said = j.fromBackup ? 'This came back from an old copy. Did you post a reply to this question since?' : st.manual ? 'Copy the reply. Paste it there and post it yourself.' : 'The reply is copied. Paste it there and post it yourself.';
+    const said = j.x && !j.fromBackup ? `X has the reply filled in. Check that it shows ${esc(j.x.account)}, then press Reply there.` : j.fromBackup ? 'This came back from an old copy. Did you post a reply to this question since?' : st.manual ? 'Copy the reply. Paste it there and post it yourself.' : 'The reply is copied. Paste it there and post it yourself.';
     if (!owner) return `<h3>Your reply</h3>${words}${notYours}`;
-    const open = st.blocked && web(j.link) ? btn('Open the question', { href: j.link, kind: 'go' }) : '';
-    return `<h3>Your reply</h3>${words}<p>${said}</p><div class="acts stay">${open}${btn('Yes, I posted it', { a: 'yes', kind: open ? '' : 'go' })}${btn('Not yet', { a: 'no' })}${j.fromBackup ? '' : btn('Copy it again', { a: 'recopy' })}</div>`;
+    const open = !st.blocked || !web(j.link) ? '' : j.x ? btn('Reply on X', { href: replyLink(j.link, j.text), kind: 'go' }) : btn('Open the question', { href: j.link, kind: 'go' });
+    return `<h3>Your reply</h3>${words}<p>${said}</p><div class="acts stay">${open}${btn('Yes, I posted it', { a: 'yes', kind: open ? '' : 'go' })}${btn('Not yet', { a: 'no' })}${j.fromBackup ? '' : btn(j.x ? 'Open X again' : 'Copy it again', { a: 'recopy' })}</div>`;
   }
-  const w = wordsOf(j, env.typed), { list, hasLink } = checksFor(j, env.typed), stop = list.find(c => c.kind === 'stop');
-  const claude = j.claude && j.claude !== w.text ? `<p class="s" style="margin-top:12px">Claude wrote this</p><div class="say"><p${lang(j.claude)}>${esc(j.claude)}</p></div><div class="fl">${btn('Use this reply', { a: 'use' })}</div>` : '';
-  let h = `<h3><label for="ls-reply">Your reply</label></h3>`
-    + `<p class="hint" id="ls-hint"${w.text.trim() ? ' hidden' : ''}>Ask Claude to "answer my questions", or write it here: the answer first, then how to do it.</p>`
+  const w = wordsOf(j, env.typed), { list, hasLink, hasPitch } = checksFor(j, env.typed), stop = list.find(c => c.kind === 'stop');
+  const claude = j.claude && j.claude !== w.text ? `<p class="s" style="margin-top:12px">${j.agent ? P.writtenByChip(by(j.agent)) : 'Claude wrote this'}</p><div class="say"><p${lang(j.claude)}>${esc(j.claude)}</p></div><div class="fl">${btn('Use this reply', { a: 'use' })}</div>` : '';
+  let h = `<h3><label for="ls-reply">Your reply</label></h3>${j.by && j.text === w.text ? `<p id="ls-by">${P.writtenByChip(by(j.by))}</p>` : ''}`
+    + `<p class="hint" id="ls-hint"${w.text.trim() ? ' hidden' : ''}>${j.claudeNo ? 'Claude has nothing useful to say here. ' : 'Ask Claude to "answer my questions", or write it here. '}${j.x ? 'One or two lines, and the joke last.' : 'The answer first, then how to do it.'}</p>`
     + `<textarea class="in" id="ls-reply" rows="7" maxlength="${LIMITS.reply}" aria-describedby="ls-hint ls-saved"${lang(w.text)}>\n${esc(w.text)}</textarea>`
     + `<p class="s" id="ls-saved" role="status">${esc(st.saveError ?? '')}</p>${claude}`
     + `<ul class="checks" id="ls-checks" aria-live="polite">${checkItems(P, list)}</ul>`
-    + `<div id="ls-linkwrap"${hasLink ? '' : ' hidden'}><label class="ck"><input type="checkbox" id="ls-linkok"${w.linkOk ? ' checked' : ''}><span>They asked for the link</span></label></div>`;
+    + `<div id="ls-linkwrap"${hasLink ? '' : ' hidden'}><label class="ck"><input type="checkbox" id="ls-linkok"${w.linkOk ? ' checked' : ''}><span>They asked for the link</span></label></div>`
+    + (j.x ? `<div id="ls-toolwrap"${hasPitch ? '' : ' hidden'}><label class="ck"><input type="checkbox" id="ls-toolok"${w.toolOk ? ' checked' : ''}><span>They asked for a tool</span></label></div>` : '');
   if (st.panel === 'later') return h + laterForm(P, st, env.now);
-  const copy = owner ? btn('Copy reply and open the question', { a: 'copy', kind: 'go', more: `aria-describedby="ls-why"${stop ? ' disabled' : ''}` }) : '';
+  const copy = owner ? btn(j.x ? 'Reply on X' : 'Copy reply and open the question', { a: 'copy', kind: 'go', more: `aria-describedby="ls-why"${stop ? ' disabled' : ''}` }) : '';
   if (owner) h += `<p class="s" id="ls-why">${esc(stop?.text ?? '')}</p>`;
-  h += `<div class="acts stay">${copy}${btn('Skip', { a: 'skip' })}${btn('Move to later', { a: 'later' })}</div>`;
-  return h + (owner ? '' : notYours);
+  h += `<div class="acts stay">${copy}${btn('Skip', { a: 'skip' })}${j.x ? (j.x.mayQuiet ? btn('Never this person again', { a: 'never' }) : '') : btn('Move to later', { a: 'later' })}</div>`;
+  return h + (!owner ? notYours : j.x ? `<p class="s">Check that X shows ${esc(j.x.account)} before you press Reply.</p>` : '');
 }
 
 function moreHtml(P, j, st) {
@@ -94,19 +97,19 @@ function moreHtml(P, j, st) {
 function doneHtml(P, j) {
   const { esc, btn } = P, posted = j.state === 'posted';
   const what = posted ? `You replied on ${P.day(j.postedAt)}.${j.result ? ` ${RESULTS[j.result]}.` : ''}`
-    : j.why === 'skipped' ? `Skipped: ${SKIPS[j.skipReason] ?? 'Another reason'}.` : j.why === 'late' ? 'Too late' : 'Counted';
+    : j.why === 'skipped' ? `Skipped: ${SKIPS[j.skipReason] ?? CLOSED[j.skipReason] ?? 'Another reason'}.` : j.why === 'late' ? 'Too late' : 'Counted';
   return `<p style="margin-top:18px">${esc(what)}</p>${j.problem ? `<p class="s">Problem: <span${lang(j.problem.name)}>${esc(j.problem.name)}</span> (${Number(j.problem.count)})</p>` : ''}`
-    + (posted && j.text ? `<h3>Your reply</h3><div class="paper"${lang(j.text)}><p>${esc(j.text)}</p></div>` : '')
-    + (posted ? '' : `<div class="acts">${btn('Put it back on the list', { a: 'again-list' })}</div>`);
+    + ((posted || !j.by) && j.text ? `<h3>${posted ? 'Your reply' : 'What you wrote'}</h3><div class="paper"${lang(j.text)}><p>${esc(j.text)}</p></div>` : '')
+    + (j.x ? (j.x.mayQuiet ? `<div class="acts">${btn('Never this person again', { a: 'never' })}</div>` : '') : posted ? '' : `<div class="acts">${btn('Put it back on the list', { a: 'again-list' })}</div>`);
 }
 
 // env: { now, typed }
 export function questionHtml(P, j, st, env) {
   const { esc } = P, closed = j.state === 'posted' || j.state === 'closed';
   const asked = j.askedGone ? '<p class="s">The words were deleted.</p>' : `<div class="say"><p${lang(j.asked)}>${esc(j.asked)}</p></div>`;
-  return `<h2 tabindex="-1"${lang(j.title)}>${esc(j.title)}</h2><p class="s">${esc(j.place.name)}, added ${P.day(j.at, env.now)}. ${esc(j.brand.name)}</p><p>${out(P, j.link, 'Open the question')}</p>`
-    + (closed ? '' : mayHtml(P, j, st))
-    + `<h3 style="margin-top:22px">What they asked, in our words</h3>${asked}${errorLine(P, st.error)}`
+  return `<h2 tabindex="-1"${lang(j.title)}>${esc(j.title)}</h2><p class="s">${j.x ? `X, posted ${ago(j.x.at, env.now)}. ${esc(FOUND_IN[j.x.foundIn] ?? '')}` : `${esc(j.place.name)}, added ${P.day(j.at, env.now)}. ${esc(j.brand.name)}`}</p><p>${out(P, j.link, j.x ? 'Open the post' : 'Open the question')}</p>`
+    + (closed || j.x ? '' : mayHtml(P, j, st))
+    + `<h3 style="margin-top:22px">${j.x ? 'What they wrote' : 'What they asked, in our words'}</h3>${asked}${errorLine(P, st.error)}`
     + (closed ? doneHtml(P, j) : replyHtml(P, j, st, env) + moreHtml(P, j, st));
 }
 
@@ -192,6 +195,18 @@ export function settingsHtml(P, d) {
     + `<p class="err" data-wrong role="alert" hidden></p>${btn('Save', { kind: 'go' })}</form>`;
 }
 
+// Its second part: what Listener reads on X by itself
+const HOURS = [['morning', 'First look, as an hour from 6 to 20'], ['evening', 'Second look, as an hour from 6 to 20']];
+export const readingOf = x => ({ on: x.on, now: x.now, accounts: x.accounts.map(a => '@' + a).join('\n'), topics: x.topics.join('\n'), rivals: x.rivals.map(r => r.name + (r.account ? ` @${r.account}` : '')).join('\n'), voice: x.voice, morning: x.morning, evening: x.evening });
+export const readingBody = d => ({ accounts: d.accounts, topics: d.topics, rivals: d.rivals, voice: d.voice, ...Object.fromEntries(HOURS.map(([k]) => [k, String(d[k]).trim() ? Number(d[k]) : null])) });
+export function readingHtml(P, d, now) {
+  const { esc } = P, { why, last, rupees, account, unknown } = d.now, box = (k, label, rows, help) => P.field({ id: 'lx-' + k, label, type: 'textarea', value: d[k], help, more: `rows="${rows}"` });
+  return `<section style="margin-top:32px"><h3>Posts on X</h3><div class="set"><div class="g"><b>Read X for me</b><span class="s">Twice a day, Monday to Saturday, as ${esc(account)}. You press Reply yourself.</span></div><label class="tog"><input type="checkbox" role="switch" data-a="reading" aria-label="Read X for me"${d.on ? ' checked' : ''}></label></div><p class="err" id="lx-on-e" role="alert" hidden></p>`
+    + (why ? P.msg(d.on ? 'late' : 'warn', d.on ? 'It can\'t read now' : 'It can\'t read yet', why) : '') + `<p class="s" style="margin:12px 0 18px">${last ? `Last look ${esc(P.day(last.at, now))}, ${esc(P.time(last.at))}: ${last.error ? esc(last.error) : `${Number(last.found)} new ${last.found === 1 ? 'post' : 'posts'}`}. ` : 'It has not looked yet. '}Reading cost ₹${Math.round(rupees)} this month.${unknown?.length ? ` Posts that mention you are left out until ${esc(unknown.join(' and '))} was connected once in Poster, so your own posts are never offered.` : ''}</p>`
+    + `<form novalidate data-f="reading">${box('accounts', 'Accounts', 6, `One on each line, at most ${X.most.accounts}, such as @sample.`)}${box('rivals', 'Competitors', 4, `One on each line, at most ${X.most.rivals}, with their account after the name. Their own posts are left out.`)}${box('topics', 'Topics', 6, `A few words on each line, at most ${X.most.topics}. Used when few people talk about a competitor.`)}`
+    + HOURS.map(([k, label]) => P.field({ id: 'lx-' + k, label, type: 'number', value: d[k] })).join('') + `${box('voice', 'How the brand answers', 14, 'Claude follows this for posts on X.')}<p class="err" data-wrong role="alert" hidden></p>${P.btn('Save what to read')}</form></section>`;
+}
+
 // ---------- drawing and doing ----------
 function undoable(P, ctx, r, more = {}) {
   const undo = r.undo && (async () => { const u = await ctx.api('undo', { token: r.undo }); P.toast(u.error ?? u.said ?? 'Undone'); await ctx.refresh(); });
@@ -223,12 +238,13 @@ async function mount(el, ctx, url) {
   };
 
   // ----- the reply box -----
-  const typed = () => (S.typed[j.id] ??= { text: j.text, linkOk: j.linkOk });
+  const typed = () => (S.typed[j.id] ??= wordsOf(j));
   function live() {
-    const { list, hasLink } = checksFor(j, S.typed[j.id]), stopped = !mayCopy(list), html = checkItems(P, list);
+    const { list, hasLink, hasPitch } = checksFor(j, S.typed[j.id]), stopped = !mayCopy(list), html = checkItems(P, list);
     const box = el.querySelector('#ls-checks'), wrap = el.querySelector('#ls-linkwrap'), hint = el.querySelector('#ls-hint'), why = el.querySelector('#ls-why'), copy = el.querySelector('[data-a="copy"]');
     if (box && box.innerHTML !== html) box.innerHTML = html; // read out only when it changed
     if (wrap) wrap.hidden = !hasLink;
+    const tool = el.querySelector('#ls-toolwrap'), chip = el.querySelector('#ls-by'); if (tool) tool.hidden = !hasPitch; if (chip) chip.hidden = wordsOf(j, S.typed[j.id]).text !== j.text;
     if (hint) hint.hidden = !!wordsOf(j, S.typed[j.id]).text.trim();
     if (why) why.textContent = list.find(c => c.kind === 'stop')?.text ?? '';
     if (copy) copy.disabled = stopped;
@@ -244,9 +260,10 @@ async function mount(el, ctx, url) {
         j = { ...j, ...r };
         if (JSON.stringify(S.typed[j.id]) === sent) delete S.typed[j.id];
       }
-      st().saveError = r.ok ? '' : `Not saved. ${r.error}`;
+      st().saveError = r.ok ? r.back ?? '' : `Not saved. ${r.error} Your words are still in the box.`;
+      if (r.ok) el.dataset.kept = ''; else delete el.dataset.kept; // then nothing is drawn over words that are only here
       const line = el.querySelector('#ls-saved');
-      if (line) line.textContent = r.ok ? 'Saved' : st().saveError;
+      if (line) line.textContent = st().saveError || 'Saved';
     })());
   }
 
@@ -277,9 +294,10 @@ async function mount(el, ctx, url) {
       if (!r.ok) { st().error = r.error; draw(); return focus('.err[tabindex]'); }
       j = { ...j, ...r };
       delete S.typed[j.id];
-      let taken = true;
-      try { await outside.copy(r.text); } catch { taken = false; }
-      Object.assign(st(), { error: '', manual: !taken, blocked: !taken || !(web(j.link) && outside.open(j.link)) });
+      let taken = true; // on X the words go along in the link, so nothing has to be pasted
+      if (!j.x) try { await outside.copy(r.text); } catch { taken = false; }
+      const to = j.x ? replyLink(j.link, r.text) : j.link;
+      Object.assign(st(), { error: '', manual: !taken, blocked: !taken || !(web(to) && outside.open(to)) });
       draw();
       if (taken) return focus('[data-a="yes"]');
       el.querySelector('#ls-copy')?.focus();
@@ -347,7 +365,8 @@ async function mount(el, ctx, url) {
       return saving;
     }
     if (a === 'copy') return copy({ ...wordsOf(j, S.typed[j.id]), text: el.querySelector('#ls-reply')?.value ?? wordsOf(j, S.typed[j.id]).text });
-    if (a === 'recopy') return copy({ text: j.text, linkOk: j.linkOk });
+    if (a === 'recopy') return copy({ text: j.text, linkOk: j.linkOk, ...(j.x && { toolOk: j.x.toolOk }) });
+    if (a === 'never') { await st().saving; return act(`${q}/quiet`, {}); }
     if (a === 'yes' || a === 'no') return act(`${q}/posted`, { yes: a === 'yes' });
     if (a === 'idea') return act(`${q}/idea`, {});
     if (a === 'again-list') return backAgain();
@@ -355,7 +374,7 @@ async function mount(el, ctx, url) {
       await save();
       return P.ask({
         title: 'Why skip this one?', yes: 'Skip',
-        body: Object.entries(SKIPS).map(([val, words], i) => `<label class="ck"><input type="radio" name="why" value="${P.esc(val)}"${i ? '' : ' checked'}><span>${P.esc(words)}</span></label>`).join(''),
+        body: Object.entries(SKIPS).filter(([val]) => !j.x || val !== 'rules').map(([val, words], i) => `<label class="ck"><input type="radio" name="why" value="${P.esc(val)}"${i ? '' : ' checked'}><span>${P.esc(words)}</span></label>`).join(''),
         onYes: async form => (await act(`${q}/skip`, { reason: form.querySelector('[name="why"]:checked').value })).error,
       });
     }
@@ -364,10 +383,11 @@ async function mount(el, ctx, url) {
     const { id: box, value, checked } = e.target;
     if (box === 'ls-reply') { typed().text = value; live(); }
     else if (box === 'ls-linkok') { typed().linkOk = checked; live(); }
+    else if (box === 'ls-toolok') { typed().toolOk = checked; live(); }
     else if (box === 'ls-problem') st().name = value;
     else if (box === 'ls-day') st().date = value;
   };
-  el.onchange = e => { if (e.target.id === 'ls-linkok') { typed().linkOk = e.target.checked; live(); return save(); } };
+  el.onchange = e => { const k = { 'ls-linkok': 'linkOk', 'ls-toolok': 'toolOk' }[e.target.id]; if (k) { typed()[k] = e.target.checked; live(); return save(); } };
   ctx.parts.onLeave(el, e => { if (e.target.id === 'ls-reply') return save(); });
   el.onsubmit = async e => {
     e.preventDefault();
@@ -494,7 +514,8 @@ async function askedPage(el, ctx, id) {
 async function settings(el, ctx) {
   const P = ctx.parts;
   el.onclick = el.oninput = el.onchange = el.onsubmit = null;
-  if (!S.settings) {
+  const now = async () => { const s = await ctx.api(API + 'settings'); if (!s.error) { S.reading.on = s.x.on; S.reading.now = s.x.now; } }; // what it says about reading, without touching what is being typed
+  if (S.settings) { await now(); if (!el.isConnected) return; } else {
     const stop = P.waiting(el), s = await ctx.api(API + 'settings');
     stop();
     if (!el.isConnected) return;
@@ -503,14 +524,15 @@ async function settings(el, ctx) {
       el.onclick = e => { if (e.target.closest('[data-a="again"]')) settings(el, ctx); };
       return;
     }
-    S.settings = draftOf(s);
+    S.settings = draftOf(s); S.reading = readingOf(s.x);
   }
-  const d = S.settings, focus = sel => el.querySelector(sel)?.focus();
-  const draw = () => { el.innerHTML = settingsHtml(P, d); };
+  const d = S.settings, x = S.reading, focus = sel => el.querySelector(sel)?.focus();
+  const draw = () => { el.innerHTML = settingsHtml(P, d) + readingHtml(P, x, Date.now()); };
   let saving = false;
   el.oninput = el.onchange = e => {
-    const { id, value } = e.target, search = id.match(/^ls-search-(\d+)-(name|link|brand)$/), names = id.match(/^ls-names-(\d+)$/);
+    const { id, value } = e.target, search = id.match(/^ls-search-(\d+)-(name|link|brand)$/), names = id.match(/^ls-names-(\d+)$/), read = id.match(/^lx-(accounts|topics|rivals|voice|morning|evening)$/);
     if (search) d.searches[search[1]][search[2] === 'brand' ? 'brandId' : search[2]] = value;
+    else if (read) x[read[1]] = value;
     else if (names) d.brands.find(b => b.id === Number(names[1])).names = value;
     else if (NUMBERS.some(([k]) => 'ls-' + k === id)) d[id.slice(3)] = value;
   };
@@ -518,6 +540,7 @@ async function settings(el, ctx) {
     const t = e.target.closest('[data-a]');
     if (!t) return;
     const { a, v } = t.dataset;
+    if (a === 'reading') return turn(t);
     if (a === 'add-search') {
       d.searches.push({ name: '', link: '', brandId: d.brands.length === 1 ? d.brands[0].id : '' });
       draw(); focus(`#ls-search-${d.searches.length - 1}-name`);
@@ -526,16 +549,27 @@ async function settings(el, ctx) {
       draw(); focus('[data-a="add-search"]');
     }
   };
+  // the switch shows what the app says, never what was only clicked
+  async function turn(t) {
+    const on = t.checked; t.checked = x.on; if (saving) return;
+    saving = true;
+    const r = await ctx.api(API + 'x/on', { on });
+    await now(); saving = false;
+    if (!el.isConnected) return;
+    draw(); focus('[data-a="reading"]');
+    if (r.ok) return P.toast(r.said);
+    const wrong = el.querySelector('#lx-on-e'); wrong.textContent = r.error; wrong.hidden = false;
+  }
   el.onsubmit = async e => {
     e.preventDefault();
     if (saving) return;
     saving = true;
-    const r = await ctx.api(API + 'settings', settingsBody(d));
+    const reading = e.target.dataset?.f === 'reading', r = await ctx.api(API + (reading ? 'x' : 'settings'), reading ? readingBody(x) : settingsBody(d));
     saving = false;
-    const wrong = el.querySelector('[data-wrong]');
+    const wrong = e.target.querySelector?.('[data-wrong]') ?? el.querySelector('[data-wrong]');
     if (wrong) wrong.hidden = true;
-    if (r.ok) { S.settings = null; return P.toast(r.said ?? 'Saved'); }
-    if (r.box) return P.fieldError(el, 'ls-' + r.box, r.error);
+    if (r.ok) { if (!reading) S.settings = null; return P.toast(r.said ?? 'Saved'); }
+    if (r.box) return P.fieldError(el, (reading ? 'lx-' : 'ls-') + r.box, r.error);
     if (wrong) { wrong.textContent = r.error; wrong.hidden = false; }
   };
   draw();
@@ -547,5 +581,5 @@ export default {
   views: [{ id: 'new', name: 'Add a question', line: 'One you found online', show: addPage }, { id: 'problems', name: 'Problems', line: 'What people keep asking for', show: problemsPage },
     { id: 'asked', name: 'All questions', line: 'What came of each one', opens: true, show: askedPage }],
   work,
-  settings: { line: 'Your searches, the time to look, and your names', show: settings },
+  settings: { line: 'Your searches, posts on X, and your names', show: settings },
 };

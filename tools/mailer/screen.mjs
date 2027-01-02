@@ -88,7 +88,7 @@ export function emailHtml(m, st, env) {
     h += `<h3>Email ${Number(m.number)} of 4</h3><p>${m.dueAt ? `Due ${esc(P.day(m.dueAt))}. ` : ''}They have not answered. Give them something new, and leave out that they did not reply.</p>`;
   }
   h += (m.earlier ?? []).map((e, i) => `<details data-d="e${i}"${open.has('e' + i) ? ' open' : ''}><summary>Email ${Number(e.number ?? i + 1)}, sent ${esc(P.day(e.at))}: ${esc(e.subject)}</summary><div class="say"><p${lang(e.body)}>${esc(e.body)}</p></div></details>`).join('');
-  if (edit && chips(P, m)) h += `<p class="fl" style="margin:12px 0">${chips(P, m)}</p>`;
+  if (edit && chips(P, m)) h += `<p class="fl" id="ml-chips" style="margin:12px 0">${chips(P, m)}</p>`;
   if (m.claude) h += claudeHtml(P, m.claude, edit && !lock && !choose, open, m.agent);
   if (choose) h += chooser(P, m);
   if (edit) {
@@ -265,12 +265,14 @@ export function save(m, api) {
   if (!t) return S.saving[m.ref] ?? Promise.resolve();
   const st = (S.mail[m.ref] ??= {});
   if (mustChoose(m, st)) return Promise.resolve({ error: 'Choose which text goes on first.' });
-  const snap = JSON.stringify(t), body = { ...t }, { base } = st;
+  const snap = JSON.stringify(t), body = { ...t };
   return (S.saving[m.ref] = (S.saving[m.ref] ?? Promise.resolve()).then(async () => {
-    const r = await api(refUrl(m.ref, 'save'), { ...body, ...(base !== undefined && { version: base }) });
+    const r = await api(refUrl(m.ref, 'save'), { ...body, ...(st.base !== undefined && { version: st.base }) }); // asked now, because the save before this one gave another version
     st.unsaved = r.error || '';
     if (!r.error) {
-      Object.assign(m, body);
+      Object.assign(m, body, r.version !== undefined && { version: r.version });
+      if (r.version !== undefined) st.base = r.version; // whoever typed on meanwhile typed into these words
+      m.check = S.typed[m.ref] && JSON.stringify(S.typed[m.ref]) !== snap ? undefined : r.check; // only what the app says about the words that stand there
       if (JSON.stringify(S.typed[m.ref]) === snap) delete S.typed[m.ref];
     }
     return r;
@@ -324,7 +326,7 @@ function email(el, m, ctx, o) {
       return draw();
     }
     clearTimeout(S.timers[ref]);
-    Object.assign(m, fresh);
+    Object.assign(m, { check: undefined }, fresh); // an answer leaves out what isn't known
     st.unsaved = ''; st.warnings = undefined; st.ack = false;
     const at = document.activeElement?.id, inside = el.contains(document.activeElement), choose = mustChoose(m, st);
     if (choose) P.toast('There is a new version. Your words are still in the box'); else if (words) P.toast(words);
@@ -368,11 +370,14 @@ function email(el, m, ctx, o) {
     const r = await save(m, ctx.api), line = el.isConnected && el.querySelector('#ml-saved');
     if (r?.newer && el.isConnected) return renew();
     if (line && r) line.textContent = r.error ? `Not saved. ${r.error}` : 'Saved';
+    labels();
   };
+  const labels = () => { const at = el.querySelector('#ml-chips'); if (at) at.innerHTML = chips(P, m); };
   const typed = (key, value) => {
     if (!S.typed[ref]) st.base = m.version;
     S.typed[ref] = { ...fields(m), [key]: value };
     st.warnings = undefined; st.ack = false; st.error = '';
+    m.check = undefined; labels(); // it was checked with the words from before
     const warn = el.querySelector('#ml-warn');
     if (warn) warn.innerHTML = '';
     clearTimeout(S.timers[ref]); clearTimeout(timer);
@@ -390,10 +395,11 @@ function email(el, m, ctx, o) {
       if (what === 'approve') await S.saving[ref];
       else if (m.state === 'draft') await save(m, ctx.api); // so Undo brings back the words as typed
       o.leave?.();
-      r = await ctx.act(refUrl(ref, what), body);
+      r = await ctx.act(refUrl(ref, what), typeof body === 'function' ? body() : body);
     } finally { busy.delete(ref); }
     if (r.newer && el.isConnected) { o.stay?.(); st.error = ''; await renew(); return r; }
     if (r.error) {
+      if (r.version !== undefined) st.base = m.version = r.version; // refused, but the words are saved
       o.stay?.();
       st.error = r.warnings ? '' : r.error;
       st.warnings = r.warnings; st.ack = false;
@@ -435,7 +441,7 @@ function email(el, m, ctx, o) {
       catch { P.toast('Not copied. Select the notes and copy them.'); }
       return;
     }
-    if (a === 'approve') return change('approve', { ...fields(m), ...(m.version !== undefined && { version: S.typed[ref] ? st.base : m.version }), ...(st.warnings && st.ack && { warningsAck: true }) });
+    if (a === 'approve') { const words = fields(m), ack = st.warnings && st.ack; return change('approve', () => ({ ...words, ...(m.version !== undefined && { version: S.typed[ref] ? st.base : m.version }), ...(ack && { warningsAck: true }) })); }
     if (a === 'back') return change('back', {});
     if (a === 'close') return change('skip', { reason: 'did not go' });
     if (a === 'settle') return change('settle', { sent: v === 'yes' });
