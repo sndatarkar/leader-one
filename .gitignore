@@ -33,6 +33,7 @@ data/
 
 # keep the design of Socket; drawings with invented customers
 !docs/design/socket/agents.html
+!docs/design/socket/creater.html
 !docs/design/socket/kit.html
 !docs/design/socket/listener.html
 !docs/design/socket/new-look.html
