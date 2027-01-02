@@ -44,16 +44,16 @@ export const changes = [{ n: 1, name: 'tables up to December 2026', up: tablesOf
   if (!had) db.exec(`UPDATE poster_posts SET history_id=0 WHERE status='posted'`);
 } }, { n: 3, name: 'the agent, the shape of a post, and pictures', up(db) {
   // agent, agent_run: who wrote the words that stand there, and in which run. Empty: a person, or Claude in its own app. before_json: the words from before the agent wrote it again, with who wrote those
-  // shape: what the post is like, in a few words. picture_json: what is drawn, picture_print: its fingerprint, picture_ok: the one a yes was given for, picture_file: where it lies
-  addColumns(db, 'poster_posts', [['agent', 'TEXT'], ['agent_run', 'INTEGER'], ['before_json', 'TEXT'], ['shape', 'TEXT'], ['shape_new', 'INTEGER NOT NULL DEFAULT 0'], ['picture_json', 'TEXT'], ['picture_print', 'TEXT'], ['picture_ok', 'TEXT'], ['picture_file', 'TEXT']]);
+  // shape: what the post is like, in a few words. picture_json: what is drawn, picture_print: its fingerprint, picture_ok: the one a yes was given for, picture_seen: the one that a person's browser was given, picture_file: where it lies
+  addColumns(db, 'poster_posts', [['agent', 'TEXT'], ['agent_run', 'INTEGER'], ['before_json', 'TEXT'], ['shape', 'TEXT'], ['shape_new', 'INTEGER NOT NULL DEFAULT 0'], ['picture_json', 'TEXT'], ['picture_print', 'TEXT'], ['picture_ok', 'TEXT'], ['picture_seen', 'TEXT'], ['picture_file', 'TEXT']]);
   addColumns(db, 'poster_rounds', [['agent', 'TEXT'], ['agent_run', 'INTEGER'], ['failed', 'INTEGER NOT NULL DEFAULT 0']]); // failed: its run ended early, so it doesn't count for the next one
   const refuse = (name, when, why) => `CREATE TRIGGER IF NOT EXISTS poster_${name} BEFORE UPDATE ON poster_posts WHEN ${when} BEGIN SELECT RAISE(ABORT, '${why}'); END;`;
   db.exec(`CREATE TABLE IF NOT EXISTS poster_photos (id INTEGER PRIMARY KEY, line TEXT NOT NULL, file TEXT NOT NULL, sha TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, added_by INTEGER, created_at INTEGER NOT NULL, removed_at INTEGER);
-    ${refuse('owner_first', `NEW.status='approved' AND OLD.status='draft' AND NEW.owner_only IS NOT NULL AND NEW.approved_by IS NULL`, 'only the owner approves this post')}
-    ${refuse('picture_yes', `NEW.status='approved' AND NEW.picture_json IS NOT NULL AND (NEW.picture_print IS NULL OR NEW.picture_ok IS NOT NEW.picture_print)`, 'nobody approved this picture')}
+    ${refuse('owner_first', `NEW.status='approved' AND OLD.status<>'approved' AND NEW.owner_only IS NOT NULL AND NEW.approved_by IS NULL`, 'only the owner approves this post')}
+    ${refuse('picture_yes', `NEW.status='approved' AND NEW.picture_json IS NOT NULL AND (NEW.picture_print IS NULL OR NEW.picture_ok IS NOT NEW.picture_print OR (NEW.approved_by IS NULL AND NEW.picture_seen IS NOT NEW.picture_print))`, 'nobody approved this picture')}
     ${refuse('picture_print', `NEW.picture_json IS NOT OLD.picture_json AND NEW.picture_json IS NOT NULL AND NEW.picture_print IS OLD.picture_print`, 'the fingerprint is of another picture')}
     ${refuse('picture_stays', `NEW.status IN ('approved','posted') AND OLD.status=NEW.status AND (NEW.picture_json IS NOT OLD.picture_json OR NEW.picture_print IS NOT OLD.picture_print)`, 'this was approved with another picture')}
-    ${refuse('picture_waits', `NEW.picture_json IS NOT NULL AND ((NEW.posting_at IS NOT NULL AND OLD.posting_at IS NULL) OR (NEW.community_at IS NOT NULL AND OLD.community_at IS NULL))`, 'a post never leaves without its picture')}`);
+    ${refuse('picture_waits', `NEW.picture_json IS NOT NULL AND NEW.posting_at IS NOT NULL AND OLD.posting_at IS NULL`, 'a post never leaves without its picture')}`); // not for the community: its time is written down after sending, and refusing that would send the post twice
 } }];
 
 // Has shipped: never edit it or the SQL above, add change 2. It also brings every older database up to date, so it looks before it adds.
@@ -83,12 +83,21 @@ export function switchAuto(O, on, user, now) {
 // The agent: how the founder writes, known formats as sparks, and whether the owner has passed its trial. Off to start with
 export const agentSettings = (O) => ({ how: '', sparks: '', passed: false, ...O.getSetting('poster_agent', {}) });
 export const TRIAL = "Poster's agent wrote it, and its trial isn't over.";
+// What no person said yes to and isn't out needs the owner, whatever became of it: one that was stopped can come back by Undo, one that is being sent can come back from X, and one that was put on X by hand can be given back
+export function backToOwner(db, why, which = '') {
+  db.prepare(`UPDATE poster_posts SET owner_only=? WHERE approved_by IS NULL AND status<>'posted' ${which}`).run(why);
+  return Number(db.prepare(`UPDATE poster_posts SET status='draft', picture_ok=NULL, x_error=NULL WHERE approved_by IS NULL AND owner_only IS NOT NULL AND status='approved' AND posting_at IS NULL`).run().changes);
+}
+// For SQL: approved for the owner only, and the owner didn't say yes
+export const NO_YES = `(status='approved' AND owner_only IS NOT NULL AND approved_by IS NULL)`;
+// What is the owner's own and never belongs in a post: the words about the voice, the sparks, the lines of the photos and the notebook
+export const privateTexts = (O) => { const a = agentSettings(O), page = (agent) => O.agents?.notebook.read(BRAND, agent).text ?? ''; return [a.how, a.sparks.replaceAll('·', '\n'), ...O.db.prepare('SELECT line FROM poster_photos').all().map(p => p.line), page(''), page('poster')].filter(Boolean); };
 // Passed: its posts follow the same rules as all others. Taken back: what waits, and what only a check let through, is for the owner again
 export function setPassed(O, passed, user) {
   if (typeof passed !== 'boolean') return { error: 'Say yes or no.' }; if (passed === agentSettings(O).passed) return { ok: true, said: 'Saved' };
   return together(O, () => {
     O.setSetting('poster_agent', { ...agentSettings(O), passed }); O.log({ userId: user.id, action: `trial of the agent of Poster ${passed ? 'passed' : 'begun again'}` });
-    if (!passed) O.db.prepare(`UPDATE poster_posts SET status='draft', picture_ok=NULL, owner_only=? WHERE agent IS NOT NULL AND owner_only IS NULL AND approved_by IS NULL AND status IN ('draft','approved') AND posting_at IS NULL AND held=0`).run(TRIAL);
+    if (!passed) backToOwner(O.db, TRIAL, 'AND agent IS NOT NULL AND owner_only IS NULL');
     return { ok: true, said: passed ? 'Its next posts follow the usual rules' : 'All its posts wait for you again' };
   });
 }

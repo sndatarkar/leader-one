@@ -4,11 +4,11 @@ import { hidePeople } from '../../base/text.mjs';
 import { together } from '../../base/together.mjs';
 import { isRunning, refsOf } from '../../base/agents/runs.mjs';
 import { community } from './community.mjs';
-import { agentSettings, auto, settings, TRIAL } from './db.mjs';
+import { agentSettings, auto, privateTexts, settings, TRIAL } from './db.mjs';
 import { H, KINDS as PARTS, LAYOUTS, MOODS, W } from './parts.mjs';
 import { columnsFor, photos, picOf, readPicture, shapeOfPicture, wordsIn } from './pictures.mjs';
 import { addDraft, KINDS, LANES, lessons, openTimes, REASONS, saveCheck, toCheck, VOICES } from './posts.mjs';
-import { brandTag, hasLink, istDay, mustBeNew, shapeOf, smallLetter, someSparks, sparksIn } from './rules.mjs';
+import { brandTag, copied, hasLink, istDay, mustBeNew, shapeOf, smallLetter, someSparks, sparksIn, wrongLink } from './rules.mjs';
 import { fromListener, gather, offered } from './sources.mjs';
 import { NAME } from '../../base/name.mjs';
 
@@ -20,6 +20,13 @@ const minuteOfDay = (now) => { const [h, m] = new Date(now + 330 * MIN).toISOStr
 export const hide = (s) => hidePeople(s, (n) => n.startsWith('+') || /(?<!\d)(?:91[\s-]*|0)?[6-9](?:[\s().-]*\d){9}(?!\d)/.test(n) || /(?<!\d)0\d{2,4}[\s-]*\d{6,8}(?!\d)/.test(n));
 
 // agent: the round belongs to a run, which has no skills: { founder: is there a text about how the founder writes }
+// What the agent wrote may hold nothing private: no number or address of a person, and no sentence of what only it was told. texts: all of them. had: what a person put there before. Gives what is wrong, or null
+export function wrongWords(O, texts, url, had = '') {
+  const all = texts.filter(Boolean).join('\n'), bare = all.replace(/https?:\/\/\S+/g, ''), secret = privateTexts(O); // a link may hold a long number, such as that of an article
+  if (hide(bare) !== bare || /wa\.me\/|api\.whatsapp|\b(?:tel|mailto):/i.test(`${all}\n${url ?? ''}`)) return { error: 'Leave out phone numbers and email addresses.' };
+  const own = copied(all, secret, had); if (own) return { error: `"${own}" is what the owner told you, and not for a post. Say it in words of your own, or leave it out.` };
+  const link = [url, ...all.match(/https?:\/\/\S+/g) ?? []].map(u => wrongLink(u, secret)).find(Boolean); return link ? { error: link } : null;
+}
 export const RULES = (week, open, alone, { name, founder, skill, site }, agent = null) => `You draft posts for X. ${alone ? 'Another Claude session checks each post against its source. Most posts then go on X with nobody reading them first, so write only what you would put your own name to.' : 'A person approves each one before it goes on X.'} In a round you only write drafts.
 
 HOW TO WORK
@@ -71,7 +78,7 @@ const STYLE = `
 
 NEVER THE SAME TWICE. This counts more than any format
 - Begin with something that really happened, or that really is so. Let it decide how it is told, and not the other way round.
-- "shape" says in 3 to 8 words what the post is like, for somebody who hasn't read it. It is kept with the post.
+- "shape" says in 3 to 8 words, not counting small ones, what the post is like, for somebody who hasn't read it. It is kept with the post.
 - "shapes.last" has the last ten. A post like one of them is refused, and so is the same one under another name. Don't open or close like one of "recent_posts" either.
 - When "shapes.experiment" is true, the next post needs a shape that nobody has used here before. About one in four does.
 - "sparks" are formats that everybody knows. They are only there to get you thinking. NEVER fill one in like a form, and never use one as it stands: that is refused. Join two that have nothing to do with each other, move one into a world it doesn't come from, or leave it before its usual end. If a reader would name the format before the thought, throw the post away and begin again. A post that needs no spark is better still.
@@ -87,7 +94,8 @@ PICTURES, when the joke or the thought is easier to see than to read. Most posts
 - It is always clearly a drawn page. Never make it look like a message, an app, a bank, a payment, news or anything official, and name none of them. No person who could be recognised.
 - The post has to be true without it. The same rules count for its words, and everything a reader could believe needs a confirm line.
 - "description" says what is to be seen and read there, for people who can't see it.
-- A photo's line is all you know about it. Write only what the line says.`;
+- A photo's line is all you know about it. Write only what the line says, in other words.
+- "how_i_write", "sparks", the lines of the photos and your notes are for you alone. No sentence of them goes into a post, a picture or a link.`;
 
 const PICTURE_CHECK = `
 
@@ -165,12 +173,12 @@ export function makePosterTools({ O, get = fetch, now }) {
   // agent: it is asked for an agent. look: nothing may be written
   function whyNot(kind, t, { agent = false, look = false } = {}) {
     // Those that only the owner can let go count too. Otherwise, in hands-off mode, it would go on writing for nobody
-    if (agent && kind === 'round' && one(`SELECT COUNT(*) n FROM poster_posts p JOIN poster_rounds r ON r.id=p.round_id WHERE p.status='draft' AND p.held=0 AND p.agent IS NOT NULL AND r.kind='round'`).n >= WAITING) return `${WAITING} of its drafts are waiting.`;
+    if (agent && one(`SELECT COUNT(*) n FROM poster_posts p JOIN poster_rounds r ON r.id=p.round_id WHERE p.status='draft' AND p.held=0 AND p.agent IS NOT NULL AND r.kind=?`, kind).n >= WAITING) return `${WAITING} of its drafts are waiting.`;
     if (kind === 'round' && one(`SELECT COUNT(*) n FROM poster_posts p JOIN poster_rounds r ON r.id=p.round_id WHERE p.status='draft' AND p.held=0 AND (? OR p.check_json IS NULL) AND p.community_at IS NULL AND r.kind='round'`, Number(!auto(O).on)).n >= WAITING) return `${WAITING} drafts are waiting to be ${auto(O).on ? 'checked' : 'approved'}.`;
     const open = kind === 'round' && openTimes(O, t, 3, look); if (open && !voicesOf(agent).some(v => open[v].length)) return 'The next three days are full.';
     if (O.getSetting('poster_extra', {})[kind]) return null;
     const last = lastOf(kind)?.started_at ?? -Infinity, m = minuteOfDay(t);
-    if (kind === 'week') return t - last < 6 * DAY ? 'This week already has a plan.' : null;
+    if (kind === 'week') return t - last < (agent ? 7 : 6) * DAY ? 'This week already has a plan.' : null;
     if (m < OPEN || m > CLOSE) return 'Rounds run from 9:00 to 22:00, India time.';
     return t - last < GAP ? 'The last round was under 90 minutes ago.' : null;
   }
@@ -189,6 +197,8 @@ export function makePosterTools({ O, get = fetch, now }) {
   const openRound = (id, task) => { const r = roundOf(id); return isOpen(r) && (r.agent_run ?? null) === (task?.refs ? task.runId : null) ? r : null; };
   const ideas = (post) => db.prepare('SELECT i.title, i.body, i.link FROM poster_posts p, json_each(p.ideas_json) j JOIN poster_ideas i ON i.id=j.value WHERE p.id=?').all(post).map(i => ({ text: hide([i.title, i.body].filter(Boolean).join('\n')), link: i.link ?? undefined }));
   const CLOSED = { error: 'This round is not open. Start one with poster_round.' };
+  // Hidden, but for the links: a long number in the address of an article is no phone number. Only from the box, where a person typed it, such a link is left out
+  const withIdeas = (o, ideas) => ({ ...clean(o), ideas: ideas.map(i => ({ ...clean(i), link: i.link && (!['box', 'listener'].includes(i.from) || hide(i.link) === i.link) ? i.link : undefined })) });
   const clean = (o) => JSON.parse(JSON.stringify(o), (k, v) => typeof v === 'string' ? hide(v) : v);
 
   // ---------- what an agent gets besides ----------
@@ -205,7 +215,7 @@ export function makePosterTools({ O, get = fetch, now }) {
     return last.length > 1 && last.slice(0, 2).every(p => p.mood === pic.mood) ? { error: `The picture: the last two had the mood ${pic.mood}. Choose another one.` } : null;
   }
   // A weekly plan that ended early and was begun again goes on counting
-  const savedIn = (r, voice) => r.kind !== 'week' ? one('SELECT COUNT(*) n FROM poster_posts WHERE round_id=?', r.id).n : one(`SELECT COUNT(*) n FROM poster_posts p JOIN poster_rounds r ON r.id=p.round_id WHERE p.voice=?1 AND (r.id=?2 OR (?3 AND r.kind='week' AND r.agent_run IS NOT NULL AND r.failed=1 AND r.started_at>?4))`, voice, r.id, Number(r.agent_run != null), r.started_at - 6 * DAY).n;
+  const savedIn = (r, voice) => r.kind !== 'week' ? one('SELECT COUNT(*) n FROM poster_posts WHERE round_id=?', r.id).n : one(`SELECT COUNT(*) n FROM poster_posts p JOIN poster_rounds r ON r.id=p.round_id WHERE p.voice=?1 AND (r.id=?2 OR (?3 AND r.kind='week' AND r.agent_run IS NOT NULL AND r.failed=1 AND r.started_at>?4))`, voice, r.id, Number(r.agent_run != null), r.started_at - 7 * DAY).n;
   const wrongHere = (r, d) => {
     const week = r.kind === 'week', max = week ? WEEKLY[d.voice] : DRAFTS; if (week && d.lane !== 'planned') return { error: 'Posts in the weekly plan have the lane "planned".' };
     if (savedIn(r, String(d.voice)) >= max) return { error: `This ${week ? `plan already has ${max} posts for the ${d.voice}` : `round already has ${max} drafts`}. Finish it.` };
@@ -231,7 +241,7 @@ export function makePosterTools({ O, get = fetch, now }) {
         recent_posts: clean(db.prepare(`SELECT voice, kind, status, text FROM poster_posts WHERE status IN ('draft','approved','posted') ORDER BY id DESC LIMIT 40`).all()),
         learned: { ...clean(lessons(O)), skip_reasons: REASONS }, brand_rules: s.brandRules, product_facts: s.facts, dates: s.dates, failed_sources: failed,
       };
-      return agent ? clean({ ...out, ...forAgent(id), ideas: out.ideas.map(i => ({ ...i, link: i.link && hide(i.link) === i.link ? i.link : undefined })) }) : out; // a link with a number in it is left out whole
+      return agent ? withIdeas({ ...out, ...forAgent(id), ideas: [] }, out.ideas) : out;
     },
     save_post({ round, ...d }, task) {
       const r = openRound(round, task); if (!r) return CLOSED; const wrong = wrongHere(r, d); if (wrong) return wrong;
@@ -245,6 +255,7 @@ export function makePosterTools({ O, get = fetch, now }) {
         const like = shapeOf(shape, shapes(), sparksIn(agentSettings(O).sparks)); if (like.error) return like;
         const p = picture_page ? readPicture(O, picture_page, d.voice, now()) : {}; if (p.error) return p; const same = p.pic && samePicture(p.pic); if (same) return same;
         const s = settings(O), tag = d.voice === 'founder' && brandTag([d.text, ...wordsIn(p.pic)].join('\n'), s.accounts.brand, s.brand.name); if (tag) return { error: tag };
+        const own = wrongWords(O, [d.text, d.first_reply, d.source_name, ...wordsIn(p.pic), p.pic?.description], d.source_url); if (own) return own;
         const picture = p.pic ? columnsFor(O, p.pic, d.voice) : null; if (picture?.error) return picture;
         const out = addDraft(O, { ...d, picture: null }, { roundId: r.id, now: now(), by: { agent: task.agent, run: task.runId, ...like, pic: p.pic, picture, ownerOnly: agentSettings(O).passed ? null : TRIAL } });
         return out.error ? out : { saved: true, id: out.id, note: 'It waits for a check and for the owner.' };
@@ -256,7 +267,7 @@ export function makePosterTools({ O, get = fetch, now }) {
       if (!list.length) return { nothing_to_do: 'No post is waiting for a check. Stop here.' };
       const out = { rules: CHECK_RULES(s.brand) + (list.some(p => p.drawn) ? PICTURE_CHECK : ''), today: istDay(t), product_facts: s.facts, accounts: s.accounts,
         posts: list.map(p => ({ id: p.id, seen: p.version, account: s.accounts[p.voice], kind: p.kind, text: hide(p.text), first_reply: p.firstReply ? hide(p.firstReply) : undefined, facts: p.confirm.map((fact, i) => ({ number: i + 1, fact: hide(fact) })), source: p.source ?? undefined, from: ideas(p.id), picture: p.drawn ? { words: p.drawn.words.map(hide), description: hide(p.drawn.description), photo: p.drawn.photo || undefined } : undefined })) };
-      return agent ? clean(out) : out;
+      return agent ? { ...clean(out), posts: clean(out.posts).map((p, i) => ({ ...p, seen: out.posts[i].seen, source: p.source && { ...p.source, url: out.posts[i].source.url } })) } : out; // the fingerprint and the link stay letter for letter
     },
     save_check({ id, ...d }, task) {
       const t = now(), p = one('SELECT r.* FROM poster_posts p JOIN poster_rounds r ON r.id=p.round_id WHERE p.id=?', Number(id) || 0);

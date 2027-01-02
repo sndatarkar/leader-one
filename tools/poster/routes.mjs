@@ -6,7 +6,7 @@ import { allowExtra, closeLost, lastRound } from './claude.mjs';
 import { community, switchCommunity } from './community.mjs';
 import { agentSettings, auto, BRAND, saveAgentWords, setPassed, settings, switchAuto } from './db.mjs';
 import { people } from './people.mjs';
-import { addPhoto, photo, photos, picture, removePhoto } from './pictures.mjs';
+import { addPhoto, photo, photos, removePhoto, showPicture } from './pictures.mjs';
 import { approve, approveMany, backToDraft, calendar, dropPicture, editPost, hold, LANES, markPosted, plan, posted, saveResults, setTime, skip, undoable, VOICES, writeHistory, writePost } from './posts.mjs';
 import { addNote, notes, removeNote, takeIdeas } from './sources.mjs';
 
@@ -47,14 +47,14 @@ export function posterRoutes(b, { sender, x }) {
     post(team, 'posted', 'Marked as posted', (id, d, user) => markPosted(b, id, { url: d.url }, user, now())),
     post(team, 'results', 'Saved', (id, d, user) => saveResults(b, id, d, user, now())),
     owner('POST', '/posts', ({ user, body }) => change(user, 'Draft saved', () => writePost(b, body, user, now()))),
-    post(owner, 'approve', 'Approved', (id, d, user) => decide(b, id, { result: 'approved' }, user, () => approve(b, id, { confirmed: d.confirmed, seen: d.seen, picture: d.picture }, user, now()))),
+    post(owner, 'approve', 'Approved', (id, d, user) => typeof d.seen !== 'string' ? { error: 'Load this page again, and read the post first.' } : decide(b, id, { result: 'approved' }, user, () => approve(b, id, { confirmed: d.confirmed, seen: d.seen, picture: d.picture }, user, now()))),
     owner('POST', '/posts/:id/skip', ({ user, params: { id }, body }) => { const said = status(id) === 'approved' ? 'Stopped' : 'Skipped'; return change(user, said, (note) => { note('poster_posts', id); return decide(b, id, { result: 'skipped', reason: body.reason }, user, () => skip(b, id, body.reason, user)); }); }),
     post(owner, 'back', 'Back in drafts', (id, d, user) => backToDraft(b, id, user, now())),
     post(owner, 'hold', (d) => `${NAME} will ${d.on ? 'leave' : 'post'} it`, (id, d, user) => hold(b, id, d.on, user)),
     post(owner, 'time', 'Time saved', (id, d, user) => setTime(b, id, d.at, user, now())),
     owner('POST', '/approve-many', ({ user, body }) => change(user, (r) => `${r.approved} approved${r.left ? `, ${r.left} left to look at again` : ''}`, () => approveMany(b, body.posts, user, now(), (id, work) => decide(b, id, { result: 'approved' }, user, work)))),
     post(team, 'no-picture', 'Picture taken out', (id, d, user) => editing(b, id) ?? dropPicture(b, id, { seen: d.seen }, user)),
-    team('GET', '/posts/:id/picture', ({ params }) => picture(b, params.id)),
+    team('GET', '/posts/:id/picture', ({ params }) => showPicture(b, params.id)),
     team('POST', '/opened', ({ user, body }) => opened(b, body.ids, user)),
     owner('POST', '/extra', ({ body }) => allowExtra(b, body.kind)),
     owner('GET', '/settings', () => { const { brand, ...s } = settings(b); return { ...s, community: community(b), x: x.view(), people: people(b), agent: agentSettings(b), photos: photos(b), auto: { on: auto(b).on }, money: money(b) }; }),

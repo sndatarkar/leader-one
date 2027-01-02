@@ -1,6 +1,6 @@
 // Poster's agent: what waits for it, a post written again after a comment, and what is kept of a person's decision. What the parts are: ARCHITECTURE.md, "The agent of a tool".
 // It writes and checks drafts. It can't approve or post, and until the owner ends its trial every post of it is for the owner only.
-import { checkRef, hide } from './claude.mjs';
+import { checkRef, hide, wrongWords } from './claude.mjs';
 import { agentSettings, BRAND, settings, TRIAL } from './db.mjs';
 import { columnsFor, picOf, readPicture, wordsIn } from './pictures.mjs';
 import { version } from './posts.mjs';
@@ -46,6 +46,7 @@ export function posterAgent(b, claude) {
     const off = reply && problems({ text: reply, kind: 'tip' }, now)[0]; if (off) return { error: `In the first reply: ${off.message}` }; const small = smallLetter(text) ?? smallLetter(reply); if (small) return { error: `Use normal capitals. "${small}" needs a capital letter.` }; if (hasLink(text)) return { error: 'The post has a link, or words joined by a dot that X turns into one. Take it out.' };
     const page = clean(fields.picture_page), kept = page === (r.picture_json ?? ''), p = !page ? {} : kept ? { pic: picOf(r) } : readPicture(b, page, r.voice, now, picOf(r)?.photo); if (p.error) return p;
     const tag = r.voice === 'founder' && brandTag([text, ...wordsIn(p.pic)].join('\n'), s.accounts.brand, s.brand.name); if (tag) return { error: tag };
+    const was = picOf(r), own = wrongWords(b, [text, fields.first_reply === undefined ? null : reply, ...wordsIn(p.pic), p.pic?.description], null, [r.text, r.first_reply, ...wordsIn(was), was?.description].join('\n')); if (own) return own;
     const mine = new Set([...sentences(r.text), ...sentences(r.original)]), said = new Set(b.db.prepare('SELECT text, original FROM poster_posts WHERE id<>?').all(r.id).flatMap(x => [...sentences(x.text), ...sentences(x.original)])), again = sentences(text).find(x => x.split(' ').length >= 4 && !mine.has(x) && said.has(x)); if (again) return { error: `Another post already says: "${again}". Say it differently.` };
     const c = columnsFor(b, p.pic ?? null, r.voice); if (c.error) return c; put(r, { text, first_reply: reply, ...c, original: text, edited: 0, agent: task.agent, agent_run: task.runId }, wordsOf(r)); b.log({ action: 'post written again by Claude', detail: { post: r.id } }); return { ok: true };
   }

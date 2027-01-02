@@ -7,7 +7,7 @@ import { allTools, makeTools } from '../base/tools.mjs';
 import { CHECK_RULES, RULES, TOOLS } from '../tools/poster/claude.mjs';
 import { BRAND, settings } from '../tools/poster/db.mjs';
 import { nextPost } from '../tools/poster/community.mjs';
-import { addDraft, approve, markPosted, setTime } from '../tools/poster/posts.mjs';
+import { addDraft, approve, markPosted, setTime, version } from '../tools/poster/posts.mjs';
 import { ready } from '../tools/poster/screen.mjs';
 import { takeIdeas } from '../tools/poster/sources.mjs';
 import { makeOffice } from './helpers/base.mjs';
@@ -42,22 +42,22 @@ test('every address says who may use it, and a team member is refused what is th
 test('Undo puts back exactly what was there, for every change to a post or an idea', async () => {
   const w = office(), a = w.draft(), b = w.draft(), idea = (await w.ask(w.gita, 'POST', '/ideas', { text: 'An idea' }))[1].id; await w.ask(w.owner, 'GET', '/calendar');
   const t = w.clock.t + 3 * DAY, tries = [['/ideas', { text: 'More' }], [`/ideas/${idea}/remove`], [`/posts/${a}/save`, { text: 'Better words', firstReply: 'A reply' }], [`/posts/${a}/approve`], ['/approve-many', { posts: [a, b].map(id => ({ id, seen: undefined })) }], [`/posts/${a}/skip`, { reason: 'not us' }], [`/posts/${a}/hold`, { on: true }], [`/posts/${a}/time`, { at: t }], [`/posts/${a}/posted`, { url: 'https://x.com/a/status/1' }], ['/posts', { voice: 'brand', kind: 'tip', text: 'A tip a person wrote' }]];
-  for (const [p, d] of tries) { if (/approve-many/.test(p)) { const c = (await w.ask(w.owner, 'GET', '/calendar'))[1]; for (const x of d.posts) x.seen = c.attention.find(i => i.id === x.id).version; } if (/posted/.test(p)) assert.equal((await w.ask(w.owner, 'POST', `/posts/${a}/approve`))[0], 200);
+  for (let [p, d] of tries) { if (/approve$/.test(p)) d = { seen: version(w.row(a)) }; if (/approve-many/.test(p)) { const c = (await w.ask(w.owner, 'GET', '/calendar'))[1]; for (const x of d.posts) x.seen = c.attention.find(i => i.id === x.id).version; } if (/posted/.test(p)) assert.equal((await w.ask(w.owner, 'POST', `/posts/${a}/approve`, { seen: version(w.row(a)) }))[0], 200);
     const before = all(w), [code, r] = await w.ask(w.owner, 'POST', p, d); assert.equal(code, 200, `${p} ${r.error}`); assert.ok(r.said, p); assert.notEqual(all(w), before, p); assert.deepEqual(w.base.undo.back(r.undo, w.owner).error, undefined, p); assert.equal(all(w), before, p); }
   await w.ask(w.owner, 'POST', `/posts/${a}/back`); const [, { undo }] = await w.ask(w.owner, 'POST', `/posts/${a}/save`, { text: 'One' }); await w.ask(w.gita, 'POST', `/posts/${a}/save`, { text: 'Two' }); assert.match(w.base.undo.back(undo, w.owner).error, /changed again/); assert.equal(w.row(a).text, 'Two');
-  const [, late] = await w.ask(w.owner, 'POST', `/posts/${a}/approve`); w.clock.add(11_000); assert.match(w.base.undo.back(late.undo, w.owner).error, /too late/); assert.equal(w.row(a).status, 'approved');
+  const [, late] = await w.ask(w.owner, 'POST', `/posts/${a}/approve`, { seen: version(w.row(a)) }); w.clock.add(11_000); assert.match(w.base.undo.back(late.undo, w.owner).error, /too late/); assert.equal(w.row(a).status, 'approved');
 });
 test('nothing goes to X while its approval can still be undone', async (t) => {
   const x = await serveFakeX(); t.after(() => x.stop()); const w = office({ secrets: () => ({ xId: 'the-id', xSecret: 'the-secret' }), callback: 'http://127.0.0.1:1/x-callback', xApi: x.base });
   const url = new URL((await w.ask(w.owner, 'POST', '/x/connect', { voice: 'founder' }))[1].url); const done = await w.base.outside.finishX({ state: url.searchParams.get('state'), code: 'good-code' }); assert.ok(!done.error, done.error);
   assert.equal((await w.ask(w.owner, 'POST', '/x', { on: true }))[0], 200); const id = w.draft(); await w.tools.runJobs();
-  w.clock.t = w.row(id).at + 1000; assert.equal((await w.ask(w.owner, 'POST', `/posts/${id}/approve`))[0], 200); const at = w.row(id).at; if (at > w.clock.t) { w.clock.t = at; w.db.prepare('UPDATE poster_posts SET approved_at=? WHERE id=?').run(at, id); }
+  w.clock.t = w.row(id).at + 1000; assert.equal((await w.ask(w.owner, 'POST', `/posts/${id}/approve`, { seen: version(w.row(id)) }))[0], 200); const at = w.row(id).at; if (at > w.clock.t) { w.clock.t = at; w.db.prepare('UPDATE poster_posts SET approved_at=? WHERE id=?').run(at, id); }
   w.db.exec('DELETE FROM job_runs'); await w.tools.runJobs(); assert.equal(w.row(id).status, 'approved', 'not yet'); w.clock.add(MIN); await w.tools.runJobs(); assert.equal(w.row(id).status, 'posted', w.said.join()); assert.equal(w.lines().length, 1, w.said.join());
   w.clock.add(3 * 3_600_000); await w.tools.runJobs(); assert.equal(w.row(id).status, 'posted'); assert.equal(w.lines().length, 1, 'never twice'); assert.deepEqual(w.said, []);
 });
 test('each post that is out has one line in the history, from the day Poster moved', async () => {
   const w = office(), old = w.draft(), a = w.draft(), b = w.draft(); w.db.prepare(`UPDATE poster_posts SET status='posted', posted_at=5, history_id=0 WHERE id=?`).run(old);
-  await w.ask(w.owner, 'POST', `/posts/${a}/approve`); assert.equal((await w.ask(w.gita, 'POST', `/posts/${a}/posted`))[0], 200, w.said.join()); assert.deepEqual(w.lines().map(({ id, ...l }) => l), [{ text: w.row(a).text, at: w.clock.t, user_id: 2, brand_id: BRAND, customer_id: null }]);
+  await w.ask(w.owner, 'POST', `/posts/${a}/approve`, { seen: version(w.row(a)) }); assert.equal((await w.ask(w.gita, 'POST', `/posts/${a}/posted`))[0], 200, w.said.join()); assert.deepEqual(w.lines().map(({ id, ...l }) => l), [{ text: w.row(a).text, at: w.clock.t, user_id: 2, brand_id: BRAND, customer_id: null }]);
   w.db.prepare(`UPDATE poster_posts SET status='posted', posted_at=? WHERE id=?`).run(w.clock.t, b); await w.ask(w.gita, 'GET', '/calendar'); await w.ask(w.gita, 'GET', '/calendar'); assert.equal(w.lines().length, 2);
 });
 test('Undo of one change leaves the history line of another post, also when the sender was not ready with it', async () => {

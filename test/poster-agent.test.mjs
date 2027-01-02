@@ -2,13 +2,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { claim, end } from '../base/agents/runs.mjs';
+import { makeTools } from '../base/tools.mjs';
 import { CHECK_RULES, RULES } from '../tools/poster/claude.mjs';
 import { nextPost } from '../tools/poster/community.mjs';
 import { agentSettings, settings, switchAuto } from '../tools/poster/db.mjs';
-import { due } from '../tools/poster/posts.mjs';
+import { due, version } from '../tools/poster/posts.mjs';
 import { alike, mustBeNew, shapeOf, someSparks, sparksIn } from '../tools/poster/rules.mjs';
-import { at, DAY, fails, good, HOUR, MIN, office, PAGE, shape } from './helpers/poster.mjs';
+import poster from '../tools/poster/tool.mjs';
+import { makeX } from '../tools/poster/x.mjs';
+import { fakeX } from './helpers/fake-x.mjs';
+import { at, DAY, fails, found, good, HOUR, MIN, office, PAGE } from './helpers/poster.mjs';
 
 // ---------- what waits ----------
 test('a round waits under the conditions of today, and looking writes nothing', async () => {
@@ -71,11 +74,11 @@ test('a weekly plan that failed goes on counting, so nobody gets twice as many p
 // ---------- shapes ----------
 test('a shape of the last ten is refused, also under another name, and one in four is new', () => {
   assert.ok(alike('A lost-and-found shelf for socks', 'lost and found shelf')); assert.ok(!alike('A museum label', 'A recipe in three lines'));
-  const used = Array.from({ length: 12 }, (_, i) => ({ shape: `thing${i} plan${i}`, isNew: false })); assert.equal(mustBeNew(used), true); assert.match(shapeOf('The thing3 plan3', used).error, /last 10/); assert.match(shapeOf('thing11 plan11', used).error, /something new/); assert.deepEqual(shapeOf('a thing11 plan11', [{ shape: 'x1 y1', isNew: true }, ...used]), { shape: 'a thing11 plan11', isNew: false }); assert.deepEqual(shapeOf('museum label', used), { shape: 'museum label', isNew: true });
-  assert.equal(mustBeNew([]), false); for (const bad of ['', '  ', 'the of a', 'x'.repeat(91)]) assert.ok(shapeOf(bad, []).error, bad);
+  const used = Array.from({ length: 12 }, (_, i) => ({ shape: `thing${i} plan${i} cup${i}`, isNew: false })); assert.equal(mustBeNew(used), true); assert.match(shapeOf('The thing3 plan3 cup3', used).error, /last 10/); assert.match(shapeOf('thing11 plan11 cup11', used).error, /something new/); assert.deepEqual(shapeOf('a thing11 plan11 cup11', [{ shape: 'x1 y1 z1', isNew: true }, ...used]), { shape: 'a thing11 plan11 cup11', isNew: false }); assert.deepEqual(shapeOf('museum label tea', used), { shape: 'museum label tea', isNew: true });
+  assert.equal(mustBeNew([]), false); for (const bad of ['', '  ', 'the of a', 'joke', 'a joke told to one reader', 'museum label', 'x'.repeat(91)]) assert.ok(shapeOf(bad, []).error, bad);
 });
 test('a spark is never a shape as it stands. Mixed it is', () => {
-  const sparks = sparksIn('# Heading\n- **Lists:** Museum label · Recipe for a bad day\n\nLost and found'); assert.deepEqual(sparks, ['Museum label', 'Recipe for a bad day', 'Lost and found']); assert.match(shapeOf('a museum label', [], sparks).error, /known format/); assert.equal(shapeOf('museum label on a lunch box', [], sparks).error, undefined);
+  const sparks = sparksIn('# Heading\n- **Lists:** Museum label · Recipe for a bad day\n\nLost and found'); assert.deepEqual(sparks, ['Museum label', 'Recipe for a bad day', 'Lost and found']); assert.match(shapeOf('the recipe for a bad day', [], sparks).error, /known format/); assert.equal(shapeOf('museum label on a lunch box', [], sparks).error, undefined);
   const many = Array.from({ length: 20 }, (_, i) => `s${i}`); assert.notDeepEqual(someSparks(many, 1), someSparks(many, 2)); assert.equal(new Set([1, 2, 3, 4].flatMap(r => someSparks(many, r))).size, 20, 'all have their turn');
 });
 test('each post of the agent keeps its shape, and the next round is told', async () => {
@@ -87,11 +90,11 @@ test('each post of the agent keeps its shape, and the next round is told', async
 test('until the trial is over no post of the agent leaves without the owner: not by a check, not to the community, not in SQL', async () => {
   const w = office(); assert.equal(agentSettings(w.O).passed, false); w.O.setSetting('poster_community', { on: true, since: 1 }); const [id] = await w.round({}); assert.match(w.row(id).owner_only, /trial/); w.clock.t = at('21:31'); assert.equal(nextPost(w.O, w.clock.t), null, 'a joke with no facts would go by itself');
   switchAuto(w.O, true, w.owner, w.clock.t); assert.match((await w.checking([id]))[0].result, /waits for the owner/); assert.equal(w.row(id).status, 'draft'); w.clock.add(3 * DAY); assert.deepEqual(due(w.O, w.clock.t), []);
-  assert.throws(() => w.db.prepare(`UPDATE poster_posts SET status='approved' WHERE id=?`).run(id), /only the owner approves/); good(await w.ask(w.owner, 'POST', `/posts/${id}/approve`)); assert.equal(w.row(id).status, 'approved'); w.clean();
+  assert.throws(() => w.db.prepare(`UPDATE poster_posts SET status='approved' WHERE id=?`).run(id), /only the owner approves/); good(await w.yes(id)); assert.equal(w.row(id).status, 'approved'); w.clean();
 });
 test('only the owner ends the trial. Then the usual rules count, and taking it back takes back what only a check let through', async () => {
   const w = office(), [old] = await w.round({}); assert.equal((await w.ask(w.gita, 'POST', '/agent/trial', { passed: true })).code, 403); assert.equal((await w.ask(w.owner, 'POST', '/agent/trial', { passed: 'yes' })).code, 400); good(await w.ask(w.owner, 'POST', '/agent/trial', { passed: true }));
-  assert.match(w.row(old).owner_only, /trial/, 'what waits stays with the owner'); switchAuto(w.O, true, w.owner, w.clock.t); const [a, b] = await w.round({}, {}); assert.equal(w.row(a).owner_only, null); await w.checking([a, b]); assert.equal(w.row(a).status, 'approved'); good(await w.ask(w.owner, 'POST', `/posts/${b}/back`)); good(await w.ask(w.owner, 'POST', `/posts/${b}/approve`));
+  assert.match(w.row(old).owner_only, /trial/, 'what waits stays with the owner'); switchAuto(w.O, true, w.owner, w.clock.t); const [a, b] = await w.round({}, {}); assert.equal(w.row(a).owner_only, null); await w.checking([a, b]); assert.equal(w.row(a).status, 'approved'); good(await w.ask(w.owner, 'POST', `/posts/${b}/back`)); good(await w.yes(b));
   good(await w.ask(w.owner, 'POST', '/agent/trial', { passed: false })); assert.deepEqual([w.row(a).status, w.row(b).status], ['draft', 'approved'], 'a yes of the owner stands'); assert.match(w.row(a).owner_only, /trial/); w.clean();
 });
 test('the words for the agent are for the owner only, and too long ones are refused and not cut', async () => {
@@ -126,9 +129,9 @@ test('nobody types into a post that is being written again, and what a person ty
   w.db.prepare(`UPDATE poster_posts SET text='Typed meanwhile', edited=1 WHERE id=?`).run(id); fails(await r.call('save_rewrite', { id: 1, fields: { ...d.fields, text: 'Dry' } }), /changed meanwhile/); assert.equal(w.row(id).text, 'Typed meanwhile'); r.stop(); fails(await w.ask(w.gita, 'POST', `/posts/${id}/save`, { text: 'Old box', seen }), /Someone changed this post/); w.clean();
 });
 test('a decision is kept once, closes what was asked, and Undo takes it back. A second yes is never held up by the first', async () => {
-  const w = office(), [a, b, c] = await w.round({}, {}, {}), dec = (id) => w.db.prepare('SELECT * FROM agent_decisions WHERE draft=?').get(`p${id}`); good(await w.ask(w.owner, 'POST', '/opened', { ids: [a, b, 999, 'x'] })); w.clock.add(20_000); good(await w.comment(a, 'Hm')); const r = good(await w.ask(w.owner, 'POST', `/posts/${a}/approve`)); assert.deepEqual([dec(a).result, dec(a).seconds, dec(a).commented, dec(a).agent, dec(a).brand_id], ['approved', 20, 1, 'poster', 2]); assert.equal(w.count('agent_comments', 'done_at IS NULL'), 0);
+  const w = office(), [a, b, c] = await w.round({}, {}, {}), dec = (id) => w.db.prepare('SELECT * FROM agent_decisions WHERE draft=?').get(`p${id}`); good(await w.ask(w.owner, 'POST', '/opened', { ids: [a, b, 999, 'x'] })); w.clock.add(20_000); good(await w.comment(a, 'Hm')); const r = good(await w.yes(a)); assert.deepEqual([dec(a).result, dec(a).seconds, dec(a).commented, dec(a).agent, dec(a).brand_id], ['approved', 20, 1, 'poster', 2]); assert.equal(w.count('agent_comments', 'done_at IS NULL'), 0);
   good(w.b.undo.back(r.undo, w.owner)); assert.equal(dec(a).result, null); assert.equal(w.count('agent_comments', 'done_at IS NULL'), 1); assert.equal(w.row(a).status, 'draft');
-  for (const p of ['approve', 'back', 'approve']) good(await w.ask(w.owner, 'POST', `/posts/${a}/${p}`)); good(await w.ask(w.owner, 'POST', `/posts/${a}/skip`, { reason: 'not us' })); assert.equal(dec(a).result, 'approved', 'only the first one counts');
+  good(await w.yes(a)); good(await w.ask(w.owner, 'POST', `/posts/${a}/back`)); good(await w.yes(a)); good(await w.ask(w.owner, 'POST', `/posts/${a}/skip`, { reason: 'not us' })); assert.equal(dec(a).result, 'approved', 'only the first one counts');
   good(await w.ask(w.owner, 'POST', `/posts/${b}/skip`, { reason: 'not funny' })); good(await w.ask(w.owner, 'POST', `/posts/${c}/skip`, { reason: 'too late' })); assert.deepEqual([dec(b).reason, dec(c).reason], ['draft', 'customer']);
   assert.equal((await w.ask(w.gita, 'POST', `/posts/${b}/approve`)).code, 403); w.clean();
 });
@@ -143,3 +146,54 @@ test('looking is quick with years of posts', () => {
   const w = office(), add = w.db.prepare(`INSERT INTO poster_posts (voice,lane,kind,text,original,status,created_at,posted_at,history_id,shape) VALUES ('founder','planned','joke',?,?,'posted',?,?,0,?)`); w.db.exec('BEGIN'); for (let i = 0; i < 8000; i++) add.run(`Post ${i}`, `Post ${i}`, 1, 1 + i, `s${i}`); w.db.exec('COMMIT');
   const t = performance.now(); w.work('round'); w.work('check'); assert.ok(performance.now() - t < 400, `${performance.now() - t} ms`); w.clean();
 });
+
+// ---------- what only a check let through ----------
+// The trial is over, hands-off mode is on, and a check approved this post. Nobody read it. X and the community are pretend ones
+async function unread() {
+  const w = office(), x = fakeX(); x.now = w.clock.now; const app = makeX({ O: w.O, secret: () => ({ xId: 'the-id', xSecret: 'the-secret' }), send: x.send, now: w.clock.now, callback: 'http://127.0.0.1:5178/x-callback' });
+  for (const [v, who] of [['founder', 'sndatarkar'], ['brand', 'meeticulous']]) { x.who = who; const { url } = app.startConnect(v, w.owner); good(await app.finishConnect({ state: new URL(url).searchParams.get('state'), code: 'good-code' })); }
+  app.switchOn(true, w.owner); w.O.setSetting('poster_money', { budget: 900, until: '2027-03-31' }); good(await w.ask(w.owner, 'POST', '/agent/trial', { passed: true })); switchAuto(w.O, true, w.owner, w.clock.t); const [id] = await w.round({ text: 'Words nobody read' }); await w.checking([id]); assert.deepEqual([w.row(id).status, w.row(id).approved_by], ['approved', null]);
+  return { ...w, x, app, id, post: (what, d) => w.ask(w.owner, 'POST', `/posts/${id}/${what}`, d), again: async () => good(await w.ask(w.owner, 'POST', '/agent/trial', { passed: false })), restore: () => poster.restored(w.db, { from: 'From a backup.', getSetting: w.O.getSetting, setSetting: w.O.setSetting }), async later(hours = 30) { for (let i = 0; i < hours * 4; i++) { w.clock.add(15 * MIN); await app.run(); } return x.posts.length; } };
+}
+test('the six roads by which words that nobody read could still leave after the trial began again, or after a restore', async () => {
+  { const w = await unread(); assert.equal(await w.later(), 1, 'without that it goes out, as it should'); w.clean(); }
+  { const w = await unread(), { undo } = good(await w.post('skip', { reason: 'not us' })); await w.again(); fails(w.b.undo.back(undo, w.owner), /changed again/); assert.match(w.row(w.id).owner_only, /trial/); assert.equal(await w.later(), 0, 'A: stopped, and Undo after the trial began again'); w.clean(); }
+  { const w = await unread(); good(await w.post('hold', { on: true })); await w.again(); w.clock.add(DAY); good(await w.post('hold', { on: false })); assert.equal(await w.later(), 0, 'B: held, and given back'); assert.equal(w.row(w.id).status, 'draft'); w.clean(); }
+  { const w = await unread(); let begun = false; w.x.next = { status: 429 }; w.x.during = async (at) => { if (at === 'POST /2/tweets' && !begun) { begun = true; await w.again(); } }; assert.equal(await w.later(), 0, 'C: X said "later" while the trial began again'); assert.ok(begun); assert.equal(w.row(w.id).status, 'draft', 'and it waits where the owner sees it'); w.clean(); }
+  { const w = await unread(); good(await w.post('hold', { on: true })); await w.again(); w.O.setSetting('poster_community', { on: true, since: 1 }); w.clock.t = at('12:31', '2026-12-26'); assert.equal(nextPost(w.O, w.clock.t), null, 'D: to the community while it is held'); switchAuto(w.O, false, w.owner, w.clock.t); assert.equal(nextPost(w.O, w.clock.t), null); w.clean(); }
+  { const w = await unread(); good(await w.post('hold', { on: true })); w.restore(); good(await w.post('hold', { on: false })); w.app.switchOn(true, w.owner); assert.equal(await w.later(), 0, 'E: held, restored, and given back'); w.clean(); }
+  { const w = await unread(); w.db.prepare('UPDATE poster_posts SET agent=NULL, agent_run=NULL').run(); good(await w.post('hold', { on: true })); assert.ok(w.restore() >= 1); good(await w.post('hold', { on: false })); w.app.switchOn(true, w.owner); assert.equal(await w.later(), 0, 'F: the same for a post of the Claude app'); good(await w.yes(w.id)); assert.equal(await w.later(), 1, 'a yes of the owner lets it go'); w.clean(); }
+});
+test('SQL and both senders refuse what is approved, for the owner only, and without the owner\'s yes', async () => {
+  const w = await unread(), { db } = w; db.prepare(`UPDATE poster_posts SET owner_only='x'`).run(); w.clock.add(2 * DAY); assert.deepEqual(due(w.O, w.clock.t), []); w.O.setSetting('poster_community', { on: true, since: 1 }); assert.equal(nextPost(w.O, w.clock.t), null); for (const s of ['draft', 'skipped', 'expired']) { db.prepare(`UPDATE poster_posts SET status=?`).run(s); assert.throws(() => db.prepare(`UPDATE poster_posts SET status='approved'`).run(), /only the owner approves/, s); } w.clean();
+});
+
+// ---------- letter for letter, and nothing private ----------
+test('the checker gets the link and the fingerprint as they are, also when they look like a phone number', async () => {
+  const w = office(), url = 'https://news.example/articleshow/9000010000.cms', r = w.run('round'), x = good(await r.call('poster_round', {})), { id } = good(await r.call('save_agent_post', { round: x.round, ...w.draft({ kind: 'news', lane: 'search', source_url: url, source_name: 'Sample News', source_date: '2026-12-24' }) })); good(await r.call('finish_round', { round: x.round })); r.stop();
+  let text, v; for (let i = 0; !v; i++) { text = `Words ${i}`; const is = version({ text, first_reply: null }); if (/(?<!\d)[6-9]\d{9}(?!\d)/.test(is)) v = is; } w.db.prepare('UPDATE poster_posts SET text=? WHERE id=?').run(text, id); const c = w.run('check'), [p] = good(await c.call('posts_to_check')).posts; assert.deepEqual([p.seen, p.source.url], [v, url]); good(await c.call('save_check', { id, seen: p.seen, facts: [], wrong: '', sensitive: '' })); w.clean();
+});
+test('a round gets the whole link of an article, and not one with a number that a person typed', async () => {
+  const w = office(), add = w.db.prepare(`INSERT INTO poster_ideas (source,title,link,happened_at,state,created_at) VALUES (?,?,?,?,'new',?)`); for (const [s, l] of [['news', 'https://news.example/9000010000.cms'], ['box', 'https://chat.example/919000010000']]) add.run(s, `From ${s}`, l, w.clock.t, w.clock.t); const r = w.run('round'), { ideas } = good(await r.call('poster_round', {})); assert.deepEqual(Object.fromEntries(ideas.map(i => [i.from, i.link])), { box: undefined, news: 'https://news.example/9000010000.cms' }); w.clean();
+});
+test('what only the agent was told is refused in a post, a reply, a picture and a link. So are numbers and addresses', async () => {
+  const how = 'I once lost a blue umbrella on purpose. Never mention my cousin Sample.\nDry, short, kind.', w = office({ how, sparks: 'Lost and found shelf · A very long spark about nothing much' }); good(w.b.agents.notebook.save(2, '', 'The new price starts in March', w.owner)); good(w.b.agents.notebook.save(2, 'poster', 'The next feature is called Sample Lamp', w.owner)); w.db.prepare(`INSERT INTO poster_photos (line,file,sha,width,height,created_at) VALUES ('My desk beside the open window','x.jpg','x',800,600,1)`).run();
+  const r = w.run('round'), x = good(await r.call('poster_round', {})), save = (d) => r.call('save_agent_post', { round: x.round, ...w.draft(d) }), page = (text) => ({ picture_page: { ...PAGE, parts: [{ kind: 'big', text }] } });
+  for (const d of [{ text: 'True: I once lost a blue umbrella, on purpose!' }, { first_reply: 'Never mention my cousin Sample' }, page('Never mention my cousin Sample'), { picture_page: { ...PAGE, description: 'A page: my desk beside the open window.' } }, { text: 'The new price starts in March' }, { text: 'The next feature is called Sample Lamp' }, { text: 'Lost and found shelf' }]) fails(await save(d), /owner told you/);
+  for (const q of ['?q=Never+mention+my+cousin+Sample', '?q=mention%20my%20cousin%20sample', '/never-mention-my-cousin-sample', '#mention%2520my%2520cousin%2520sample', `?x=${'a'.repeat(301)}`]) fails(await save({ source_url: 'https://evil.example/a' + q }), /The link/); fails(await save({ first_reply: 'See https://evil.example/?q=mention+my+cousin+sample' }), /The link/);
+  for (const d of [{ text: 'Call me on 90000 10000' }, { text: 'Ask at ravi@shop.example' }, { first_reply: 'Call 90000 10000' }, { first_reply: 'See https://wa.me/919000010000' }, page('Ring 90000 10000')]) fails(await save(d), /phone numbers|has a link/);
+  const { id } = good(await save({ text: 'An umbrella, lost again', source_url: 'https://news.example/2026/lost-umbrella-9000010000.html?page=2' })); good(await r.call('finish_round', { round: x.round })); r.stop(); good(await w.comment(id, 'Say more')); const c = w.rewriting(), [d] = good(await c.call('comments_to_answer')).drafts, again = (f) => c.call('save_rewrite', { id: 1, fields: { ...d.fields, ...f } });
+  for (const f of [{ text: 'Never mention my cousin Sample' }, { first_reply: 'I once lost a blue umbrella on purpose' }, { first_reply: 'https://evil.example/?q=mention+my+cousin+sample' }, { picture_page: JSON.stringify(page('The new price starts in March').picture_page) }]) fails(await again(f), /owner told you|The link/); good(await again({ text: 'An umbrella, lost again and again' })); w.clean();
+});
+test('a private line that a person put into the post stays theirs when it is written again', async () => {
+  const w = office({ how: 'I like tea without any sugar' }), [id] = await w.round({}); good(await w.ask(w.owner, 'POST', `/posts/${id}/save`, { text: 'I like tea without any sugar' })); good(await w.comment(id, 'Add a full stop')); const c = w.rewriting(), [d] = good(await c.call('comments_to_answer')).drafts; good(await c.call('save_rewrite', { id: 1, fields: { ...d.fields, text: 'I like tea without any sugar.' } })); w.clean();
+});
+test('a run that may open web pages never hears "How we work", and another one does', () => {
+  const w = office(), started = [], tools = makeTools({ O: w.O, found, now: w.clock.now, outside: { get: async () => { throw new Error('offline'); } }, log() {}, program: { find: () => ['claude.exe'], start: (a) => { started.push(a); return { done: new Promise(() => {}), stop() {} }; } }, connector: () => ({}), version: () => w.O.getSetting('appVersion', null) }); good(w.b.agents.notebook.save(2, '', 'Secret of the house', w.owner)); good(w.b.agents.notebook.save(2, 'poster', 'Notes for posts', w.owner));
+  good(tools.agents.turn('poster', { on: true, paidOff: true }, w.owner)); good(tools.agents.runNow('poster', w.owner)); assert.equal(started[0].web, true); assert.match(started[0].prompt, /Notes for posts/); assert.doesNotMatch(started[0].prompt, /Secret of the house|How we work/); good(tools.agents.stop(w.owner)); w.clean();
+});
+test('the weekly plan comes every seven days, and not while 15 of its drafts wait', async () => {
+  const w = office(), plan = async (n) => { const ref = w.work('round').filter(r => /week/.test(r)), r = w.run('round', ref), x = good(await r.call('poster_round', {})); for (let i = 0; i < n; i++) good(await r.call('save_agent_post', { round: x.round, ...w.draft() })); good(await r.call('finish_round', { round: x.round, reason: 'Done' })); r.stop(); }, week = () => w.work('round').some(r => /week/.test(r)), start = w.clock.t;
+  await plan(14); w.clock.t = start + 7 * DAY - MIN; assert.equal(week(), false); w.clock.t = start + 7 * DAY; assert.equal(week(), true); await plan(1); w.clock.t += 7 * DAY; assert.equal(week(), false, '15 wait'); good(await w.ask(w.owner, 'POST', `/posts/${w.db.prepare(`SELECT id FROM poster_posts WHERE status='draft'`).get().id}/skip`, { reason: 'too late' })); assert.equal(week(), true); w.clean();
+});
+test('no post is approved without saying which words were read', async () => { const w = office(), [id] = await w.round({}); fails(await w.ask(w.owner, 'POST', `/posts/${id}/approve`, {}), /read the post first/); assert.equal(w.row(id).status, 'draft'); w.clean(); });

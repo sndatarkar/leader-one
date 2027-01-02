@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { costOf, limitFor } from './budget.mjs';
 import { together } from '../../base/together.mjs';
-import { auto, names, settings } from './db.mjs';
+import { auto, names, NO_YES, settings } from './db.mjs';
 import { allWords, fileOf, picOf, stillFirst, wordsIn } from './pictures.mjs';
 import { BLOCKING, isDay, isLink, istDay, problems, sentences, xLength } from './rules.mjs';
 
@@ -121,6 +121,7 @@ const FAULT = /\b(?:broke\w*|bugs?|mistakes?|outage|down for|went down|sorry|apo
 export function sensitive(O, r) {
   const ideas = JSON.parse(r.ideas_json).map(i => O.db.prepare('SELECT * FROM poster_ideas WHERE id=?').get(i)).filter(i => i?.source === 'changelog' || i?.source === 'pr');
   if (r.owner_only) return r.owner_only; // a GTM Engineer may edit, but only the owner approves
+  if (r.picture_json && r.picture_seen !== r.picture_print) return 'It has a picture that nobody has looked at yet.';
   if (r.picture_json && stillFirst(O)) return 'It has a picture, and the owner looks at the first 20 of those.';
   if (r.kind === 'numbers') return 'It gives our own numbers.';
   if (ideas.some(careful)) return 'The change is about money, privacy or a mistake.';
@@ -278,7 +279,7 @@ export const found = (O, id, url, at) => { if (O.db.prepare(`UPDATE poster_posts
 // ---------- posting by the app: only what a person approved, once its time has come. One with a picture waits for a person: the app can't send pictures yet ----------
 export function due(O, now) {
   plan(O, now); const { accounts } = settings(O);
-  return VOICES.flatMap(v => postedOn(O, v, now).length >= limitFor(O, v, now) ? [] : O.db.prepare(`SELECT * FROM poster_posts WHERE voice=? AND status='approved' AND held=0 AND posting_at IS NULL AND x_error IS NULL AND picture_json IS NULL AND at<=? AND ifnull(approved_at,0)<=? ORDER BY at, id`).all(v, now, now - UNDO)
+  return VOICES.flatMap(v => postedOn(O, v, now).length >= limitFor(O, v, now) ? [] : O.db.prepare(`SELECT * FROM poster_posts WHERE voice=? AND status='approved' AND held=0 AND posting_at IS NULL AND x_error IS NULL AND picture_json IS NULL AND NOT ${NO_YES} AND at<=? AND ifnull(approved_at,0)<=? ORDER BY at, id`).all(v, now, now - UNDO)
     .map(p => ({ id: p.id, account: accounts[v], at: p.at, text: p.text, seen: version(p) })));
 }
 
@@ -293,7 +294,7 @@ export function startPosting(O, id, seen, now) {
 
 export function finishPosting(O, id, { url, not_posted }, now) {
   const p = find(O, id); if (!p) return GONE; if (p.status !== 'approved' || !p.posting_at) return { error: 'This post was not being sent.' };
-  if (not_posted === true) { O.db.prepare(`UPDATE poster_posts SET posting_at=NULL WHERE id=? AND status='approved'`).run(p.id); log(O, null, 'post not taken by X', id); return { ok: true }; }
+  if (not_posted === true) { O.db.prepare(`UPDATE poster_posts SET posting_at=NULL, status=CASE WHEN ${NO_YES} THEN 'draft' ELSE status END WHERE id=? AND status='approved'`).run(p.id); log(O, null, 'post not taken by X', id); return { ok: true }; }
   const link = line(url, 300), name = settings(O).accounts[p.voice].slice(1), m = link.match(/^https:\/\/(?:x|twitter)\.com\/(\w+)\/status\/\d+/);
   if (m?.[1].toLowerCase() !== name.toLowerCase()) return { error: `Give the link of the post on @${name}.` };
   return move(O, id, 'approved', `status='posted', posted_at=?, post_url=?`, [now, link], null, 'post sent to X', 'This post is no longer approved.');

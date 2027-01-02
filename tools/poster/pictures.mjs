@@ -11,8 +11,10 @@ import { hasLink, problems, smallLetter } from './rules.mjs';
 import { cantDraw } from './type.mjs';
 
 const MOST = 4, FIRST = 20, MAX_FILE = 5_000_000, PHOTO = { file: 4_000_000, sides: [300, 6000] }, CLOCK = /^([01]?\d|2[0-3]):[0-5]\d$/, sha = (s) => createHash('sha256').update(s).digest('hex');
-// A page may never pass for a message, a bank, a payment, the news or the government, so their names don't stand on one
-const LOOKALIKE = /whats\s?app|telegram|instagram|facebook|messenger|gmail|google|youtube|linkedin|twitter|phone\s?pe|paytm|\bg\s?pay\b|\bbhim\b|\bupi\b|razorpay|amazon|flipkart|zomato|swiggy|\buber\b|irctc|indian railways|\b(?:sbi|hdfc|icici|kotak|rbi|npci|ndtv|aaj tak|cbi)\b|\bbank\b|aadhaar|pan card|income tax|\bgst(?:in)?\b|government of|\bgovt\b|\bpolice\b|high court|supreme court|breaking news|व्हॉट्सअ|व्हाट्सए|वॉट्सअ|यूपीआय|यूपीआई|भारत सरकार|बँक|बैंक|पोलीस|पुलिस|आधार कार्ड/i;
+// A page may never pass for a message, a bank, a payment, the news or the government. These are the names that come up most, and no list has them all:
+// the rules for Claude, its check and the owner's look are what counts
+const LOOKALIKE = /whats\s?app|telegram|instagram|facebook|messenger|gmail|google|youtube|linkedin|twitter|phone\s?pe|paytm|\bg\s?pay\b|\bbhim\b|\bupi\b|razorpay|amazon|flipkart|zomato|swiggy|\buber\b|irctc|indian railways|\b(?:sbi|hdfc|icici|kotak|rbi|npci|ndtv|aaj tak|cbi)\b|\bbank\b|aadhaar|pan card|income tax|\bgst(?:in)?\b|government of|\bgovt\b|\bpolice\b|high court|supreme court|breaking news|व्हॉट्सअ|व्हाट्सए|वॉट्सअ|यूपीआय|यूपीआई|वॉट्स[ऍअए]|भारत सरकार|zee news|\bministry of\b|election commission|\bpib\b|account (?:is|was|has been) (?:debited|credited)|payment (?:received|successful|failed)|बँक|बैंक|पोलीस|पुलिस|आधार कार्ड/i;
+const SPACED = /whatsapp|phonepe|paytm|googlepay|instagram|facebook|telegram|truecaller|razorpay|breakingnews/, squeezed = (t) => t.toLowerCase().replace(/[^a-z]/g, ''); // the same names with spaces or dots between the letters
 const tidy = (v) => String(v ?? '').replace(/[ \t\r]+/g, ' ').replace(/ ?\n ?/g, '\n').trim(), no = (error) => ({ error: `The picture: ${error}` });
 
 // What each part takes: [name, most letters, needed]
@@ -57,7 +59,7 @@ export function readPicture(b, given, voice, now, its = null) {
   const parts = []; for (const [i, p] of list.entries()) { const r = partOf(p, i); if (r.error) return no(r.error); parts.push(r.part); }
   const pic = { mood: v.mood, layout: v.layout, parts, description }, words = wordsIn(pic);
   for (const t of [...words, description]) { const sign = t !== description && cantDraw(t); if (sign) return no(`"${sign}" can't be drawn. Use plain letters, without emoji.`); if (hasLink(t)) return no('leave out links, and words joined by a dot.'); }
-  const like = [...words, description].join('\n').match(LOOKALIKE); if (like) return no(`take out "${like[0]}". A page may never look as if it came from an app, a bank, the news or the government.`);
+  const all = [...words, description], like = all.join('\n').match(LOOKALIKE) ?? all.map(t => squeezed(t).match(SPACED)).find(Boolean); if (like) return no(`take out "${like[0]}". A page may never look as if it came from an app, a bank, the news or the government.`);
   const wrong = problems({ text: [...words, description].join('\n'), kind: 'tip' }, now).find(x => x.code !== 'long'); if (wrong) return no(wrong.message);
   const small = [...words.filter(t => t.split(' ').length > 3), description].map(smallLetter).find(Boolean); if (small) return no(`"${small}" needs a capital letter.`);
   const drawn = htmlOf(b, pic, voice); return drawn.error ? no(drawn.error) : { pic };
@@ -90,6 +92,8 @@ export async function picture(b, id, again = true) {
   b.db.prepare('UPDATE poster_posts SET picture_file=?, picture_print=? WHERE id=? AND picture_json=?').run(JSON.stringify({ name, sha: sha(png), print }), print, r.id, r.picture_json); const old = JSON.parse(now.picture_file ?? 'null'); if (old) fs.rmSync(path.join(dir, old.name), { force: true });
   return give(png, print);
 }
+// For a person: what their browser gets counts as shown. A check alone never lets a picture out that nobody has seen
+export async function showPicture(b, id) { const r = await picture(b, id); if (r.made) b.db.prepare('UPDATE poster_posts SET picture_seen=picture_print WHERE id=? AND picture_print=? AND picture_seen IS NOT picture_print').run(Number(id), r.made); return r; }
 // How many pictures the owner has said yes to. Until there are 20, each one waits for the owner, also in hands-off mode
 export const stillFirst = (b) => b.db.prepare(`SELECT COUNT(*) n FROM poster_posts WHERE picture_json IS NOT NULL AND approved_by IS NOT NULL AND status IN ('approved','posted')`).get().n < FIRST;
 // Once a day: files that no post and no photo needs any more
@@ -107,10 +111,14 @@ export function photos(b) { const used = usedPhotos(b); return b.db.prepare('SEL
 export function photo(b, id) { const p = photoOf(b, id), src = p && readPhoto(b, p); return src ? { src } : { error: 'This photo is no longer on this PC.' }; }
 // The width and height that stand in a JPEG
 function sidesOf(f) { for (let i = 2; i + 9 < f.length && f[i] === 0xff;) { const k = f[i + 1]; if (k >= 0xc0 && k <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(k)) return { height: f.readUInt16BE(i + 5), width: f.readUInt16BE(i + 7) }; i += 2 + f.readUInt16BE(i + 2); } return null; }
-export function addPhoto(b, { src, line }, user) {
+// A file can say that it is a photo and hold nothing. So it is drawn once, beside one that is surely broken: the same picture means that there is nothing to see
+async function isBroken(b, src, s) { const k = Math.min(1, 400 / Math.max(s.width, s.height)), size = { width: Math.round(s.width * k), height: Math.round(s.height * k) }, draw = async (x) => (await b.browser.pictures(photoPage(x, size, 'Photo'), [size]))[0]; return (await draw(src)).equals(await draw('data:image/jpeg;base64,AAAA')); }
+export async function addPhoto(b, { src, line }, user) {
   const words = tidy(line).replace(/\n/g, ' '), m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(typeof src === 'string' ? src : ''), file = m && Buffer.from(m[1], 'base64'), s = file?.[0] === 0xff && file[1] === 0xd8 ? sidesOf(file) : null;
   if (!s || file.length > PHOTO.file || [s.width, s.height].some(n => n < PHOTO.sides[0] || n > PHOTO.sides[1])) return { error: 'This photo can\'t be used. Choose a JPG or PNG that is at least 300 wide and high.' };
   if (words.length < 5 || words.length > 200) return { error: 'Say in one line what the photo shows, in 5 to 200 letters.', box: 'line' };
+  if (Object.values(b.busy.running()).flat().includes('search')) return { error: 'A search is running, and a photo has to be looked at first. Try again when it is done.' };
+  try { if (await isBroken(b, src, s)) return { error: "There is nothing to see in this file. Choose another photo." }; } catch (e) { return { error: e.message }; }
   const name = `${randomUUID()}.jpg`, dir = path.join(dataDir(b), 'poster'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), file);
   const id = Number(b.db.prepare('INSERT INTO poster_photos (line,file,sha,width,height,added_by,created_at) VALUES (?,?,?,?,?,?,?)').run(words, name, sha(file), s.width, s.height, user.id, b.now()).lastInsertRowid); b.log({ userId: user.id, action: 'photo added for posts' }); return { ok: true, id, said: 'Photo added' };
 }
