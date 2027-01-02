@@ -13,11 +13,11 @@ import { review } from './grants.mjs';
 import * as learn from './learn.mjs';
 import { forAgent } from './notes.mjs';
 import { refsWaiting } from './questions.mjs';
-import { ALL_A_DAY, askAgain, FAILURES, gathered, HOURS, hoursOf, inHours, LANES, LIMIT_REST, limitOf, mayStart, offlineRest, opensAt, WEB_TOOLS, wrongHours } from './rules.mjs';
+import { ALL_A_DAY, askAgain, FAILURES, gathered, HOURS, hoursOf, inHours, LANES, LIMIT_REST, limitOf, mayStart, offlineRest, opensAt, WEB_TOOLS, wrongHours, wrongShifts } from './rules.mjs';
 import { claim, counts, draftsToday, end, forget, isRunning, leftToday, OFFLINE, stopLost, takenRefs } from './runs.mjs';
 import * as tests from './tests.mjs';
 
-const OWNER = { error: 'Only the owner can do this.' }, CLOSED = { error: "You can't do this." }, LATER = { error: 'Try again in a moment.' }, NONE = { error: "Can't find that agent." }, BY_HAND = 'Paused by hand.', MINUTE = 60_000, DAY = 86400_000;
+const OWNER = { error: 'Only the owner can do this.' }, CLOSED = { error: "You can't do this." }, LATER = { error: 'Try again in a moment.' }, NONE = { error: "Can't find that agent." }, BY_HAND = 'Paused by hand.', MINUTE = 60_000, DAY = 86400_000, NEVER = { days: [], from: 0, to: 0 };
 const NEEDS = ['signed-out', 'missing', 'key'], NEEDED = `paused_why IN ('${NEEDS.join("','")}')`; // stand in paused_why as they are. Look again lets these go on, and no others
 const CONNECTOR = path.join(import.meta.dirname, '..', '..', 'claude-connector.mjs');
 const reason = (e) => { try { return hidePeople(String(e?.message || e || '')).slice(0, 300) || 'unknown problem'; } catch { return 'unknown problem'; } }; // a tool can throw anything, also a text about a customer
@@ -55,7 +55,17 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     if (laneOf(kind) !== 'work') n.all = 0; // the number of all agents together is for the work
     return kind.drafts ? { ...n, drafts: draftsToday(b, t.id, drafting(t)) } : n;
   }
-  const may = (t, kind, row, { hours = hoursOf(kind, row), ...more } = {}) => mayStart({ state: { ...row, runs_a_day: limitOf(kind, row), hours }, now: b.now(), limitedUntil: limited(), ...more });
+  // The shifts this agent has now, asked each time. null: it works without them. []: it has none now, or what it says of them is wrong, so it rests
+  // It is called inside work() and inside a save too, so it leaves the database as it is
+  function shiftsOf(t) {
+    if (!t.agent.shifts) return null; const key = `${t.id} (shifts)`;
+    try {
+      const found = t.agent.shifts(); if (typeof found?.then === 'function') { found.then(null, () => {}); throw new Error('shifts() must finish at once'); }
+      const wrong = wrongShifts(found); if (wrong) throw new Error(wrong); told.delete(key); return found;
+    } catch (e) { fault(key, t.name, 'asking for its shifts failed', e); return []; }
+  }
+  // Without a shift no hour is right, whatever the caller says
+  const may = (t, kind, row, { hours = hoursOf(kind, row), ...more } = {}) => mayStart({ state: { ...row, runs_a_day: limitOf(kind, row), hours: shiftsOf(t)?.length === 0 ? NEVER : hours }, now: b.now(), limitedUntil: limited(), ...more });
 
   // ---------- the going run ----------
   const pauseAs = (why, where = '1=1', ...a) => run(`UPDATE agents SET paused_at=?, paused_why=? WHERE on_at IS NOT NULL AND paused_at IS NULL AND ${where}`, b.now(), why, ...a);
@@ -210,7 +220,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   }
 
   const WHY_NOT = { off: 'Turn this agent on first.', paused: 'This agent is paused. Resume it first.', busy: 'An agent is working now. Try again when it is done.', restart: `${NAME} was updated. Close its window and start it again first.`, missing: "Can't find Claude Code on this PC.",
-    'day-limit': `The agents have used their ${ALL_A_DAY} runs of today. They go on tomorrow.`, 'plan-limit': "The limit of your Claude plan is reached. The agents look again within an hour." };
+    'day-limit': `The agents have used their ${ALL_A_DAY} runs of today. They go on tomorrow.`, 'plan-limit': "The limit of your Claude plan is reached. The agents look again within an hour.", hours: 'It has no shift. Switch a brand on in its settings.' }; // hours: only an agent with shifts hears it
   // For work that is there now: at any hour, and without waiting for more
   function runNow(tool, user) {
     if (!isOwner(user)) return OWNER; if (b.db.isTransaction) return LATER; const closed = shut(user, tool); if (closed) return closed;
@@ -241,7 +251,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     if (restartAt !== null) return { state: 'restart needed', why: null };
     const own = t.agent.kinds.filter(k => k.id !== COMMENT), kinds = own.length ? own : [{}], whys = kinds.map(k => may(t, k, row, { counts: countOf(t, k), offlineUntil: offline() })); if (whys.includes(null)) return { state: 'nothing to do', why: null };
     const why = whys.find(w => w !== 'hours') ?? 'hours', kind = kinds[whys.indexOf(why)], n = countOf(t, kind);
-    return { state: 'resting', why, ...(why === 'hours' ? { until: Math.min(...kinds.filter((k, i) => whys[i] === 'hours').map(k => opensAt(now, hoursOf(k, row)))) } : why === 'plan-limit' ? { until: limitedUntil } : why === 'offline' ? { until: offlineUntil } : { until: tomorrow, ...(why === 'day-limit' ? { used: n.all, of: ALL_A_DAY } : why === 'draft-limit' ? { used: n.drafts, of: row.drafts_a_day } : { used: n.agent, of: limitOf(kind, row) }) }) };
+    return { state: 'resting', why, ...(why === 'hours' ? { until: shiftsOf(t) ? null : Math.min(...kinds.filter((k, i) => whys[i] === 'hours').map(k => opensAt(now, hoursOf(k, row)))) } : why === 'plan-limit' ? { until: limitedUntil } : why === 'offline' ? { until: offlineUntil } : { until: tomorrow, ...(why === 'day-limit' ? { used: n.all, of: ALL_A_DAY } : why === 'draft-limit' ? { used: n.drafts, of: row.drafts_a_day } : { used: n.agent, of: limitOf(kind, row) }) }) };
   }
   // An agent that is only code has no runs and no Claude, so it says itself what it does: doing() gives { working, line }
   function codeState(t, row) {

@@ -18,7 +18,7 @@ const DIR = fileURLToPath(new URL('./fixtures/tools', import.meta.url)), ROOT = 
 const BOSS = { id: 1, role: 'owner', active: true, name: 'Olive' }, ENG = { id: 2, role: 'gtm_engineer', active: true, name: 'Gita' };
 async function world(found) {
   const w = makeWorld(), said = [], log = (...a) => said.push(a.map(x => typeof x === 'string' ? x : inspect(x)).join(' ')); w.db.exec(`INSERT INTO users (id,username,name,pass_hash,role) VALUES (1,'asha','Olive','x','owner'),(2,'gita','Gita','x','gtm_engineer')`);
-  found ??= (await findTools(DIR)).filter(f => f.id !== 'writer'); changeTools(w.db, found, { log }); const tools = makeTools({ O: w.O, found, now: w.clock.now, log });
+  found ??= (await findTools(DIR)).filter(f => !['writer', 'shifter'].includes(f.id)); changeTools(w.db, found, { log }); const tools = makeTools({ O: w.O, found, now: w.clock.now, log });
   const ask = async (user, method, p, body) => { const r = await tools.answer(user, method, new URL(p, 'http://localhost'), async () => typeof body === 'string' ? body : JSON.stringify(body ?? {})); return r && [r.code, r.data]; };
   return { ...w, tools, ask, said, found };
 }
