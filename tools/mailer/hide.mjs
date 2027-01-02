@@ -7,13 +7,15 @@ export const bare = (s) => String(s ?? '').replace(/[\u00ad\u200b-\u200f\u202a-\
 // 10 digits or more, with any spaces and usual signs between them, or up to 3 of any sign. It can be a price or a date too, so it isn't called a phone number
 const NUMBER = /\p{Nd}(?:(?:[\s.,/()[\]{}+-]*|(?=[\s.,/()[\]{}+-]*[^\s.,/()[\]{}+\p{L}\p{N}-])[^\p{L}\p{N}]{1,3})\p{Nd}){9,}/gu;
 // But prices, years and hours stay as they are when there is nothing else in it: "₹15,000-25,000", "2019-2021, 2022-2024", "10:00-13:00, 17:00-21:00". A price needs its currency and the
-// commas of a price. One digit that fits none of them, and all of it is hidden
+// commas of a price, or is plain and can't be read as an Indian phone number: "₹999, ₹1,999", "₹15000-25000". One digit that fits none of them, and all of it is hidden
 const PRICE = '(?:\\d{1,2}(?:,\\d\\d){0,2},\\d{3}|\\d{1,3}(?:,\\d{3}){1,2})(?!,?\\d)', MONEY = '(?:₹|rs\\.?|inr)\\s?', YEAR = '(?:19|20)\\d\\d(?!\\d)', HOUR = '(?:[01]?\\d|2[0-4]):[0-5]\\d(?!\\d)';
-const ITEM = `(?:${MONEY}${PRICE}(?:\\s?[-/]\\s?(?:${MONEY})?${PRICE})?|${YEAR}(?:\\s?-\\s?${YEAR})?|${HOUR}(?:\\s?-\\s?${HOUR})?)`, ORDINARY = new RegExp(`^${ITEM}(?:\\s?(?:\\)?[,;/]|\\)|&)\\s?\\(?${ITEM})*(?:\\)?,\\s\\d{1,3})?$`, 'i');
+const PLAIN = '[1-9]\\d{2,6}(?![\\d,]*\\d)', PHONE = /^(?:91|0)?[6-9]\d{9}$/;
+const ITEM = `(?:${MONEY}(?:${PRICE}|${PLAIN})(?:\\s?[-/]\\s?(?:${MONEY})?(?:${PRICE}|${PLAIN}))?|${YEAR}(?:\\s?-\\s?${YEAR})?|${HOUR}(?:\\s?-\\s?${HOUR})?)`, ORDINARY = new RegExp(`^${ITEM}(?:\\s?(?:\\)?[,;/]|\\)|&)\\s?\\(?${ITEM})*(?:\\)?,\\s\\d{1,3})?$`, 'i');
 const ascii = (s) => s.replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966)), BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])${MONEY}$`, 'iu');
-const worth = (p) => Number(p.replace(/\D/g, '')), falls = (s) => [...s.matchAll(new RegExp(`(${PRICE})\\s?[-/]\\s?(?:${MONEY})?(${PRICE})`, 'gi'))].some(([, x, y]) => worth(x) > worth(y)); // "₹98,765-43,210" is no range of prices
-const isOrdinary = (n, before) => { const s = (before.match(BEFORE)?.[0] ?? '') + ascii(n); return !/\+\s?$/.test(before) && ORDINARY.test(s) && !falls(s); };
-const numbers = (t) => t.replace(NUMBER, (n, at) => (isOrdinary(n, t.slice(Math.max(0, at - 6), at)) ? n : '[number]'));
+const worth = (p) => Number(p.replace(/\D/g, '')), falls = (s) => [...s.matchAll(new RegExp(`(${PRICE}|${PLAIN})\\s?[-/]\\s?(?:${MONEY})?(${PRICE}|${PLAIN})`, 'gi'))].some(([, x, y]) => worth(x) > worth(y)); // "₹98,765-43,210" is no range of prices
+// Some numbers that stand one after the other are a phone number. Asked only where one has no comma of a price
+const dials = (s) => { const all = s.match(/[\d,]*\d/g) ?? []; return all.some(n => /^\d{3,}$/.test(n) && !new RegExp(`^${YEAR}$`).test(n)) && all.some((_, i) => { let d = ''; for (const n of all.slice(i)) { d += n.replace(/,/g, ''); if (PHONE.test(d)) return true; if (d.length > 12) break; } return false; }); };
+const isOrdinary = (n, before) => { const s = (before.match(BEFORE)?.[0] ?? '') + ascii(n); return !/\+\s?$/.test(before) && ORDINARY.test(s) && !falls(s) && !dials(s); };
 const NAME = '(?<![\\p{L}\\p{M}\\p{N}._%+-])[\\p{L}\\p{M}\\p{N}._%+-]+', PART = '[\\p{L}\\p{M}\\p{N}_-]{1,63}', IN = '\\s{0,9}[[({<]\\s{0,3}', OUT = '\\s{0,3}[\\])}>]\\s{0,9}';
 const DOT = `(?:${IN}dot${OUT}|\\s{1,9}dot\\s{1,9})`, TIGHT = '\\.(?=[\\p{L}\\p{N}])';
 const SIGN = new RegExp(`${NAME}(?:\\s{0,9}@\\s{0,9}|${IN}(?:at|@)${OUT})${PART}(?:(?:${DOT}|${TIGHT}|\\s{1,9}\\.\\s{0,9}|\\.\\s{1,9}(?=(?:com|net|org|in|co)(?!\\p{L})))${PART})+`, 'giu');
@@ -24,4 +26,8 @@ const MAILBOX = new RegExp(`${NAME}(?:\\s{0,9}@\\s{0,9}|\\s{1,9}at\\s{1,9})(?:gm
 const SPELLED = [SIGN, WORD, MAILBOX];
 // The addresses in a text, also the ones in words
 export const addressesIn = (s) => SPELLED.flatMap(re => bare(s).match(re) ?? []);
-export const hide = (s) => (s == null ? null : hidePeople(numbers(SPELLED.reduce((t, re) => t.replace(re, '[email]'), bare(s)))));
+export function hide(s) {
+  if (s == null) return null; const kept = [];
+  const t = SPELLED.reduce((x, re) => x.replace(re, '[email]'), bare(s)).replace(NUMBER, (n, at, all) => { if (!isOrdinary(n, all.slice(Math.max(0, at - 6), at))) return '[number]'; kept.push(ascii(n)); return n; });
+  return hidePeople(t, (n) => { const d = n.replace(/\D/g, ''); return d.length >= 10 && !(!PHONE.test(d) && kept.some(k => k.includes(n.trim()))); }); // the base would take "15000-25000" for a phone number again
+}
