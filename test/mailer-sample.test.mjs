@@ -105,3 +105,21 @@ test('their words change nothing for anybody else, and a changed step is no long
   const w = office(), other = w.offered('Yes please send', { message_id: '<r0@x>' }), { r, step } = await w.said(w.offered()); assert.deepEqual([w.steps().map(s => s.customerId), (await w.open(other)).suggestion], [[r.customer], null]);
   w.b.next.move(step.id, w.clock.t + DAY, 'day', w.gita); assert.equal((await w.open(r)).suggestion.fixed, true); fails(await w.post(`/replies/${r.id}/step-back`), /changed it/); assert.equal(w.steps().length, 1);
 });
+test('a subject with [words] that their mail program added, or a very long one, can still be approved', async () => {
+  for (const [subject, clean] of [['Re: [EXTERNAL] Three ideas', 'Re: Three ideas'], ['[SPAM?] RE: Three [ideas', 'Re: Three ideas'], [`Re: ${'word '.repeat(90)}`, null]]) {
+    const w = office(), { step } = await w.said(w.offered('Yes please send', { subject })), s = await w.look(step.id); if (clean) assert.equal(s.subject, clean); good(await w.approve(s)); await w.minutes(3); assert.equal(w.box.out.length, 1, subject);
+  }
+});
+test('Undo of "I sent them" keeps the reply, because it is closed only after the seconds for Undo', async () => {
+  const w = office(), { r, step } = await w.said(), s = await w.look(step.id); good(await w.maker('POST', `/samples/${s.id}/approve`, { made: s.made, byHand: true })); const sent = good(await w.maker('POST', `/samples/${s.id}/sent-by-hand`));
+  w.clock.add(5_000); await w.tools.runJobs(); good(w.undo(sent)); assert.deepEqual([w.reply(r).handled_at, w.steps().map(x => x.id)], [null, [step.id]]); w.clock.add(MIN); await w.tools.runJobs(); assert.equal(w.reply(r).handled_at, null);
+  good(await w.maker('POST', `/samples/${s.id}/sent-by-hand`)); await w.minutes(); assert.ok(w.reply(r).handled_at);
+});
+test('when they wrote again after the yes, a person decides', async () => {
+  const w = office(), r = w.offered(), more = (id, label) => w.db.prepare(`INSERT INTO replies (lead_key,message_id,in_reply_to,from_email,body,history_id,subject,received_at,label,test) SELECT lead_key,?,in_reply_to,from_email,'Sorry, we do not need it any more',0,subject,received_at+30000,?,0 FROM replies WHERE id=?`).run(id, label, r.id);
+  more('<away@x>', 'auto'); more('<later@x>', 'unsure'); fails(await w.says(r, YES), /wrote again/); assert.equal(w.steps().length, 0); w.db.prepare(`DELETE FROM replies WHERE message_id='<later@x>'`).run(); good(await w.says(r, YES)); assert.equal(w.steps().length, 1, 'an automatic reply is no answer');
+});
+test('a yes to an email of another tool is no yes to the offer', async () => {
+  const w = office(), r = w.offered(), mail = (body, at, id) => { const q = good(w.b.email.queue({ tool: 'quoter', ref: id, customerId: r.customer, contactId: w.email(r.customer), brandId: RAJ, subject: 'Your quote', body, approvedBy: w.gita })); w.db.prepare(`UPDATE emails_out SET state='sending', sent_at=?, message_id=? WHERE id=?`).run(at, id, q.id); w.db.prepare(`UPDATE emails_out SET state='sent' WHERE id=?`).run(q.id); return q.id; };
+  const quote = mail('Shall I send the contract?', w.clock.t - 10 * DAY, '<q@x>'); w.db.prepare(`UPDATE replies SET in_reply_to='<q@x>', email_id=? WHERE id=?`).run(quote, r.id); fails(await w.says(r, YES), /did not offer/); assert.equal(w.steps().length, 0);
+});

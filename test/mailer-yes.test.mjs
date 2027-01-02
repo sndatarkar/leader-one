@@ -21,3 +21,8 @@ test('the offer counts only word for word, wherever the lines break', () => {
   assert.equal(hasOffer(`Hello,\n\nYou can do them yourself. ${OFFER}`), true); assert.equal(hasOffer(OFFER.replaceAll('. ', '.\n')), true);
   for (const body of ['', null, 'Hello', OFFER.replace('nothing goes online', 'we put it online'), OFFER.replace('two', 'three'), OFFER.toLowerCase(), OFFER.slice(0, -1)]) assert.equal(hasOffer(body), false, String(body));
 });
+test('what stands under "Thanks" or "Regards" is read too: only a name, a place and numbers may stand there', () => {
+  for (const said of ['Yes please send\nThanks. How much will it be', 'Yes please send\nThanks. Please send it to my partner at ravi@sample.example', 'Yes please send\nThanks, call me tomorrow', 'Yes\nThanks. Send it next Monday', 'Yes please\n\nThanks. My manager will decide', 'Yes please\nThanks. We have a website',
+    'Yes please\n\nRegards\nAsha\nPS my manager will decide', 'Yes please\n\nRegards\nPlease call me on 90000 10001', 'Yes\nRegards\nravi@sample.example', 'Yes\nधन्यवाद, किती खर्च येईल', 'हाँ\nधन्यवाद, कितना खर्चा होगा', 'हो\nधन्यवाद\nकिती खर्च येईल', 'हाँ\nधन्यवाद\nकितना खर्चा', 'Yes\nDhanyavad, kitna lagega', 'Yes\nDhanyavad\nKitna lagega']) assert.equal(isPlainYes(said), false, said);
+  for (const said of ['Yes please\nThank you very much\nAsha Sample', 'Yes please\n\nBest regards\nDr. Asha Sample\nSample Clinic, Nagpur\n90000 10001', 'Yes please\n\nThanks and regards,\nAsha\n\nSent from my iPhone', 'हो पाठवा\nधन्यवाद\nआशा नमुना']) assert.equal(isPlainYes(said), true, said);
+});

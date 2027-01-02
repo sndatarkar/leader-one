@@ -129,8 +129,10 @@ export function read(b, ref, user) {
 // A reply is about the brand whose email it answers. Another brand's answers leave from that brand's mailbox, through the base
 const subjectOf = (r) => 'Re: ' + (r.subject || '').replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
 const sameBox = (b, c, r) => emailsOf(b, c).find(x => x.value.toLowerCase() === r.from_email)?.id;
-// What Maker needs to send a sample as the answer to this reply: in the same talk, to the address they wrote from. contactId is null when that address isn't on their page
-export const sampleFill = (b, r, c, why) => ({ why, answers: r.message_id, subject: subjectOf(r), contactId: sameBox(b, c, r) ?? null });
+// What Maker needs to send a sample as the answer to this reply: in the same talk, to the address they wrote from. contactId is null when that address isn't on their page.
+// Mail programs add "[EXTERNAL]" and the like to a subject. An email with [words] to fill in never leaves, and nobody could take them out there
+const sampleSubject = (r) => subjectOf({ subject: (r.subject ?? '').replace(/\[[^\][]*\]/g, ' ').replace(/[\][]/g, ' ').replace(/\s+/g, ' ').trim() }).slice(0, 300).trim();
+export const sampleFill = (b, r, c, why) => ({ why, answers: r.message_id, subject: sampleSubject(r), contactId: sameBox(b, c, r) ?? null });
 const answersTo = (b, r, ...states) => b.email.rows(states, 1000).filter(o => o.tool === 'mailer' && o.ref.startsWith(`reply-${r.id}-`));
 export function readReply(b, id, user) {
   const t = readThread(b, id); if (!t) return NO_REPLY; const r = t.reply, c = ofKey(b, r.lead_key, user), own = brandOfReply(b, r), brand = brandOf(b, own);
@@ -330,11 +332,11 @@ function added(b, id, user) {
 function untouched(s) {
   return s.line === 'Added by Mailer' && s.when === 'day' && Math.abs(s.dueAt - s.madeAt) < 1000 && /^They wrote: "[^\n]*"$/.test(s.note ?? '') && Object.keys(s.fill).join() === (s.type === 'sample' ? 'why,answers,subject,contactId' : 'why');
 }
-// A yes is answered once the sample has left. Each once: a person may open the reply again. Skipped or taken back, it waits for them
+// A yes is answered once the sample has left, and nobody can undo that any more. Each once: a person may open the reply again. Skipped or taken back, it waits for them
 export function closeAnswered(b) {
   b.together(() => {
     for (const { id, step } of b.db.prepare('SELECT reply_id id, action_id step FROM mailer_suggestions WHERE action_id IS NOT NULL').all()) {
-      const s = b.next.get(step, null); if (s?.type !== 'sample' || s.how !== 'sample sent') continue;
+      const s = b.next.get(step, null); if (s?.type !== 'sample' || s.how !== 'sample sent' || s.doneAt > b.now() - UNDO) continue;
       b.db.prepare('UPDATE replies SET handled_at=COALESCE(handled_at,?) WHERE id=?').run(b.now(), id); b.db.prepare('UPDATE mailer_suggestions SET action_id=NULL WHERE reply_id=?').run(id);
     }
   });

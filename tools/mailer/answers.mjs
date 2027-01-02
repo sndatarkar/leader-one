@@ -76,7 +76,7 @@ export function answerTools(b) {
   }
   // What they said yes to has to be the last thing we wrote before it, and the email they answer where we know that one
   function offered(r) {
-    const last = readReply(b, r.id, TEAM).items.filter(x => x.from === 'us' && x.at <= r.received_at && !['failed', 'cancelled'].includes(x.status)).at(-1), answered = b.db.prepare('SELECT body FROM messages WHERE message_id=?').get(r.in_reply_to ?? '');
+    const last = readReply(b, r.id, TEAM).items.filter(x => x.from === 'us' && x.at <= r.received_at && !['failed', 'cancelled'].includes(x.status)).at(-1), answered = b.email.answers(r) ?? b.db.prepare('SELECT body FROM messages WHERE message_id=?').get(r.in_reply_to ?? '');
     return hasOffer(last?.body) && (!answered || hasOffer(answered.body));
   }
   // The call they ask for, or the sample they said yes to, from today on: { id }, { error }, or null when there is none to add or it stands on the list already. A quote stays a hint: a person adds that
@@ -88,6 +88,7 @@ export function answerTools(b) {
     if (type === 'call' && !asksForCall(said, words)) return { error: 'They did not plainly ask to be called. Leave out add_step.' };
     if (type === 'sample' && !isPlainYes(r.body)) return { error: 'They did not plainly say yes, and nothing else. Leave out add_step.' };
     if (type === 'sample' && !offered(r)) return { error: 'Our last email did not offer a sample, so a person decides. Leave out add_step.' };
+    if (type === 'sample' && b.db.prepare(`SELECT 1 FROM replies WHERE lead_key=? AND id<>? AND received_at>=? AND label IS NOT 'auto'`).get(r.lead_key, r.id, r.received_at)) return { error: 'They wrote again after this, so a person decides. Leave out add_step.' };
     const c = r.lead_key && ofLead(b, r.lead_key), ids = c ? group(b, c).map(x => x.id) : []; if (!c) return { error: 'There is nobody to add a step for. Leave out add_step.' };
     const sample = type === 'sample' ? customerOf(b, c, TEAM) : null; if (sample?.brands[RAJMUDRA].status === 'lost') return { error: 'They said no before, so a person decides. Leave out add_step.' };
     if (b.next.open({ user: null }).some(s => s.type === type && s.brandId === RAJMUDRA && ids.includes(s.customerId))) return null;
