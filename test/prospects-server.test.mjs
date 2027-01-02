@@ -1,4 +1,5 @@
 // Prospects through the real server: who may open it, and what a bad request changes.
+import { onPage } from './helpers/prospects.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -48,7 +49,7 @@ test('bad requests are refused, and other websites cannot import', async () => {
   assert.equal((await app.req('/api/prospects/import', { as: owner, method: 'POST', body: { rows }, headers: { Origin: 'https://evil.example' } })).status, 403);
 });
 test('one website goes from review to a sent email through the server, and out again', async () => {
-  const get = async (p) => (await ask(owner, 'GET', '/api/prospects' + p))[1], post = async (p, b = {}) => { const [code, j] = await ask(owner, 'POST', '/api/prospects' + p, b); return { code, ...j }; };
+  const get = async (p) => (await ask(owner, 'GET', '/api/prospects' + p))[1], post = async (p, b = {}) => { const [code, j] = await ask(owner, 'POST', '/api/prospects' + p, { ...app.open(db => onPage(db, p)), ...b }); return { code, ...j }; };
   const { id } = (await get('?q=asha')).rows[0]; assert.deepEqual((await get('/' + id)).findings.price, []); assert.equal((await post(`/${id}/find-email`)).code, 400); assert.equal((await post(`/${id}/decide`, { decision: 'fits', group: 'A', city: 'Pune' })).code, 200); assert.equal((await post(`/${id}/email`, { email: 'x@asha.example' })).code, 400);
   app.open(db => db.prepare(`INSERT INTO prospect_contacts (prospect_id,email,source_url,found_at,confirmed_by) VALUES (?,'hi@asha.example','https://asha.example/contact',?,1)`).run(id, Date.now()));
   const { templates, sender } = await get('/settings'); assert.equal(templates.length, 5); assert.match(sender.business, /Meeticulous/); const no = await post(`/${id}/draft`, { template: templates[0].id }); assert.equal(no.code, 400); assert.match(no.error, /first name/);

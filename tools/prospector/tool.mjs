@@ -16,7 +16,7 @@ import { decide, detail, forget, history, list } from './review.mjs';
 import * as send from './send.mjs';
 import { saveSender, senderOf } from './settings.mjs';
 import { countLine, jobs } from './today.mjs';
-import { decide as decided, notNow, wasOpened } from './written.mjs';
+import { approve, decide as decided, notSeen, save, wasOpened } from './written.mjs';
 
 const said = (r, words) => (r.error ? r : { ...r, said: words });
 const WORDS = { fits: 'Saved as a fit', maybe: 'Saved as maybe', no: 'Saved as not a fit', new: 'Back in the list to look at', blocked: 'Nobody will contact them again' };
@@ -51,8 +51,9 @@ export default {
         team('POST', '/people/:id/email', ({ user, params, body }) => { const r = finder.confirm(params.id, body.email, user); if (r.ok) b.customers.fill(); return said(r, 'Email address saved'); }),
         team('POST', '/people/:id/details', ({ user, params, body }) => { const r = saveDetails(b, params.id, body, user); if (r.ok) b.customers.fill(); return said(r, 'Saved'); }),
         team('POST', '/people/:id/draft', ({ user, params, body }) => {
-          const p = one(b, params.id), had = p && mails.mail(b, mails.sequence(b, p).open_id), no = had && notNow(b, had.id); if (no) return no;
-          return undoable(b, user, params.id, 'Email written', () => { const r = mails.draftEmail(b, params.id, body.template, user), d = had && r.ok ? decided(b, had, { result: 'skipped', reason: 'draft' }, user) : r; return d.error ? d : r; }); // a template in place of what stood there
+          return undoable(b, user, params.id, 'Email written', () => {
+            const p = one(b, params.id), had = p && mails.mail(b, mails.sequence(b, p).open_id), no = had?.status === 'draft' && notSeen(b, had.id, body); if (no) return no;
+             const r = mails.draftEmail(b, params.id, body.template, user), d = had && r.ok ? decided(b, had, { result: 'skipped', reason: 'draft' }, user) : r; return d.error ? d : r; }); // a template in place of what stood there
         }),
         team('POST', '/people/:id/reply', ({ user, params, body }) => (body.said === 'no' ? said(gone(() => mails.reply(b, params.id, 'no', user)), WORDS.blocked) : undoable(b, user, params.id, body.said === 'undo' ? 'Emails can go on' : 'Saved. No more emails go to them', () => mails.reply(b, params.id, body.said, user)))),
         team('POST', '/people/:id/delete', ({ user, params, body }) => (body.sure === true ? said(gone(() => { const r = forget(b, params.id, user); if (r.ok) b.customers.fill(); return r; }), 'Deleted for good') : { error: 'Confirm that you want to delete this person.' })),
@@ -60,13 +61,13 @@ export default {
         team('POST', '/import', ({ user, body }) => { const r = importRows(b, body.rows, user, { file: body.file }); if (r.added) look(); return r; }),
         team('POST', '/checks', ({ user, body }) => { if (typeof body.on !== 'boolean') return { error: 'Say on or off.' }; const r = setChecks(b, body.on, user); if (body.on) look(); return said(r, body.on ? 'Websites are being read' : 'Website checks are paused'); }),
         team('GET', '/emails', ({ query }) => mails.emailList(b, query.tab || 'now') ?? { error: 'No such list.' }),
-        team('POST', '/emails/:id/save', ({ user, params, body }) => notNow(b, params.id, body.version) ?? mails.saveEmail(b, params.id, body, user)),
+        team('POST', '/emails/:id/save', ({ user, params, body }) => save(b, params.id, body, user)),
         team('POST', '/emails/:id/preview', ({ body }) => ({ html: mailbox.preview(body.body) })),
-        onMail('approve', 'Approved', (id, user, body) => { const no = notNow(b, id, body.version, true); if (no) return no; const m = mails.mail(b, id), r = mails.approveEmail(b, id, user), d = r.ok ? decided(b, m, { result: 'approved' }, user) : r; return d.error ? d : r; }),
+        team('POST', '/emails/:id/approve', ({ user, params, body }) => approve(b, params.id, body, user, (work) => undoable(b, user, of('prospect_emails', params.id), 'Approved', work))),
         onMail('back', 'Back in your drafts', (id, user) => mails.backToDraft(b, id, user)),
         team('POST', '/emails/:id/copy', ({ user, params }) => mails.copyEmail(b, params.id, user)), // it may have left after this, so there is no Undo
         onMail('sent', 'Marked as sent', (id, user) => mails.markSent(b, id, user)),
-        onMail('send', 'It leaves soon', (id, user, body) => send.queueEmail(b, id, user, b.now(), body.live, UNDO)),
+        onMail('send', 'It leaves soon', (id, user, body) => (body.version === undefined ? null : notSeen(b, id, { version: body.version })) ?? send.queueEmail(b, id, user, b.now(), body.live, UNDO)),
         team('POST', '/outbox/:id/cancel', ({ user, params }) => said(send.takeBack(b, params.id, user), 'Taken back')),
         team('POST', '/outbox/:id/settle', ({ user, params, body }) => (typeof body.sent === 'boolean' ? said(send.settleSend(b, params.id, body.sent, user), body.sent ? 'Saved as sent' : 'Saved as not sent') : { error: 'Say whether it was sent.' })),
         team('POST', '/replies/:id/label', ({ user, params, body }) => (body.label === 'no' ? said(gone(() => mails.labelReply(b, params.id, 'no', user)), WORDS.blocked) : undoable(b, user, of('prospect_replies', params.id), 'Saved', () => mails.labelReply(b, params.id, body.label, user)))),

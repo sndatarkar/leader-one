@@ -44,7 +44,7 @@ function cantAnswer(O, r) {
   return cantStart(O, live);
 }
 export function queueAnswer(O, replyId, text, user, now = O.now(), wait = 0) {
-  const r = replyOf(O, replyId), no = cantAnswer(O, r); if (no) return no; const body = String(text ?? '').replace(/\r\n?/g, '\n').trim();
+  const r = replyOf(O, replyId), no = cantAnswer(O, r); if (no) return no; if (typeof text !== 'string') return { error: 'Write the answer as text.' }; const body = text.replace(/\r\n?/g, '\n').trim();
   if (!body) return { error: 'Write an answer first.' }; if (body.length > 10_000) return { error: 'This is too long.' }; const gap = gapIn(body); if (gap) return { error: `Fill in or remove ${gap} first.` };
   if (O.db.prepare(`SELECT 1 FROM prospect_outbox WHERE reply_id=? AND state<>'failed'`).get(r.id)) return { error: 'This reply already has an answer.' };
   together(O, () => {

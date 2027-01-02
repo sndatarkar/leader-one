@@ -4,7 +4,7 @@ import { MEETICULOUS } from '../../base/brands.mjs';
 import { bySource } from '../../base/customers.mjs';
 import { hideDetails } from '../../base/details.mjs';
 import { contactOf } from '../../base/prospects.mjs';
-import { mail } from './emails.mjs';
+import { approveEmail, mail, saveEmail } from './emails.mjs';
 
 export const TOOL = 'prospector', NAME = '{{first_name}}';
 export const workRef = (id, number) => `p:${id}:${number}`, draftRef = (id) => `e${id}`;
@@ -14,8 +14,8 @@ export const isMine = (task, ref) => (task?.refs ? task.refs.has(ref) : !task?.t
 
 // What an email rests on, as Claude gave it. rewrite: who wrote it again, and what stood there before
 export const basis = (m) => JSON.parse(m?.claude_json || '{}');
-// Another one whenever Claude's words take the place of what stood there, or a person puts the earlier ones back. So words typed into an old text never go over a new one
-export const versionOf = (m) => printOf({ claude: m.claude_json ?? '' }).slice(0, 16);
+// A print of the words that a person had in front of them. So a yes is only for those, and an old page never goes over what Claude or a colleague wrote since
+export const versionOf = (m) => printOf({ subject: m.subject ?? '', body: m.body ?? '' });
 const commentsOf = (b, m) => b.agents?.comments(TOOL, draftRef(m.id)) ?? [];
 // A person asked for something different, or the agent wrote it again after that. Then a person is at work on it
 export const isAsked = (b, m) => !!basis(m).rewrite || commentsOf(b, m).length > 0;
@@ -46,14 +46,24 @@ export function wrongComment(b, m) {
 // What the page shows of the agent: who wrote it, and what a person asked to be different
 export function agentPart(b, m) {
   const comments = commentsOf(b, m), waits = comments[0]?.state === 'waits', no = wrongComment(b, m) ?? fieldsOf(b, m).no ?? null;
-  return { version: versionOf(m), agent: m.agent, asked: { comments, why: waits ? no ?? b.agents?.waits(TOOL, draftRef(m.id)) ?? null : null, no } };
+  return { agent: m.agent, asked: { comments, why: waits ? no ?? b.agents?.waits(TOOL, draftRef(m.id)) ?? null : null, no } };
 }
-const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' }, NEWER = { error: 'This email was written again meanwhile. Choose which text you want.', newer: true };
-// Why a person can't save or approve this now, or null. version: of the text they had in front of them. What an agent wrote is never approved by a page that doesn't say
-export function notNow(b, id, version, must = false) {
-  const m = mail(b, id); if (m?.status !== 'draft') return null; if (commentsOf(b, m)[0]?.state === 'working') return BUSY;
-  return version != null ? (version === versionOf(m) ? null : NEWER) : must && m.agent ? { error: 'Load this page again. An approval needs the text that you see.' } : null;
+const BUSY = { error: 'It is being written again now. Stop that first, or wait a moment.' }, NEWER = { error: 'This email was changed meanwhile. Choose which text you want.', newer: true }, BLIND = { error: 'Load this page again. This needs the text that you see.' };
+// Why this email can't be changed or sent by someone who saw the version x.version, or null. Ask it inside together(), so the lock comes first: Claude's connection is another program
+export function notSeen(b, id, x) {
+  const m = mail(b, id); if (!m || m.status === 'sent') return null; if (commentsOf(b, m)[0]?.state === 'working') return BUSY;
+  return x.version == null ? BLIND : x.version === versionOf(m) || (x.subject === m.subject && x.body === m.body) ? null : NEWER; // the same words are no conflict
 }
+// Every road by which a person saves or approves an email ends here: { subject, body, version }. Each answer says the version that stands there after it
+const words = (x) => [x?.subject, x?.body].every(v => typeof v === 'string');
+const withVersion = (b, id, r) => { const m = mail(b, id); return m ? { ...r, version: versionOf(m) } : r; };
+const keep = (b, id, x, user) => (words(x) ? notSeen(b, id, x) ?? withVersion(b, id, saveEmail(b, id, x, user)) : BLIND);
+export const save = (b, id, x, user) => b.together(() => keep(b, id, x, user));
+// around(work): for Undo
+export const approve = (b, id, x, user, around = (work) => work()) => b.together(() => {
+  const kept = keep(b, id, x, user); if (kept.error) return kept; const m = mail(b, id);
+  return withVersion(b, id, around(() => { const r = approveEmail(b, id, user); return r.error ? r : decide(b, m, { result: 'approved' }, user); }));
+});
 // How the record of decisions calls an email. agent: who wrote it first. Empty for what a person began, or Claude wrote in its own app
 function decisionOf(b, m) {
   const { original, by } = basis(m), one = ({ subject, body }) => `${subject}\n\n${body}`, real = (w) => ({ subject: named(b, m.prospect_id, w.subject), body: named(b, m.prospect_id, w.body) });

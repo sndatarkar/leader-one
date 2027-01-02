@@ -27,7 +27,9 @@ const rowsOf = (b, id) => new Map(TABLES.flatMap(t => b.db.prepare(`SELECT * FRO
 const LATE = { error: "This can't be undone, because it was changed again since, or the email has already left." };
 // Work on one person that can be undone. Their rows are put back exactly as they were, unless something it changed was changed
 // again. The base does the same for the customer. Never for work that deletes someone's details: that is asked about before
-export function undoable(b, user, id, said, work) {
+// The lock comes first, so what is read here is still so when it is changed: Claude's connection is another program
+export const undoable = (b, ...a) => b.together(() => undoing(b, ...a));
+function undoing(b, user, id, said, work) {
   const p = one(b, id), before = p ? rowsOf(b, p.id) : new Map(); let after;
   const r = b.undo.around(user, () => { const x = work(); b.customers.fill(); after = p ? rowsOf(b, p.id) : before;
     if (!x.error) for (const [k, { t, r }] of before) if (t === 'prospect_emails' && r.status === 'draft' && !after.has(k)) b.agents.close({ tool: 'prospector', ref: `e${r.id}` }); // the email is gone, and so is what was asked about it

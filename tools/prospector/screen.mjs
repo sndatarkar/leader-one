@@ -30,7 +30,7 @@ export function askOf({ comments = [], why } = {}, name = '') {
 }
 const locked = m => askOf(m?.asked).state === 'writing'; // nobody types in it or approves it meanwhile
 // Somebody typed into the text from before, and another one stands there now. Their words stay until they choose. typed.version: of the text that they typed into
-const mustChoose = (m, typed) => typed?.id === m?.id && typed?.version !== undefined && m?.version !== undefined && typed.version !== m.version;
+const mustChoose = (m, typed) => typed?.id === m?.id && typed?.version !== undefined && m?.version !== undefined && typed.version !== m.version && (typed.subject !== m.subject || typed.body !== m.body);
 function chooser(P, m) {
   return `<div class="po" id="pr-choose" tabindex="-1" style="margin:12px 0 18px">${P.msg('warn', 'There is a new version of this email', 'The box still has the words that you typed. Choose which text goes on.')}<div class="say"><p${lang(m.subject)}>${P.esc(m.subject)}</p><p${lang(m.body)}>${P.esc(m.body)}</p></div><div class="fl">${P.btn('Use the new version', { a: 'newer' })}${P.btn('Keep my words', { a: 'mine' })}</div></div>`;
 }
@@ -191,13 +191,14 @@ export function keep(d, api, P) {
     for (const key of ['details', 'mail']) {
       const v = t[key];
       if (!v) continue;
-      if (key === 'mail' && mustChoose(d.emails.find(e => e.id === v.id), v)) { P.toast('Choose which text goes on first.'); return false; }
+      if (key === 'mail' && mustChoose(d.emails.find(e => e.id === v.id), v)) { d.newer = true; return false; } // the page is drawn again, and asks
       const snap = JSON.stringify(v), body = key === 'mail' ? { subject: v.subject, body: v.body } : { ...v };
       const r = await api(API + (key === 'mail' ? `emails/${v.id}/save` : `people/${id}/details`), key === 'mail' && v.version !== undefined ? { ...body, version: v.version } : body);
       if (r.newer) d.newer = true;
       if (r.error) { P.toast(r.error); return false; }
       Object.assign((key === 'mail' ? d.emails.find(e => e.id === v.id) : d.contact) ?? {}, body);
-      if (t[key] && JSON.stringify(t[key]) === snap) delete t[key];
+      if (key === 'mail' && r.version !== undefined) { const m = d.emails.find(e => e.id === v.id); if (m) m.version = r.version; }
+      if (t[key] && JSON.stringify(t[key]) === snap) delete t[key]; else if (key === 'mail' && t.mail && r.version !== undefined) t.mail.version = r.version; // whoever typed on meanwhile typed into these words
     }
     return true;
   }));
@@ -391,10 +392,11 @@ export async function openPerson(el, id, ctx, o = {}) {
         if (r.error) S.found[d.id] = found;
         return;
       }
-      if (a === 'draft') return act(`people/${d.id}/draft`, { template: el.querySelector('#pr-tpl').value });
+      if (a === 'draft') return act(`people/${d.id}/draft`, { template: el.querySelector('#pr-tpl').value, ...(m && { version: m.version }) });
       if (a === 'said') return act(`people/${d.id}/reply`, { said: v });
       if (a === 'approve') {
-        const r = await act(`emails/${m.id}/approve`, { version: m.version });
+        const r = await act(`emails/${m.id}/approve`, { subject: m.subject ?? '', body: m.body ?? '', version: m.version });
+        if (r.version !== undefined) m.version = r.version;
         if (r.newer && !gone()) await renew();
         if (!r.error) o.approved ? o.approved(d) : document.querySelector('.ld-find .btn.go')?.focus(); // the step after it is higher on the page
         return;
@@ -406,11 +408,11 @@ export async function openPerson(el, id, ctx, o = {}) {
       if (a === 'send') {
         if (d.mail.live) return P.ask({
           title: `Send this email to ${d.contact.email}?`, yes: 'Send',
-          onYes: async () => { S.later = d.id; const r = await act(`emails/${m.id}/send`, { live: true }); if (r.changed) await again(); return r.error; },
+          onYes: async () => { S.later = d.id; const r = await act(`emails/${m.id}/send`, { live: true, version: m.version }); if (r.changed || r.newer) await again(); return r.error; },
         });
         S.later = d.id; // the email has usually left a few seconds after Undo is over
-        const r = await act(`emails/${m.id}/send`, { live: false });
-        if (r.changed) await again();
+        const r = await act(`emails/${m.id}/send`, { live: false, version: m.version });
+        if (r.changed || r.newer) await again();
         return;
       }
       if (a === 'answer') {

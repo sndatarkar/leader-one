@@ -3,12 +3,12 @@
 import { checksState, recheck, setChecks } from '../tools/prospector/check.mjs';
 import { makeFinder, saveDetails } from '../tools/prospector/contacts.mjs';
 import { isOff } from '../tools/prospector/db.mjs';
-import { approveEmail, backToDraft, CAP, copyEmail, createTemplate, deleteTemplate, draftEmail, emailList, FIELDS, labelReply, letter, markSent, newToday, reply, saveEmail, saveTemplate, templates } from '../tools/prospector/emails.mjs';
+import { backToDraft, CAP, copyEmail, createTemplate, deleteTemplate, draftEmail, emailList, FIELDS, labelReply, letter, markSent, newToday, reply, saveTemplate, templates } from '../tools/prospector/emails.mjs';
 import { importRows, previewRows } from '../tools/prospector/import.mjs';
 import { decide, detail, forget, history, list } from '../tools/prospector/review.mjs';
 import { mailChecklist, mailState, pauseMail, queueAnswer, queueEmail, resumeMail, settleSend, takeBack, turnLive, turnTest } from '../tools/prospector/send.mjs';
 import { saveSender, senderOf } from '../tools/prospector/settings.mjs';
-import { notNow } from '../tools/prospector/written.mjs';
+import { approve, notSeen, save } from '../tools/prospector/written.mjs';
 
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); return true; };
 
@@ -39,10 +39,10 @@ export function makeProspectRoutes({ b: O, readBody, reader, mailNow }) {
     const queued = (r) => { if (r.ok) mailNow(); return r; };
     const [, kind, id, what] = p.match(/^\/(?:(templates|emails|outbox|replies)\/)?(\d+)\/([a-z-]+)$/) || [];
     const doing = { templates: { save: () => saveTemplate(O, id, b, user), delete: () => deleteTemplate(O, id, user) },
-      emails: { save: () => notNow(O, id, b.version) ?? saveEmail(O, id, b, user), approve: () => notNow(O, id, b.version, true) ?? approveEmail(O, id, user, t), back: () => backToDraft(O, id, user), copy: () => copyEmail(O, id, user, t), sent: () => markSent(O, id, user, t), send: () => queued(queueEmail(O, id, user, t, b.live)), preview: () => ({ html: letter(O, b.body).html }) },
-      outbox: { cancel: () => takeBack(O, id, user), settle: () => (typeof b.sent === 'boolean' ? settleSend(O, id, b.sent, user) : { error: 'Say whether it was sent.' }) }, replies: { label: () => labelReply(O, id, b.label, user, t), answer: () => queued(queueAnswer(O, id, b.body, user, t)) },
+      emails: { save: () => save(O, id, b, user), approve: () => approve(O, id, b, user), back: () => backToDraft(O, id, user), copy: () => copyEmail(O, id, user, t), sent: () => markSent(O, id, user, t), send: () => queued(queueEmail(O, id, user, t, b.live)), preview: () => ({ html: letter(O, b.body).html }) },
+      outbox: { cancel: () => takeBack(O, id, user), settle: () => (typeof b.sent === 'boolean' ? settleSend(O, id, b.sent, user) : { error: 'Say whether it was sent.' }) }, replies: { label: () => labelReply(O, id, b.label, user, t), answer: () => queued(O.together(() => queueAnswer(O, id, b.body, user, t))) },
       one: { decide: () => decide(O, id, b, user, t), recheck: () => { return recheck(O, id, user, t); }, 'find-email': () => finder.find(id, user), email: () => finder.confirm(id, b.email, user), details: () => saveDetails(O, id, b, user),
-        draft: () => draftEmail(O, id, b.template, user, t), reply: () => reply(O, id, b.said, user, t), delete: () => (b.sure === true ? forget(O, id, user, t) : { error: 'Confirm that you want to delete this person.' }) } }[kind || 'one'];
+        draft: () => O.together(() => { const open = O.db.prepare(`SELECT id FROM prospect_emails WHERE prospect_id=? AND status='draft'`).get(Number(id)); return (open && notSeen(O, open.id, b)) || draftEmail(O, id, b.template, user, t); }), reply: () => reply(O, id, b.said, user, t), delete: () => (b.sure === true ? forget(O, id, user, t) : { error: 'Confirm that you want to delete this person.' }) } }[kind || 'one'];
     return id && Object.hasOwn(doing, what) ? answer(await doing[what]()) : missing();
   };
 }
