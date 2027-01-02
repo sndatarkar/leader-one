@@ -1,5 +1,5 @@
 // What the Claude app may do in Prospects: see who is ready, read one website, save a draft.
-// It never gets a name, an email address or a phone number, and has no way to approve or send. The same idea as
+// It doesn't get the first name a person saved, an email address or a phone number, and has no way to approve or send. The same idea as
 // tools/mailer/claude.mjs, for one-to-one emails to people who use Calendly.
 import { flat, GUESS, GUILT, HARSH, noise, obj, QUOTED, SIGN_OFF, UNSEEN, UNSEEN_SAYS } from '../../base/writing.mjs';
 import { textOf } from '../../base/site.mjs';
@@ -12,7 +12,7 @@ import { contactOf } from '../../base/prospects.mjs';
 import { NAME as APP } from '../../base/name.mjs';
 import { hideAll } from '../../base/agents/actions.mjs';
 import { hidePeople } from '../../base/text.mjs';
-import { forClaude, isAsked, isMine, NAME, quiet, readRef, unnamed, workRef } from './written.mjs';
+import { forClaude, isAsked, isMine, keepOldNames, NAME, quiet, readRef, unnamed, workRef } from './written.mjs';
 
 const WORDS = { 1: [40, 75], 2: [30, 65], 3: [12, 45] }, PAGES = 3, LITTLE = 150, PAGE_CHARS = 5000;
 
@@ -137,7 +137,7 @@ export function makeProspectTools({ O, reader, now = O.now }) {
       const p = one(O, id), text = (v) => String(v ?? '').replace(/\s+/g, ' ').trim(); if (!p) return { error: "Can't find that person." }; const t = turn(p, task); if (t.error) return { error: t.error };
       if (!seen.has(p.id)) return { error: 'Call read_prospect for this person first.' }; if (email_number !== t.number) return { error: `The next one for this person is email ${t.number}.` };
       if (!text(insight) || !text(why) || !text(critique)) return { error: 'Send the insight, why it suits them, and why this version won.' };
-      const site = seen.get(p.id), q = (Array.isArray(quotes) ? quotes : []).map(text).filter(Boolean).slice(0, 3); if (!q.length) return { error: 'Add at least one quote from website_text.' };
+      const site = unnamed(O, p.id, seen.get(p.id)), q = (Array.isArray(quotes) ? quotes : []).map(x => unnamed(O, p.id, text(x))).filter(Boolean).slice(0, 3); if (!q.length) return { error: 'Add at least one quote from website_text.' };
       const wrong = q.find(x => x.length < 15 || !flat(site).includes(flat(x))); if (wrong) return { error: `This quote is not in website_text word for word, or is too short: "${wrong}"` }; const blind = q.find(x => UNSEEN.test(x)); if (blind) return { error: UNSEEN_SAYS(blind) };
       const tidy = (v) => ({ subject: text(v?.subject), body: String(v?.body ?? '').replace(/\r\n?/g, '\n').trim() }), all = [tidy({ subject, body }), ...(Array.isArray(other_versions) ? other_versions : []).map(tidy)], pitch = pitchOf(p, findingsOf(O, p.id)).key;
       for (const [i, v] of all.entries()) { const bad = problem(v, t.number, pitch, site); if (bad) return { error: i ? `Version ${i + 1}: ${bad}` : bad }; }
@@ -145,7 +145,7 @@ export function makeProspectTools({ O, reader, now = O.now }) {
       const notOffer = (used) => new Set([...used].filter(x => !x.startsWith('i can show you'))), said = (rows) => new Set(rows.flatMap(m => sentences(mask(m.body, m.prospect_id)))), same = (used) => sentences(all[0].body).find(x => used.has(x));
       const own = same(said(emailsOf(O, p.id).filter(m => m.status === 'sent' && m.body))); if (own) return { error: `They already received this sentence: "${own}"` };
       const again = same(notOffer(said(O.db.prepare(`SELECT * FROM prospect_emails WHERE prospect_id<>? AND claude_json IS NOT NULL AND body IS NOT NULL ORDER BY id DESC LIMIT 200`).all(p.id)))); if (again) return { error: `Someone else's email has the same sentence: "${again}" Say it differently. Nobody should get the same email.` };
-      const r = saveClaudeDraft(O, p, t.number, all[0], { pitch, insight: text(insight).slice(0, 300), quotes: q, why: text(why).slice(0, 500), critique: text(critique).slice(0, 500), versions: all.slice(1), original: all[0] }, task);
+      const r = saveClaudeDraft(O, p, t.number, all[0], { pitch, insight: text(insight).slice(0, 300), quotes: q, why: text(why).slice(0, 500), critique: text(critique).slice(0, 500), versions: all.slice(1), original: all[0] }, task); if (r.ok) keepOldNames(O, p.id);
       return r.error ? r : { saved: true, note: `It is in Prospects, under Emails, in ${APP}. A person must approve it.` };
     },
   };

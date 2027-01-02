@@ -348,6 +348,7 @@ Times are milliseconds. Money is whole paise. Days and hours are India time, thr
 - **`ask_person`:** the thing waits until a person answers, and isn't work meanwhile. The next run hears the answer beside its list, as `a_person_answered: [{ ref, question, a_person_says }]`. A second question about the same thing gives it to a person. What people say is about the text. It opens no action and lifts no check, because those are in code.
 - **A question closes with its thing:** the step is over in any way, the draft is decided or written again, or a person adds to the comment it was about.
 - **Errors go through `hidePeople` too,** whatever action gives them.
+- **Prospector's agent doesn't get the first name that a person saved.** `{{first_name}}` stands in its place. Surnames nobody saved, names in another script and the website's own address can still name them.
 - **The notebook** stands in what the run is told: the page of the brand and the agent's own, from the owner. The checker doesn't get it.
 - Without `AGENT_RUN` (an empty one is a run that is over) the connection works as before, except that lists leave out what an agent holds now, and a save for it is refused.
 - **A run ends** when Claude is done or fails, after 15 minutes, when a person stops or pauses it, when its agent or tool is switched off, or when the app closes. A run older than 15 minutes counts as over before anyone wrote that down, for when the PC slept.

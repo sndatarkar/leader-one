@@ -6,6 +6,7 @@ import { htmlToText } from '../../base/text.mjs';
 import { log, one, together } from '../../base/prospector-tables.mjs';
 import { linkedPages, openHome, siteOf, Stop } from '../../base/reader.mjs';
 import { contactOf } from '../../base/prospects.mjs';
+import { keepOldNames } from './written.mjs';
 
 const HOUR = 3600_000, WHERE = { contact: 'Contact page', about: 'About page', footer: 'Footer' };
 const EMAIL = /[a-z0-9_%+-]{1,64}(?:\.[a-z0-9_%+-]{1,64}){0,5}@(?:[a-z0-9-]{1,63}\.){1,5}[a-z]{2,24}/gi;
@@ -22,6 +23,8 @@ export function emailsIn(html) {
 
 const may = (O, p) => !p ? "Can't find that website." : isDnc(O, { domain: p.website }) ? 'This website is on the do-not-contact list.' : p.ended === 'expired' ? 'Six months passed without a reply, so this person is not written to again.' : p.decision !== 'fits' ? 'Choose "Fits" first. An email is looked for only after that.' : '';
 
+// What was approved was approved for the address and the name of that time. After a bounce nothing waits any more, and a new address is what is needed
+function isWaiting(O, p) { const out = `SELECT 1 FROM prospect_outbox WHERE prospect_id=?1 AND email_id IS NOT NULL AND state IN ('queued','sending','unsure')`; return !!O.db.prepare(p.bounced_at ? out : `SELECT 1 FROM prospect_emails WHERE prospect_id=?1 AND status='approved' UNION ${out}`).get(p.id); }
 export function makeFinder({ O, reader, now = O.now }) {
   const offered = new Map(); let busy = false; // what was found stays in memory until a person confirms it
   async function look(p) {
@@ -50,8 +53,7 @@ export function makeFinder({ O, reader, now = O.now }) {
       const other = O.db.prepare('SELECT prospect_id FROM prospect_contacts WHERE email=?').get(want); if (other && other.prospect_id !== p.id) return { error: 'This address is already saved for another website.' };
       if (contactOf(O, p.id) && !p.bounced_at && O.db.prepare('SELECT 1 FROM prospect_emails WHERE prospect_id=? AND copied_at IS NOT NULL').get(p.id)) return { error: 'You have already written to this person, so the address stays as it is.' };
       return together(O, () => {
-        // what was approved was approved for the address of that time. After a bounce nothing waits any more, and a new address is what is needed
-        const had = contactOf(O, p.id)?.email, waits = `SELECT 1 FROM prospect_outbox WHERE prospect_id=?1 AND email_id IS NOT NULL AND state IN ('queued','sending','unsure')`; if (had && had.toLowerCase() !== want && O.db.prepare(p.bounced_at ? waits : `SELECT 1 FROM prospect_emails WHERE prospect_id=?1 AND status='approved' UNION ${waits}`).get(p.id)) return { error: 'An email to this person is approved or waiting to leave. Take it back first, then change the address.' };
+        const had = contactOf(O, p.id)?.email; if (had && had.toLowerCase() !== want && isWaiting(O, p)) return { error: 'An email to this person is approved or waiting to leave. Take it back first, then change the address.' };
         O.db.prepare(`INSERT INTO prospect_contacts (prospect_id,email,source_url,found_at,confirmed_by) VALUES (?,?,?,?,?)
         ON CONFLICT(prospect_id) DO UPDATE SET email=excluded.email, source_url=excluded.source_url, found_at=excluded.found_at, confirmed_by=excluded.confirmed_by`).run(p.id, want, f.page_url, o.at, user.id); O.db.prepare('UPDATE prospects SET bounced_at=NULL WHERE id=?').run(p.id); log(O, user, 'email saved', p.id);
         offered.delete(p.id); return { ok: true }; });
@@ -64,7 +66,9 @@ export function saveDetails(O, id, b, user) {
   const p = one(O, id), no = may(O, p); if (no) return { error: no }; if (!contactOf(O, p.id)) return { error: 'Save an email address first.' };
   const v = Object.fromEntries(Object.keys(FIELDS).map(k => [k, String(b?.[k] ?? '').replace(/\s+/g, ' ').trim()]));
   if (Object.entries(FIELDS).some(([k, max]) => v[k].length > max)) return { error: 'One of these is too long.' };
-  const was = contactOf(O, p.id), names = JSON.parse(was.old_names || '[]'); if (was.first_name && was.first_name !== v.first_name && !names.includes(was.first_name)) O.db.prepare('UPDATE prospect_contacts SET old_names=? WHERE prospect_id=?').run(JSON.stringify([...names, was.first_name]), p.id);
-  O.db.prepare('UPDATE prospect_contacts SET first_name=?, service=?, price=?, payment_step=? WHERE prospect_id=?').run(v.first_name || null, v.service || null, v.price || null, v.payment_step || null, p.id);
-  log(O, user, 'details edited', p.id); return { ok: true };
+  return together(O, () => {
+    const was = contactOf(O, p.id).first_name; if (was && was !== v.first_name && isWaiting(O, p)) return { error: 'An email to this person is approved or waiting to leave. Take it back first, then change the first name.', name: was };
+    O.db.prepare('UPDATE prospect_contacts SET first_name=?, service=?, price=?, payment_step=? WHERE prospect_id=?').run(v.first_name || null, v.service || null, v.price || null, v.payment_step || null, p.id);
+    keepOldNames(O, p.id, was ?? ''); log(O, user, 'details edited', p.id); return { ok: true };
+  });
 }

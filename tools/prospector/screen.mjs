@@ -20,7 +20,7 @@ function retry(el, P, error, again) {
 }
 
 // ---------- what the agent did with an email (pure) ----------
-// asked: { comments: newest first, why }. What askHtml draws. In what is kept {{first_name}} stands for the name, because the agent never gets it
+// asked: { comments: newest first, why }. What askHtml draws. In what is kept {{first_name}} stands for the name, because the agent doesn't get it
 export function askOf({ comments = [], why } = {}, name = '') {
   const c = comments[0], comment = c?.text ?? '';
   if (c?.state === 'waits') return { state: 'waiting', comment, why };
@@ -182,19 +182,21 @@ export function personHtml(P, d, st = {}, env = {}) {
 // ---------- doing things to one person ----------
 const typedOf = id => (S.typed[id] ??= {});
 // Save what is being typed (details and draft) before anything else happens. In the order it was typed
-export function keep(d, api, P) {
-  clearTimeout(S.timer);
+// only: 'mail' from the timer, which never takes a name that is still being typed
+export function keep(d, api, P, only) {
+  if (only !== 'details') clearTimeout(S.timer);
   const id = d.id;
   return (S.saving[id] = (S.saving[id] ?? Promise.resolve()).then(async () => {
     const t = S.typed[id];
     if (!t) return true;
     for (const key of ['details', 'mail']) {
       const v = t[key];
-      if (!v) continue;
+      if (!v || (only && only !== key)) continue;
       if (key === 'mail' && mustChoose(d.emails.find(e => e.id === v.id), v)) { d.newer = true; return false; } // the page is drawn again, and asks
       const snap = JSON.stringify(v), body = key === 'mail' ? { subject: v.subject, body: v.body } : { ...v };
       const r = await api(API + (key === 'mail' ? `emails/${v.id}/save` : `people/${id}/details`), key === 'mail' && v.version !== undefined ? { ...body, version: v.version } : body);
       if (r.newer) d.newer = true;
+      if (r.name !== undefined && t.details) { t.details.first_name = r.name; d.newer = true; } // refused while an email waits: the saved name stands there again, so everything else can go on
       if (r.error) { P.toast(r.error); return false; }
       Object.assign((key === 'mail' ? d.emails.find(e => e.id === v.id) : d.contact) ?? {}, body);
       if (key === 'mail' && r.version !== undefined) { const m = d.emails.find(e => e.id === v.id); if (m) m.version = r.version; }
@@ -273,7 +275,17 @@ export async function openPerson(el, id, ctx, o = {}) {
     if (to || inside) (to ?? el.querySelector('.askc button') ?? el.querySelector('h2'))?.focus({ preventScroll: true });
     if (words) P.toast(to ? 'There is a new version. Your words are still in the box' : words);
   };
-  const kept = async () => { const ok = await keep(d, ctx.api, P); if (d.newer && !gone()) { d.newer = false; await renew(); } return ok; };
+  const kept = async only => { const name = d.contact?.first_name, ok = await keep(d, ctx.api, P, only); if (ok && only === 'details' && name !== d.contact?.first_name && !gone()) await askedAnew(); if (d.newer && !gone()) { d.newer = false; await renew(); } return ok; };
+  // The same email, with what is said under it now. Words, cursor and focus stay
+  const put = asked => {
+    const m = open(), inside = el.contains(document.activeElement) && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName), at = document.activeElement?.id, start = document.activeElement?.selectionStart;
+    m.asked = asked;
+    draw();
+    const back = at && el.querySelector('#' + CSS.escape(at));
+    if (back) { back.focus({ preventScroll: true }); if (start != null && !back.readOnly) try { back.setSelectionRange(start, start); } catch { /* not a box with a cursor */ } } else if (inside) (el.querySelector('.askc button') ?? el.querySelector('h2'))?.focus({ preventScroll: true });
+  };
+  // Another first name can change whether the agent may have this email
+  const askedAnew = async () => { const m = open(), r = m?.asked && await ctx.api(`${API}people/${d.id}`), now = r?.emails?.find(e => e.id === m.id)?.asked; if (now && !gone() && open() === m) put(now); };
   // While a comment waits or is worked on, the page looks by itself what became of it. It asks for the comment and not for the person, because opening an email is counted
   const turn = el.turn = (el.turn ?? 0) + 1;
   const watch = () => setTimeout(async () => {
@@ -284,11 +296,7 @@ export async function openPerson(el, id, ctx, o = {}) {
     const now = r.error ? was : askOf(r);
     if (now.state === 'again' || (was.state === 'writing' && now.state !== 'writing')) return renew(now.state === 'again' ? 'The email was written again' : '');
     if (now.state !== was.state || now.comment !== was.comment || (now.why !== was.why && !m.asked.no)) {
-      const inside = el.contains(document.activeElement) && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName), at = document.activeElement?.id, start = document.activeElement?.selectionStart;
-      m.asked = { ...r, no: m.asked.no, why: m.asked.no ?? r.why };
-      draw();
-      const back = at && el.querySelector('#' + CSS.escape(at));
-      if (back) { back.focus({ preventScroll: true }); if (start != null && !back.readOnly) try { back.setSelectionRange(start, start); } catch { /* not a box with a cursor */ } } else if (inside) (el.querySelector('.askc button') ?? el.querySelector('h2'))?.focus({ preventScroll: true });
+      put({ ...r, no: m.asked.no, why: m.asked.no ?? r.why });
     }
     watch();
   }, 3000);
@@ -334,10 +342,11 @@ export async function openPerson(el, id, ctx, o = {}) {
       if (st.mail?.subject === next.subject && st.mail?.body === next.body) return; // change comes after input
       st.mail = next;
       clearTimeout(S.timer); clearTimeout(previewTimer);
-      S.timer = setTimeout(kept, 700);
+      S.timer = setTimeout(() => kept('mail'), 700);
       previewTimer = setTimeout(preview, 700);
     }
   };
+  P.onLeave(el, e => { if (st.details && DETAILS.some(([k]) => 'pr-' + k === e.target?.id)) kept('details'); });
   el.onsubmit = e => {
     e.preventDefault(); // Enter must never send
     const form = e.target.dataset.f;
@@ -441,7 +450,7 @@ export async function openPerson(el, id, ctx, o = {}) {
     });
   };
   draw(); watch();
-  if (st.mail && !locked(open()) && !mustChoose(open(), st.mail)) { clearTimeout(S.timer); S.timer = setTimeout(() => !gone() && kept(), 1000); } // what could not be saved while it was written again
+  if (st.mail && !locked(open()) && !mustChoose(open(), st.mail)) { clearTimeout(S.timer); S.timer = setTimeout(() => !gone() && kept('mail'), 1000); } // what could not be saved while it was written again
   if (S.later === d.id) {
     S.later = 0;
     setTimeout(() => { const t = S.typed[d.id]; if (!gone() && !t?.mail && !t?.details && !el.contains(document.activeElement)) again(); }, 16_000);

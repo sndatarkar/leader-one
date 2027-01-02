@@ -26,33 +26,54 @@ export const customerOf = (b, prospectId) => bySource(b, TOOL, prospectId);
 
 // ---------- what Claude may see of it ----------
 const HIDDEN = /\[(email|phone|number|payment address|PAN|GSTIN)\]/, secret = (text) => HIDDEN.test(hideDetails(text));
-const tidy = (v) => String(v ?? '').replace(/\s+/g, ' ').trim(), low = (v) => v.normalize('NFC').toLowerCase(), nameOf = (b, id) => tidy(contactOf(b, id)?.first_name);
-// Names this person had here before someone corrected them. They go with the address
-const olderNames = (b, id) => JSON.parse(contactOf(b, id)?.old_names || '[]').filter(n => low(n) !== low(nameOf(b, id)));
-const find = (name, flags) => new RegExp(`(?<![\\p{L}\\p{M}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{M}])`, flags);
-const has = (text, name) => find(name.normalize('NFC'), 'iu').test(String(text).replaceAll(NAME, ' ').normalize('NFC'));
+const tidy = (v) => String(v ?? '').replace(/\s+/g, ' ').trim(), nameOf = (b, id) => tidy(contactOf(b, id)?.first_name);
 export const named = (b, id, text) => String(text).replaceAll(NAME, () => nameOf(b, id));
-// The one way to a text about a person that Claude reads: {{first_name}} where a name of theirs stands, as a whole word, in any case and in any writing
-export function unnamed(b, id, text) {
-  const names = [nameOf(b, id), ...olderNames(b, id)].filter(Boolean).sort((x, y) => y.length - x.length); // "Asha Rao" before "Asha"
-  return names.reduce((t, n) => t.split(NAME).map(x => x.replace(find(n.normalize('NFC'), 'giu'), () => NAME)).join(NAME), String(text).normalize('NFC'));
+// The limit of all this: surnames that nobody saved, a name in another script or spelling, and the website's own address can still say who somebody is
+const INVISIBLE = '[\\u00ad\\u200b-\\u200f\\u2060-\\u2064\\ufeff]', bare = (v) => tidy(v.normalize('NFC').replace(new RegExp(INVISIBLE, 'g'), '')), size = (v) => v.match(/\p{L}/gu)?.length ?? 0;
+const TITLE = /^(?:dr|mr|ms|mrs|shri|smt|श्री|सौ)\.?$/iu;
+// First names that are words too. Written small they are only the word. ponytail: a list, so one that is missing is hidden too often and never too seldom
+const WORDS = new Set('amber an angel art autumn bill bliss bob brook charity chase cliff crystal daisy dawn dev drew duke earl eve faith frank gene glen grace grant guy harmony hazel heath heaven honey hope iris ivy jack jade jasmine jay jewel joy june king lance lily lotus man mark may meet melody mercy mike miles misty nick olive page pat patience pearl penny peace piper prince ray reed rich rob robin rose ruby rusty sage sandy sky star storm sue summer sunny trinity trust violet wade will win winter'.split(' '));
+// A whole word, in any case and with letters in it that nobody can see, and with a ji or जी behind it, which stays
+const find = (name, flags = 'giu') => new RegExp(`(?<![\\p{L}\\p{M}])(${[...name].map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(`${INVISIBLE}*`)})(?=(?:-?(?:ji|जी))?(?![\\p{L}\\p{M}]))`, flags);
+const isName = (found, name) => { const c = found[0]; return !WORDS.has(name.toLowerCase()) || c !== c.toLowerCase(); };
+// What a saved name is looked for as: all of it, and each of its words from three letters on, the longest first. A single letter is no name
+function spellings(names) {
+  const all = names.flatMap(n => { const w = bare(n).split(' ').filter(x => x && !TITLE.test(x)); return [w.join(' '), ...w.filter(x => size(x) > 2)]; }); return [...new Set(all)].filter(n => size(n) > 1).sort((x, y) => y.length - x.length);
 }
+const has = (text, name) => { const t = String(text).replaceAll(NAME, ' ').normalize('NFC'); return spellings([name]).some(n => [...t.matchAll(find(n))].some(m => isName(m[0], n))); };
+
+// Does a text say exactly this name, as a word and in the same capitals? now: the name that is right. Where that one stands, a part of it is no mistake
+const says = (text, old, now) => { const word = (n) => find(bare(n), 'gu'), t = String(text).normalize('NFC'); return word(old).test(now && word(old).test(bare(now)) ? t.replace(word(now), ' ') : t); };
+const textOf = (m) => `${m.subject ?? ''}\n${m.body ?? ''}`, notLeft = (b, id) => b.db.prepare(`SELECT * FROM prospect_emails WHERE prospect_id=? AND status<>'sent'`).all(id);
+// Names that were corrected, as long as an email that hasn't left still says one
+const olderNames = (b, id) => { const now = nameOf(b, id), old = JSON.parse(contactOf(b, id)?.old_names || '[]'); if (!old.length) return []; const all = notLeft(b, id); return old.filter(n => n !== now && all.some(m => says(textOf(m), n, now))); };
+// After every change of the name or of an email. before: the name until now. One of a single letter, or only the beginning of the new one, was half typed
+export function keepOldNames(b, id, before = '') {
+  const c = contactOf(b, id); if (!c || (!before && !c.old_names)) return; const now = nameOf(b, id), was = tidy(before), had = JSON.parse(c.old_names || '[]'), more = was && size(was) > 1 && was !== now && !now.startsWith(was) && !had.includes(was) ? [was] : [];
+  if (more.length) b.db.prepare('UPDATE prospect_contacts SET old_names=? WHERE prospect_id=?').run(JSON.stringify([...had, ...more]), id);
+  const left = olderNames(b, id); b.db.prepare('UPDATE prospect_contacts SET old_names=? WHERE prospect_id=?').run(left.length ? JSON.stringify(left) : null, id);
+}
+// The corrected name that this email still says, in words that say what to do, or null
+const stillSays = (b, m) => { const now = nameOf(b, m.prospect_id), old = olderNames(b, m.prospect_id).find(n => says(textOf(m), n, now)); return old ? `This email still says "${old}", and their first name is ${now || 'taken out'} now. Change that word in the email.` : null; };
+
+// The one way to a text about a person that Claude reads: {{first_name}} where a name of theirs stands
+export const unnamed = (b, id, text) => spellings([nameOf(b, id), ...olderNames(b, id)]).reduce((t, n) => t.split(NAME).map(x => x.replace(find(n), m => (isName(m, n) ? NAME : m))).join(NAME), String(text).normalize('NFC'));
 // The same for everything inside a list or an object, and once more through hidePeople
 const deep = (v, fn) => (typeof v === 'string' ? fn(v) : Array.isArray(v) ? v.map(x => deep(x, fn)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, fn)])) : v);
 export const forClaude = (b, id, v) => hideAll(deep(v, t => unnamed(b, id, t)));
-const HAND = 'Change it by hand.';
+const HAND = 'Change it by hand.', NOT = "The agent doesn't get the first name you saved.";
 // The email with {{first_name}} where the name stands: { fields }, or { no: why the agent can't have it }
 export function fieldsOf(b, m) {
-  const name = nameOf(b, m.prospect_id), whole = { subject: m.subject ?? '', body: m.body ?? '' }, all = Object.values(whole).join('\n'); if (!name) return { no: 'Save their first name first. The agent never gets a name, so the app has to know what to leave out.' };
-  if (secret(all)) return { no: `This email holds a phone number, an address or an account number, which the agent never gets. ${HAND}` };
-  const fields = Object.fromEntries(Object.entries(whole).map(([k, v]) => [k, v.replace(find(name, 'gu'), () => NAME)])), left = Object.values(fields).join('\n');
-  const old = olderNames(b, m.prospect_id).find(n => has(left, n) || (has(n, name) && has(all, n))); if (old) return { no: `This email still says "${old}", and their name is ${name} now. Put that right first. The agent never gets a name.` };
-  return Object.entries(fields).some(([k, v]) => named(b, m.prospect_id, v) !== whole[k]) || has(left, name) ? { no: `This email holds their name in a way that the app can't leave out. ${HAND}` } : { fields };
+  const name = nameOf(b, m.prospect_id), whole = { subject: m.subject ?? '', body: m.body ?? '' }; if (!name) return { no: `Save their first name first, so that the app knows what to leave out. ${NOT}` };
+  if (secret(textOf(m))) return { no: `This email holds a phone number, an address or an account number, which the agent never gets. ${HAND}` };
+  const old = stillSays(b, m); if (old) return { no: `${old} ${NOT}` };
+  const fields = Object.fromEntries(Object.entries(whole).map(([k, v]) => [k, size(name) > 1 ? v.replace(find(name, 'gu'), () => NAME) : v]));
+  return Object.entries(fields).some(([k, v]) => named(b, m.prospect_id, v) !== whole[k] || has(v, name)) ? { no: `This email holds their name, or a part of it, in another way than you saved it. Write it as "${name}", or take it out. ${NOT}` } : { fields };
 }
 // What a person asks for goes to Claude as it is, so it may not name them either
 export function wrongComment(b, m) {
   const c = commentsOf(b, m)[0]; if (!['waits', 'working'].includes(c?.state)) return null;
-  return secret(c.text) || [nameOf(b, m.prospect_id), ...olderNames(b, m.prospect_id)].some(n => n && has(c.text, n)) ? 'Your comment holds their name, a phone number or an address, which the agent never gets. Take it back and ask without it.' : null;
+  return secret(c.text) || [nameOf(b, m.prospect_id), ...olderNames(b, m.prospect_id)].some(n => n && has(c.text, n)) ? "Your comment holds their name, a phone number or an address, which the agent doesn't get. Take it back and ask without it." : null;
 }
 
 // ---------- for the screen, and what a person does ----------
@@ -70,17 +91,17 @@ export function notSeen(b, id, x) {
 // Every road by which a person saves or approves an email ends here: { subject, body, version }. Each answer says the version that stands there after it
 const words = (x) => [x?.subject, x?.body].every(v => typeof v === 'string');
 const withVersion = (b, id, r) => { const m = mail(b, id); return m ? { ...r, version: versionOf(m) } : r; };
-const keep = (b, id, x, user) => (words(x) ? notSeen(b, id, x) ?? withVersion(b, id, saveEmail(b, id, x, user)) : BLIND);
+const keep = (b, id, x, user) => { const no = words(x) ? notSeen(b, id, x) : BLIND; if (no) return no; const r = saveEmail(b, id, x, user); if (r.ok) keepOldNames(b, mail(b, id).prospect_id); return withVersion(b, id, r); };
 export const save = (b, id, x, user) => b.together(() => keep(b, id, x, user));
 // around(work): for Undo
 export const approve = (b, id, x, user, around = (work) => work()) => b.together(() => {
-  const kept = keep(b, id, x, user); if (kept.error) return kept; const m = mail(b, id);
+  const kept = keep(b, id, x, user); if (kept.error) return kept; const m = mail(b, id), old = stillSays(b, m); if (old) return { ...kept, ok: false, error: old };
   return withVersion(b, id, around(() => { const r = approveEmail(b, id, user); return r.error ? r : decide(b, m, { result: 'approved' }, user); }));
 });
 // A template in place of what stands there, or in place of nothing. x: { template, version: of the draft that the person saw }
 export const startAgain = (b, id, x, user) => b.together(() => {
   const p = one(b, id), had = p && mail(b, sequence(b, p).open_id), no = had?.status === 'draft' && notSeen(b, had.id, x); if (no) return no;
-  const r = draftEmail(b, id, x.template, user), d = had && r.ok ? decide(b, had, { result: 'skipped', reason: 'draft' }, user) : r; return d.error ? d : r;
+  const r = draftEmail(b, id, x.template, user); if (r.ok) keepOldNames(b, p.id); const d = had && r.ok ? decide(b, had, { result: 'skipped', reason: 'draft' }, user) : r; return d.error ? d : r;
 });
 // How the record of decisions calls an email. agent: who wrote it first. Empty for what a person began, or Claude wrote in its own app
 function decisionOf(b, m) {

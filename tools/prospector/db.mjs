@@ -5,7 +5,7 @@ import { addColumns } from '../../base/changes.mjs';
 import { changes as first, one } from '../../base/prospector-tables.mjs';
 export { UNDO };
 // agent, agent_run: which agent wrote the words that stand there, and in which run. Empty: a person, a template, Claude in its own app, or nobody knows.
-// old_names: first names that were corrected since, so that Claude gets none of them either. They go with the address
+// old_names: first names that were corrected, as long as an email that hasn't left still says one. They go with the address
 export const changes = [...first, { n: 2, name: 'who wrote an email', up: (db) => { addColumns(db, 'prospect_emails', [['agent', 'TEXT'], ['agent_run', 'INTEGER']]); addColumns(db, 'prospect_contacts', [['old_names', 'TEXT']]); } }];
 export const isOff = (b) => b.getSetting('toolsOff', []).includes('prospector');
 
