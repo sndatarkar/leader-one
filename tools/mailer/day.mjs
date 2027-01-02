@@ -17,7 +17,7 @@ const UNITS = { day: 'days?|din|dino|दिन|दिनो|दिनों|द�
 const ENDED = { day: 'दिवसांनी|दिवसांनंतर|दिवसांत|दिवसात|divsani|divsanni', week: 'आठवड्यांनी|आठवड्याने|आठवड्यानंतर|आठवड्यांनंतर|athavdyani|aathavdyani', month: 'महिन्यांनी|महिन्याने|महिन्यानंतर|महिन्यांनंतर|mahinyani|mahinyanni' };
 const ONE = { a: 1, an: 1, one: 1, 'एक': 1, ek: 1, do: 2, don: 2, teen: 3, tin: 3, char: 4, chaar: 4, panch: 5, paanch: 5, pach: 5, chhe: 6, che: 6, saha: 6, saat: 7, sat: 7, aath: 8, nau: 9, das: 10, daha: 10 };
 const number = (w) => (/^\d+$/.test(w) ? Number(w) : ONE[w] ?? Number(valueOf(w))); // NaN for any other word
-const N = '(?:\\S+ ?(?:-|–|to|or|से|ते) ?)?(\\d{1,2}|[\\p{L}\\p{M}]+)', AFTER = 'later|from now|(?:ke |के )?(?:baad|bad|बाद)|नंतर|nantar|में|मे|mein|मध्ये'; // of "2-3 weeks" the 3
+const N = '(?:\\S{1,12} ?(?:-|–|to|or|से|ते) ?)?(\\d{1,2}|[\\p{L}\\p{M}]+)', AFTER = 'later|from now|(?:ke |के )?(?:baad|bad|बाद)|नंतर|nantar|में|मे|mein|मध्ये'; // of "2-3 weeks" the 3
 const NEXT = '(?:next|अगले|अगला|पुढच्या|पुढील|पुढचा|agle|agla|pudhchya|pudhil) ';
 const IN_MONTH = `(?:मध्ये|नंतर|पर्यंत|च्या|ला|त|ात)?`;
 const NAMES = MONTHS.map((w, i) => any(i === 4 ? [...w, 'may', 'मे'] : w)), NAME = `(${NAMES.join('|')})`, monthOf = (w) => NAMES.findIndex(s => s.split('|').includes(w));
