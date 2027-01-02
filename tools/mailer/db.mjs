@@ -24,6 +24,9 @@ export const changes = [...first, { n: 2, name: 'emails to people we know', up(d
   // written again. back_why: what the checker found wrong, while it waits for its writer. "rewrites" counts how often that happened
   addColumns(db, 'messages', [['agent', 'TEXT'], ['agent_run', 'INTEGER'], ['touched_at', 'INTEGER'], ['back_why', 'TEXT']]);
   addColumns(db, 'mailer_suggestions', [['action_id', 'INTEGER']]); // the next step that the agent added from this reply
+} }, { n: 5, name: 'what a reply means', up(db) {
+  // One of MEANINGS, and the customer's own words that show it. Empty: nobody said. The list is checked in the code, because it may grow
+  addColumns(db, 'mailer_suggestions', [['meaning', 'TEXT'], ['meaning_words', 'TEXT']]);
 } }];
 
 // An old copy doesn't know what left since. Everything approved goes back to a person. The base does the same for emails_out
