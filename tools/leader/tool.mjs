@@ -57,7 +57,7 @@ export default {
       jobs: [{ name: 'start searches that wait', every: 15_000, run: () => searches.carryOn(b) }, { name: 'repeat searches', every: 60_000, run: () => searches.runDue(b) }, { name: 'search for the plan', every: 60_000, run: () => work(b) },
         { name: 'open the websites Mailer needs next', every: 3600_000, run: () => sites.look(b) }, { name: 'score all finds once a day', every: 3600_000, run: () => scores.nightly(b) }],
       claude: [],
-      agent: { job: 'Runs the searches of your plan. You decide what to keep', kinds: [], results: (when) => results(b, when) }, // only code: the job above
+      agent: { job: 'Runs the searches of your plan. You decide what to keep', kinds: [], results: (when) => results(b, when), doing: () => { const x = planState(b); return { working: x.why === 'working', line: x.said }; } }, // only code: the job above
     };
   },
 };

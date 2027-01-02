@@ -1,7 +1,7 @@
 // The agents: looks for work, starts a run when it may, and ends, pauses and shows them.
 // All of it runs on the app's one database connection, so nothing here may leave something open, or stop the app.
 import path from 'node:path';
-import { mayOpen } from '../access.mjs';
+import { closedTo, mayOpen } from '../access.mjs';
 import { NAME } from '../name.mjs';
 import { startOfIndiaDay } from '../policy.mjs';
 import { hidePeople } from '../text.mjs';
@@ -13,11 +13,11 @@ import { review } from './grants.mjs';
 import * as learn from './learn.mjs';
 import { forAgent } from './notes.mjs';
 import { refsWaiting } from './questions.mjs';
-import { ALL_A_DAY, askAgain, FAILURES, gathered, HOURS, hoursOf, LANES, LIMIT_REST, limitOf, mayStart, offlineRest, opensAt, wrongHours } from './rules.mjs';
+import { ALL_A_DAY, askAgain, FAILURES, gathered, HOURS, hoursOf, inHours, LANES, LIMIT_REST, limitOf, mayStart, offlineRest, opensAt, wrongHours } from './rules.mjs';
 import { claim, counts, draftsToday, end, forget, isRunning, leftToday, OFFLINE, stopLost, takenRefs } from './runs.mjs';
 import * as tests from './tests.mjs';
 
-const OWNER = { error: 'Only the owner can do this.' }, LATER = { error: 'Try again in a moment.' }, NONE = { error: "Can't find that agent." }, BY_HAND = 'Paused by hand.', MINUTE = 60_000, DAY = 86400_000;
+const OWNER = { error: 'Only the owner can do this.' }, CLOSED = { error: "You can't do this." }, LATER = { error: 'Try again in a moment.' }, NONE = { error: "Can't find that agent." }, BY_HAND = 'Paused by hand.', MINUTE = 60_000, DAY = 86400_000;
 const NEEDS = ['signed-out', 'missing', 'key'], NEEDED = `paused_why IN ('${NEEDS.join("','")}')`; // stand in paused_why as they are. Look again lets these go on, and no others
 const CONNECTOR = path.join(import.meta.dirname, '..', '..', 'claude-connector.mjs');
 const reason = (e) => { try { return hidePeople(String(e?.message || e || '')).slice(0, 300) || 'unknown problem'; } catch { return 'unknown problem'; } }; // a tool can throw anything, also a text about a customer
@@ -169,12 +169,14 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     const r = b.together(() => { const done = work(); if (!done.error && done.log !== false) b.log({ userId: user.id, action, detail }); return done; });
     reap(); aside('permissions', () => review(b)); const { log: _, ...answer } = r; return answer;
   }
-  const ofAgent = (user, action, tool, work) => change(user, action, { tool }, () => { const t = find(tool); if (!t) return NONE; addRow(t); return work(rowOf(t)); });
+  const shut = (user, tool) => (isOwner(user) && closedTo(b.db, user).includes(tool) ? CLOSED : null); // an owner who isn't named for this tool. Pause all and Stop for all still hold its agent
+  const ofAgent = (user, action, tool, work) => shut(user, tool) ?? change(user, action, { tool }, () => { const t = find(tool); if (!t) return NONE; addRow(t); return work(rowOf(t)); });
   const holdBack = `UPDATE agents SET paused_at=?, paused_why='${BY_HAND}' WHERE on_at IS NOT NULL AND (paused_at IS NULL OR ${NEEDED})`; // over "needs you" too, so Look again leaves it alone
 
   const stopAs = (user, detail, tool) => change(user, 'agent stopped', detail, () => (endGoing(tool) ? { ok: true, said: 'Stopped' } : { ok: true, said: 'Nothing was running', log: false }));
   // Stop means stop: what it held isn't taken again by itself today. After Pause or off, it goes on with the agent
   function stop(user, tool = null) {
+    const no = tool && shut(user, tool); if (no) return no;
     const held = rows(`SELECT w.tool, w.ref FROM agent_work w JOIN agent_runs r ON r.id=w.run_id WHERE r.state='running' AND w.state='taken' AND (? IS NULL OR w.tool=?)`, tool, tool), r = stopAs(user, tool && { tool }, tool);
     if (r.ok) { const day = startOfIndiaDay(b.now()); for (const [key, d] of stopped) if (d !== day) stopped.delete(key); for (const w of held) stopped.set(`${w.tool} ${w.ref}`, day); }
     return r;
@@ -187,14 +189,14 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
   function turn(tool, d, user) {
     return ofAgent(user, d?.on ? 'agent turned on' : 'agent turned off', tool, () => {
       if (!d?.on) { run('UPDATE agents SET on_at=NULL, paused_at=NULL, paused_why=NULL WHERE tool=?', tool); endGoing(tool); return { ok: true, said: 'Off' }; }
-      if (d.paidOff !== true) return { error: 'Look at your Claude account first, and tick that extra paid use is off.' };
+      if (find(tool).agent.kinds.length && d.paidOff !== true) return { error: 'Look at your Claude account first, and tick that extra paid use is off.' };
       const now = b.now(); run('UPDATE agents SET on_at=?, paid_off_at=?, paused_at=NULL, paused_why=NULL, resumed_at=? WHERE tool=? AND on_at IS NULL', now, now, now, tool); return { ok: true, said: 'On' };
     });
   }
   // d: what changes, of { runs, model, rules, drafts, hours }. hours: { days, from, to } in minutes, or null for the usual ones
   function settings(tool, d, user) {
     const { runs, model, rules, drafts, hours } = d ?? {};
-    return change(user, 'agent settings changed', { tool, runs, model, drafts, hours, ...(rules !== undefined && { rules: 'changed' }) }, () => {
+    return shut(user, tool) ?? change(user, 'agent settings changed', { tool, runs, model, drafts, hours, ...(rules !== undefined && { rules: 'changed' }) }, () => {
       const t = find(tool); if (!t) return NONE;
       if (runs !== undefined && !(Number.isInteger(runs) && runs >= 1 && runs <= 30)) return { error: 'Runs a day must be a whole number from 1 to 30.' };
       if (model !== undefined && !['sonnet', 'opus'].includes(model)) return { error: 'The model must be Sonnet or Opus.' };
@@ -210,7 +212,7 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     'day-limit': `The agents have used their ${ALL_A_DAY} runs of today. They go on tomorrow.`, 'plan-limit': "The limit of your Claude plan is reached. The agents look again within an hour." };
   // For work that is there now: at any hour, and without waiting for more
   function runNow(tool, user) {
-    if (!isOwner(user)) return OWNER; if (b.db.isTransaction) return LATER;
+    if (!isOwner(user)) return OWNER; if (b.db.isTransaction) return LATER; const closed = shut(user, tool); if (closed) return closed;
     const t = find(tool); if (!t) return NONE;
     const row = rowOf(t), full = busy(), many = (n, what) => `${n} ${n === 1 ? what : `${what}s`}`;
     const no = (why, kind = {}) => ({ error: WHY_NOT[why] ?? `This agent has ${why === 'draft-limit' ? `written its ${many(row.drafts_a_day, 'draft')}` : `used its ${many(limitOf(kind, row), 'run')}`} of today. It goes on tomorrow.` }), off = may(t, {}, row, { hours: 'always' }); if (off) return no(off);
@@ -234,20 +236,29 @@ export function makeAgents(b, { toolsWithAgent, program, connector, version = co
     if (r) return { state: 'working', why: null, run: r.id, things: r.things, says: saysOf(tools, r), since: r.started_at };
     if (!row.on_at) return { state: 'off', why: null };
     if (row.paused_at) return { state: NEEDS.includes(row.paused_why) ? 'needs you' : 'paused', why: row.paused_why };
+    if (!t.agent.kinds.length) return codeState(t, row);
     if (restartAt !== null) return { state: 'restart needed', why: null };
     const own = t.agent.kinds.filter(k => k.id !== COMMENT), kinds = own.length ? own : [{}], whys = kinds.map(k => may(t, k, row, { counts: countOf(t, k), offlineUntil: offline() })); if (whys.includes(null)) return { state: 'nothing to do', why: null };
     const why = whys.find(w => w !== 'hours') ?? 'hours', kind = kinds[whys.indexOf(why)], n = countOf(t, kind);
     return { state: 'resting', why, ...(why === 'hours' ? { until: Math.min(...kinds.filter((k, i) => whys[i] === 'hours').map(k => opensAt(now, hoursOf(k, row)))) } : why === 'plan-limit' ? { until: limitedUntil } : why === 'offline' ? { until: offlineUntil } : { until: tomorrow, ...(why === 'day-limit' ? { used: n.all, of: ALL_A_DAY } : why === 'draft-limit' ? { used: n.drafts, of: row.drafts_a_day } : { used: n.agent, of: limitOf(kind, row) }) }) };
   }
+  // An agent that is only code has no runs and no Claude, so it says itself what it does: doing() gives { working, line }
+  function codeState(t, row) {
+    const hours = hoursOf({}, row); if (!inHours(b.now(), hours)) return { state: 'resting', why: 'hours', until: opensAt(b.now(), hours) };
+    let d = null; try { d = t.agent.doing?.() ?? null; told.delete(`${t.id} doing`); } catch (e) { fault(`${t.id} doing`, t.name, 'saying what it does failed', e); d = { line: "The app couldn't look" }; }
+    return { state: d?.working ? 'working' : 'nothing to do', why: null, line: d?.line ? hide(String(d.line)) : null };
+  }
+  // What only named people may see stays hidden from an owner who isn't one of them
+  const shownTo = (user) => toolsWithAgent().filter(t => mayOpen(b.db, user, t)), NOT_CLOSED = 'r.tool NOT IN (SELECT value FROM json_each(?))';
   // Each agent and the last runs. waiting: the things it named when it was last asked
   function list(user) {
-    if (!isOwner(user)) return OWNER; const tools = toolsWithAgent();
-    return { agents: tools.map(t => { const row = rowOf(t); return { tool: t.id, name: t.name, job: t.agent.job, ...stateOf(tools, t, row), waiting: t.agent.kinds.reduce((sum, k) => sum + (seen.get(`${t.id} ${k.id}`)?.times.size ?? 0), 0), runs: countOf(t, {}).agent, most: row.runs_a_day, model: row.model, rules: row.rules,
+    if (!isOwner(user)) return OWNER; const tools = shownTo(user);
+    return { agents: tools.map(t => { const row = rowOf(t); return { tool: t.id, name: t.name, job: t.agent.job, ...(!t.agent.kinds.length && { code: true }), ...stateOf(tools, t, row), waiting: t.agent.kinds.reduce((sum, k) => sum + (seen.get(`${t.id} ${k.id}`)?.times.size ?? 0), 0), runs: countOf(t, {}).agent, most: row.runs_a_day, model: row.model, rules: row.rules,
       ...(drafting(t).length && { drafts: draftsToday(b, t.id, drafting(t)), draftsMost: row.drafts_a_day }), ...(row.hours_json && { hours: JSON.parse(row.hours_json) }) }; }),
-      runs: rows(`${RUNS} ORDER BY r.id DESC LIMIT 20`).map(r => lineOf(tools, r)) };
+      runs: rows(`${RUNS} WHERE ${NOT_CLOSED} ORDER BY r.id DESC LIMIT 20`, JSON.stringify(closedTo(b.db, user))).map(r => lineOf(tools, r)) };
   }
   function one(id, user) {
-    if (!isOwner(user)) return OWNER; const r = rows(`${RUNS} WHERE r.id=?`, id)[0]; if (!r) return { error: "Can't find that run." };
+    if (!isOwner(user)) return OWNER; const r = rows(`${RUNS} WHERE r.id=? AND ${NOT_CLOSED}`, id, JSON.stringify(closedTo(b.db, user)))[0]; if (!r) return { error: "Can't find that run." };
     return { ...lineOf(toolsWithAgent(), r), said: r.said, turns: r.turns, tokens: r.tokens, things: rows(`SELECT ref, state, CASE state WHEN 'left' THEN note END note FROM agent_work WHERE run_id=? ORDER BY rowid`, r.id).map(x => ({ ...x })) };
   }
   // For Running now: what this person may know of, and only the owner may stop

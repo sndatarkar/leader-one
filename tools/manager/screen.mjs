@@ -35,14 +35,14 @@ const soFar = (ms) => { const n = Math.floor(ms / MINUTE); return n < 1 ? 'less 
 export function stateWords(P, a, now) {
   const at = (ts) => P.when(ts, 'at', now).replace('Tomorrow', 'tomorrow');
   switch (a.state) {
-    case 'working': return `Working: ${a.things} ${a.says ?? (a.things === 1 ? 'thing' : 'things')}, for ${soFar(now - a.since)}`;
+    case 'working': return a.line ?? `Working: ${a.things} ${a.says ?? (a.things === 1 ? 'thing' : 'things')}, for ${soFar(now - a.since)}`;
     case 'off': return 'Off';
     case 'needs you': return `Needs you: ${NEEDS[a.why] ?? NEEDS['signed-out']} Then press Look again.`;
     case 'paused': return a.why === 'Paused by hand.' ? 'Paused. Nothing starts until you resume it.' : `Paused. ${a.why} Press Resume to try again.`;
     case 'restart needed': return 'The app was updated. Close its window and start it again.';
     case 'resting': return a.why === 'offline' ? `No connection. Tries again at ${at(a.until)}` : a.why === 'plan-limit' ? `The limit of your Claude plan is reached. Looks again at ${at(a.until)}` : a.why === 'agent-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} runs`
       : a.why === 'day-limit' ? `Resting until tomorrow: all agents together had their ${a.of} runs` : a.why === 'draft-limit' ? `Resting until tomorrow: ${a.used} of ${a.of} drafts` : `Resting until ${at(a.until)}`;
-    default: return a.waiting ? `Starts soon: ${a.waiting} ${a.waiting === 1 ? 'thing waits' : 'things wait'}` : 'Nothing to do';
+    default: return a.line ? a.line : a.waiting ? `Starts soon: ${a.waiting} ${a.waiting === 1 ? 'thing waits' : 'things wait'}` : 'Nothing to do';
   }
 }
 const plain = (note) => String(note).replace(/ Leave it out\.$/, '');
@@ -90,9 +90,9 @@ export function rightsHtml(P, { permissions, tools, now }) {
 // ---------- one thing of the control room (pure) ----------
 export function agentHtml(P, a, { room, runs, now }) {
   const may = AGENTS[a.tool] ?? { own: [], ask: [], never: [] }, [pic, , kind] = shortState(a), one = (text, act, go) => P.btn(text, { a: act, v: a.tool, kind: go ? 'go' : '' }), rights = room.permissions.filter(g => g.tool === a.tool), decided = room.decisions[a.tool] ?? [], last = runs.filter(r => r.tool === a.tool).slice(0, 5);
-  const keys = a.state === 'off' ? P.btn('Turn it on in Settings', { href: '/settings/agents', kind: 'go' }) : a.state === 'working' ? one('Stop', 'stop') + one('Pause', 'pause') : a.state === 'needs you' ? one('Look again', 'look-again', true) : a.state === 'paused' ? one('Resume', 'resume', true) : (a.state === 'nothing to do' || ['hours', 'offline'].includes(a.why) ? one('Run now', 'run') : '') + one('Pause', 'pause');
+  const keys = a.state === 'off' ? P.btn('Turn it on in Settings', { href: '/settings/agents', kind: 'go' }) : a.code && a.state !== 'paused' ? one('Pause', 'pause') : a.state === 'working' ? one('Stop', 'stop') + one('Pause', 'pause') : a.state === 'needs you' ? one('Look again', 'look-again', true) : a.state === 'paused' ? one('Resume', 'resume', true) : (a.state === 'nothing to do' || ['hours', 'offline'].includes(a.why) ? one('Run now', 'run') : '') + one('Pause', 'pause');
   const list = (rows, icon, word) => rows.map(t => [P.icon(icon), P.esc(t), word]);
-  return `<h2 tabindex="-1">${P.esc(a.name)}</h2><p>${P.esc(a.job)}</p><div class="mg-box"><div class="mg-now ${kind === 'late' ? 'late' : ''}" style="${P.own(a.tool)}">${P.icon(pic)}<span>${P.esc(stateWords(P, a, now))}${a.state === 'off' ? '' : `<br><span class="s n">${a.runs} of ${many(a.most, ['run', 'runs'])} today${a.draftsMost === undefined ? '' : `, ${a.drafts} of ${many(a.draftsMost, ['draft', 'drafts'])}`}</span>`}</span></div>`
+  return `<h2 tabindex="-1">${P.esc(a.name)}</h2><p>${P.esc(a.job)}</p><div class="mg-box"><div class="mg-now ${kind === 'late' ? 'late' : ''}" style="${P.own(a.tool)}">${P.icon(pic)}<span>${P.esc(stateWords(P, a, now))}${a.state === 'off' || a.code ? '' : `<br><span class="s n">${a.runs} of ${many(a.most, ['run', 'runs'])} today${a.draftsMost === undefined ? '' : `, ${a.drafts} of ${many(a.draftsMost, ['draft', 'drafts'])}`}</span>`}</span></div>`
     + `<section><h3>What it may do</h3>${points(P, [...list(may.own, 'Done', 'By itself'), ...list(may.ask, 'Person', 'Asks you'), ...list(may.never, 'Lock', 'Never')])}</section>`
     + (may.ask.length && a.tool !== 'manager' ? `<section><h3>What may leave without you</h3>${rights.length ? points(P, rights.map(g => rightRow(P, g, now))) : `<p>Nothing. ${NO_RIGHT}</p>`}</section>` : '')
     + (Object.keys(may.kinds ?? {}).length ? `<section><h3>What you did with its drafts</h3>${decided.length ? points(P, decided.map(d => [P.icon('Edit'), `${P.esc(d.name)}, ${P.esc(d.brand)}<small>Of the last ${d.of}: ${d.same} approved as they were, ${d.changed} changed, ${d.skipped} skipped${d.sentBack ? `. You asked for changes in ${d.sentBack}` : ''}</small>`])) + '<p class="s" style="margin-top:8px">Not counted: tests, skipped because of the customer, and approved too quickly to have been read.</p>' : '<p>Nobody has decided about one yet.</p>'}</section>` : '')
