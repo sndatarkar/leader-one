@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as parts from '../base/ui/parts.mjs';
-import screen, { askedHtml, draftOf, lookHtml, newHtml, outside, problemHtml, problemsHtml, questionHtml, resultHtml, S, settingsBody, settingsHtml, todoLine, work } from '../tools/listener/screen.mjs';
+import { writtenByChip } from '../base/ui/ask.mjs';
+import * as plainParts from '../base/ui/parts.mjs';
+import screen, { askedHtml, draftOf, lookHtml, newHtml, outside, problemHtml, readingBody, readingHtml, readingOf, problemsHtml, questionHtml, resultHtml, S, settingsBody, settingsHtml, todoLine, work } from '../tools/listener/screen.mjs';
 
+const parts = { ...plainParts, writtenByChip }; // as the frame gives them
 const BAD = '<img src=x onerror=alert(1)>"', JS = 'javascript:alert(1)';
 const now = Date.parse('2026-12-30T11:00:00+05:30');
 const env = { now };
@@ -258,3 +260,31 @@ test('settings: searches, numbers and names go back as the server takes them', (
   assert.doesNotMatch(settingsHtml(parts, { ...draft, searches: Array(10).fill(draft.searches[0]) }), /Add a search/);
   assert.equal(screen.start.name, 'Add a question');
 });
+
+// ---------- posts on X ----------
+const onX = (x = {}, more = {}) => question({ link: 'https://x.com/i/status/7000001', place: { id: 9, name: 'X', may: null }, x: { foundIn: 'accounts', at: now - 40 * 60_000, account: '@sample_brand', toolOk: false, mayQuiet: true, rivals: [{ name: 'Sample Tool', account: 'sampletool' }], used: [], pitched: false, ...x }, ...more });
+const xHtml = (x, more, st = {}, extra = {}) => questionHtml(parts, onX(x, more), st, { ...env, ...extra });
+test('a post from X shows its age, who wrote the suggestion, and three buttons', () => {
+  const out = xHtml({}, { by: 'listener' }); assert.match(out, /X, posted 40 min ago\. From an account you chose/); assert.match(out, /Open the post/); assert.match(out, /What they wrote/); assert.match(out, /Written by Listener/); assert.match(out, />Reply on X<[\s\S]*>Skip<[\s\S]*>Never this person again</); assert.match(out, /Check that X shows @sample_brand before you press Reply\./); assert.doesNotMatch(out, /Move to later|May you name|Put it back/); assert.equal(mains(out), 1);
+  assert.match(xHtml({}, { by: 'claude' }), /Written by Claude/); assert.doesNotMatch(xHtml({}, { by: 'listener' }, {}, { typed: { text: 'Mine now' } }), /Written by/); assert.doesNotMatch(xHtml({ mayQuiet: false, rivals: undefined, used: undefined }, { may: { copy: false, place: false } }), /data-a="(copy|never)"/);
+  assert.doesNotMatch(xHtml({ account: BAD }, { text: BAD, agent: BAD, claude: BAD + '2', asked: BAD }), /<img/);
+});
+test('the ticks for a link and for a tool are there only when they matter', () => {
+  assert.match(xHtml(), /id="ls-toolwrap" hidden/); const pitch = xHtml({ pitched: true }, { text: 'Demo does that.' }); assert.match(pitch, /id="ls-toolwrap"><label/); assert.match(pitch, /data-a="copy"[^>]*disabled/); assert.doesNotMatch(xHtml({ pitched: true, toolOk: true }, { text: 'Demo does that.' }), /data-a="copy"[^>]*disabled/); assert.doesNotMatch(xHtml({}, { text: 'See https://demo.example' }), /id="ls-linkwrap" hidden/); assert.doesNotMatch(html(), /ls-toolwrap/);
+});
+test('Reply on X opens X with the words of the server, and asks afterwards', async () => {
+  const text = 'Line one\nहाँ 😀', page = await open(onX(), { boxes: { '#ls-reply': { value: text } }, answers: () => ({ ...onX(), ok: true, state: 'copied', text }) }); await page.click('copy'); assert.deepEqual(page.got.at(-1), [`${Q}/copied`, { text, linkOk: false, toolOk: false }]); assert.deepEqual(page.copies, [], 'nothing has to be pasted');
+  assert.equal(page.opened.length, 1); const u = new URL(page.opened[0]); assert.deepEqual([u.pathname, u.searchParams.get('in_reply_to'), u.searchParams.get('text')], ['/intent/post', '7000001', text]); assert.match(page.el.innerHTML, /X has the reply filled in\. Check that it shows @sample_brand/); assert.match(page.el.innerHTML, /Open X again/);
+  const shut = await open(onX(), { blocked: true, answers: () => ({ ...onX(), ok: true, state: 'copied' }) }); await shut.click('copy'); assert.match(shut.el.innerHTML, /class="btn go" href="https:\/\/x\.com\/intent\/post/); const quiet = await open(onX()); await quiet.click('never'); assert.deepEqual(quiet.sent, [[`${Q}/quiet`, {}]]);
+});
+test('settings: what to read on X, its switch, why it can\'t read, and what it cost', () => {
+  const s = { on: true, accounts: ['sample_one'], topics: ['late clients'], rivals: [{ name: 'Sample Tool', account: 'sampletool' }, { name: BAD, account: null }], voice: BAD, morning: 10, evening: 18, now: { on: true, account: '@sample_brand', why: `X answered 400: ${BAD}`, last: { at: now, found: 1, error: null }, rupees: 12.6 } }, d = readingOf(s), out = readingHtml(parts, d, now);
+  assert.doesNotMatch(out + readingHtml(parts, { ...d, now: { ...s.now, last: { at: now, found: 0, error: BAD } } }, now), /<img/); assert.match(out, /role="switch"[^>]* checked/); assert.match(out, /read now[\s\S]*X answered 400/); assert.match(out, /1 new post\./); assert.match(out, /₹13 this month/); assert.equal(mains(out), 0, 'the green button is that of the other form'); assert.equal(d.rivals.split('\n')[0], 'Sample Tool @sampletool');
+  assert.deepEqual(readingBody({ ...d, morning: '9', evening: '' }), { accounts: '@sample_one', topics: 'late clients', rivals: d.rivals, voice: BAD, morning: 9, evening: null }); assert.match(readingHtml(parts, { ...d, on: false, now: { ...s.now, why: null, last: null, rupees: 0 } }, now), /It has not looked yet/);
+});
+test('typed words stay in the box when they can\'t be saved, and nothing is drawn over them', async () => {
+  const line = {}, boxes = { '#ls-saved': line, '#ls-reply': { value: 'Half a joke' } }; let answer = { error: 'This post is closed: you chose never to answer this person.' }; const page = await open(onX(), { boxes, answers: () => answer }); page.el.oninput({ target: { id: 'ls-reply', value: 'Half a joke' } }); await page.el.onchange({ target: { id: 'ls-linkok', checked: false } });
+  assert.match(line.textContent, /Not saved\. This post is closed: you chose never.*still in the box/); assert.equal(S.typed[4].text, 'Half a joke'); assert.equal('kept' in page.el.dataset, false); answer = { ...onX(), ok: true, text: 'Half a joke', back: 'Saved. It is back.' }; await page.el.onchange({ target: { id: 'ls-linkok', checked: false } }); assert.equal(line.textContent, 'Saved. It is back.'); assert.equal(page.el.dataset.kept, '');
+});
+test('the third reply about a competitor gets a note, and can still be sent', () => { const third = xHtml({ foundIn: 'competitors', rivalsToday: 2 }); assert.match(third, /You replied to 2 posts about a competitor today/); assert.doesNotMatch(third, /data-a="copy"[^>]*disabled/); assert.doesNotMatch(xHtml({ foundIn: 'topics', rivalsToday: 2 }), /about a competitor today/); });
+test('a closed post shows what a person wrote, and not what Claude did', () => { const closed = { state: 'closed', why: 'late', askedGone: true, asked: '', text: 'My own careful words' }; assert.match(xHtml({}, closed), /What you wrote[\s\S]*My own careful words/); assert.doesNotMatch(xHtml({}, { ...closed, by: 'listener' }), /careful words/); });
