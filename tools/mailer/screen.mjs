@@ -88,7 +88,7 @@ export function emailHtml(m, st, env) {
     h += `<h3>Email ${Number(m.number)} of 4</h3><p>${m.dueAt ? `Due ${esc(P.day(m.dueAt))}. ` : ''}They have not answered. Give them something new, and leave out that they did not reply.</p>`;
   }
   h += (m.earlier ?? []).map((e, i) => `<details data-d="e${i}"${open.has('e' + i) ? ' open' : ''}><summary>Email ${Number(e.number ?? i + 1)}, sent ${esc(P.day(e.at))}: ${esc(e.subject)}</summary><div class="say"><p${lang(e.body)}>${esc(e.body)}</p></div></details>`).join('');
-  if (edit && chips(P, m)) h += `<p class="fl" style="margin:12px 0">${chips(P, m)}</p>`;
+  if (edit && chips(P, m)) h += `<p class="fl" id="ml-chips" style="margin:12px 0">${chips(P, m)}</p>`;
   if (m.claude) h += claudeHtml(P, m.claude, edit && !lock && !choose, open, m.agent);
   if (choose) h += chooser(P, m);
   if (edit) {
@@ -272,6 +272,7 @@ export function save(m, api) {
     if (!r.error) {
       Object.assign(m, body, r.version !== undefined && { version: r.version });
       if (r.version !== undefined) st.base = r.version; // whoever typed on meanwhile typed into these words
+      m.check = S.typed[m.ref] && JSON.stringify(S.typed[m.ref]) !== snap ? undefined : r.check; // only what the app says about the words that stand there
       if (JSON.stringify(S.typed[m.ref]) === snap) delete S.typed[m.ref];
     }
     return r;
@@ -325,7 +326,7 @@ function email(el, m, ctx, o) {
       return draw();
     }
     clearTimeout(S.timers[ref]);
-    Object.assign(m, fresh);
+    Object.assign(m, { check: undefined }, fresh); // an answer leaves out what isn't known
     st.unsaved = ''; st.warnings = undefined; st.ack = false;
     const at = document.activeElement?.id, inside = el.contains(document.activeElement), choose = mustChoose(m, st);
     if (choose) P.toast('There is a new version. Your words are still in the box'); else if (words) P.toast(words);
@@ -369,11 +370,14 @@ function email(el, m, ctx, o) {
     const r = await save(m, ctx.api), line = el.isConnected && el.querySelector('#ml-saved');
     if (r?.newer && el.isConnected) return renew();
     if (line && r) line.textContent = r.error ? `Not saved. ${r.error}` : 'Saved';
+    labels();
   };
+  const labels = () => { const at = el.querySelector('#ml-chips'); if (at) at.innerHTML = chips(P, m); };
   const typed = (key, value) => {
     if (!S.typed[ref]) st.base = m.version;
     S.typed[ref] = { ...fields(m), [key]: value };
     st.warnings = undefined; st.ack = false; st.error = '';
+    m.check = undefined; labels(); // it was checked with the words from before
     const warn = el.querySelector('#ml-warn');
     if (warn) warn.innerHTML = '';
     clearTimeout(S.timers[ref]); clearTimeout(timer);

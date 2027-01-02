@@ -180,6 +180,13 @@ test('nor after the customer wrote or said no, and not after a person approved i
   for (const [back, gap] of [[(w, id, r) => w.undo(r), 0], [(w, id) => w.post(`/emails/m${id}/back`), MIN]]) { const w = office(), { id } = await w.first(); w.agent.drafts.wrong(`m${id}`, 'x'); const r = good(await w.post(`/emails/m${id}/approve`)); w.clock.add(gap); good(await back(w, id, r)); assert.equal(w.msg(id).status, 'draft'); assert.deepEqual([w.work('first'), w.msg(id).back_why], [[], null]); }
 });
 
+test('nor after a person skipped it and took that back', async () => {
+  for (const [verb, body] of [['skip', { reason: 'other' }], ['never', {}]]) { const w = office(), { id } = await w.first(); w.agent.drafts.wrong(`m${id}`, 'x'); assert.equal(w.work('first').length, 1); const r = good(await w.post(`/emails/m${id}/${verb}`, body)); assert.equal(w.undo(r).said, 'Undone'); assert.deepEqual([w.msg(id).status, w.msg(id).back_why, w.work('first')], ['draft', null, []], verb); }
+});
+test('a save says whether the words that stand there now were checked', async () => {
+  const w = office(), { id } = await w.first(), { body } = w.msg(id); good(await w.check(id, true)); const other = good(await w.post(`/emails/m${id}/save`, { body: body + ' Mine.' })); assert.equal('check' in other, false); assert.deepEqual(good(await w.post(`/emails/m${id}/save`, { body, version: other.version })).check, { holds: true, why: '' });
+});
+
 // ---------- Ask for changes ----------
 const SHORT = { subject: 'The chair first', body: 'Hello,\n\nYour website says you let children sit in the chair before any treatment.\n\n1. Move that line to the top of your first page.\n\n2. ' + NOTES[1].note };
 test('a comment gives a new text, its pointers are read again, and the earlier text comes back with all it rested on', async () => {
