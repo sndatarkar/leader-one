@@ -210,6 +210,13 @@ test('why a comment waits says when its brand is next, and never that Claude is 
 test("a tool's own work may go on while a shift is open, also in its last minutes", () => {
   const w = office(), may = (t) => { w.clock.t = t; return w.b.agents.mayWork('shifter'); }; assert.deepEqual([at(9, 59), at(10), at(12, 29), at(12, 30), at(15), at(11, 0, 5)].map(may), [false, true, true, false, true, false]); w.clock.t = at(10); w.a.pause('shifter', w.owner); assert.equal(may(at(10)), false);
 });
+test('a tool may ask about its shift and what it used, also while the agents look for work', async () => {
+  const seen = [], asks = { ...shifter, tool: { ...shifter.tool, start(b) { const p = shifter.tool.start(b); p.agent.kinds = p.agent.kinds.map(k => ({ ...k, work: () => { seen.push(b.agents.shift('shifter')?.brandId); return k.work(); } })); return p; } } };
+  const w = office({ found: [asks, writer], on: ['shifter', 'writer'] }), m = w.thing(2), ask = () => [w.b.agents.shift('shifter'), w.b.agents.used('shifter', { from: at(10), to: at(12, 30) })]; await w.look(); assert.deepEqual(w.said, []); assert.ok(seen.length); assert.ok(seen.every(x => x === 2), 'asked in work()'); w.b.setSetting('x', 1); assert.equal(w.b.getSetting('x'), 1, 'the app can write again');
+  assert.deepEqual(w.runs(), ['shifter find work running']); w.save(m); w.started[0].finish({ ...GOOD, tokens: 100 }); await settle();
+  const open = { brandId: 2, start: at(10), end: at(12, 30), mayStart: true, runs: 8, checks: 3, kinds: { find: 1 }, used: 1, usedChecks: 0, tokens: 100, limited: false }, used = { kinds: { find: 1 }, runs: 1, tokens: 100 };
+  w.db.exec('PRAGMA query_only=ON'); try { assert.deepEqual(ask(), [open, used]); w.clock.t = at(13); assert.deepEqual(ask(), [null, used], 'over, but what it used stays'); assert.equal(w.b.agents.shift('writer'), null, 'without shifts'); } finally { w.db.exec('PRAGMA query_only=OFF'); }
+});
 test('a run hears nothing that is not from its brand', async () => {
   const w = office(); w.db.prepare("UPDATE agents SET rules='OWNER RULE' WHERE tool='shifter'").run(); good(w.b.agents.notebook.save(2, '', 'HOW WE WORK', w.owner)); good(w.b.agents.notebook.save(2, 'shifter', 'MINE', w.owner)); good(w.b.agents.notebook.save(1, 'shifter', 'OTHER BRAND', w.owner)); w.thing(2); await w.look();
   const heard = w.started[0].system + w.started[0].prompt; assert.match(heard, /MINE/); assert.doesNotMatch(heard, /OWNER RULE|HOW WE WORK|OTHER BRAND/);
