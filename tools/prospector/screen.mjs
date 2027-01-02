@@ -19,6 +19,22 @@ function retry(el, P, error, again) {
   el.onclick = e => { if (e.target.closest('[data-a="again"]')) { e.stopPropagation(); again(); } };
 }
 
+// ---------- what the agent did with an email (pure) ----------
+// asked: { comments: newest first, why }. What askHtml draws. In what is kept {{first_name}} stands for the name, because the agent never gets it
+export function askOf({ comments = [], why } = {}, name = '') {
+  const c = comments[0], comment = c?.text ?? '';
+  if (c?.state === 'waits') return { state: 'waiting', comment, why };
+  if (c?.state === 'working') return { state: 'writing', comment };
+  if (c?.state === 'written' && !c.putBack) return { state: 'again', comment, earlier: Object.fromEntries(entries(c.before ?? {}).map(([k, v]) => [k, v.replaceAll('{{first_name}}', name)])) };
+  return {};
+}
+const locked = m => askOf(m?.asked).state === 'writing'; // nobody types in it or approves it meanwhile
+// Somebody typed into the text from before, and another one stands there now. Their words stay until they choose. typed.version: of the text that they typed into
+const mustChoose = (m, typed) => typed?.id === m?.id && typed?.version !== undefined && m?.version !== undefined && typed.version !== m.version;
+function chooser(P, m) {
+  return `<div class="po" id="pr-choose" tabindex="-1" style="margin:12px 0 18px">${P.msg('warn', 'There is a new version of this email', 'The box still has the words that you typed. Choose which text goes on.')}<div class="say"><p${lang(m.subject)}>${P.esc(m.subject)}</p><p${lang(m.body)}>${P.esc(m.body)}</p></div><div class="fl">${P.btn('Use the new version', { a: 'newer' })}${P.btn('Keep my words', { a: 'mine' })}</div></div>`;
+}
+
 // ---------- one person (pure) ----------
 function findingsHtml(P, d) {
   const { esc } = P;
@@ -68,16 +84,17 @@ function repliesHtml(P, d, st, env, green) {
   }).join('');
 }
 
-function claudeHtml(P, d, open, folded) {
+function claudeHtml(P, d, open, folded, edit) {
   const { esc, btn } = P, c = open.claude;
   let h = `<p><b>Pitch:</b> ${esc(d.pitch.options.find(o => o[0] === c.pitch)?.[1])}</p><p><b>What it noticed:</b> ${esc(c.insight)}</p>${(c.quotes ?? []).map(q => `<div class="say"><p${lang(q)}>${esc(q)}</p></div>`).join('')}<p>${esc(c.why)}</p>`;
-  if (open.status === 'draft' && c.versions?.length) h += `<details data-d="v"${folded('v')}><summary>Two other versions</summary>${c.versions.map((v, i) => `<p><b>${esc(v.subject)}</b></p><div class="say"><p${lang(v.body)}>${esc(v.body)}</p></div>${btn('Use this one', { a: 'version', v: i })}`).join('')}</details>`;
-  return `<details data-d="claude"${folded('claude')}><summary>Written by Claude, and why</summary><div class="po">${h}</div></details>`;
+  if (edit && open.status === 'draft' && c.versions?.length) h += `<details data-d="v"${folded('v')}><summary>Two other versions</summary>${c.versions.map((v, i) => `<p><b>${esc(v.subject)}</b></p><div class="say"><p${lang(v.body)}>${esc(v.body)}</p></div>${btn('Use this one', { a: 'version', v: i })}`).join('')}</details>`;
+  return `<details data-d="claude"${folded('claude')}><summary>${open.agent ? 'What it is based on' : 'Written by Claude, and why'}</summary><div class="po">${h}</div></details>`;
 }
 
 // contact details and the emails, only after "Fits"
 function contactHtml(P, d, st, env, green) {
   const { esc, btn, field } = P, s = d.sequence, c = d.contact, open = d.emails.find(e => e.id === s.open_id), sent = d.emails.filter(e => e.status === 'sent'), halted = s.state === 'halted';
+  const draft = open?.status === 'draft', lock = draft && locked(open), choose = draft && !lock && mustChoose(open, st.mail);
   const folded = k => (env.folds?.has(`${d.id}:${k}`) ? ' open' : ''), go = k => (green === k ? 'go' : '');
   let h = `<h3>Contact details</h3>`;
   if (c) {
@@ -108,15 +125,20 @@ function contactHtml(P, d, st, env, green) {
   else {
     if (s.due_at) h += `<p>Email ${Number(s.number)} is ${s.due_at > env.now ? `due on ${esc(P.day(s.due_at))}. You can write it now.` : 'due.'}</p>`;
     if (!c) h += '<p>Find their email again to write the next one.</p>';
-    else if (!open || open.status === 'draft') {
+    else if (!open || (draft && !lock)) {
       const t = env.templates ?? [];
       h += `${field({ id: 'pr-tpl', label: `Template for email ${Number(s.number)}`, value: env.tpl, options: t.length ? t.map(x => [x.id, x.name]) : [['', 'No template for this email yet']] })}<div class="fl">${btn(open ? 'Start again' : 'Write draft', { a: 'draft', kind: go('draft') })}</div>`;
     }
     if (!open) h += `<p class="s">Or let Claude write it for this person. In the Claude app, ask: Write the prospect emails in ${esc(env.name)}.</p><div class="fl">${btn('Copy the request', { a: 'copytext', v: `Write the prospect emails in ${env.name}.` })}</div>`;
-    if (open?.claude) h += claudeHtml(P, d, open, folded);
-    if (open?.status === 'draft') {
-      const v = { subject: open.subject ?? '', body: open.body ?? '', ...(st.mail?.id === open.id && st.mail) };
-      h += `<form novalidate class="po" data-f="mail">${field({ id: 'pr-subj', label: 'Subject', value: v.subject, more: `maxlength="300"${lang(v.subject)}` })}${field({ id: 'pr-body', label: 'Message', type: 'textarea', value: v.body, more: `maxlength="10000" rows="12"${lang(v.body)}` })}</form>`;
+    if (draft && (open.agent || lock)) h += `<p class="fl" style="margin:12px 0">${open.agent ? P.writtenByChip(cap(open.agent)) : ''}${lock ? P.chip('Being written again', '', 'Time') : ''}</p>`;
+    if (open?.claude) h += claudeHtml(P, d, open, folded, !lock && !choose);
+    if (choose) h += chooser(P, open);
+    if (draft) {
+      const v = { subject: open.subject ?? '', body: open.body ?? '', ...(st.mail?.id === open.id && st.mail) }, shut = lock ? ' readonly' : '';
+      h += `<form novalidate class="po" data-f="mail">${field({ id: 'pr-subj', label: 'Subject', value: v.subject, more: `maxlength="300"${lang(v.subject)}${shut}` })}${field({ id: 'pr-body', label: 'Message', type: 'textarea', value: v.body, more: `maxlength="10000" rows="12"${lang(v.body)}${shut}` })}</form>`;
+      if (lock) h += '<p class="s" role="status">You can type again when it is done, or after Stop.</p>';
+      const asked = askOf(open.asked, c.first_name ?? '');
+      if (open.asked && !choose) h += open.asked.no && !['waiting', 'writing'].includes(asked.state) ? `<p class="s">${esc(open.asked.no)}</p>` : P.askHtml(asked);
     }
     const g = open?.going, waiting = ['queued', 'sending', 'unsure'].includes(g?.state);
     if (open?.status === 'approved' && waiting) {
@@ -130,7 +152,7 @@ function contactHtml(P, d, st, env, green) {
       h += `<div class="acts stay">${d.mail.ready && !open.copied_at ? btn(d.mail.live ? 'Send' : 'Send me a test', { a: 'send', kind: go('send') }) : ''}${btn('Copy email', { a: 'copy', kind: go('copy') })}${btn('Mark as sent', { a: 'sent', kind: go('sent') })}${open.copied_at ? '' : btn('Back to draft', { a: 'back' })}</div><p class="s">Once copied, it counts as written. Make later changes in your mailbox.</p>`;
     }
     if (open) h += `<h3>How it will look</h3><iframe class="paper" id="pr-frame" title="How the email will look" sandbox="" width="100%" height="380"></iframe>`;
-    if (open?.status === 'draft') h += `<div class="acts stay">${btn('Approve', { a: 'approve', kind: go('approve') })}</div>`;
+    if (draft && !lock && !choose) h += `<div class="acts stay">${btn('Approve', { a: 'approve', kind: go('approve') })}</div>`;
     h += `<p class="s">${Number(d.today)} of ${Number(d.cap)} new people today.</p>`;
   }
   if ((sent.length || open?.copied_at) && !['replied', 'expired', 'answer'].includes(s.state)) h += `<div class="fl">${btn('They replied', { a: 'said', v: 'replied' })}${btn('They said no', { a: 'said', v: 'no' })}</div>`;
@@ -169,8 +191,10 @@ export function keep(d, api, P) {
     for (const key of ['details', 'mail']) {
       const v = t[key];
       if (!v) continue;
+      if (key === 'mail' && mustChoose(d.emails.find(e => e.id === v.id), v)) { P.toast('Choose which text goes on first.'); return false; }
       const snap = JSON.stringify(v), body = key === 'mail' ? { subject: v.subject, body: v.body } : { ...v };
-      const r = await api(API + (key === 'mail' ? `emails/${v.id}/save` : `people/${id}/details`), body);
+      const r = await api(API + (key === 'mail' ? `emails/${v.id}/save` : `people/${id}/details`), key === 'mail' && v.version !== undefined ? { ...body, version: v.version } : body);
+      if (r.newer) d.newer = true;
       if (r.error) { P.toast(r.error); return false; }
       Object.assign((key === 'mail' ? d.emails.find(e => e.id === v.id) : d.contact) ?? {}, body);
       if (t[key] && JSON.stringify(t[key]) === snap) delete t[key];
@@ -213,9 +237,20 @@ export async function openPerson(el, id, ctx, o = {}) {
     if (n !== asked || !el.isConnected || !r.html || !frame) return;
     frame.srcdoc = r.html.replace('margin:0;padding:0;', 'margin:0;padding:0 20px;');
   };
+  const comments = '/api/base/agents/comments';
   const draw = () => {
+    const asking = el.querySelector('#askc-t')?.value; // what somebody is asking for stays, whatever is drawn again around it
     el.innerHTML = personHtml(P, d, st, { first: o.first, now: Date.now(), name: ctx.name, templates, tpl: S.tpl[d.id], found: S.found[d.id], copied: S.copied[d.id], folds: S.folds });
     preview();
+    const m = open(), id = m?.asked?.comments[0]?.id;
+    if (!m?.asked) return;
+    P.askOn(el, {
+      send: async text => (await kept() ? ctx.act(comments, { tool: 'prospector', ref: `e${m.id}`, text }) : { error: 'Your words are not saved yet.' }), // it starts from the words that stand there
+      back: () => ctx.act(`${comments}/${id}/back`),
+      stop: () => ctx.act(`${comments}/${id}/back`), // what the run saves after this is refused
+      earlier: async () => { if (await kept()) { const r = await ctx.act(`${comments}/${id}/earlier`); if (r?.error) P.toast(r.error); } },
+    });
+    if (asking && !locked(m)) { el.querySelector('[data-ask="open"]')?.click(); const box = el.querySelector('#askc-t'); if (box) box.value = asking; }
   };
 
   // one thing at a time, with the buttons off while it runs
@@ -227,7 +262,35 @@ export async function openPerson(el, id, ctx, o = {}) {
     try { return await work(); } finally { off.forEach(b => { b.disabled = false; }); if (at?.isConnected && document.activeElement === document.body) at.focus(); busy.delete(d.id); }
   };
   const act = (path, body) => ctx.act(API + path, body);
-  const kept = () => keep(d, ctx.api, P);
+  // Another text stands there now: it is shown, and words somebody typed stay in the box until they choose
+  const renew = async words => {
+    const inside = el.contains(document.activeElement);
+    await again();
+    if (!el.isConnected) return;
+    const to = el.querySelector('#pr-choose');
+    if (to) to.scrollIntoView({ block: 'nearest' });
+    if (to || inside) (to ?? el.querySelector('.askc button') ?? el.querySelector('h2'))?.focus({ preventScroll: true });
+    if (words) P.toast(to ? 'There is a new version. Your words are still in the box' : words);
+  };
+  const kept = async () => { const ok = await keep(d, ctx.api, P); if (d.newer && !gone()) { d.newer = false; await renew(); } return ok; };
+  // While a comment waits or is worked on, the page looks by itself what became of it. It asks for the comment and not for the person, because opening an email is counted
+  const turn = el.turn = (el.turn ?? 0) + 1;
+  const watch = () => setTimeout(async () => {
+    const m = open(), was = askOf(m?.asked);
+    if (gone() || turn !== el.turn || !['waiting', 'writing'].includes(was.state)) return;
+    const r = await ctx.api(`${comments}?tool=prospector&ref=e${m.id}`);
+    if (gone() || turn !== el.turn) return;
+    const now = r.error ? was : askOf(r);
+    if (now.state === 'again' || (was.state === 'writing' && now.state !== 'writing')) return renew(now.state === 'again' ? 'The email was written again' : '');
+    if (now.state !== was.state || now.comment !== was.comment || (now.why !== was.why && !m.asked.no)) {
+      const inside = el.contains(document.activeElement) && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName), at = document.activeElement?.id, start = document.activeElement?.selectionStart;
+      m.asked = { ...r, no: m.asked.no, why: m.asked.no ?? r.why };
+      draw();
+      const back = at && el.querySelector('#' + CSS.escape(at));
+      if (back) { back.focus({ preventScroll: true }); if (start != null && !back.readOnly) try { back.setSelectionRange(start, start); } catch { /* not a box with a cursor */ } } else if (inside) (el.querySelector('.askc button') ?? el.querySelector('h2'))?.focus({ preventScroll: true });
+    }
+    watch();
+  }, 3000);
   // something that takes the person out of the list: gone first, back when refused
   const leaving = async (path, body) => {
     const typed = S.typed[d.id];
@@ -266,7 +329,7 @@ export async function openPerson(el, id, ctx, o = {}) {
     else if (key.startsWith('ans-')) (st.ans ??= {})[key.slice(4)] = value;
     else if (DETAILS.some(([k]) => k === key)) st.details = Object.fromEntries(DETAILS.map(([k]) => [k, el.querySelector('#pr-' + k).value]));
     else if (key === 'subj' || key === 'body') {
-      const next = { id: d.sequence.open_id, subject: el.querySelector('#pr-subj').value, body: el.querySelector('#pr-body').value };
+      const from = st.mail?.version ?? open()?.version, next = { id: d.sequence.open_id, ...(from !== undefined && { version: from }), subject: el.querySelector('#pr-subj').value, body: el.querySelector('#pr-body').value };
       if (st.mail?.subject === next.subject && st.mail?.body === next.body) return; // change comes after input
       st.mail = next;
       clearTimeout(S.timer); clearTimeout(previewTimer);
@@ -286,9 +349,11 @@ export async function openPerson(el, id, ctx, o = {}) {
     const { a, v } = t.dataset, m = open();
     if (a === 'copytext') return copyText(P, v);
     if (a === 'decide') return decide(v);
+    if (a === 'newer') { delete st.mail; draw(); return el.querySelector('#pr-body')?.focus(); }
+    if (a === 'mine') { st.mail.version = m.version; draw(); el.querySelector('#pr-body')?.focus(); return kept(); }
     if (a === 'version') {
       const x = m.claude.versions[v];
-      st.mail = { id: m.id, subject: x.subject, body: x.body };
+      st.mail = { id: m.id, ...(m.version !== undefined && { version: m.version }), subject: x.subject, body: x.body };
       draw(); el.querySelector('#pr-subj')?.focus(); P.toast('Version changed');
       return kept();
     }
@@ -329,7 +394,8 @@ export async function openPerson(el, id, ctx, o = {}) {
       if (a === 'draft') return act(`people/${d.id}/draft`, { template: el.querySelector('#pr-tpl').value });
       if (a === 'said') return act(`people/${d.id}/reply`, { said: v });
       if (a === 'approve') {
-        const r = await act(`emails/${m.id}/approve`);
+        const r = await act(`emails/${m.id}/approve`, { version: m.version });
+        if (r.newer && !gone()) await renew();
         if (!r.error) o.approved ? o.approved(d) : document.querySelector('.ld-find .btn.go')?.focus(); // the step after it is higher on the page
         return;
       }
@@ -372,7 +438,8 @@ export async function openPerson(el, id, ctx, o = {}) {
       }
     });
   };
-  draw();
+  draw(); watch();
+  if (st.mail && !locked(open()) && !mustChoose(open(), st.mail)) { clearTimeout(S.timer); S.timer = setTimeout(() => !gone() && kept(), 1000); } // what could not be saved while it was written again
   if (S.later === d.id) {
     S.later = 0;
     setTimeout(() => { const t = S.typed[d.id]; if (!gone() && !t?.mail && !t?.details && !el.contains(document.activeElement)) again(); }, 16_000);
