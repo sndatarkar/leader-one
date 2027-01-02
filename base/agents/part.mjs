@@ -6,7 +6,7 @@ import * as checks from './checks.mjs';
 import * as comments from './comments.mjs';
 import * as decisions from './decisions.mjs';
 import * as grants from './grants.mjs';
-import { switchOn } from './learn.mjs';
+import { rulesFor, switchOn } from './learn.mjs';
 import * as notes from './notes.mjs';
 import * as plans from './plans.mjs';
 import * as proposals from './proposals.mjs';
@@ -43,6 +43,8 @@ export function agentsPart(b) {
     verdict: (d) => checks.verdict(b, d),
     side: (d) => tests.side(b, d),
     draftsADay: (tool) => ask(b, 'SELECT drafts_a_day n FROM agents WHERE tool=?').get(tool)?.n ?? 20,
+    // The rules that a run of this tool hears: the owner's own and what was learned. For a tool that must not let them out
+    told: (tool, brandId) => [ask(b, 'SELECT rules FROM agents WHERE tool=?').get(tool)?.rules, ...rulesFor(b, { tool, agent: tool, kind: null, brandIds: [brandId] })].filter(Boolean), // kind null: of every kind
     // ---------- a person's answers ----------
     questions: (user) => questions.waiting(b, user),
     answerQuestion: (id, text, user) => questions.answer(b, id, text, user),

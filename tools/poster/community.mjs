@@ -1,7 +1,7 @@
 // community.mjs — puts the founder's posts in the brand's own community, through a signed webhook to his account.
-// A post with facts to check waits for approval. The rest go by themselves, one at each of the founder's times.
+// A post with a picture never goes there, because it would arrive without it. A post with facts to check waits for approval. The rest go by themselves, one at each of the founder's times.
 import { createHmac } from 'node:crypto';
-import { settings } from './db.mjs';
+import { NO_YES, settings, UNREAD } from './db.mjs';
 import { expire, unattended } from './posts.mjs';
 import { istDay } from './rules.mjs';
 
@@ -23,7 +23,7 @@ export function switchCommunity(O, on, secret, user, now) {
 export function nextPost(O, now) {
   const { on, since } = community(O); if (!on) return null;
   expire(O, now);
-  const rows = (where, ...a) => O.db.prepare(`SELECT * FROM poster_posts WHERE voice='founder' AND community_at IS NULL AND community_error IS NULL AND ${where}`).all(...a);
+  const rows = (where, ...a) => O.db.prepare(`SELECT * FROM poster_posts WHERE voice='founder' AND community_at IS NULL AND community_error IS NULL AND picture_json IS NULL AND NOT ${NO_YES} AND NOT ${UNREAD} AND ${where}`).all(...a);
   const out = rows(`status='posted' AND posted_at>=? AND (posted_by IS NULL OR posted_at<=?) ORDER BY posted_at LIMIT 1`, Math.max(since, now - DAY), now - UNDO)[0]; if (out) return out; // already on X: waits only for its Undo
   const today = istDay(now), midnight = Date.parse(`${today}T00:00:00+05:30`);
   const time = Math.max(...settings(O).times.founder.map(t => { const [h, m] = t.time.split(':'); return midnight + (h * 60 + Number(m)) * MIN; }).filter(t => t <= now));

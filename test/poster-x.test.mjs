@@ -196,7 +196,7 @@ test('the first reply is offered on the posted card', async () => {
   const w = await world(), a = w.ready({ first_reply: 'https://a.in/b' }); await w.at('09:30'); assert.equal(posted(w.O, w.now()).posts.find(p => p.id === a).firstReply, 'https://a.in/b'); assert.equal(w.sends(), 1, 'and never sent by the app');
 });
 test('a database from before this gets the new columns', () => {
-  const { db, O } = makeWorld(); for (const c of ['held', 'x_error', 'at', 'checked_version', 'check_json', 'owner_only', 'moved']) db.exec(`ALTER TABLE poster_posts DROP COLUMN ${c}`); upgrade(O.db); upgrade(O.db);
+  const { db, O } = makeWorld(); for (const { name } of db.prepare(`SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='poster_posts'`).all()) db.exec(`DROP TRIGGER ${name}`); for (const c of ['held', 'x_error', 'at', 'checked_version', 'check_json', 'owner_only', 'moved']) db.exec(`ALTER TABLE poster_posts DROP COLUMN ${c}`); upgrade(O.db); upgrade(O.db);
   assert.equal(db.prepare(`SELECT COUNT(*) n FROM pragma_table_info('poster_posts') WHERE name IN ('held','x_error','at','checked_version','check_json','owner_only','moved')`).get().n, 7);
 });
 
