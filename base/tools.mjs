@@ -76,7 +76,7 @@ function checkAgent(a, names, id) {
   const extra = Object.keys(a).find(k => !AGENT.includes(k)); if (extra) return `"${extra}" is not part of an agent`;
   if (a.runs !== undefined && !(Number.isInteger(a.runs) && a.runs >= 1 && a.runs <= 30)) return 'runs of its agent must be a whole number from 1 to 30';
   if (!Array.isArray(a.kinds)) return 'the kinds of work of its agent must be a list, empty for one that is only code';
-  for (const [k, parts] of [['drafts', ['unchecked', 'read', 'wrong']], ['rewrite', ['read', 'save']]]) if (a[k] !== undefined && !(object(a[k]) && Object.keys(a[k]).every(x => parts.includes(x) || (k === 'rewrite' && x === 'asks' && typeof a[k].asks === 'boolean')) && parts.every(x => fn(a[k][x])))) return `${k} of its agent needs the functions ${parts.join(', ')}, and nothing else`;
+  for (const [k, parts] of [['drafts', ['unchecked', 'read', 'wrong']], ['rewrite', ['read', 'save']]]) if (a[k] !== undefined && !(object(a[k]) && Object.keys(a[k]).every(x => parts.includes(x) || (k === 'rewrite' && (x === 'asks' ? typeof a[k].asks === 'boolean' : ['may', 'hear'].includes(x) && fn(a[k][x])))) && parts.every(x => fn(a[k][x])))) return `${k} of its agent needs the functions ${parts.join(', ')}, and nothing else`;
   for (const k of ['results', 'rehearse']) if (a[k] !== undefined && !fn(a[k])) return `${k} of its agent must be a function`;
   if (a.earn !== undefined && !(words(a.earn) && a.earn.every(x => a.kinds.some(k => k?.id === x)))) return 'earn of its agent must be a list of ids of its kinds of work'; const actions = (o) => object(o) && Object.values(o).every(fn);
   for (const k of a.kinds) {

@@ -1,4 +1,5 @@
 // Quoter: a quote the same day, and asking about it until there is an answer. What the parts of a tool are: ARCHITECTURE.md, "A tool describes itself".
+import { quoterAgent } from './agent.mjs';
 import { quoterTools } from './claude.mjs';
 import { changes, restored, saveSettings, showSettings } from './db.mjs';
 import * as q from './quotes.mjs';
@@ -21,6 +22,7 @@ export default {
       ],
       jobs: [{ name: 'close steps whose quote has left', every: 60_000, run: () => q.closeSent(b) }, { name: 'keep asking about quotes', every: 3_600_000, run: () => q.keepAsking(b) }, { name: 'delete old PDFs', every: 86_400_000, run: () => q.tidyUp(b) }],
       claude: quoterTools(b),
+      agent: quoterAgent(b),
     };
   },
 };

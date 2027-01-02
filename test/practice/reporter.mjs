@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { printOf } from '../../base/agents/checks.mjs';
 import { monthKey, weekStart } from '../../tools/reporter/rules.mjs';
 import { DAY, now } from './shared.mjs';
 // Reporter: one client for each thing a report can be, and two weeks of history. Checks are off here, so the reports come with their numbers
@@ -49,6 +50,11 @@ export function reporterWork(db) {
   // in Hindi, written by a team member or Claude, waiting for the owner
   const d = client('Demo Yoga Kendra', 'hi', 'hello@kendra.example', now - 31 * DAY);
   report(d, now, { did: 'वेबसाइट पर क्लास का समय जोड़ा।', next: 'नए फ़ोटो लगाएँगे।', numbers_json: numbers(d, now - 31 * DAY, now, [4.5, 20, site], [4.6, 27, site]) });
+  // what Reporter's agent offers beside the notes: in English and checked, and in Marathi with a comment that waits
+  const offered = (name, lang, email, notes, words) => { const c = client(name, lang, email, now - 31 * DAY), r = report(c, now, { ...notes, numbers_json: numbers(c, now - 31 * DAY, now, [4.4, 50, site], [4.5, 58, site]), claude_json: JSON.stringify({ ...words, notes: JSON.stringify([notes.did, notes.next, null]) }), agent: 'reporter', agent_run: 1, version: 1, written_json: JSON.stringify({ first: { agent: 'reporter', run: 1 }, original: words }) }); return { id: r.row, customer: c, words }; };
+  const e = offered('Example Step Aerobics', 'en', 'hello@step.example', { did: 'new timings, 3 photos', next: 'reviews' }, { did: 'We put the new timings and 3 photos on the website.', next: 'We will ask your members for a review.' }), f = offered('नमुना पोहण्याचा तलाव', 'mr', 'hello@talav.example', { did: 'वेळा बदलल्या', next: '' }, { did: 'आम्ही वेबसाइटवर नवीन वेळा लिहिल्या.', next: '' });
+  put('agent_checks', { tool: 'reporter', draft: `r${e.id}`, print: printOf(e.words), holds: 1, run_id: 2, customer_id: e.customer, at: now });
+  put('agent_comments', { tool: 'reporter', ref: `r${f.id}`, customer_id: f.customer, text: 'Say that it is for the monsoon', user_id: 1, at: now });
   // a client from before the history: no reports until someone presses Start reports
   client('Sample Old Friends Gym', 'en', 'hello@oldfriends.example', null);
 

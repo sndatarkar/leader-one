@@ -22,6 +22,9 @@ export const changes = [{ n: 1, name: 'calls, and what to say', up(db) {
     CREATE INDEX IF NOT EXISTS idx_dials_customer ON dials(customer_id);
   `);
   refuseBlocked(db, 'dials');
+} }, { n: 3, name: 'who wrote the lines', up(db) {
+  // agent, agent_run: who wrote the lines that stand there now. Empty in older rows: nobody knows. version: one higher each time Claude wrote, or a person put the earlier lines back. written_json: see written.mjs
+  addColumns(db, 'call_notes', [['agent', 'TEXT'], ['agent_run', 'INTEGER'], ['version', 'INTEGER NOT NULL DEFAULT 0'], ['written_json', 'TEXT']]);
 } }];
 
 // ---------- settings ----------
