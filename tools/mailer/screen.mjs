@@ -155,7 +155,8 @@ const meant = j => (j.label === 'unsure' && !going(j) && meaningOf(j.suggestion?
 const dayOpen = (j, st) => !!j.later && (st.later ?? meant(j)?.id === 'later');
 // Which button is green: Send answer once something is written, else the one that fits what they mean, else the step Claude suggests, else Call. Never two. '' is none
 export function greenOne(j, st) {
-  if (st.call || dayOpen(j, st)) return 'save';
+  if (st.call) return 'save';
+  if (dayOpen(j, st)) return String(st.body ?? j.draft ?? '').trim() ? 'send' : 'save'; // Send answer saves the day too
   const fits = { none: '', save: null, use: j.suggestion?.text ? 'use' : null }, m = meant(j)?.green, green = m && m in fits ? fits[m] : m ?? null;
   if (green !== null && !String(st.body ?? j.draft ?? '').trim()) return green;
   const open = j.label !== 'stop', step = (open && [j.suggestion?.next, 'call'].find(t => j.next.includes(t))) || '';
@@ -179,14 +180,14 @@ function meaningHtml(P, j, m) {
   return `<h3>Reads like</h3><p><b>${P.esc(m.name)}</b></p>${words}<p class="s">${m.id === 'booked' ? 'Look in your calendar before you put this away. ' : ''}${who}</p>`;
 }
 const iso = ts => new Date(ts + IST).toISOString().slice(0, 10);
-function laterHtml(P, j, st, now) {
+function laterHtml(P, j, st, now, green) {
   const why = j.later.found ? '' : 'No day found, so 30 days. ';
-  return `<form novalidate class="f" data-f="later">${P.field({ id: 'ml-back', label: 'Write to them again on', type: 'date', value: st.back ?? iso(j.later.dueAt), help: `${why}They come back in Today, with a text ready.`, more: `min="${iso(now + DAY)}" max="${iso(now + 366 * DAY)}"` })}${j.call ? `<p class="s">The call on ${P.esc(at(P, j.call))} stays.</p>` : ''}<div class="fl">${P.btn('Save', { kind: 'go' })}${P.btn('Go back', { a: 'nolater' })}</div></form>`;
+  return `<form novalidate class="f" data-f="later" style="margin-top:12px">${P.field({ id: 'ml-back', label: 'Write to them again on', type: 'date', value: st.back ?? iso(j.later.dueAt), help: `${why}They come back in Today, with a text ready.${going(j) ? '' : ' Send answer saves this day too.'}`, more: `min="${iso(now + DAY)}" max="${iso(now + 366 * DAY)}"` })}${j.call ? `<p class="s">The call on ${P.esc(at(P, j.call))} stays.</p>` : ''}<div class="fl">${P.btn('Save', { kind: green === 'save' ? 'go' : '' })}${P.btn('Go back', { a: 'nolater' })}</div></form>`;
 }
 
 export function replyHtml(j, st, env) {
   const P = env.parts, { esc, btn, field } = P, c = j.customer ?? {}, stopped = j.label === 'stop', onWay = going(j);
-  const open = st.open ?? new Set(), green = greenOne(j, st), body = st.body ?? j.draft ?? '', m = meant(j), day = !st.call && !stopped && dayOpen(j, st) ? laterHtml(P, j, st, env.now) : '';
+  const open = st.open ?? new Set(), green = greenOne(j, st), body = st.body ?? j.draft ?? '', m = meant(j), day = !st.call && !stopped && dayOpen(j, st) ? laterHtml(P, j, st, env.now, green) : '';
   let h = '';
   h += `<h2 tabindex="-1">Reply from ${esc(c.name || j.from)}</h2>`;
   h += `<p>${j.brand ? `About ${esc(j.brand)}. ` : ''}${place(c) ? `${esc(place(c))}. ` : ''}${c.id != null ? `<a class="lnk" href="/customers/${encodeURIComponent(c.id)}">Open customer</a>` : ''}</p>`;
@@ -471,7 +472,7 @@ function email(el, m, ctx, o) {
       catch { P.toast('Not copied. Select the notes and copy them.'); }
       return;
     }
-    if (a === 'approve') { const words = fields(m), ack = st.warnings && st.ack; return change('approve', () => ({ ...words, ...(m.version !== undefined && { version: S.typed[ref] ? st.base : m.version }), ...(st.sent?.length && { sent: st.sent }), ...(ack && { warningsAck: true }) })); }
+    if (a === 'approve') { const words = fields(m), ack = st.warnings && st.ack; return change('approve', () => ({ ...words, ...(m.version !== undefined && { version: S.typed[ref] ? st.base : m.version }), ...(m.due != null && { due: m.due }), ...(st.sent?.length && { sent: st.sent }), ...(ack && { warningsAck: true }) })); }
     if (a === 'back') return change('back', {});
     if (a === 'close') return change('skip', { reason: 'did not go' });
     if (a === 'settle') return change('settle', { sent: v === 'yes' });
@@ -515,6 +516,11 @@ function reply(el, j, ctx, o) {
     return r;
   }
   const label = v => change(url + 'label', { label: v });
+  // The day in the open box, or null with the reason under it
+  const backDay = () => {
+    const day = el.querySelector('#ml-back').value, ok = day >= iso(Date.now() + DAY) && day <= iso(Date.now() + 366 * DAY);
+    P.fieldError(el, 'ml-back', ok ? '' : 'Choose a day from tomorrow on, at most a year away.'); return ok ? P.toTime(day, '00:00') : null;
+  };
 
   clear(el);
   keepOpen(el, st);
@@ -526,16 +532,16 @@ function reply(el, j, ctx, o) {
     if (box !== 'ml-answer') return;
     st.body = value;
     const green = greenOne(j, st); // the colour moves without drawing again, so the cursor stays
-    el.querySelector('[data-a="send"]')?.classList.toggle('go', green === 'send');
+    el.querySelector('[data-a="send"]')?.classList.toggle('go', green === 'send'); el.querySelector('[data-f="later"] .btn')?.classList.toggle('go', green === 'save');
     for (const t of j.next) el.querySelector(`[data-a="next"][data-v="${t}"]`)?.classList.toggle('go', green === t);
     for (const b of el.querySelectorAll?.('[data-a="label"], [data-a="use"]') ?? []) b.classList.toggle('go', green === (b.dataset.v ?? 'use'));
   };
   el.onsubmit = e => {
     e.preventDefault();
     if (e.target.dataset.f === 'later') {
-      const day = el.querySelector('#ml-back').value, ok = day >= iso(Date.now() + DAY) && day <= iso(Date.now() + 366 * DAY);
-      P.fieldError(el, 'ml-back', ok ? '' : 'Choose a day from tomorrow on, at most a year away.');
-      return ok ? change(url + 'later', { dueAt: P.toTime(day, '00:00') }) : undefined;
+      const dueAt = backDay(), go = () => change(url + 'later', { dueAt }); if (!dueAt) return;
+      if (!text().trim()) return go();
+      return P.ask({ title: 'Save the day without sending your answer?', body: '<p>Your answer is not sent yet. Send answer sends it, and saves the day too.</p>', yes: 'Save the day', onYes: () => go() });
     }
     if (e.target.dataset.f !== 'call') return;
     const date = el.querySelector('#ml-day').value, time = el.querySelector('#ml-time').value, t = callTime(P, date, time, Date.now());
@@ -548,7 +554,8 @@ function reply(el, j, ctx, o) {
     const { a, v } = t.dataset;
     if (a === 'send') {
       if (!text().trim()) return P.fieldError(el, 'ml-answer', 'Write your answer first.');
-      return change(url + 'send', { body: text() }, true);
+      const day = !st.call && dayOpen(j, st), back = day && backDay(); if (day && !back) return;
+      return change(url + 'send', { body: text(), ...(day && { back }) }, true);
     }
     if (a === 'back') return change(refUrl(/^\d+$/.test(going(j).id) ? 'm' + going(j).id : going(j).id, 'back'), {});
     if (a === 'book') {

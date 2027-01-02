@@ -22,6 +22,21 @@ const NEXT = '(?:next|अगले|अगला|पुढच्या|पुढ�
 const IN_MONTH = `(?:मध्ये|नंतर|पर्यंत|च्या|ला|त|ात)?`;
 const NAMES = MONTHS.map((w, i) => any(i === 4 ? [...w, 'may', 'मे'] : w)), NAME = `(${NAMES.join('|')})`, monthOf = (w) => NAMES.findIndex(s => s.split('|').includes(w));
 const YEAR = '(?:,? (20\\d\\d))?';
+// Behind a name: after it, or its end. Both are the first day after it
+const OVER = '(?: के बाद| ke baad| baad| नंतर| nantar|(?: के| ke)? (?:अंत|आखिर|आखिरी|end|ant|akhir)|,? (?:शेवटी|अखेर|अखेरीस|shevti|akher|akheris))', LAST = 'after|end|end of|late|late in|last (?:week|days) (?:of|in)';
+
+// A no in the same part of a sentence: "don't write in March", "मार्चमध्ये नको". Not a no to now ("not now write in March"), and not one until then ("not before March")
+const BREAK = new RegExp(`[,;:!?.()"\\u0964]|${START}(?:but|and|so|because|लेकिन|पण|और|आणि|lekin|aur|ani|aani)${END}`, 'u');
+const NOT = "(?:\\S{0,12}n't|not|no|never|none|nothing|cannot|dont|cant|wont|busy|closed)", NAHI = '(?:नहीं|नही|मत|न|नको|नका|नाही|nahi|nahin|nahee|nhi|nai|mat|nako|naka)';
+const TO_NOW = new RegExp(`${START}${NOT}(?: \\S+){0,3} (?:now|today|yet|currently|moment)${END}|${START}(?:अभी|आत्ता|सध्या|आज|abhi|atta|aatta|sadhya|aaj)(?: \\S+){0,3}? ${NAHI}${END}`, 'gu');
+const REFUSED = new RegExp(`${START}(?:${NOT}|${NAHI}|last year|ago|पिछले साल|मागच्या वर्षी|गेल्या वर्षी)${END}`, 'u'), HIDDEN = /\[(?:number|phone)\] ?$/; // a number that was hidden may have had the day in it
+const TILL = new RegExp(`${START}(?:before|until|till)(?: the)? $`, 'u'), TILL_IN = /^(?:before|until|till) |पर्यंत/u, TILL_BEHIND = new RegExp(`^ ?(?:तक|पर्यंत|tak|paryant)${END}`, 'u');
+const ONE_OF_ITS_WEEKS = new RegExp(`^ ?(?:के |ke |च्या )?(?:${any(['दूसरे', 'तीसरे', 'चौथे', 'दुसऱ्या', 'तिसऱ्या', 'चौथ्या', 'dusre', 'doosre', 'teesre', 'tisre', 'dusrya', 'tisrya'])})${END}`, 'u');
+function refused(text, at, match) {
+  const left = text.slice(0, at), right = text.slice(at + match.length); if (HIDDEN.test(left) || ONE_OF_ITS_WEEKS.test(right)) return true;
+  if (TILL.test(left) || TILL_IN.test(match) || TILL_BEHIND.test(right)) return false;
+  return [left.split(BREAK).at(-1), right.split(BREAK)[0]].some(s => REFUSED.test(s.replace(TO_NOW, ' ')));
+}
 
 const parts = (ts) => { const d = new Date(ts + INDIA); return [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()]; };
 const start = (y, m, d) => Date.UTC(y, m, d) - INDIA;
@@ -33,22 +48,21 @@ export const isLater = (ts, now) => Number.isFinite(ts) && ts >= startOfIndiaDay
 // Every day that the text names. null stands for a time that is named and says no day
 function named(text, at) {
   const [y, m, d] = parts(at), out = []; let t = plain(text).slice(0, LETTERS).replace(/\s+/g, ' ');
-  const take = (pattern, fn) => { t = t.replace(pattern, (...a) => { const r = fn(...a); if (r === undefined) return a[0]; out.push(r); return ' | '; }); };
+  const take = (pattern, fn) => { t = t.replace(pattern, (...a) => { const r = fn(...a); if (r === undefined) return a[0]; out.push(r && refused(a.at(-1), a.at(-2), a[0]) ? null : r); return ' | '; }); };
   const step = { day: (n) => startOfIndiaDay(at) + n * DAY, week: (n) => startOfIndiaDay(at) + n * 7 * DAY, month: (n) => start(y, m + n, Math.min(d, new Date(Date.UTC(y, m + n + 1, 0)).getUTCDate())) };
   for (const [unit, words] of Object.entries(UNITS)) {
     const go = (_, w) => { const n = number(w); return n > 0 ? step[unit](n) : undefined; };
     take(re(`(?:after|in|within) (?:about |around )?${N} (?:${words})`), go); take(re(`${N} (?:${words}) (?:${AFTER})`), go); take(re(`${N} (?:${ENDED[unit]})`), go);
   }
-  take(re(`${NEXT}(?:week|hafte|hafta|हफ्ते|हफ्ता|सप्ताह|आठवड्यात|आठवड्याला|आठवडा|a?athavdyat)`), () => step.week(1));
-  take(re(`${NEXT}(?:month|mahine|mahina|महीने|महीना|महिन्यात|महिन्याला|महिना|mahinyat)`), () => start(y, m + 1, 1));
+  take(re(`(?:(${LAST}) |(next to ))?${NEXT}(?:week|hafte|hafta|हफ्ते|हफ्ता|सप्ताह|आठवड्यात|आठवड्याला|आठवडा|a?athavdyat)(${OVER})?`), (_, end, twice, behind) => step.week(end || twice || behind ? 2 : 1));
+  take(re(`(?:(${LAST}) |(next to )|(mid |middle of ))?${NEXT}(?:month|mahine|mahina|महीने|महीना|महिन्यात|महिन्याला|महिना|mahinyat)(${OVER})?`), (_, end, twice, mid, behind) => start(y, m + (end || twice || behind ? 2 : 1), mid ? 15 : 1));
   take(re('(?:tomorrow|उद्या|udya)'), () => step.day(1));
   // A day in a month: in this year, or in the next one when that month is over
   const date = (day, name, year) => { const mo = monthOf(name), yr = year ? Number(year) : mo < m ? y + 1 : y, ts = start(yr, mo, day); return parts(ts)[1] === mo && day > 0 && ts > at ? ts : null; };
   take(re(`(\\d{1,2})${TH} (?:of )?${NAME}${IN_MONTH}${YEAR}`), (_, day, name, year) => date(Number(day), name, year));
   take(re(`${NAME} (\\d{1,2})${TH}(?! ?(?:${Object.values(UNITS).join('|')}|[ap]m|:))${YEAR}`), (_, name, day, year) => date(Number(day), name, year));
   // A month alone: its first day, the 15th for "mid", and the first day after it for "after" and "the end of"
-  const over = '(?: के बाद| ke baad| baad| नंतर| nantar)';
-  take(new RegExp(`${START}(?:(since|last|पिछले|मागच्या|(?:not|no) (?:in|on|during)) |(after|end of|late) |(mid)[ -]|((?:in|on|by|from|of|till|until|before) ))?${NAME}(${IN_MONTH})${YEAR}(${over}| से| पासून)?( महिन्यात| मध्ये| में| महीने में| महिन्याला)?${END}`, 'gu'), (_, no, after, mid, lead, name, ending, year, behind = '', inside) => {
+  take(new RegExp(`${START}(?:(since|last|पिछले|मागच्या|(?:not|no) (?:in|on|during)|(?:second|third|fourth|2nd|3rd|4th) (?:week|half) of) |(${LAST}) |(mid[ -]|middle of )|((?:in|on|by|from|of|till|until|before) ))?${NAME}(${IN_MONTH})${YEAR}(${OVER}| से| पासून)?( महिन्यात| मध्ये| में| mein| महीने में| महिन्याला)?${END}`, 'gu'), (_, no, after, mid, lead, name, ending, year, behind = '', inside) => {
     const mo = monthOf(name); if (['may', 'मे'].includes(name) && !(no || after || mid || lead || ending || behind || inside)) return undefined; // "you may"
     if (no || / (?:से|पासून)/.test(behind)) return null;
     const next = after || behind || ending === 'नंतर', yr = year ? Number(year) : mo < m ? y + 1 : y;

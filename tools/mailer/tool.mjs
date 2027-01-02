@@ -36,7 +36,7 @@ export default {
         team('POST', '/emails/:ref/skip', ({ user, params, body }) => skip(b, params.ref, body.reason, user)),
         team('POST', '/emails/:ref/never', ({ user, params }) => never(b, params.ref, user)),
         team('POST', '/emails/:ref/settle', ({ user, params, body }) => settle(b, params.ref, body.sent, user)),
-        team('POST', '/replies/:id/send', ({ user, params, body }) => answer(b, params.id, body.body, user)),
+        team('POST', '/replies/:id/send', ({ user, params, body }) => answer(b, params.id, body, user)),
         team('POST', '/replies/:id/label', ({ user, params, body }) => label(b, params.id, body.label, user)),
         team('POST', '/replies/:id/later', ({ user, params, body }) => later(b, params.id, body, user)),
         team('POST', '/replies/:id/next', ({ user, params, body }) => next(b, params.id, body, user)),

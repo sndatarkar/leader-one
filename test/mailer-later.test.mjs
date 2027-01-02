@@ -19,6 +19,31 @@ test("the agent's words decide the day when there are some, else the whole reply
   const w = replyOffice(), r = w.replied('We moved in June. Write to me in March.'); assert.equal((await w.open(r)).later.found, false); good(await w.says(r, { answer_needed: false, reason: 'Another time.', meaning: 'later', meaning_words: 'Write to me in March' }));
   assert.deepEqual((await w.open(r)).later, { dueAt: MARCH, found: true }); good(await later(w, r)); assert.equal(w.steps()[0].note, 'They wrote: "Write to me in March"');
 });
+test('words that show another meaning, or that name no day, hide no day that stands in the reply', async () => {
+  for (const [meaning, words] of [['question', 'What does it cost?'], ['later', 'Not now.']]) {
+    const w = replyOffice(), r = w.replied('Not now. What does it cost? Write to me in March.'); good(await w.says(r, { ...ANSWER, meaning, meaning_words: words })); assert.deepEqual((await w.open(r)).later, { dueAt: MARCH, found: true }, meaning);
+    good(await w.post(`/replies/${r.id}/label`, { label: 'later' })); assert.deepEqual(w.steps().map(s => [s.dueAt, s.note]), [[MARCH, 'They wrote: "Not now. What does it cost? Write to me in March."']]);
+  }
+});
+test('an answer can leave and bring them back on a day, and Undo takes both back', async () => {
+  const send = (w, r, back) => w.post(`/replies/${r.id}/send`, { body: 'Thank you. I will write again.', back }), row = (w) => ({ ...w.db.prepare('SELECT label, handled_at h FROM replies').get() });
+  const w = replyOffice(), r = w.replied('What does it cost? Write to me in March.'), x = good(await send(w, r, MARCH)); assert.equal(x.said, 'Your answer leaves soon. Back on Monday 1 March'); assert.deepEqual([w.steps().map(s => s.dueAt), row(w)], [[MARCH], { label: 'later', h: w.clock.t }]);
+  good(w.undo(x)); assert.deepEqual([w.steps(), row(w)], [[], { label: 'unsure', h: null }]); w.clock.add(60_000); await w.go(2); assert.equal(w.box.out.length, 0);
+  good(await send(w, r, MARCH)); w.clock.add(60_000); await w.go(2); assert.equal(w.box.out.length, 1); assert.deepEqual(w.steps().map(s => s.dueAt), [MARCH], 'the answer that left does not close the day');
+  const v = replyOffice(), q = v.replied(); for (const back of [v.clock.t, 'x']) fails(await send(v, q, back), /Choose a day/); assert.deepEqual([v.steps(), row(v), v.count('messages')], [[], { label: 'unsure', h: null }, 1]);
+  good(await send(v, q)); assert.deepEqual([v.steps(), row(v).label], [[], 'unsure'], 'without a day it is as before');
+});
+test('an open page sends no planned email after a no, and none that moved to another day', async () => {
+  const ready = async () => { const w = replyOffice(), r = w.replied(), m = await w.post(`/jobs/step-${w.step(r.customer)}/open`); assert.equal(m.due, w.steps()[0].dueAt); return { w, r, yes: (due = m.due) => w.post(`/emails/${m.ref}/approve`, { contactId: m.contactId, subject: 'Hi', body: 'Hello there', due }) }; }, quiet = async (w) => { w.clock.add(60_000); await w.go(3); assert.equal(w.box.out.length, 0); };
+  const a = await ready(); good(await a.w.post(`/replies/${a.r.id}/label`, { label: 'no' })); fails(await a.yes(), /already done/); await quiet(a.w);
+  const b = await ready(); good(await later(b.w, b.r)); fails(await b.yes(), /moved to another day/); await quiet(b.w); assert.equal(b.w.steps()[0].dueAt, MARCH); good(await b.yes(MARCH)); b.w.clock.add(60_000); await b.w.go(2); assert.equal(b.w.box.out.length, 1, 'who sees the new day may send it');
+});
+test('a planned email that somebody only opened gets the ready text, and words that somebody wrote stay', async () => {
+  for (const [words, want] of [[null, AGAIN.en.body], ['My own words', 'My own words']]) {
+    const w = replyOffice(), r = w.replied(), id = w.step(r.customer), m = await w.post(`/jobs/step-${id}/open`), body = () => w.db.prepare('SELECT body FROM mailer_drafts').get().body, was = words ?? m.body; if (words) good(await w.post(`/emails/${m.ref}/save`, { subject: 'Hi', body: words }));
+    const x = good(await later(w, r)); assert.equal(body(), want); good(w.undo(x)); assert.equal(body(), was);
+  }
+});
 test('one planned email is moved, whether it was sooner or later, and Undo gives it its old day', async () => {
   for (const old of [D('2026-12-24'), D('2027-06-01')]) {
     const w = replyOffice(), r = w.replied(), id = w.step(r.customer, { dueAt: old }), x = good(await later(w, r)); assert.deepEqual(w.steps().map(s => [s.id, s.dueAt, s.when]), [[id, MARCH, 'day']]); assert.match(w.steps()[0].note, /Five pages[\s\S]*They wrote/);
@@ -28,6 +53,9 @@ test('one planned email is moved, whether it was sooner or later, and Undo gives
 test('an email that is on its way is not moved: it would close the day with it', async () => {
   const w = replyOffice(), r = w.replied(), m = await w.post(`/jobs/step-${w.step(r.customer)}/open`); await w.post(`/emails/${m.ref}/save`, { subject: 'Hi', body: 'Hello there' }); good(await w.post(`/emails/${m.ref}/approve`));
   fails(await later(w, r), /on its way/); assert.equal(w.db.prepare('SELECT label FROM replies').get().label, 'unsure'); w.clock.add(60_000); await w.go(1); w.b.next.open({ user: w.gita }).forEach(s => w.b.next.done(s.id, 'email sent', w.gita)); good(await later(w, r)); assert.equal(w.steps()[0].dueAt, MARCH);
+});
+test('a planned email that did not go is not called on its way', async () => {
+  for (const state of ['failed', 'unsure']) { const w = replyOffice(), r = w.replied(), m = await w.post(`/jobs/step-${w.step(r.customer)}/open`); good(await w.post(`/emails/${m.ref}/approve`, { subject: 'Hi', body: 'Hello there' })); w.db.prepare('UPDATE emails_out SET state=?, sent_at=?').run(state, w.clock.t); fails(await later(w, r), /may not have left/); }
 });
 test('a promised call stays where it is, and the page can name it', async () => {
   const w = replyOffice(), r = w.replied(), at = w.clock.t + 2 * HOUR; good(w.b.next.add({ type: 'call', customerId: r.customer, brandId: RAJ, dueAt: at, when: 'at', fill: { why: 'They asked' }, user: w.gita })); assert.equal((await w.open(r)).call, at); good(await later(w, r));

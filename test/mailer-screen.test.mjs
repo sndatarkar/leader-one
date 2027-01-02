@@ -137,8 +137,9 @@ test('settings go back the way they came, typed words stay, and real sending nee
 async function open(data, answer = { ok: true }) {
   const acts = [], saves = [], el = { isConnected: true, innerHTML: '', dataset: {}, querySelector: () => null };
   Object.assign(S, { typed: {}, saving: {}, timers: {}, mail: {}, replies: {} });
+  const own = { ...parts, waiting: () => () => {}, toast: () => {} };
   await work(el, { id: 'email-12' }, {
-    parts: { ...parts, waiting: () => () => {}, toast: () => {} }, tools: [],
+    parts: own, tools: [],
     api: async (url, body) => {
       if (url.endsWith('/open')) return data;
       if (url.endsWith('/save')) { saves.push(body); return { ok: true }; }
@@ -148,7 +149,7 @@ async function open(data, answer = { ok: true }) {
   });
   const click = (a, v) => el.onclick({ target: { closest: () => ({ dataset: { a, v } }) } });
   const type = (id, value) => el.oninput({ target: { id, value, checked: value } });
-  return { el, acts, saves, click, type };
+  return { el, acts, saves, click, type, parts: own };
 }
 
 test('a double click approves once, with the words as they were typed', async () => {
@@ -211,7 +212,7 @@ const meant = (meaning, more = {}) => talk({ later: { dueAt: FIRST_MARCH, found:
 const answered = (meaning) => meant(meaning, { suggestion: { agent: 'mailer', meaning, meaningWords: 'x', text: 'Thank you', language: 'en', next: null } });
 test('the button that fits the meaning is green, and never two', () => {
   for (const [meaning, one] of [['later', 'save'], ['no', 'no'], ['stop', 'stop'], ['booked', 'done'], ['careful', ''], ['interested', 'call']]) { assert.equal(greenOne(meant(meaning), {}), one, meaning); assert.equal(greens(replyHtml(meant(meaning), {}, dayEnv)), one ? 1 : 0, meaning); }
-  for (const meaning of ['question', 'worry', 'other']) { const j = answered(meaning); for (const [st, one] of [[{}, 'use'], [{ body: 'Hello' }, 'send'], [{ call: true }, 'save'], [{ later: true }, 'save']]) { assert.equal(greenOne(j, st), one, meaning); assert.equal(greens(replyHtml(j, st, dayEnv)), 1, `${meaning} ${one}`); } }
+  for (const meaning of ['question', 'worry', 'other']) { const j = answered(meaning); for (const [st, one] of [[{}, 'use'], [{ body: 'Hello' }, 'send'], [{ call: true }, 'save'], [{ later: true }, 'save'], [{ later: true, body: 'Hello' }, 'send']]) { assert.equal(greenOne(j, st), one, meaning); assert.equal(greens(replyHtml(j, st, dayEnv)), 1, `${meaning} ${one}`); } }
   for (const meaning of ['careful', 'no', 'booked']) { assert.equal(greenOne(meant(meaning), { body: 'Sorry' }), 'send'); assert.equal(greens(replyHtml(meant(meaning), { body: 'Sorry' }, dayEnv)), 1); }
   assert.equal(greenOne(meant('later'), { later: false }), 'call', 'after Go back it is as without a meaning'); assert.equal(greenOne(meant('no', { suggestion: { meaning: 'question', meaningWords: 'x', none: 'None' } }), {}), 'call', 'nothing to use');
 });
@@ -232,6 +233,12 @@ test('Later by hand opens the day, Go back closes it, and Save sends the day', a
   await x.click('label', 'later'); assert.match(x.el.innerHTML, /value="2027-03-01"/); const box = { value: '2027-03-01', closest: () => null, setAttribute() {}, removeAttribute() {}, focus() {} }; x.el.querySelector = (q) => (q === '#ml-back' ? box : null); const save = () => x.el.onsubmit({ preventDefault() {}, target: { dataset: { f: 'later' } } });
   for (const value of ['', '2020-01-01']) { box.value = value; await save(); assert.deepEqual(x.acts, []); } box.value = '2027-03-01'; await save(); assert.deepEqual(x.acts, [['/api/mailer/replies/9/later', { dueAt: FIRST_MARCH }]]);
   const test_ = await open(talk({ later: null, call: null })); await test_.click('label', 'later'); assert.deepEqual(test_.acts, [['/api/mailer/replies/9/label', { label: 'later' }]], 'without a day there is nothing to choose');
+});
+test('with the day open, Send answer saves it too, and Save asks first when an answer stands in the box', async () => {
+  assert.equal(greenOne(meant('later'), { body: 'Hello' }), 'send'); assert.match(replyHtml(meant('later'), {}, dayEnv), /Send answer saves this day too/);
+  const box = { value: '2027-03-01', closest: () => null, setAttribute() {}, removeAttribute() {}, focus() {} }, x = await open(talk({ later: { dueAt: FIRST_MARCH, found: true }, call: null }), { ok: true }); let asked = null; x.parts.ask = (q) => { asked = q; };
+  await x.click('label', 'later'); x.el.querySelector = (q) => (q === '#ml-back' ? box : null); x.type('ml-answer', 'Hello there'); await x.el.onsubmit({ preventDefault() {}, target: { dataset: { f: 'later' } } }); assert.deepEqual(x.acts, []); assert.match(asked.title, /without sending/);
+  box.value = ''; await x.click('send'); assert.deepEqual(x.acts, [], 'no day, no answer'); box.value = '2027-03-01'; await x.click('send'); assert.deepEqual(x.acts, [['/api/mailer/replies/9/send', { body: 'Hello there', back: FIRST_MARCH }]]);
 });
 test('every screen loads only files that the app gives to a browser', () => {
   for (const id of fs.readdirSync(new URL('../tools/', import.meta.url))) { const at = new URL(`../tools/${id}/`, import.meta.url), read = (f) => fs.existsSync(new URL(f, at)) ? fs.readFileSync(new URL(f, at), 'utf8') : ''; for (const f of ['screen.mjs', 'rules.mjs']) assert.deepEqual([...read(f).matchAll(/^import .* from '(\.\/[^']+)'/gm)].map(m => m[1]).filter(x => x !== './rules.mjs'), [], `${id}/${f}`); }

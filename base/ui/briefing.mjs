@@ -102,7 +102,7 @@ function digits(e) {
 const fresh = (m) => !m.target.closest?.(NOTES) && !m.target.parentElement?.closest(NOTES) && (m.type === 'childList' ? [...m.addedNodes].some(n => n.nodeType === 1) || (m.addedNodes.length > 0 && !!m.target.closest?.('button')) : m.type === 'attributes' ? m.attributeName === 'open' ? m.target.id === 'ask' : m.target.matches(ACTS) || m.target.querySelector(ACTS) : !!m.target.parentElement?.closest('button'));
 const eye = typeof MutationObserver === 'undefined' ? null : new MutationObserver(list => { if (list.some(fresh)) last = now0(); });
 
-const MAY = /^(Approve|Save|Send|Answer|Ask|Make|Write|Open|Copy|Call|Add|Set|Look|Find|Keep|Put|Choose)\b/; // what the app itself does. "They said yes", "I sent it" and "Done" say what happened elsewhere, so a person presses those themselves
+const MAY = /^(Approve|Save|Send|Answer|Ask|Make|Write|Open|Copy|Call|Add|Set|Look|Find|Keep|Put|Choose|Use)\b/; // what the app itself does. "They said yes", "I sent it" and "Done" say what happened elsewhere, so a person presses those themselves
 function keys(e) {
   const pane = day(); if (!pane || e.defaultPrevented || document.querySelector('dialog[open]')) return;
   if (e.key === 'ArrowRight') { if (!(e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) && !e.target.closest?.(`${TYPING}, .scroll`)) { e.preventDefault(); pane.querySelector('[data-a="br-leave"]')?.click(); } return; }
