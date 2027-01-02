@@ -7,7 +7,7 @@ export const changes = [...first, { n: 7, name: 'searches of a plan', up: (db) =
 
 const states = new WeakMap(); // for each open database: what runs now, and who wants to hear about it
 export function stateOf(b) {
-  let s = states.get(b.db); if (!s) states.set(b.db, s = { q: initGmaps(b.db, b.now), running: new Map(), stop: new Set(), aside: new Set(), docker: null, listeners: new Set(), contacts: null, scoring: null, backlinks: null });
+  let s = states.get(b.db); if (!s) states.set(b.db, s = { q: initGmaps(b.db, b.now), running: new Map(), stop: new Set(), aside: new Set(), plan: null, docker: null, listeners: new Set(), contacts: null, scoring: null, backlinks: null });
   return s;
 }
 export const tell = (b, what) => { for (const fn of stateOf(b).listeners) fn(what); };

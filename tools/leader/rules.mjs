@@ -63,9 +63,9 @@ export function searchProblems(v, repeat) {
 }
 export const searchBody = v => ({ city: v.city.trim(), areas: lines(v.areas), kinds: lines(v.kinds), most: Number(v.most) });
 
-const STATE = { waiting: 'Waiting to start', docker: 'Waiting for Docker', running: 'Running', stopping: 'Stopping after the current step', done: 'Done', stopped: 'Stopped', failed: 'Failed' };
+const STATE = { waiting: 'Waiting to start', docker: 'Waiting for Docker', held: "Waits for the plan and Leader's agent", running: 'Running', stopping: 'Stopping after the current step', done: 'Done', stopped: 'Stopped', failed: 'Failed' };
 export const stateWord = s => STATE[s] ?? cap(s);
-export const busyState = s => ['waiting', 'docker', 'running', 'stopping'].includes(s);
+export const busyState = s => ['waiting', 'docker', 'held', 'running', 'stopping'].includes(s);
 export const searchLine = s => [`${num(s.done)} of ${num(s.total)} searches done`, s.left != null && s.state === 'running' ? cap(`${about(s.left)} left`) : '', s.now ? `Now: ${s.now}` : ''].filter(Boolean).join('. ');
 export const foundLine = s => `${num(s.found)} found: ${num(s.fresh)} new, ${num(s.twice)} already known${s.errors ? `, ${many(s.errors, 'failed step')}` : ''}`;
 export const coverLines = c => (c ? [['Areas', c.areas], ['Kinds of business', c.kinds], ['Businesses', c.businesses], ['With a phone number', c.phone], ['With a website', c.website], ['With an email', c.email], ['With online booking', c.booking], ['With WhatsApp', c.whatsapp], ['With social media', c.social]] : []);
