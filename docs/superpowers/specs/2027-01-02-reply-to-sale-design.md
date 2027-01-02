@@ -140,7 +140,7 @@ Counted for each ending: businesses written to, answers, yes, samples sent, quot
 
 - **Mailer, change 5:** `mailer_suggestions` gets `meaning` and `meaning_words`. It only adds columns, and older rows have no meaning. The checks are in code, not in the database, because the list may grow.
 - `save_answer` gets `meaning` and `meaning_words`, and its `add_step` also takes `sample`. Its name stays. Without them it works as today, so the Claude app needs no change.
-- **New, pure files in `tools/mailer/`:** `meaning.mjs` (the list, and which buttons follow), `day.mjs` (words to a day), `yes.mjs` (is this a plain yes). `asking.mjs`, which does the same for calls, is the model. The names of the months in it are shared, not copied.
+- **New, pure files in `tools/mailer/`:** `rules.mjs` (the list, and which buttons follow. A browser may load only a file with that name), `day.mjs` (words to a day), `yes.mjs` (is this a plain yes). `asking.mjs`, which does the same for calls, is the model. The names of the months in it are shared, not copied.
 - **Later** is `base.next.add`, or `base.next.move` when an email is open. No new kind of step. **In `base/` one line changes:** a customer who becomes Lost loses planned emails as well as planned calls. It stands there because every no goes through it.
 - **Maker** reads `fill.answers`, the number of the message it answers, and passes it to `base.email.queue`, which can do that already. No database change.
 - Mailer looks once a minute whether the step it added is done, as it does for its own emails, and closes the reply. No tool reads another tool's tables.

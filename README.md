@@ -142,9 +142,10 @@ If a business doesn't answer, Socket reminds you to follow up, at most three tim
 ### Answer somebody who replied
 
 1. Open the reply in **Today**. New ones arrive within 5 minutes.
-2. Write your answer and click **Send answer**.
-3. Under **What did they mean?**, say whether they are interested.
-4. Under **What happens next?**, choose a call, a sample website or a quote. It goes to the right tool by itself.
+2. When Mailer's agent is on, **Reads like** says what it probably means, such as *Later* or *Has a worry*. It only helps: you decide.
+3. Write your answer and click **Send answer**.
+4. Under **What did they mean?**, say whether they are interested. **Later** asks for a day, and brings them back in **Today** on that day, with a short text ready.
+5. Under **What happens next?**, choose a call, a sample website or a quote. It goes to the right tool by itself.
 
 ### Make a call
 

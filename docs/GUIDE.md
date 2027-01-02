@@ -327,8 +327,12 @@ A business that doesn't answer can get up to three more emails, 3, 7 and 7 worki
 Replies show in **Today** and in **Mailer** within 5 minutes.
 
 1. Write your answer and click **Send answer**. **Offer a call** adds a sentence that fits what you wrote, with a link to your booking page, which you set in **Settings > Mailer**.
-2. Under **What did they mean?**, say whether they are interested. Anyone who asks to stop is blocked at once.
+2. Under **What did they mean?**, say whether they are interested. Anyone who asks to stop is blocked at once. *Not interested* also takes away calls and emails that were planned for them.
 3. Under **What happens next?**, choose a call, a sample or a quote. It goes on the list of the tool that does it.
+
+**Reads like.** When Mailer's agent is on, it says what a reply probably means and shows the words it goes by. The button that fits is green. Nothing happens until you press one, and what you choose always wins. A reply that sounds angry, or speaks of the law, stands first and says **Read this yourself**.
+
+**Later.** Click it when they write something like "not now" or "ask me in March". Socket fills in the day it finds in their words, in English, Hindi or Marathi. If it finds none, it says so and takes 30 days. Change the day if you like, and click **Save**. On that day they are back in **Today**, with a short text that you read and approve. If an email to them was planned already, it moves to the new day. A promised call stays.
 
 **Answered** keeps the replies you dealt with, and **Sent** shows every email that left. **What works** shows how many businesses replied, were interested or asked to stop.
 

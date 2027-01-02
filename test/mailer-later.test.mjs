@@ -64,6 +64,6 @@ test('Today says what a reply reads like, and one to read yourself stands first'
   const w = replyOffice(), a = w.replied('Busy. Ask me in March', { received_at: w.clock.t - 5 * 60_000 }), b = w.replied('Tell me more', { received_at: w.clock.t - 4 * 60_000 }), c = w.replied('I will go to the police', { received_at: w.clock.t - 3 * 60_000 }); const rows = () => w.jobs().filter(j => j.type === 'reply').map(j => [j.id, j.line]), id = (r) => `reply-${r.id}`;
   assert.deepEqual(rows(), [[id(a), 'They replied'], [id(b), 'They replied'], [id(c), 'They replied']]); const NONE = { answer_needed: false, reason: 'None is needed.' };
   good(await w.says(a, { ...NONE, meaning: 'later', meaning_words: 'Ask me in March' })); good(await w.says(c, { ...NONE, meaning: 'careful', meaning_words: 'the police' }));
-  assert.deepEqual(rows(), [[id(c), 'They replied. Read this yourself'], [id(a), 'They replied. Reads like: Later'], [id(b), 'They replied']]); assert.equal(w.jobs().find(j => j.id === id(c)).weight, 99);
-  good(await w.post(`/replies/${c.id}/label`, { label: 'interested' })); assert.deepEqual(rows().map(r => r[1]), ['They replied. Reads like: Later', 'They replied', 'They replied'], 'the label of a person wins');
+  assert.deepEqual(rows(), [[id(c), 'Read this yourself'], [id(a), 'Reads like: Later'], [id(b), 'They replied']]); assert.equal(w.jobs().find(j => j.id === id(c)).weight, 99);
+  good(await w.post(`/replies/${c.id}/label`, { label: 'interested' })); assert.deepEqual(rows().map(r => r[1]), ['Reads like: Later', 'They replied', 'They replied'], 'the label of a person wins');
 });
